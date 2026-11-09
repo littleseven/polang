@@ -1422,6 +1422,7 @@
     <!-- Claude-tunnel chat (AI engineer toggle) -->
     <string name="claude_icon_desc">AI Engineer</string>
     <string name="claude_login_required">The AI engineer requires signing in first (Settings → Account).</string>
+    <string name="chat_session_expired_relogin">Your sign-in has expired (the account was signed in on another device). Please sign in again.</string>
     <string name="claude_deliver_choose">Save changes as</string>
     <string name="claude_deliver_mode_push">Push branch</string>
     <string name="claude_deliver_mode_pr">Create PR</string>

@@ -1378,6 +1378,7 @@
     <!-- Claude-tunnel chat (AI engineer toggle) -->
     <string name="claude_icon_desc">Ingénieur IA</string>
     <string name="claude_login_required">L\'ingénieur IA nécessite d\'abord une connexion (Réglages → Compte).</string>
+    <string name="chat_session_expired_relogin">Votre session a expiré (connexion du compte sur un autre appareil). Veuillez vous reconnecter.</string>
     <string name="claude_deliver_choose">Enregistrer les modifications sous</string>
     <string name="claude_deliver_mode_push">Pousser la branche</string>
     <string name="claude_deliver_mode_pr">Créer une PR</string>

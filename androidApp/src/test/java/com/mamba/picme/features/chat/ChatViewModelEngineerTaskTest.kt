@@ -5,6 +5,7 @@ import com.mamba.picme.data.local.ChatMessageEntity
 import com.mamba.picme.data.local.taskCardStateOrNull
 import com.mamba.picme.data.remote.picme.ClaudeChatClient
 import com.mamba.picme.data.remote.picme.ClaudeEvent
+import com.mamba.picme.data.remote.picme.ClaudeUnauthorizedException
 import com.mamba.picme.domain.chat.EngineerTaskResolution
 import com.mamba.picme.domain.chat.EngineerTaskState
 import com.mamba.picme.domain.chat.EngineerTaskStatus
@@ -24,6 +25,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -103,6 +105,27 @@ class ChatViewModelEngineerTaskTest : ChatViewModelTestBase() {
         assertNotNull(terminal)
         assertEquals(EngineerTaskStatus.FAILED, terminal!!.status)
         assertEquals("boom", terminal.errorSummary)
+    }
+
+    @Test
+    fun `sse 401 failure shows relogin hint on card and bubble and opens registration sheet`() = runTest {
+        coEvery { claudeChatClient.chat(any(), any(), any(), any()) } returns
+            Result.failure(ClaudeUnauthorizedException("HTTP 401: {\"error\":\"unauthorized\"}"))
+        every { context.getString(R.string.chat_session_expired_relogin) } returns "session expired, relogin"
+
+        val vm = newViewModel()
+        vm.sendClaudeMessage("修一下崩溃")
+        advanceUntilIdle()
+
+        // 任务卡 FAILED：错误摘要 = 重新登录引导，不是裸 HTTP 401
+        val terminal = taskCards().last().taskCardStateOrNull()
+        assertNotNull(terminal)
+        assertEquals(EngineerTaskStatus.FAILED, terminal!!.status)
+        assertEquals("session expired, relogin", terminal.errorSummary)
+        // 同步拉起注册/登录 sheet（对齐空 token 分支）
+        assertTrue(vm.showRegistrationSheet.value)
+        // 错误气泡文案同样引导重新登录
+        assertTrue(insertedMessages.any { it.content.contains("session expired, relogin") })
     }
 
     @Test

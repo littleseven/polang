@@ -64,6 +64,7 @@ import com.mamba.picme.data.local.insertPartsMessage
 import com.mamba.picme.data.local.replacePartsMessage
 import com.mamba.picme.data.local.toModelInputItems
 import com.mamba.picme.data.remote.picme.ClaudeEvent
+import com.mamba.picme.data.remote.picme.ClaudeUnauthorizedException
 import com.mamba.picme.data.remote.picme.CloudAgentApi
 import com.mamba.picme.data.local.ChatMessageEntity
 import com.mamba.picme.data.local.ChatSessionEntity
@@ -633,12 +634,20 @@ class ChatViewModel(
                 result.fold(
                     onSuccess = { persistClaudeBubble(sessionId, renderer.state) },
                     onFailure = { e ->
-                        markActiveEngineerTaskFailed(sessionId, e.message)
-                        insertAgentMessage(
-                            sessionId,
-                            stringContext().getString(R.string.chat_inference_error, e.message ?: stringContext().getString(R.string.chat_unknown_error)),
-                            "error",
-                        )
+                        // 401 = token 被其他设备登录轮换/账号停用：引导重新登录（对齐空 token 分支），
+                        // 不再裸报「推理出错：HTTP 401」
+                        val unauthorized = e is ClaudeUnauthorizedException
+                        val failureText = if (unauthorized) {
+                            stringContext().getString(R.string.chat_session_expired_relogin)
+                        } else {
+                            stringContext().getString(
+                                R.string.chat_inference_error,
+                                e.message ?: stringContext().getString(R.string.chat_unknown_error),
+                            )
+                        }
+                        markActiveEngineerTaskFailed(sessionId, if (unauthorized) failureText else e.message)
+                        if (unauthorized) _showRegistrationSheet.value = true
+                        insertAgentMessage(sessionId, failureText, "error")
                     },
                 )
             } catch (e: CancellationException) {
@@ -905,7 +914,14 @@ class ChatViewModel(
                             markEngineerTaskDeliverError(targetSessionId, taskId, json.optString("error"))
                         }
                     },
-                    onFailure = { error -> markEngineerTaskDeliverError(targetSessionId, taskId, error.message) },
+                    onFailure = { error ->
+                        val detail = if (error is ClaudeUnauthorizedException) {
+                            stringContext().getString(R.string.chat_session_expired_relogin)
+                        } else {
+                            error.message
+                        }
+                        markEngineerTaskDeliverError(targetSessionId, taskId, detail)
+                    },
                 )
             } finally {
                 _engineerActionInFlight.update { inFlight -> inFlight - taskId }
@@ -1024,7 +1040,12 @@ class ChatViewModel(
                 },
                 onFailure = { e ->
                     Logger.w(TAG, "confirmClaudeDeliver: failure ${e.javaClass.simpleName}: ${e.message}")
-                    stringContext().getString(R.string.claude_deliver_failed, e.message ?: "")
+                    val detail = if (e is ClaudeUnauthorizedException) {
+                        stringContext().getString(R.string.chat_session_expired_relogin)
+                    } else {
+                        e.message ?: ""
+                    }
+                    stringContext().getString(R.string.claude_deliver_failed, detail)
                 },
             )
             // 成功（ok+branch）才隐藏交付按钮；失败则恢复 pending=true，允许重试
