@@ -184,6 +184,66 @@ final class PersonQueryResolverTests: XCTestCase {
         XCTAssertTrue(PersonQueryResolver.resolvePersonIds(query: "我想看猫", lang: "zh", db: db).isEmpty)
     }
 
+    // MARK: - 优先级 5：单人物主格"我"（§7.1 步骤 5，对齐 Android 2026-11-23 修复）
+
+    func testPossessiveSelfWithoutOtherPersonsResolvesToSelf() {
+        let db = makeDb()
+        let selfId = db.insertPerson(name: nil, coverMediaId: nil, faceCount: 1, isSelf: true)
+        // 「查看全部我的自拍照片」此前 0 命中 → 退化为全库人脸查询，别人的照片混入结果
+        XCTAssertEqual(PersonQueryResolver.resolvePersonIds(query: "查看全部我的自拍照片", lang: "zh", db: db), [selfId])
+    }
+
+    func testExactSelfTermResolvesToSelf() {
+        let db = makeDb()
+        let selfId = db.insertPerson(name: nil, coverMediaId: nil, faceCount: 1, isSelf: true)
+        // chat 链路 LLM 把 person 槽位填成"我"/"自己"，经 personName 透传为整句查询
+        XCTAssertEqual(PersonQueryResolver.resolvePersonIds(query: "我", lang: "zh", db: db), [selfId])
+        XCTAssertEqual(PersonQueryResolver.resolvePersonIds(query: "自己", lang: "zh", db: db), [selfId])
+        // 英文物主词边界匹配，大小写不敏感
+        XCTAssertEqual(PersonQueryResolver.resolvePersonIds(query: "My selfies", lang: "en", db: db), [selfId])
+    }
+
+    func testSelfPossessiveDoesNotMatchSubstringInsideWord() {
+        let db = makeDb()
+        _ = db.insertPerson(name: nil, coverMediaId: nil, faceCount: 1, isSelf: true)
+        // "army" 含 "my" 子串但无词边界，不得误判为自称
+        XCTAssertTrue(PersonQueryResolver.resolvePersonIds(query: "army parade", lang: "en", db: db).isEmpty)
+        // 第一人称叙述（无物主 Pattern）仍不计入本人
+        XCTAssertTrue(PersonQueryResolver.resolvePersonIds(query: "我想看猫", lang: "zh", db: db).isEmpty)
+    }
+
+    func testPossessiveSelfWithOtherPersonHitDoesNotAddSelf() {
+        let db = makeDb()
+        _ = db.insertPerson(name: nil, coverMediaId: nil, faceCount: 1, isSelf: true)
+        let son = db.insertPerson(name: nil, coverMediaId: nil, faceCount: 1, isSelf: false)
+        XCTAssertTrue(db.upsertRelationToSelf(subjectPersonId: son, predicate: "SON",
+                                              source: "USER_NAMED", customLabel: nil))
+        // 「我的儿子的照片」物主格限定的是儿子，不得升级为共现查询
+        XCTAssertEqual(PersonQueryResolver.resolvePersonIds(query: "我的儿子的照片", lang: "zh", db: db), [son])
+    }
+
+    func testPossessiveQueryWithoutMarkedSelfIsEmpty() {
+        let db = makeDb()
+        _ = db.insertPerson(name: "张三", coverMediaId: nil, faceCount: 1, isSelf: false)
+        XCTAssertTrue(PersonQueryResolver.resolvePersonIds(query: "我的自拍", lang: "zh", db: db).isEmpty,
+                      "未标记「这是我」→ 无本人可解析，回落调用方兜底")
+    }
+
+    // MARK: - 优先级 2 的 self 排除（对齐 Android 2026-11-07 修复）
+
+    func testSelfNamedMeNotMatchedAsNamedPerson() {
+        let db = makeDb()
+        _ = db.insertPerson(name: "我", coverMediaId: nil, faceCount: 1, isSelf: true)
+        let son = db.insertPerson(name: nil, coverMediaId: nil, faceCount: 1, isSelf: false)
+        XCTAssertTrue(db.upsertRelationToSelf(subjectPersonId: son, predicate: "SON",
+                                              source: "USER_NAMED", customLabel: nil))
+        // 本人命名为"我"后，"看看我儿子照片"里的物主代词不得被当人名命中凑成共现（→ 0 结果）
+        XCTAssertEqual(PersonQueryResolver.resolvePersonIds(query: "看看我儿子照片", lang: "zh", db: db), [son])
+        // 合拍 Pattern 仍正常计入本人
+        XCTAssertEqual(Set(PersonQueryResolver.resolvePersonIds(query: "我和儿子的合照", lang: "zh", db: db)),
+                       Set([son, db.selfPersonId()!]))
+    }
+
     // MARK: - 调用侧语义（§2.7）：≥2 共现 / =1 单人 / =0 回落
 
     func testCallSiteSemantics() {
