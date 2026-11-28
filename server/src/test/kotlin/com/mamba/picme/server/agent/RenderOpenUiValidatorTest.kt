@@ -406,7 +406,7 @@ root = Card([Image(photos[0].id, 1.5)])""",
         // OpenUiLibrary.componentNames（composite build），跨模块漂移风险自此消除；
         // 逐项内容与治理史由 shared 侧 OpenUiLibraryM2Test 钉住
         assertEquals(OpenUiLibrary.componentNames, RenderOpenUiValidator.ALLOWED_COMPONENTS)
-        assertEquals(103, RenderOpenUiValidator.ALLOWED_COMPONENTS.size)
+        assertEquals(104, RenderOpenUiValidator.ALLOWED_COMPONENTS.size)
     }
 
     @Test
@@ -1127,5 +1127,113 @@ root = Card([Image(photos[0].id, 1.5, "http://insecure.example.com/a.png")])""",
         )
         assertNotNull(error)
         assertTrue("实际：$error", error!!.contains("#videos"))
+    }
+
+    // ── FollowupBar（2026-11-28 追问选项重设计，spec §3.1）：区间硬校验 + lint 解耦 ──
+
+    @Test
+    fun `followup bar accepts up to three to-assistant items`() {
+        val program = """
+            root = Column([Markdown("整理建议"), FollowupBar([Button("挑最佳镜头", @ToAssistant("从上周的照片里挑出最佳镜头")), Button("按场景分组", @ToAssistant("把上周的照片按场景分组")), Button("找出废片", @ToAssistant("找出上周照片里可以删掉的废片"))])])
+        """.trimIndent()
+        assertTrue(RenderOpenUiValidator.validate(program).isEmpty())
+    }
+
+    @Test
+    fun `followup bar rejects more than three items`() {
+        val program = """
+            root = FollowupBar([Button("a", @ToAssistant("a")), Button("b", @ToAssistant("b")), Button("c", @ToAssistant("c")), Button("d", @ToAssistant("d"))])
+        """.trimIndent()
+        val violations = RenderOpenUiValidator.validate(program)
+        assertTrue(violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("3") })
+    }
+
+    @Test
+    fun `followup bar rejects non to-assistant actions`() {
+        val program = """
+            root = FollowupBar([Button("去相册", @Navigate("gallery"))])
+        """.trimIndent()
+        val violations = RenderOpenUiValidator.validate(program)
+        assertTrue(violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("@ToAssistant") })
+    }
+
+    @Test
+    fun `followup bar rejects a non to-assistant action even when another item is to-assistant`() {
+        // 「必须且仅可 @ToAssistant」：另一项带了 @ToAssistant 不能掩护本项的写操作动作
+        val program = """root = FollowupBar([Button("a", @ToAssistant("a")), Button("b", @Run("x"))])"""
+        val violations = RenderOpenUiValidator.validate(program)
+        assertTrue("实际：$violations", violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("@Run") })
+    }
+
+    @Test
+    fun `followup bar rejects non button items`() {
+        // spec §3.1：items 子节点须为 Button（端侧只消费其 label + action）
+        val program = """root = FollowupBar([Text("x")])"""
+        val violations = RenderOpenUiValidator.validate(program)
+        assertTrue("实际：$violations", violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("Button") })
+    }
+
+    @Test
+    fun `followup bar rejects overlong labels`() {
+        val label = "一二三四五六七八九十一二三" // 13 字 > 12 上限
+        val program = "root = FollowupBar([Button(\"$label\", @ToAssistant(\"$label\"))])"
+        val violations = RenderOpenUiValidator.validate(program)
+        assertTrue(violations.any { violationsItem -> violationsItem.contains("12") })
+    }
+
+    @Test
+    fun `followup bar rejects overlong labels in named arg form`() {
+        // 命名实参 `label = "…"`（LLM 常见写法，2026-10-24 all_years 事故同源）与位置参数同规
+        val label = "一二三四五六七八九十一二三" // 13 字 > 12 上限
+        val program = "root = FollowupBar([Button(label = \"$label\", action = @ToAssistant(\"$label\"))])"
+        val violations = RenderOpenUiValidator.validate(program)
+        assertTrue("实际：$violations", violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("12") })
+    }
+
+    @Test
+    fun `followup bar label at twelve chars passes and only the label is length checked`() {
+        val label = "把上周照片按场景分组整理" // 12 字 = 上限
+        val longPrompt = "从上周的照片里挑出最佳镜头并把它们整理成一个精选相册"
+        val program = "root = FollowupBar([Button(\"$label\", @ToAssistant(\"$longPrompt\"))])"
+        assertTrue("实际：${RenderOpenUiValidator.validate(program)}", RenderOpenUiValidator.validate(program).isEmpty())
+    }
+
+    @Test
+    fun `followup bar label mentioning another action inside literal is not a false positive`() {
+        // 动作扫描在剥离字符串字面量后的区间结构上做（本文件「剥离后再扫结构」既有口径）：
+        // 标签/选项全文里提到 @Navigate 字样不算动作（标签 11 字，不触长度规则）
+        val program = """root = FollowupBar([Button("@Navigate是啥", @ToAssistant("解释 @Navigate 动作的用法"))])"""
+        assertTrue("实际：${RenderOpenUiValidator.validate(program)}", RenderOpenUiValidator.validate(program).isEmpty())
+    }
+
+    @Test
+    fun `followup bar with variable referenced items is not rejected`() {
+        // 项列表走语句引用（followups = […]）时区间内无内联 Button，静态不可分析——
+        // 不报「必须带 @ToAssistant」错杀好负载（漏判由端侧 schema/渲染兜底）
+        val program = """
+            followups = [Button("a", @ToAssistant("a")), Button("b", @ToAssistant("b"))]
+            root = FollowupBar(followups)
+        """.trimIndent()
+        assertTrue("实际：${RenderOpenUiValidator.validate(program)}", RenderOpenUiValidator.validate(program).isEmpty())
+    }
+
+    @Test
+    fun `followup bar buttons do not count into card button lint`() {
+        // FollowupBar 3 项 + 卡内 3 个动作 Button：lint Button 计数解耦后不应触发 >3 警告
+        val program = """
+            root = Card([Button("a", @Run("x")), Button("b", @Run("y")), Button("c", @Run("z")), FollowupBar([Button("f1", @ToAssistant("f1")), Button("f2", @ToAssistant("f2")), Button("f3", @ToAssistant("f3"))])])
+        """.trimIndent()
+        val warnings = RenderOpenUiValidator.lintComposition(program)
+        assertTrue("实际：$warnings", warnings.none { warningsItem -> warningsItem.contains("Button") && warningsItem.contains("3") })
+    }
+
+    @Test
+    fun `lint still counts card buttons outside followup bar`() {
+        // 解耦只摘 FollowupBar 区间：卡内 4 个 Button 照常警告（不因追问条在场而漏报）
+        val program = """
+            root = Card([Button("a", @Run("x")), Button("b", @Run("y")), Button("c", @Run("z")), Button("d", @Run("w")), FollowupBar([Button("一个比较长的追问标签", @ToAssistant("一个比较长的追问选项全文"))])])
+        """.trimIndent()
+        val warnings = RenderOpenUiValidator.lintComposition(program)
+        assertTrue("实际：$warnings", warnings.any { warningsItem -> warningsItem.contains("Button 4 个超建议上限") })
     }
 }

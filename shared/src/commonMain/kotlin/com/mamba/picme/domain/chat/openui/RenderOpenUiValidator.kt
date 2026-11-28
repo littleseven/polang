@@ -223,6 +223,63 @@ object RenderOpenUiValidator {
 
     private val BUTTON_CALL = Regex("""(?<![@${'$'}A-Za-z0-9_])Button\s*\(""")
 
+    /** FollowupBar 追问选项条上限（2026-11-28 追问选项重设计，spec §3.1）：项数 ≤3（追问是
+     *  轻引导不是菜单）；选项标签 ≤12 字（全宽列表单行显示，超长端侧 ellipsis——prompt 层
+     *  引导短标签，超长在服务端同轮纠正）。与「一卡 Button ≤3」lint 口径解耦，自校验。 */
+    private const val MAX_FOLLOWUP_ITEMS = 3
+    private const val MAX_FOLLOWUP_LABEL_LENGTH = 12
+
+    /** `@动作` 调用名（FollowupBar 区间「动作仅 @ToAssistant」白名单扫描）：须在剥离字符串
+     *  字面量后的区间结构上跑——标签/选项全文里提到 @Navigate 字样不算动作。 */
+    private val ACTION_TOKEN = Regex("""@([A-Z][A-Za-z0-9]*)""")
+
+    /** Button 命名键 `label =`（FollowupBar 标签长度校验的命名实参形态，与位置参数首参同规）。 */
+    private val NAMED_BUTTON_LABEL = Regex("""(?<![A-Za-z0-9_])label\s*=\s*"""")
+
+    /** [text] 内全部 FollowupBar 调用节点（调用树递归，同 [countDisplayTexts] walk 口径；
+     *  扫描失败 → 空列表：残缺程序由硬校验先行拦截，lint 宁可漏报）。span 锚定的是**传入
+     *  文本**的坐标——原文与剥离字面量后的文本长度不同，调用方须在取区间用的同一份文本上解析。 */
+    private fun followupBarNodes(text: String): List<OpenUiCallTree.CallNode> {
+        val roots = OpenUiCallTree.parse(text) ?: return emptyList()
+        val nodes = mutableListOf<OpenUiCallTree.CallNode>()
+        fun walk(list: List<OpenUiCallTree.CallNode>) {
+            list.forEach { node ->
+                if (node.name == "FollowupBar") nodes += node
+                walk(node.children)
+            }
+        }
+        walk(roots)
+        return nodes
+    }
+
+    /** 从文本中移除指定闭区间：先合并重叠/相邻区间（嵌套 FollowupBar 的外层区间已含内层，
+     *  不合并会连带删掉外层闭合括号之后的文本），再按起点降序删除防位移。 */
+    private fun removeSpans(text: String, spans: List<IntRange>): String {
+        if (spans.isEmpty()) return text
+        val merged = mutableListOf<IntRange>()
+        spans.sortedBy { span -> span.first }.forEach { span ->
+            val last = merged.lastOrNull()
+            if (last != null && span.first <= last.last + 1) {
+                merged[merged.lastIndex] = last.first..maxOf(last.last, span.last)
+            } else {
+                merged += span
+            }
+        }
+        val sb = StringBuilder(text)
+        merged.sortedByDescending { span -> span.first }.forEach { span ->
+            sb.delete(span.first, (span.last + 1).coerceAtMost(sb.length))
+        }
+        return sb.toString()
+    }
+
+    /** 调用首个位置实参为字符串字面量时取其内容（从 [argsStart] 跳空白后须是开引号）；
+     *  非字面量（表达式/$绑定）→ null，由端侧 ellipsis 兜底。 */
+    private fun firstStringLiteral(text: String, argsStart: Int): String? {
+        var index = argsStart
+        while (index < text.length && text[index].isWhitespace()) index++
+        return if (index < text.length && text[index] == '"') OpenUiStringScan.literalAt(text, index)?.content else null
+    }
+
     /** Html 调用（lint：逃生舱治理——目录组件组合优先，Html 仅目录无法表达时落，
      *  2026-11-12 组合方案吸收；观测用软警告不触发纠正回环）。 */
     private val HTML_CALL = Regex("""(?<![@${'$'}A-Za-z0-9_])Html\s*\(""")
@@ -252,7 +309,9 @@ object RenderOpenUiValidator {
      * lint 管美观下限。规则来源：
      * - DISPLAY ≤4（规范 §4.1 stat tile：一屏大数字过多 = 没有重点）；
      * - Button ≤3（规范 §1.1 行为色面积：Button 是 primary 大色块面积的主要代理
-     *   分量——Tabs 选中胶囊/Slider/Switch/图表选中高亮不在 lint 面内）；
+     *   分量——Tabs 选中胶囊/Slider/Switch/图表选中高亮不在 lint 面内；FollowupBar
+     *   追问条区间内的 Button 同样不计入——2026-11-28 追问选项重设计：追问选项自校验
+     *   ≤3 项，语义域不同于卡内动作 Button）；
      * - Html 逃生舱在场提示（2026-11-12 组合谱系治理：目录组件组合是默认路径，
      *   Html 仅目录无法表达的一次性交互/可视化才落——对齐报告 GeneratedView 模式）。
      * （2026-10-31 布局可控性批次收编：stat 居中/图文 Row weights/Grid 照片墙三条软警告
@@ -267,7 +326,10 @@ object RenderOpenUiValidator {
             warnings += "DISPLAY 大数字 $displayCount 个超建议上限（一屏 ≤$MAX_DISPLAY_TEXTS 个，stat tile 只放最关键指标，其余改 BODY/CAPTION 或收进 Table）"
         }
         val stripped = LINE_COMMENT.replace(OpenUiStringScan.stripLiterals(program), "")
-        val buttonCount = BUTTON_CALL.findAll(stripped).count()
+        // FollowupBar 区间内 Button 不计入一卡 Button 计数（见上 KDoc）：区间在 stripped 上解析
+        // （span 锚定传入文本坐标，原文区间与剥离后文本不对齐），闭区间 = [spanStart, spanEnd)
+        val followupSpans = followupBarNodes(stripped).map { node -> node.spanStart until node.spanEnd }
+        val buttonCount = BUTTON_CALL.findAll(removeSpans(stripped, followupSpans)).count()
         if (buttonCount > MAX_BUTTONS) {
             warnings += "Button $buttonCount 个超建议上限（一卡 primary 大色块 ≤$MAX_BUTTONS 处，行为色面积收敛；次要动作并入一个主 Button 或改 Markdown 文本链接）"
         }
@@ -387,7 +449,7 @@ object RenderOpenUiValidator {
             violations += "缺 root = 语句（root 是组件树入口；无 root 时兜底的首个 Card 语句也缺失）"
         }
 
-        // 2. 组件名白名单：大写开头调用只允许 103 组件 + Query
+        // 2. 组件名白名单：大写开头调用只允许 104 组件 + Query
         CALL_NAME.findAll(stripped)
             .map { match -> match.groupValues[1] }
             .toSet()
@@ -395,6 +457,44 @@ object RenderOpenUiValidator {
             .forEach { name ->
                 violations += "组件/调用 \"$name\" 不在白名单（组件全量清单见系统提示词，另有 Query 取数、Mutation 写工具、Action 多动作包装；官方 Col 列式组件刻意不收，表格用行式 Table）"
             }
+
+        // 2b. FollowupBar 区间校验（2026-11-28 追问选项重设计，spec §3.1，上限见
+        //     MAX_FOLLOWUP_ITEMS KDoc）：项数 ≤3、子项须为 Button、动作仅 @ToAssistant、
+        //     标签 ≤12 字。区间走调用树（字符串感知——标签文案里的 Button( 字样不误计），
+        //     标签取原文首参字面量；动作扫描在剥离字面量后的区间结构上做（文案里提到动作
+        //     字样不算）。近似边界：项列表走语句引用（items = $followups / FollowupBar(followups)）
+        //     时区间内无内联 Button，静态不可分析——不报「必须带 @ToAssistant」错杀好负载，
+        //     漏判由端侧 schema/渲染兜底。
+        followupBarNodes(program).forEach { node ->
+            val items = node.children.filter { child -> child.name == "Button" }
+            if (items.size > MAX_FOLLOWUP_ITEMS) {
+                violations += "FollowupBar 选项数 ${items.size} 超上限（最多 $MAX_FOLLOWUP_ITEMS 项——追问是轻引导不是菜单，精选最相关的后续）"
+            }
+            node.children.filter { child -> child.name != "Button" }.forEach { child ->
+                violations += "FollowupBar 子项须为 Button（实际 \"${child.name}\"——追问条只消费 Button 的 label + action，其它内容放卡内正文）"
+            }
+            val structure = LINE_COMMENT.replace(
+                OpenUiStringScan.stripLiterals(program.substring(node.spanStart, node.spanEnd)),
+                "",
+            )
+            val actions = ACTION_TOKEN.findAll(structure).map { match -> match.groupValues[1] }.toSet()
+            if (items.isNotEmpty() && OpenUiContract.Actions.TO_ASSISTANT !in actions) {
+                violations += "FollowupBar 选项必须带 @ToAssistant 动作（追问语义固定为「点选即作为用户消息发出」，跳页/写操作请用卡内 Button）"
+            }
+            actions.filter { action -> action != OpenUiContract.Actions.TO_ASSISTANT }.forEach { action ->
+                violations += "FollowupBar 内不允许 @$action 动作（仅 @ToAssistant——页面跳转与工具写操作走卡内 Button 三通道）"
+            }
+            items.forEach { item ->
+                // 标签 = 首个位置参数字符串字面量（prompt 教学形态）；命名实参 `label = "…"` 同规
+                val args = program.substring(item.argsStart, item.argsEnd)
+                val label = firstStringLiteral(program, item.argsStart)
+                    ?: NAMED_BUTTON_LABEL.findAll(args).firstOrNull()
+                        ?.let { match -> OpenUiStringScan.literalAt(args, match.range.last)?.content }
+                if (label != null && label.length > MAX_FOLLOWUP_LABEL_LENGTH) {
+                    violations += "FollowupBar 选项标签 \"$label\" 超 $MAX_FOLLOWUP_LABEL_LENGTH 字（全宽列表单行显示，超长会被拒；缩短标签，完整语境写进 @ToAssistant 的选项全文）"
+                }
+            }
+        }
 
         // 3. Query 形态：唯一宿主工具 local_handle；handle 必须是 local://scan/<id> 形态
         var hasLocalHandleQuery = false
