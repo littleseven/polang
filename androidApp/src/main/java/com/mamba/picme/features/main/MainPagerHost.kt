@@ -86,7 +86,7 @@ fun MainPagerHost(
     onOpenCategory: (OrganizeCategory) -> Unit = {},
     /** 整理中心 hub 来源账行点击（Agent 清理 M1 Task 7.5：organize_source/{source} 路由）。 */
     onOpenSource: (AppSource) -> Unit = {},
-    /** hub 存储叙事区「立即分析」手动入口（Agent 清理 M1，透传 OrganizeHomeRoute）。 */
+    /** hub「空间去哪了」卡「立即分析」手动入口（Agent 清理 M1，透传 OrganizeHomeRoute）。 */
     onAnalyzeNow: () -> Unit = {},
     /** Memory 页大卡点击 → 回忆详情页（memory_detail/{memoryId} 路由）。 */
     onNavigateToMemoryDetail: (String) -> Unit = {},

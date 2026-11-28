@@ -15,6 +15,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,11 @@ fun OrganizeCategoriesScreen(
     var showKeepRules by remember { mutableStateOf(false) }
     val duplicatesCard = board.categories.firstOrNull { card -> card.category == OrganizeCategory.DUPLICATES }
     val config = (uiState as? DedupUiState.Config)?.config
+    // 防御：本页只服务 Config 态。扫描从别处启动（任务卡 / Agent）致 hub 离开 Config 时弹回首页——
+    // 键取 is Config 布尔而非整个 uiState：只在离开 Config 的那次迁移触发，不在扫描态后续每次变化时重复 pop
+    LaunchedEffect(uiState is DedupUiState.Config) {
+        if (uiState !is DedupUiState.Config) onNavigateBack()
+    }
 
     Scaffold(
         topBar = {

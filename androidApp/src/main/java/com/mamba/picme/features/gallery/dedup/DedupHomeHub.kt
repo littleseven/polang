@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,14 +58,12 @@ import com.mamba.picme.domain.dedup.DedupLevel
 import com.mamba.picme.domain.dedup.DedupScanConfig
 import com.mamba.picme.domain.dedup.KeepPolicy
 import com.mamba.picme.domain.organize.AppSource
-import com.mamba.picme.domain.organize.CleanupSuggestionTarget
 import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.CategoryBoard
 import com.mamba.picme.domain.organize.OrganizeBoard
 import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeTile
-import com.mamba.picme.domain.organize.OrganizeTileAction
 import com.mamba.picme.domain.organize.SignalCoverage
 import com.mamba.picme.domain.organize.StorageStory
 import com.mamba.picme.domain.swipe.SwipeMonth
@@ -86,51 +82,14 @@ import kotlinx.coroutines.launch
  * （DedupOptionsSheet），展开后仍是原去重 Config 三件套（尺度勾选 + 保留规则 + 开始扫描），功能零回归。
  */
 
-/** 清理建议行点击 → 出口回调；聊天转存行 = 展开来源列表并滚到空间卡（[expandSources]）。 */
-private fun suggestionTargetOpener(
-    onOpenDedupSheet: () -> Unit,
-    onOpenCategory: (OrganizeCategory) -> Unit,
-    expandSources: () -> Unit,
-): (CleanupSuggestionTarget) -> Unit = { target ->
-    when (target) {
-        CleanupSuggestionTarget.DedupSheet -> onOpenDedupSheet()
-        is CleanupSuggestionTarget.Category -> onOpenCategory(target.category)
-        CleanupSuggestionTarget.SourceList -> expandSources()
-    }
-}
-
-/** 瓷贴点击 → 出口回调（重复类目与清理建议的重复行同去向：去重配置底部弹层）。 */
-private fun tileOpener(
-    onQuickTidy: () -> Unit,
-    onOpenDedupSheet: () -> Unit,
-    onOpenCategory: (OrganizeCategory) -> Unit,
-    onOpenScan: () -> Unit,
-    onOpenAllCategories: () -> Unit,
-    requestMonthPicker: () -> Unit,
-): (OrganizeTile) -> Unit = { tile ->
-    when (tile) {
-        is OrganizeTile.Action -> {
-            if (tile.kind == OrganizeTileAction.QUICK_TIDY) onQuickTidy() else requestMonthPicker()
-        }
-        is OrganizeTile.Category -> when (tile.card.coverage) {
-            SignalCoverage.NEEDS_SCAN -> onOpenScan()
-            SignalCoverage.READY -> if (tile.card.category == OrganizeCategory.DUPLICATES) {
-                onOpenDedupSheet()
-            } else {
-                onOpenCategory(tile.card.category)
-            }
-        }
-        OrganizeTile.More -> onOpenAllCategories()
-    }
-}
-
 /**
  * 整理首页 v3（spec《2026-11-28-organize-home-redesign-design》§4）：
  * Hero（可安全清理）→ 清理建议列表 → 索引就绪度状态带 → 自己整理瓷贴 → 空间去哪了 → 最近 → 隐私脚注。
  * Hero 数字与清理建议同源（CleanupSuggestions），逐行对账。看板未加载（stateIn 初值）时
  * Hero / 清理建议 / 瓷贴不渲染（防 0 假数据）；索引带与最近不依赖看板，恒渲染。
  * [quickTidyCover] = 「滑动整理」瓷贴封面的兜底（最新一张非截图照片；低质量类目有预览时优先取预览，
- * 见 [OrganizeHubProjections.organizeTilesOf]），与月份封面 [SwipeMonth.coverUri] 分开下发。
+ * 见 [OrganizeHubProjections.organizeTilesOf]），与月份封面 [SwipeMonth.coverUri] 分开下发；
+ * 「按月回顾」瓷贴封面取 [swipeMonths] 中第一个真正有封面的月份（整月只有截图的月份无封面）。
  */
 @Suppress("LongParameterList") // hub 出口回调集（同 DedupHomeRoute 先例），聚合收口代价高于参数拆包
 @Composable
@@ -155,33 +114,40 @@ fun DedupHubContent(
     var sourcesExpanded by rememberSaveable { mutableStateOf(false) }
     var showMonthPicker by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val storageRequester = remember { BringIntoViewRequester() }
-    val tiles = if (boardLoaded) {
+    // 来源列表块的滚动请求：清理建议「聊天转存」行先写展开态，列表块要到下一帧重组才组合，
+    // bringIntoView 内部等它挂上 requester 再滚（见 SourcesListScroll），不会滚到未挂载的 requester
+    val sourcesScroll = remember { SourcesListScroll() }
+    // 瓷贴清单只在输入变化时重算（父级重组不换实例）。月份封面取第一个真正有封面的月份——
+    // 最新月份整月只有截图时 coverUri 为 null，不能直接取 first；hasMonths 仍按月份列表非空判定
+    val tiles: List<OrganizeTile> = remember(board, quickTidyCover, swipeMonths) {
+        if (!boardLoaded) return@remember emptyList()
         OrganizeHubProjections.organizeTilesOf(
             board = board,
             quickTidyCover = quickTidyCover,
-            monthReviewCover = swipeMonths.firstOrNull()?.coverUri,
+            monthReviewCover = swipeMonths.firstOrNull { month -> month.coverUri != null }?.coverUri,
             hasMonths = swipeMonths.isNotEmpty(),
         )
-    } else {
-        emptyList()
     }
-    val openTarget = suggestionTargetOpener(
-        onOpenDedupSheet = onOpenDedupSheet,
-        onOpenCategory = onOpenCategory,
-        expandSources = {
+    // 两个 opener 以出口回调为 remember 键：回调实例不变则 opener 实例不变（强跳过下调用方的
+    // lambda 实例稳定），父级重组不再换实例，瓷贴网格 / 建议列表不跟着重组。路由表见 DedupHubRouting.kt
+    val openTarget = remember(onOpenDedupSheet, onOpenCategory) {
+        suggestionTargetOpener(
+            onOpenDedupSheet = onOpenDedupSheet,
+            onOpenCategory = onOpenCategory,
+        ) {
             sourcesExpanded = true
-            scope.launch { storageRequester.bringIntoView() }
-        },
-    )
-    val openTile = tileOpener(
-        onQuickTidy = onQuickTidy,
-        onOpenDedupSheet = onOpenDedupSheet,
-        onOpenCategory = onOpenCategory,
-        onOpenScan = onOpenScan,
-        onOpenAllCategories = onOpenAllCategories,
-        requestMonthPicker = { showMonthPicker = true },
-    )
+            scope.launch { sourcesScroll.bringIntoView() }
+        }
+    }
+    val openTile = remember(onQuickTidy, onOpenDedupSheet, onOpenCategory, onOpenScan, onOpenAllCategories) {
+        tileOpener(
+            onQuickTidy = onQuickTidy,
+            onOpenDedupSheet = onOpenDedupSheet,
+            onOpenCategory = onOpenCategory,
+            onOpenScan = onOpenScan,
+            onOpenAllCategories = onOpenAllCategories,
+        ) { showMonthPicker = true }
+    }
 
     Column(
         modifier = Modifier
@@ -213,7 +179,7 @@ fun DedupHubContent(
                 onToggleSources = { sourcesExpanded = !sourcesExpanded },
                 onOpenSource = onOpenSource,
                 onAnalyzeNow = onAnalyzeNow,
-                modifier = Modifier.bringIntoViewRequester(storageRequester),
+                sourcesScroll = sourcesScroll,
             )
         }
         RecentOrganizeTasksSection(onOpenTaskCenter = onOpenTaskCenter)

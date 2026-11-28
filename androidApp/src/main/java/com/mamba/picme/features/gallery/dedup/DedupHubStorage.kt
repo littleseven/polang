@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -46,6 +49,9 @@ import com.mamba.picme.features.gallery.organize.appSourceIcon
 import com.mamba.picme.features.gallery.organize.appSourceLabelRes
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 import com.mamba.picme.service.dedup.DedupScanService
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 空间卡来源账 Top3 规则的唯一常量：来源行展示条数（bytes 降序截断，不含 OTHER）
@@ -61,6 +67,42 @@ private val STORAGE_BAR_HEIGHT = 10.dp
 private val STORAGE_BAR_CORNER = 5.dp
 private val LEGEND_DOT_SIZE = 6.dp
 
+/** 来源列表块「滚入视口」等待挂载的上限（毫秒）：正常下一帧重组即挂上；超时 = 空间卡已不在组合中。 */
+private const val SOURCES_REVEAL_TIMEOUT_MS = 1_000L
+
+/**
+ * 来源列表块的滚动请求：清理建议「聊天转存」行 → 展开来源列表并把该块滚入视口。
+ * [BringIntoViewRequester] 只在来源列表块组合期间挂在布局节点上（[attach] 由列表块内的
+ * DisposableEffect 调用，离开组合自动复位）。[bringIntoView] 先等挂载再滚：展开态刚写入时列表块要到
+ * 下一帧重组才出现，此时直接滚会抛 IllegalStateException（requester 未挂载）；空间卡不渲染（hub 未加载 /
+ * 投影降级）时等不到挂载，超时后静默放弃。requester 不对外暴露，滚动必经 [bringIntoView]，守卫不可绕过。
+ */
+internal class SourcesListScroll {
+    private val requester = BringIntoViewRequester()
+    private val attached = MutableStateFlow(false)
+
+    /** 来源列表块的 Modifier：requester 挂在列表块而非区块根——用户落到 IM 来源行，不是卡片脚注。 */
+    val listModifier: Modifier = Modifier.bringIntoViewRequester(requester)
+
+    /** 由来源列表块内的 DisposableEffect 调用：列表块进入组合 = requester 已挂到布局节点。 */
+    fun attach() {
+        attached.value = true
+    }
+
+    /** 同一 DisposableEffect 的 onDispose 调用：列表块离开组合，requester 随之卸载，复位。 */
+    fun detach() {
+        attached.value = false
+    }
+
+    /** 把来源列表块滚入视口；调用方先写展开态。等不到挂载（见类注释）则超时静默放弃。 */
+    suspend fun bringIntoView() {
+        val attachedInTime = withTimeoutOrNull(SOURCES_REVEAL_TIMEOUT_MS) {
+            attached.first { isAttached -> isAttached }
+        }
+        if (attachedInTime == true) requester.bringIntoView()
+    }
+}
+
 /** 堆叠条的一段 / 图例的一项：颜色 + 文案 + 字节。 */
 private data class StorageSegment(val color: Color, val labelRes: Int, val bytes: Long)
 
@@ -75,6 +117,8 @@ private fun storageSegmentsOf(story: StorageStory): List<StorageSegment> = listO
  * 空间去哪了（整理首页 v3）：堆叠条（照片 / 视频 / 截图，互斥三段）+ 图例 + 来源 Top3 行 +
  * 「查看全部来源」展开完整来源列表 + 新鲜度脚注。视频只统计不出建议（口径见 StorageStory）。
  * [sourcesExpanded] 由调用方持有（清理建议「聊天转存」行与本卡开关共用同一展开态）。
+ * [sourcesScroll] 只作用于展开后的来源列表块（小标题 + 全部来源行）：清理建议「聊天转存」行经它把
+ * 列表块滚入视口，用户落到 IM 来源行而不是卡片脚注；区块根不收 modifier。
  */
 @Composable
 internal fun OrganizeStorageSection(
@@ -84,13 +128,10 @@ internal fun OrganizeStorageSection(
     onToggleSources: () -> Unit,
     onOpenSource: (AppSource) -> Unit,
     onAnalyzeNow: () -> Unit,
-    modifier: Modifier = Modifier,
+    sourcesScroll: SourcesListScroll,
 ) {
     val segments = storageSegmentsOf(story)
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap)) {
         OrganizeHubSectionHeader(
             title = stringResource(R.string.org_storage_title),
             trailing = {
@@ -115,13 +156,24 @@ internal fun OrganizeStorageSection(
             StorageSources(story = story, onOpenSource = onOpenSource)
             SourcesToggle(story = story, sourcesExpanded = sourcesExpanded, onToggleSources = onToggleSources)
             if (sourcesExpanded) {
-                Text(
-                    text = stringResource(R.string.org_sources_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = organizeSecondaryText(),
-                )
-                story.sourceLedgers.forEach { ledger ->
-                    SourceLedgerRow(ledger = ledger, onOpenSource = onOpenSource)
+                // 列表块进入组合 = requester 已挂到布局节点（展开请求的滚动等的就是这一刻），离开组合复位。
+                // 列表块独立成 Column 以承接 modifier；行距沿用卡内 12dp，视觉与拆出前零差异
+                DisposableEffect(sourcesScroll) {
+                    sourcesScroll.attach()
+                    onDispose { sourcesScroll.detach() }
+                }
+                Column(
+                    modifier = sourcesScroll.listModifier,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.org_sources_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = organizeSecondaryText(),
+                    )
+                    story.sourceLedgers.forEach { ledger ->
+                        SourceLedgerRow(ledger = ledger, onOpenSource = onOpenSource)
+                    }
                 }
             }
             OrganizeHubHairline()

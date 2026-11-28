@@ -61,6 +61,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,7 +100,7 @@ fun DedupHomeRoute(
     onOpenSource: (AppSource) -> Unit = {},
     /** hub 引导态类目卡点击：切到合并页 SCAN tab（embedded 模式由 OrganizeHomeRoute 注入 tab 切换）。 */
     onOpenScan: () -> Unit = {},
-    /** hub 存储叙事区「立即分析」手动入口（Agent 清理 M1：MainActivity 注入 preAnalysisScheduler.runNow）。 */
+    /** hub「空间去哪了」卡「立即分析」手动入口（Agent 清理 M1：MainActivity 注入 preAnalysisScheduler.runNow）。 */
     onAnalyzeNow: () -> Unit = {},
     /** 整理首页「全部类目 / 更多类目」出口（organize_categories 路由）。 */
     onOpenAllCategories: () -> Unit = {},
@@ -117,7 +118,8 @@ fun DedupHomeRoute(
     var showKeepRules by remember { mutableStateOf(false) }
     var detailGroupId by remember { mutableStateOf<String?>(null) }
     var previewIndex by remember { mutableStateOf<Int?>(null) }
-    var showDedupSheet by remember { mutableStateOf(false) }
+    // 去重配置弹层开关可保存：进程重建 / 配置变更后弹层原样恢复（仅在 Config 态渲染，见下方 config 判定）
+    var showDedupSheet by rememberSaveable { mutableStateOf(false) }
     // 扫描一开始（离开 Config 态）自动收起去重配置弹层：hub 已切到 Scanning 态
     LaunchedEffect(uiState is DedupUiState.Config) {
         if (uiState !is DedupUiState.Config) showDedupSheet = false
@@ -183,20 +185,16 @@ fun DedupHomeRoute(
         ) {
             when (val state = uiState) {
                 is DedupUiState.Config -> {
-                    // 看板流仅 Config 态订阅：Scanning/Results/Cleaned 态不再挂着
-                    // 全量 Room+MediaStore 合并聚合
-                    val board by viewModel.organizeBoard.collectAsState()
-                    val swipeMonths by viewModel.swipeMonths.collectAsState()
-                    val storageStory by viewModel.storageStory.collectAsState()
+                    // hub 数据流仅 Config 态订阅：Scanning/Results/Cleaned 态不再挂着
+                    // 全量 Room+MediaStore 合并聚合；五个切片同源于一次 items 发射，这里只收一条流
+                    val hub by viewModel.organizeHub.collectAsState()
                     val preAnalysisRanAt by viewModel.preAnalysisRanAt.collectAsState()
-                    val suggestions by viewModel.cleanupSuggestions.collectAsState()
-                    val quickTidyCover by viewModel.quickTidyCover.collectAsState()
                     DedupHubContent(
-                        board = board,
-                        suggestions = suggestions ?: CleanupSuggestions.EMPTY,
-                        swipeMonths = swipeMonths,
-                        quickTidyCover = quickTidyCover,
-                        storageStory = storageStory,
+                        board = hub.board,
+                        suggestions = hub.suggestions ?: CleanupSuggestions.EMPTY,
+                        swipeMonths = hub.swipeMonths,
+                        quickTidyCover = hub.quickTidyCover,
+                        storageStory = hub.story,
                         preAnalysisRanAt = preAnalysisRanAt,
                         onQuickTidy = onQuickTidy,
                         onOpenMonthReview = onOpenMonthReview,

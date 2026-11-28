@@ -166,7 +166,10 @@ private fun tileSubtitle(tile: OrganizeTile): String = when (tile) {
     }
 
     // 副文 = 其余类目的短名串联（专用文案 org_tile_more_sub）：真机上完整类目名串联
-    // 「文档与票据 · 低质量人像 · …」单行截断，改用可整行放下的短标签
+    // 「文档与票据 · 低质量人像 · …」单行截断，改用可整行放下的短标签。
+    // 短标签清单 = 六大类目中不在首页瓷贴里的那几个，即 OrganizeHubProjections.TILE_CATEGORIES
+    // 在 OrganizeCategory 全集里的补集（现为 文档 · 人像 · 模糊，由 OrganizeHubProjectionsTest 钉死）；
+    // TILE_CATEGORIES 增删时本键的五语文案必须同步改
     OrganizeTile.More -> stringResource(R.string.org_tile_more_sub)
 }
 

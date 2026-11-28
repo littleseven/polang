@@ -6,7 +6,7 @@ import java.util.Calendar
 
 /**
  * 月份桶（captureDate 本地时区聚合；month 取 1..12），供 hub「按月回顾」入口与建队过滤。
- * [coverUri] = 该月最新一张照片，供整理首页瓷贴封面。
+ * [coverUri] = 该月最新一张**非截图**照片，供整理首页「按月回顾」瓷贴封面（整月只有截图时为 null，见 [SwipeMonths.availableMonths]）。
  */
 data class SwipeMonth(
     val year: Int,

@@ -104,6 +104,17 @@ class OrganizeHubProjectionsTest {
     }
 
     @Test
+    fun `more tile short labels list exactly the categories without a home tile`() {
+        // 「更多类目」副文 org_tile_more_sub（文档 · 人像 · 模糊）= 六大类目中不在首页瓷贴里的那几个：
+        // TILE_CATEGORIES 的补集。TILE_CATEGORIES 增删时五语文案须同步，此测试钉死两端一致。
+        assertEquals(6, OrganizeCategory.entries.size)
+        assertEquals(
+            listOf(OrganizeCategory.DOCUMENTS, OrganizeCategory.LOW_QUALITY_PORTRAITS, OrganizeCategory.LOW_QUALITY_PHOTOS),
+            OrganizeCategory.entries - OrganizeHubProjections.TILE_CATEGORIES,
+        )
+    }
+
+    @Test
     fun `newest photo uri picks the latest capture date, ties by smallest uri, photos only`() {
         val items = listOf(
             item("older", captureDate = 100L),

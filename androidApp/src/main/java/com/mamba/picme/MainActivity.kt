@@ -270,6 +270,16 @@ class MainActivity : ComponentActivity() {
                         scope.launch { pagerState.scrollToPage(index) }
                     }
 
+                    // 打开整理类目详情页（organize_category/{category}）：Pager 内 hub 的类目卡出口与
+                    // 「全部类目」页的类目卡出口共用同一条导航，不各写一份
+                    val openOrganizeCategory: (OrganizeCategory) -> Unit = { category ->
+                        navController.navigate(
+                            Screen.OrganizeCategory.createRoute(category.name)
+                        ) {
+                            launchSingleTop = true
+                        }
+                    }
+
                     val personViewModel: PersonViewModel = viewModel(
                         factory = PersonViewModel.factory(
                             app.container.personRepository,
@@ -382,13 +392,7 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     },
-                                    onOpenCategory = { category ->
-                                        navController.navigate(
-                                            Screen.OrganizeCategory.createRoute(category.name)
-                                        ) {
-                                            launchSingleTop = true
-                                        }
-                                    },
+                                    onOpenCategory = openOrganizeCategory,
                                     // hub 来源账行（Agent 清理 M1 Task 7.5）：来源详情页路由
                                     onOpenSource = { source ->
                                         navController.navigate(
@@ -397,7 +401,7 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     },
-                                    // hub 存储叙事区「立即分析」（Agent 清理 M1）：调度器自身 scope 异步执行
+                                    // hub「空间去哪了」卡「立即分析」（Agent 清理 M1）：调度器自身 scope 异步执行
                                     onAnalyzeNow = {
                                         app.container.preAnalysisScheduler.runNowAsync(
                                             PreAnalysisScheduler.TRIGGER_MANUAL,
@@ -541,13 +545,7 @@ class MainActivity : ComponentActivity() {
                                 OrganizeCategoriesScreen(
                                     viewModel = dedupViewModel,
                                     onNavigateBack = { navController.popBackStack() },
-                                    onOpenCategory = { category ->
-                                        navController.navigate(
-                                            Screen.OrganizeCategory.createRoute(category.name)
-                                        ) {
-                                            launchSingleTop = true
-                                        }
-                                    },
+                                    onOpenCategory = openOrganizeCategory,
                                     // 「需先扫描」：回首页并预选扫描 Tab
                                     onOpenScan = {
                                         navController.popBackStack()

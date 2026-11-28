@@ -16,16 +16,20 @@ import com.mamba.picme.domain.dedup.DedupTrashManager
 import com.mamba.picme.domain.dedup.KeepPolicy
 import com.mamba.picme.domain.dedup.VersionRole
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
+import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeItem
 import com.mamba.picme.domain.organize.StorageStory
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -1005,7 +1009,7 @@ class DedupViewModelTest {
     }
 
     @Test
-    fun `storage story and board derive from one items emission`() = runTest {
+    fun `hub slices derive from one items emission collected exactly once`() = runTest {
         val now = System.currentTimeMillis()
         val staleScreenshot = item(
             uri = "content://media/2",
@@ -1031,8 +1035,14 @@ class DedupViewModelTest {
                 relativePath = "Movies/vid.mp4",
             ),
         )
+        // 上游采集计数：observeItems() 返回的流每被 collect 一次 +1（钉「单一 Room 订阅」）
+        var upstreamCollections = 0
+        val itemsFlow = flow {
+            upstreamCollections++
+            emit(items)
+        }
         val organizeRepository = mockk<OrganizeRepository> {
-            every { observeItems() } returns flowOf(items)
+            every { observeItems() } answers { itemsFlow }
             coEvery { backfillQualitySignals(any(), any()) } returns BackfillBatchResult(attempted = 0, written = 0)
         }
         val vm = viewModel(
@@ -1049,7 +1059,7 @@ class DedupViewModelTest {
         var boardCategoryCount = -1
         var ranAt = -1L
         val jobs = listOf(
-            launch { vm.storageStory.collect { value -> story = value } },
+            launch { vm.organizeHub.collect { value -> story = value.story } },
             launch { vm.organizeBoard.collect { value -> boardCategoryCount = value.categories.size } },
             launch { vm.preAnalysisRanAt.collect { value -> ranAt = value } },
         )
@@ -1068,12 +1078,28 @@ class DedupViewModelTest {
         })
         // board 恒 6 卡口径不变（合并派生不改变看板语义）
         assertEquals(6, boardCategoryCount)
-        // 上次分析落点直通（DataStore 流 → hub 新鲜度行）
+        // 上次分析落点直通（DataStore 流 → 空间卡新鲜度行）
         assertEquals(123L, ranAt)
+
+        val hub = vm.organizeHub.value
+        // 清理建议只收冗余：过期截图一行计入 Hero（相机照片 / 视频不进建议）
+        val suggestions = hub.suggestions!!
+        assertEquals(listOf(CleanupSuggestionKind.STALE_SCREENSHOT), suggestions.rows.map { row -> row.kind })
+        assertEquals(50L, suggestions.totalBytes)
+        // 滑动整理封面兜底 = 最新一张非截图照片（截图不当候选）
+        assertEquals("content://media/1", hub.quickTidyCover)
+        // 按月回顾月份（新→旧）：本月有封面；400 天前那个月只有截图 → 计入但无封面
+        val months = hub.swipeMonths
+        assertEquals(2, months.size)
+        assertEquals("content://media/1", months.first().coverUri)
+        assertNull(months.last().coverUri)
+        // 切片读多少次（hub 流 + 看板切片 + 落点流）都只有一次上游采集、一次 observeItems() 调用
+        assertEquals(1, upstreamCollections)
+        verify(exactly = 1) { organizeRepository.observeItems() }
     }
 
     @Test
-    fun `storage story stays null before first emission`() = runTest {
+    fun `hub stays EMPTY before first emission and an empty library yields an all zero story`() = runTest {
         val vm = viewModel(
             session = FakeSession(),
             settingsRepository = mockk {
@@ -1082,13 +1108,39 @@ class DedupViewModelTest {
             scope = backgroundScope,
             ioDispatcher = StandardTestDispatcher(testScheduler),
         )
-        val job = launch { vm.storageStory.collect { } }
+        // 未订阅：stateIn 初值（hub 未加载态）
+        assertEquals(OrganizeHubData.EMPTY, vm.organizeHub.value)
+        val job = launch { vm.organizeHub.collect { } }
         settle()
         // 空媒体库：items 空列表也是一次发射，story 非空但全零口径（0 张库的诚实叙事）
-        assertNotNull(vm.storageStory.value)
-        assertEquals(0L, vm.storageStory.value?.totalBytes)
-        assertEquals(0, vm.storageStory.value?.staleScreenshotCount)
+        val hub = vm.organizeHub.value
+        assertNotNull(hub.story)
+        assertEquals(0L, hub.story?.totalBytes)
+        assertEquals(0, hub.story?.staleScreenshotCount)
+        assertEquals(CleanupSuggestions.EMPTY, hub.suggestions)
+        assertNull(hub.quickTidyCover)
+        assertTrue(hub.swipeMonths.isEmpty())
         assertEquals(0L, vm.preAnalysisRanAt.value)
+        job.cancel()
+    }
+
+    @Test
+    fun `hub projection failure degrades to EMPTY instead of crashing`() = runTest {
+        val organizeRepository = mockk<OrganizeRepository> {
+            every { observeItems() } returns flow<List<OrganizeItem>> { throw IllegalStateException("projection boom") }
+            coEvery { backfillQualitySignals(any(), any()) } returns BackfillBatchResult(attempted = 0, written = 0)
+        }
+        val vm = viewModel(
+            session = FakeSession(),
+            organizeRepository = organizeRepository,
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        val job = launch { vm.organizeHub.collect { } }
+        settle()
+
+        // 投影抛错：hub 降级为未加载态（Hero / 建议 / 瓷贴 / 空间卡不渲染），异常不冒泡到 scope
+        assertEquals(OrganizeHubData.EMPTY, vm.organizeHub.value)
         job.cancel()
     }
 

@@ -70,7 +70,7 @@ fun OrganizeHomeRoute(
     onOpenCategory: (OrganizeCategory) -> Unit,
     /** hub 来源账行点击（Agent 清理 M1 Task 7.5，透传 DedupHomeRoute → organize_source 路由）。 */
     onOpenSource: (AppSource) -> Unit = {},
-    /** hub 存储叙事区「立即分析」手动入口（Agent 清理 M1，透传 DedupHomeRoute）。 */
+    /** hub「空间去哪了」卡「立即分析」手动入口（Agent 清理 M1，透传 DedupHomeRoute）。 */
     onAnalyzeNow: () -> Unit = {},
     /** 整理首页「全部类目 / 更多类目」出口（organize_categories 路由，透传 DedupHomeRoute）。 */
     onOpenAllCategories: () -> Unit = {},

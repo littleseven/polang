@@ -62,7 +62,7 @@ private class ServiceCompletionMemory {
  *   只在进页与扫描起止时取一次，不轮询。Service 接管期间作废旧的本地读数（那是扫描前口径）。
  * - 扫描结束 Service 流落回 null 的瞬间本地读数尚未到达：先顶上最近一次 Service 值——
  *   状态带不闪没，也不闪回扫描前的旧百分比；本地读数到了再切换。
- * - 读库的取消异常照常上抛（不吞），真实失败记日志并按「不渲染」降级。
+ * - 读库的取消异常与 Error 照常上抛（不吞），真实失败记日志并按「不渲染」降级。
  */
 @Composable
 private fun rememberIndexReadiness(): IndexReadiness? {
@@ -89,11 +89,11 @@ private fun rememberIndexReadiness(): IndexReadiness? {
     }
 }
 
-/** 本地读库构造完成度；取消异常上抛，真实失败记日志返回 null。 */
+/** 本地读库构造完成度；取消异常与 Error（OOM / 栈溢出等不该被降级吞掉的严重错误）上抛，真实失败记日志返回 null。 */
 private suspend fun readLocalCompletion(context: Context): LibraryCompletion? =
     runCatching { TagScanOrchestrator.getDbStats(AppDatabase.getDatabase(context)) }
         .onFailure { error ->
-            if (error is CancellationException) throw error
+            if (error is CancellationException || error is Error) throw error
             Logger.w(TAG, "index readiness stats failed", error)
         }
         .getOrNull()

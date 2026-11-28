@@ -98,9 +98,12 @@ object OrganizeHubProjections {
         ?.uri
 
     /**
-     * 「滑动整理」瓷贴封面：滑动队列的「废片」桶——低质量照片（模糊）卡、其次低质量人像卡——
-     * 的首张预览 uri；两类都没有预览 → null（调用方回退 [newestPhotoUri]）。
-     * 真正的队列头需整套分类，P1 不做；取「废片」桶的预览已比「最新一张照片」更贴近滑动整理的实际内容。
+     * 「滑动整理」瓷贴封面：低质量照片（模糊）卡、其次低质量人像卡的首张预览 uri；两类都没有预览 → null
+     * （调用方回退 [newestPhotoUri]）。
+     * 这是滑动队列内容的**近似**，不是队列头：真实队列（`SwipeQueueBuilder`）按桶顺序出队——截图桶排最前，
+     * 其次才是模糊 / 低质人像桶，且废片桶只收 HIGH/MEDIUM 且非 protected 项；而类目卡的 [CategoryBoard.previewUris]
+     * 是该类目按 uri 排序的前 4 张，可能含受保护 / 低置信项。取低质量类目预览只为比「最新一张照片」
+     * 更贴近滑动整理的实际内容，真正的队列头需整套建队，不在本投影内做。
      */
     fun quickTidyCoverOf(board: OrganizeBoard): String? =
         QUICK_TIDY_COVER_CATEGORIES.firstNotNullOfOrNull { category ->
