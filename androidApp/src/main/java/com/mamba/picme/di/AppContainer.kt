@@ -1382,16 +1382,23 @@ class AppContainerImpl(
     override val localHandleLookup: HandleLookup get() = localHandleStore
 
     override val openUiPhotoResolver: OpenUiPhotoResolver by lazy {
-        OpenUiPhotoResolver { photoId ->
-            // repository.getMediaById 双通道：Room 正 id 直查 DAO；未索引系统媒体的负
-            // synthetic id（-(mediaStoreId*10+typeSalt)，扫描快照持有此类 id）经 allMedia
-            // 合并流反查——2026-10-25 真机事故：直查 DAO 恒 null → Image 永久占位
-            repository.getMediaById(photoId)?.let { asset ->
-                OpenUiPhoto(
-                    uri = asset.uri,
-                    faceFocusY = asset.faceFocusY,
-                    aspectRatio = queryMediaAspectRatio(asset.uri),
-                )
+        object : OpenUiPhotoResolver {
+            // 已删 uri 累积集透传：OpenUI 卡 PhotoGrid / 翻页全集预解析据此失效剔除
+            // （2026-11-28 chat 预览删除后卡内缩略图黑洞修复）
+            override val deletedMediaUris: StateFlow<Set<String>>
+                get() = repository.deletedMediaUris
+
+            override suspend fun resolve(photoId: Long): OpenUiPhoto? {
+                // repository.getMediaById 双通道：Room 正 id 直查 DAO；未索引系统媒体的负
+                // synthetic id（-(mediaStoreId*10+typeSalt)，扫描快照持有此类 id）经 allMedia
+                // 合并流反查——2026-10-25 真机事故：直查 DAO 恒 null → Image 永久占位
+                return repository.getMediaById(photoId)?.let { asset ->
+                    OpenUiPhoto(
+                        uri = asset.uri,
+                        faceFocusY = asset.faceFocusY,
+                        aspectRatio = queryMediaAspectRatio(asset.uri),
+                    )
+                }
             }
         }
     }

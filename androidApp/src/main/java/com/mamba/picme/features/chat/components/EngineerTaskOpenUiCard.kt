@@ -40,6 +40,7 @@ import com.mamba.picme.domain.chat.openui.OpenUiValue
 import com.mamba.picme.domain.chat.taskcenter.EngineerTaskProgram
 import com.mamba.picme.domain.chat.taskcenter.EngineerTaskTexts
 import com.mamba.picme.features.chat.openui.OpenUiNodeRenderer
+import com.mamba.picme.features.chat.openui.OpenUiPhoto
 import com.mamba.picme.features.chat.openui.OpenUiPhotoResolver
 
 /**
@@ -166,7 +167,9 @@ private fun noOpTaskTools(): OpenUiToolResolver = OpenUiToolResolver { name, _ -
 }
 
 /** 任务卡程序无 Image(photo)——解析器恒 null（防御性，不触达）。 */
-private fun noOpPhotoResolver(): OpenUiPhotoResolver = OpenUiPhotoResolver { null }
+private fun noOpPhotoResolver(): OpenUiPhotoResolver = object : OpenUiPhotoResolver {
+    override suspend fun resolve(photoId: Long): OpenUiPhoto? = null
+}
 
 /**
  * 任务卡全屏查看器（复刻 H2 全屏 WebView 查看器交互）：标题 + 同一展开程序可滚动

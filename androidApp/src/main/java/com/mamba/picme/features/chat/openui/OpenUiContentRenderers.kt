@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -1918,8 +1919,10 @@ private val PHOTO_GRID_GAP = 2.dp
 /**
  * PhotoGrid：方形照片网格固化件——cell 恒 1:1 Crop + 人脸聚焦 + 2dp 密缝，整网格
  * 12dp 圆角；photos 相册投影 id 数组端侧批量解析（[PRIVACY] uri 不出端），点击
- * OpenPhoto 大图（Image 同口径）；解析中/失败格落 surfaceVariant 同形占位，不炸整卡；
- * 末行缺格补空位保持列对齐（Grid 同口径）。
+ * OpenPhoto 大图（Image 同口径）；首批渐进加载中的未解析格落 surfaceVariant 同形
+ * 占位（不炸整卡），加载结束仍未解析（已删除/未索引）的死格剔除重排；运行期经
+ * [OpenUiPhotoResolver.deletedMediaUris] 删除集失效——已删 uri 格即时剔除不留黑洞
+ * （2026-11-28 chat 预览删除后缩略图黑洞修复）；末行缺格补空位保持列对齐（Grid 同口径）。
  */
 @Composable
 private fun OpenUiContentPhotoGrid(
@@ -1936,21 +1939,32 @@ private fun OpenUiContentPhotoGrid(
         return
     }
     val columns = ((node.props["columns"] as? OpenUiValue.Num)?.v?.toInt() ?: 3).coerceIn(2, 4)
-    val resolved by produceState<Map<Long, OpenUiPhoto>>(initialValue = emptyMap(), ids) {
-        photoResolver.resolveAllProgressively(ids) { id, photo ->
-            value = value + (id to photo)
-        }
+    // 删除失效（2026-11-28 缩略图黑洞修复）：已删 uri 累积集驱动死格剔除——chat 预览
+    // 上滑删除等通路成功后，静态 program id 列表里的死 uri 不再渲染成占位黑洞
+    val deletedUris by produceState<Set<String>>(initialValue = emptySet(), photoResolver) {
+        photoResolver.deletedMediaUris.collect { value = it }
     }
+    val resolved = remember(ids) { mutableStateOf<Map<Long, OpenUiPhoto>>(emptyMap()) }
+    var resolveDone by remember(ids) { mutableStateOf(false) }
+    LaunchedEffect(ids) {
+        resolveDone = false
+        photoResolver.resolveAllProgressively(ids) { id, photo ->
+            resolved.value = resolved.value + (id to photo)
+        }
+        resolveDone = true
+    }
+    val resolvedMap by resolved
+    val displayIds = filterLiveGridIds(ids, resolvedMap, deletedUris, resolveDone)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(OpenUiCardTokens.imageCornerRadius)),
         verticalArrangement = Arrangement.spacedBy(PHOTO_GRID_GAP),
     ) {
-        ids.chunked(columns).forEach { rowIds ->
+        displayIds.chunked(columns).forEach { rowIds ->
             Row(horizontalArrangement = Arrangement.spacedBy(PHOTO_GRID_GAP)) {
                 rowIds.forEach { id ->
-                    val photo = resolved[id]
+                    val photo = resolvedMap[id]
                     val frame = Modifier
                         .weight(1f)
                         .aspectRatio(1f)
@@ -1972,7 +1986,8 @@ private fun OpenUiContentPhotoGrid(
                                         OpenUiAction(
                                             OpenUiContract.Actions.OPEN_PHOTO,
                                             run {
-                                                val allUris = ids.mapNotNull { gid -> resolved[gid]?.uri }
+                                                val allUris = displayIds
+                                                    .mapNotNull { gid -> resolvedMap[gid]?.uri }
                                                 (listOf(photo.uri) + (allUris - photo.uri)).map { uri ->
                                                     OpenUiValue.Str(uri)
                                                 }

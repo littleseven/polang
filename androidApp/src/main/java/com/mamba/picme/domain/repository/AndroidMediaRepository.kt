@@ -1,6 +1,7 @@
 package com.mamba.picme.domain.repository
 
 import android.content.IntentSender
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Android 侧 [MediaRepository] 扩展接口。
@@ -23,4 +24,12 @@ interface AndroidMediaRepository : MediaRepository {
 
     /** 记录媒体在查看器被打开（整理中心 v2 价值保护「用户互动」信号）。 */
     suspend fun markMediaViewed(uri: String)
+
+    /**
+     * 本进程内已成功删除（回收站 Trashed / 永久删除）的媒体 uri 累积集（单调只增）。
+     * 供持有静态 uri 快照的消费方（OpenUI 卡 PhotoGrid / 翻页全集预解析）失效剔除——
+     * 2026-11-28：chat 预览上滑删除后卡内缩略图黑洞（Coil 缓存被清、uri 已回收，
+     * 静态快照不失效）的根因修复接缝。
+     */
+    val deletedMediaUris: StateFlow<Set<String>>
 }

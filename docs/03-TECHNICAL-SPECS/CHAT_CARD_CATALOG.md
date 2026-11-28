@@ -1171,7 +1171,15 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   同病灶收口；②流式预览客户端预算——OpenUiStreamingCard 逐帧前缀重解析加
   `PREVIEW_PARSE_BUDGET_CHARS=24k` 字符预算，超限停帧解析、清旧帧落既有 indeterminate
   占位、等终结 Message 落库后正式卡接管（此前仅 server 侧 48 字符/80ms 发帧节流，
-  客户端每帧全量重解析无预算，低端机大程序开销不可控）。
+  客户端每帧全量重解析无预算，低端机大程序开销不可控）。③删除失效（2026-11-28，
+  fix/openui-grid-deleted-photo）：chat 预览上滑删除后 OpenUI 卡缩略图黑洞——
+  PhotoGrid id 列表来自 program 静态 props、produceState 一次性解析 uri 快照，
+  删除事件不失效 + Coil 缓存被清 → 死 uri 渲染成空格；修复 = 仓库级
+  `deletedMediaUris` 删除集流（回收站 Trashed `removeTrashedFromLocalCache` 与
+  永久删除 `deleteMediaByIds` 成功双通道汇入，沿用 swipeTrashedUris 删除集过滤
+  惯例）经 `OpenUiPhotoResolver` 非抽象成员透传，PhotoGrid 剔除死格重排（首批
+  渐进加载中未解析格仍落占位、加载结束未解析死格同样剔除，不再永久占位）+
+  卡 host 翻页全集预解析过滤已删 uri（防翻页黑色页面）。
 - **渲染（iOS，2026-11-12 云端回合批次落地）**：ChatView TYPE_OPENUI_CARD → `OpenUiCardView`
   （iosMain `IosOpenUiCardController` 组合 session prepare/local_handle 三 fragment 投影/
   viewState 恢复/动作链串行 dispatch——引擎动作即时执行，OpenUrl/OpenPhoto/ToAssistant/

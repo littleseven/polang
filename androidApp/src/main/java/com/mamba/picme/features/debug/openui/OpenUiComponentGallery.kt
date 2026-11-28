@@ -21,6 +21,7 @@ import com.mamba.picme.domain.chat.openui.OpenUiSession
 import com.mamba.picme.domain.chat.openui.OpenUiToolNotFoundException
 import com.mamba.picme.domain.chat.openui.OpenUiToolResolver
 import com.mamba.picme.features.chat.openui.OpenUiCardHost
+import com.mamba.picme.features.chat.openui.OpenUiPhoto
 import com.mamba.picme.features.chat.openui.OpenUiPhotoResolver
 
 /**
@@ -419,7 +420,9 @@ private val galleryHandleLookup = object : HandleLookup {
 }
 
 /** 照片解析 stub：演示程序不用 photo 通道（Image 全走 https src），恒 null 落占位。 */
-private val galleryPhotoResolver = OpenUiPhotoResolver { null }
+private val galleryPhotoResolver = object : OpenUiPhotoResolver {
+    override suspend fun resolve(photoId: Long): OpenUiPhoto? = null
+}
 
 /** 单组件卡：组件名 + prepare 错误标记（✗ 降级 / ⚠ 非致命错误数+明细）+ 真实路径渲染。 */
 @Composable

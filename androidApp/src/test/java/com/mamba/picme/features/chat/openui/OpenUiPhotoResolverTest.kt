@@ -14,9 +14,11 @@ class OpenUiPhotoResolverTest {
 
     @Test
     fun `awaits children before aggregating`() = runTest {
-        val resolver = OpenUiPhotoResolver { photoId ->
-            delay(10)
-            OpenUiPhoto(uri = "content://media/$photoId", faceFocusY = null)
+        val resolver = object : OpenUiPhotoResolver {
+            override suspend fun resolve(photoId: Long): OpenUiPhoto? {
+                delay(10)
+                return OpenUiPhoto(uri = "content://media/$photoId", faceFocusY = null)
+            }
         }
         val uris = resolver.resolveAllUrisInOrder((1L..139L).toList())
         assertEquals(139, uris.size)
@@ -24,9 +26,11 @@ class OpenUiPhotoResolverTest {
 
     @Test
     fun `keeps input order regardless of completion order and skips unresolved`() = runTest {
-        val resolver = OpenUiPhotoResolver { photoId ->
-            delay(if (photoId == 1L) 50 else 5)
-            if (photoId == 2L) null else OpenUiPhoto(uri = "content://media/$photoId", faceFocusY = null)
+        val resolver = object : OpenUiPhotoResolver {
+            override suspend fun resolve(photoId: Long): OpenUiPhoto? {
+                delay(if (photoId == 1L) 50 else 5)
+                return if (photoId == 2L) null else OpenUiPhoto(uri = "content://media/$photoId", faceFocusY = null)
+            }
         }
         val uris = resolver.resolveAllUrisInOrder(listOf(1L, 2L, 3L))
         assertEquals(listOf("content://media/1", "content://media/3"), uris)
