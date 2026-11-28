@@ -444,20 +444,13 @@
 
     <!-- Organize hub（Pager 页 1 Config 态整理中心） -->
     <string name="org_title">Organiser</string>
-    <string name="org_hero_label">Espace récupérable estimé</string>
-    <plurals name="org_hero_across">
-        <item quantity="one">Sur %1$d catégorie</item>
-        <item quantity="other">Sur %1$d catégories</item>
-    </plurals>
     <string name="org_quick_tidy">Glisser pour trier</string>
-    <string name="org_categories">Catégories</string>
     <string name="org_cat_duplicates">Doublons et similaires</string>
     <string name="org_cat_blurry">Floues et de basse qualité</string>
     <string name="org_cat_portraits">Portraits de basse qualité</string>
     <string name="org_cat_documents">Documents et reçus</string>
     <string name="org_cat_screen_content">Captures et enregistrements</string>
     <string name="org_cat_large_files">Fichiers volumineux</string>
-    <string name="org_hero_review">%1$d de plus à vérifier</string>
     <string name="org_needs_scan">Analyse requise</string>
     <string name="org_confidence_high">%1$d fiables</string>
     <string name="org_confidence_review">%1$d à vérifier</string>
@@ -487,11 +480,8 @@
     <string name="org_protect_sensitive_screenshot">Capture d\'écran sensible</string>
 
     <!-- Storage story (section récit de stockage, Agent cleanup M1) -->
-    <string name="org_story_ledger">Photos %1$s · Vidéos %2$s · Captures %3$s</string>
-    <string name="org_story_stale_screenshots">%1$d captures de plus d\'un an · %2$s</string>
     <string name="org_story_last_analysis">Dernière analyse : %1$s</string>
     <string name="org_story_analyze_now">Analyser</string>
-    <string name="org_story_app_noise">Médias d\'apps de chat et réseaux · %1$s</string>
     <string name="org_source_camera">Appareil photo</string>
     <string name="org_source_wechat">WeChat</string>
     <string name="org_source_qq">QQ</string>

@@ -441,19 +441,13 @@
 
     <!-- Organize hub（Pager 页 1 Config 态整理中心） -->
     <string name="org_title">整理</string>
-    <string name="org_hero_label">预计可释放</string>
-    <plurals name="org_hero_across">
-        <item quantity="other">覆盖 %1$d 个类目</item>
-    </plurals>
     <string name="org_quick_tidy">滑动整理</string>
-    <string name="org_categories">类目</string>
     <string name="org_cat_duplicates">重复与相似照片</string>
     <string name="org_cat_blurry">模糊与低质量</string>
     <string name="org_cat_portraits">低质量人像</string>
     <string name="org_cat_documents">文档与票据</string>
     <string name="org_cat_screen_content">截图与录屏</string>
     <string name="org_cat_large_files">大文件</string>
-    <string name="org_hero_review">另有 %1$d 张待确认</string>
     <string name="org_needs_scan">需先扫描 · 点击前往</string>
     <string name="org_confidence_high">%1$d 高置信</string>
     <string name="org_confidence_review">%1$d 待确认</string>
@@ -483,11 +477,8 @@
     <string name="org_protect_sensitive_screenshot">敏感截图</string>
 
     <!-- Storage story（存储叙事区，Agent 清理 M1） -->
-    <string name="org_story_ledger">照片 %1$s · 视频 %2$s · 截图 %3$s</string>
-    <string name="org_story_stale_screenshots">%1$d 张一年前截图 · %2$s</string>
     <string name="org_story_last_analysis">上次分析：%1$s</string>
     <string name="org_story_analyze_now">立即分析</string>
-    <string name="org_story_app_noise">聊天与社交 App 转存 · %1$s</string>
     <string name="org_source_camera">相机</string>
     <string name="org_source_wechat">微信</string>
     <string name="org_source_qq">QQ</string>
