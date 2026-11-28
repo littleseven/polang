@@ -54,17 +54,22 @@ final class OpenUiFollowupBarRenderTest: XCTestCase {
     // MARK: 2. 渲染注册（case 分支命中）
 
     /// 经通用入口渲染：宽 = 约束宽（每条全宽 fill），高 ≫ 未知组件占位
-    /// （3 行 ≈ 3×(12+17+12) + 2×8 ≈ 139，占位块仅 ~44）。
+    /// （3 行 ≈ 3×(12+17+12) + 2×8 ≈ 139；占位块 ~44，占位提示串本地化折行时 ~59）。
+    /// 主断言取绝对下界 110（与 locale 无关）；占位 A/B 比值仅作辅助——占位提示串
+    /// （openui.unknown_component_hint）在 FR/ES 等语言下折行会抬高占位高度，单靠比值会假红（review Minor #4）。
     func testRendererHitsFollowupBarBranchWithThreeFullWidthRows() async throws {
         let root = try await parseRoot(Self.goldenProgram)
         let proposal = CGSize(width: 320, height: 10_000)
         let size = UIHostingController(rootView: OpenUiNodeRenderer(node: root, ctx: makeContext()))
             .sizeThatFits(in: proposal)
         XCTAssertEqual(size.width, proposal.width, accuracy: 0.5, "每条选项须全宽 fill（spec §2）")
+        XCTAssertGreaterThan(size.height, 110,
+                             "FollowupBar 分支未命中或行高/padding 偏离 spec §2（14/12、gap 8）：3 行应 ≥ 3×~41，实际 \(size.height)")
         let placeholder = UIHostingController(rootView: OpenUiUnknownComponentPlaceholder(typeName: "FollowupBar"))
             .sizeThatFits(in: proposal)
-        XCTAssertGreaterThan(size.height, placeholder.height * 2.5,
-                             "FollowupBar 分支未命中或行高/padding 偏离 spec §2（14/12、gap 8）：\(size) vs 占位 \(placeholder)")
+        // 辅助断言：case 缺失时 size == 占位（比值 1.0）；真实 3 行条在任何语言下 ≥ 2.3（阈值取 2.0 留余量）
+        XCTAssertGreaterThan(size.height, placeholder.height * 2.0,
+                             "（辅助）FollowupBar 分支未命中：\(size) vs 占位 \(placeholder)")
         XCTAssertLessThan(size.height, 200, "3 行选项条高度应在 ~139 量级，实际 \(size.height)")
     }
 
