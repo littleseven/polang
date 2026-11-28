@@ -62,11 +62,31 @@ class StorageStoryTest {
         val story = StorageStory.of(items, emptyBoard(), now = NOW)
         assertEquals(730L, story.screenshotBytes)
         assertEquals(30L, story.screenshotPhotoBytes)
-        // 空间卡三段互斥：照片（不含截图）/ 视频（不含录屏）/ 截图（含录屏），三段之和 = 已用
-        val photoPart = story.photoBytes - story.screenshotPhotoBytes
-        val videoPart = story.videoBytes - (story.screenshotBytes - story.screenshotPhotoBytes)
-        assertEquals(listOf(100L, 900L, 730L), listOf(photoPart, videoPart, story.screenshotBytes))
-        assertEquals(story.totalBytes, photoPart + videoPart + story.screenshotBytes)
+        // 空间卡三段互斥（领域层单一口径）：照片（不含截图）/ 视频（不含录屏）/ 截图（含录屏），
+        // 各段 ≥ 0，三段之和 = 已用；截图不被照片段重复计入
+        assertEquals(100L, story.photoPartBytes)
+        assertEquals(900L, story.videoPartBytes)
+        assertEquals(730L, story.screenshotPartBytes)
+        assertEquals(story.totalBytes, story.photoPartBytes + story.videoPartBytes + story.screenshotPartBytes)
+    }
+
+    @Test
+    fun `exclusive parts clamp to zero when screenshot bytes exceed their media kind`() {
+        // 数据异常兜底：截图照片字节超过全部照片字节（或录屏超过全部视频）时不出负权重
+        val story = StorageStory(
+            totalBytes = 100L,
+            photoBytes = 10L,
+            videoBytes = 0L,
+            screenshotBytes = 50L,
+            screenshotPhotoBytes = 30L,
+            staleScreenshotCount = 0,
+            staleScreenshotBytes = 0L,
+            sourceLedgers = emptyList(),
+            reclaimBytes = 0L,
+        )
+        assertEquals(0L, story.photoPartBytes)
+        assertEquals(0L, story.videoPartBytes)
+        assertEquals(50L, story.screenshotPartBytes)
     }
 
     @Test

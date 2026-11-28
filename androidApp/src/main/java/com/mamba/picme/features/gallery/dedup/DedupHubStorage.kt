@@ -54,31 +54,14 @@ private val STORAGE_BAR_HEIGHT = 10.dp
 private val STORAGE_BAR_CORNER = 5.dp
 private val LEGEND_DOT_SIZE = 6.dp
 
-/**
- * 空间卡三段互斥账目（字节非负）：照片（不含截图）/ 视频（不含录屏）/ 截图（含录屏），三段之和 = 已用。
- * [StorageStory] 的 photoBytes / videoBytes / screenshotBytes 是各自的总账，截图 ⊂ 照片 ∪ 视频，
- * 直接拿三者堆叠会把截图重复计入。
- */
-private data class StorageParts(val photo: Long, val video: Long, val screenshot: Long)
-
 /** 堆叠条的一段 / 图例的一项：颜色 + 文案 + 字节。 */
 private data class StorageSegment(val color: Color, val labelRes: Int, val bytes: Long)
 
-/** 从 [StorageStory] 划出互斥三段，各段下限 0（数据异常时不出负权重）。 */
-private fun storagePartsOf(story: StorageStory): StorageParts {
-    val screenshotRecordingBytes = story.screenshotBytes - story.screenshotPhotoBytes
-    return StorageParts(
-        photo = (story.photoBytes - story.screenshotPhotoBytes).coerceAtLeast(0L),
-        video = (story.videoBytes - screenshotRecordingBytes).coerceAtLeast(0L),
-        screenshot = story.screenshotBytes.coerceAtLeast(0L),
-    )
-}
-
-/** 堆叠条与图例共用的三段清单；字节为 0 的段不出。 */
-private fun storageSegmentsOf(parts: StorageParts): List<StorageSegment> = listOf(
-    StorageSegment(OrganizeDataColors.photo, R.string.org_kind_photo, parts.photo),
-    StorageSegment(OrganizeDataColors.video, R.string.org_kind_video, parts.video),
-    StorageSegment(OrganizeDataColors.screenshot, R.string.org_source_screenshots, parts.screenshot),
+/** 堆叠条与图例共用的三段清单：取 [StorageStory] 的互斥三段（口径归领域层），字节为 0 的段不出。 */
+private fun storageSegmentsOf(story: StorageStory): List<StorageSegment> = listOf(
+    StorageSegment(OrganizeDataColors.photo, R.string.org_kind_photo, story.photoPartBytes),
+    StorageSegment(OrganizeDataColors.video, R.string.org_kind_video, story.videoPartBytes),
+    StorageSegment(OrganizeDataColors.screenshot, R.string.org_source_screenshots, story.screenshotPartBytes),
 ).filter { segment -> segment.bytes > 0L }
 
 /**
@@ -96,7 +79,7 @@ internal fun OrganizeStorageSection(
     onAnalyzeNow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val segments = storageSegmentsOf(storagePartsOf(story))
+    val segments = storageSegmentsOf(story)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap),
@@ -116,9 +99,12 @@ internal fun OrganizeStorageSection(
             contentPadding = OrganizeHubTokens.cardPadding,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StorageBar(segments)
-            StorageLegend(segments)
-            OrganizeHubHairline()
+            // 三段全为 0（所有尺寸未知）：堆叠条与图例整体不出，不留空条 + 分隔线
+            if (segments.isNotEmpty()) {
+                StorageBar(segments)
+                StorageLegend(segments)
+                OrganizeHubHairline()
+            }
             StorageSources(story = story, onOpenSource = onOpenSource)
             SourcesToggle(story = story, sourcesExpanded = sourcesExpanded, onToggleSources = onToggleSources)
             if (sourcesExpanded) {
@@ -140,6 +126,7 @@ internal fun OrganizeStorageSection(
 /** 堆叠条：互斥三段按字节占比分段（占比为 0 的段不在清单里，自然不出）。 */
 @Composable
 private fun StorageBar(segments: List<StorageSegment>) {
+    // 清单内每段字节 > 0 → 总和 > 0，shares 与 segments 同序同长，无需再判 0 占比
     val shares = OrganizeHubProjections.sharesOf(segments.map { segment -> segment.bytes })
     Row(
         modifier = Modifier
@@ -148,16 +135,13 @@ private fun StorageBar(segments: List<StorageSegment>) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         segments.forEachIndexed { index, segment ->
-            val share = shares.getOrNull(index) ?: 0f
-            if (share > 0f) {
-                Box(
-                    modifier = Modifier
-                        .weight(share)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(STORAGE_BAR_CORNER))
-                        .background(segment.color),
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .weight(shares[index])
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(STORAGE_BAR_CORNER))
+                    .background(segment.color),
+            )
         }
     }
 }

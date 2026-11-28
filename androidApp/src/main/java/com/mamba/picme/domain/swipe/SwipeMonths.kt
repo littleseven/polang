@@ -1,5 +1,6 @@
 package com.mamba.picme.domain.swipe
 
+import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeItem
 import java.util.Calendar
 
@@ -18,7 +19,8 @@ object SwipeMonths {
 
     /**
      * 可用月份（与建队同口径只统计非视频媒体），新→旧；封面 = 该月拍摄时间最新的一张——
-     * 拍摄时间戳（毫秒）完全相同时按 uri 定序（字典序最大者胜），不是按「日」粒度。
+     * 并列口径与 [OrganizeHubProjections.newestPhotoUri] 同源（拍摄时间戳完全相同取 uri 字典序最小者），
+     * 不是按「日」粒度。
      */
     fun availableMonths(items: List<OrganizeItem>): List<SwipeMonth> {
         val cal = Calendar.getInstance()
@@ -33,9 +35,7 @@ object SwipeMonths {
                     year = yearMonth / 100,
                     month = yearMonth % 100,
                     count = members.size,
-                    coverUri = members.maxWithOrNull(
-                        compareBy({ photo -> photo.captureDate }, { photo -> photo.uri }),
-                    )?.uri,
+                    coverUri = OrganizeHubProjections.newestPhotoUri(members),
                 )
             }
             .sortedWith(compareByDescending<SwipeMonth> { month -> month.year }

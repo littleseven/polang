@@ -79,8 +79,9 @@ class SwipeMonthsTest {
             item("tie-a", sameInstant),
             item("earlier", msOf(2026, 11, 3)),
         )
-        // 拍摄时间戳（毫秒）完全相同 → uri 字典序最大者当封面；日期不同仍以日期优先
-        assertEquals("content://media/external/tie-b", SwipeMonths.availableMonths(items).single().coverUri)
+        // 拍摄时间戳（毫秒）完全相同 → uri 字典序最小者当封面（与 OrganizeHubProjections.newestPhotoUri
+        // 同一口径，滑动整理封面与月份封面并列时取到同一张）；日期不同仍以日期优先
+        assertEquals("content://media/external/tie-a", SwipeMonths.availableMonths(items).single().coverUri)
     }
 
     @Test
