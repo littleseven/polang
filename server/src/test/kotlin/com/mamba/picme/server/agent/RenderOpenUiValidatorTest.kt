@@ -797,7 +797,7 @@ root = Card([Image(photos[0].id, 1.5, "http://insecure.example.com/a.png")])""",
     @Test
     fun `follow-up golden example passes validation and lint`() {
         // 对话形态收尾追问选项条：Column([Markdown, FollowupBar(3×@ToAssistant Button)])——
-        // 3 项过 2b 区间硬校验（≤3 项/仅 @ToAssistant/标签 ≤12 字）；FollowupBar 区间不计入
+        // 3 项过 2b 区间硬校验（≤3 项/仅 @ToAssistant/标签宽度 ≤12 汉字位）；FollowupBar 区间不计入
         // 「一卡 Button ≤3」lint（解耦后卡内 0 个 Button，不警告），同源钉住防规则与校验器脱节
         assertNull(RenderOpenUiValidator.validateToError(OpenUiPromptAssets.GOLDEN_FOLLOWUP_PROGRAM))
         assertTrue(
@@ -1210,11 +1210,49 @@ root = Card([Image(photos[0].id, 1.5, "http://insecure.example.com/a.png")])""",
     }
 
     @Test
-    fun `followup bar label at twelve chars passes and only the label is length checked`() {
-        val label = "把上周照片按场景分组整理" // 12 字 = 上限
+    fun `followup bar label at twelve cjk chars passes and only the label is width checked`() {
+        val label = "把上周照片按场景分组整理" // 12 个汉字 = 24 宽度单位 = 上限
         val longPrompt = "从上周的照片里挑出最佳镜头并把它们整理成一个精选相册"
         val program = "root = FollowupBar([Button(\"$label\", @ToAssistant(\"$longPrompt\"))])"
         assertTrue("实际：${RenderOpenUiValidator.validate(program)}", RenderOpenUiValidator.validate(program).isEmpty())
+    }
+
+    @Test
+    fun `followup bar label width counts latin as one unit`() {
+        // 上限是显示宽度而非字符数：ReplyLanguage 强制 EN/ES/FR 用户标签写本地语言，
+        // 按字符数硬拒会把 "Pick best shots"（15 字符 = 15 宽度单位）这类正常英文标签拒掉
+        // → 纠正回环 → 整条回复可能降级裸文本
+        val program = """root = FollowupBar([Button("Pick best shots", @ToAssistant("Pick the best shots from last week"))])"""
+        assertTrue("实际：${RenderOpenUiValidator.validate(program)}", RenderOpenUiValidator.validate(program).isEmpty())
+    }
+
+    @Test
+    fun `followup bar label width boundary is twenty four units`() {
+        val atLimit = "A".repeat(24) // 24 宽度单位 = 12 个汉字位，恰在上限内
+        val overLimit = "A".repeat(25)
+        val atLimitProgram = """root = FollowupBar([Button("$atLimit", @ToAssistant("x"))])"""
+        val overLimitProgram = """root = FollowupBar([Button("$overLimit", @ToAssistant("x"))])"""
+        assertTrue("实际：${RenderOpenUiValidator.validate(atLimitProgram)}", RenderOpenUiValidator.validate(atLimitProgram).isEmpty())
+        val violations = RenderOpenUiValidator.validate(overLimitProgram)
+        assertTrue("实际：$violations", violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("宽度 25") })
+    }
+
+    @Test
+    fun `followup bar rejects overwide latin label`() {
+        val label = "A very long English label here!!" // 32 宽度单位 > 24
+        val program = """root = FollowupBar([Button("$label", @ToAssistant("$label"))])"""
+        val violations = RenderOpenUiValidator.validate(program)
+        assertTrue("实际：$violations", violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("宽度 32") })
+    }
+
+    @Test
+    fun `followup bar label width counts cjk as two units`() {
+        // 13 个汉字 = 26 宽度单位 > 24 仍拒（既有「一二三四五六七八九十一二三」用例同口径）；
+        // 违规文案报出计算所得宽度，便于 LLM 对照修正
+        val label = "一二三四五六七八九十一二三"
+        val program = """root = FollowupBar([Button("$label", @ToAssistant("$label"))])"""
+        val violations = RenderOpenUiValidator.validate(program)
+        assertTrue("实际：$violations", violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("宽度 26") })
     }
 
     @Test

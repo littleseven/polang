@@ -136,7 +136,7 @@ object OpenUiPromptAssets {
      * 对话形态收尾追加追问选项条——root 由裸 Markdown 升级为
      * Column([Markdown(正文), FollowupBar([...])])：FollowupBar 全宽列表条，chevron
      * 渲染层内置，LLM 只写 label + @ToAssistant(用户视角完整一句话)（点击即作为
-     * 用户消息发进新一轮对话）；≤3 项 / 标签 ≤12 字 / 仅 @ToAssistant 由
+     * 用户消息发进新一轮对话）；≤3 项 / 标签宽度 ≤12 汉字位 / 仅 @ToAssistant 由
      * RenderOpenUiValidator 硬校验（prompt 层只引导，不拦）。
      */
     const val GOLDEN_FOLLOWUP_PROGRAM =
@@ -499,7 +499,8 @@ object OpenUiPromptAssets {
      末尾追加 FollowupBar([Button(选项标签, @ToAssistant(选项全文)), ...])，≤3 项；
    - 何时不加：任务已收尾/话题自然结束/没有有意义的后续 → 不加，回复干净结束，
      不为凑数编造弱相关选项；
-   - 写法约束：选项标签 ≤12 字（端侧全宽列表单行渲染，超长被拒）；@ToAssistant 的
+   - 写法约束：选项标签宽度 ≤12 个汉字位（拉丁字母约 24 字符，CJK 每字计 2；
+     端侧全宽列表单行渲染，超宽被拒）；@ToAssistant 的
      选项全文是用户视角的完整一句话（可比标签长，语境写全）；FollowupBar 内只允许
      @ToAssistant 动作（跳页/写操作走卡内 Button 三通道）；选项之间不重复、与刚
      给出的内容连贯；

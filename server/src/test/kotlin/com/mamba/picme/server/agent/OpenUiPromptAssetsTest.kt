@@ -90,7 +90,11 @@ class OpenUiPromptAssetsTest {
         assertTrue(OpenUiPromptAssets.DSL_RULES.contains("后续选项"))
         assertTrue(OpenUiPromptAssets.DSL_RULES.contains("FollowupBar([Button(选项标签, @ToAssistant(选项全文))"))
         assertTrue(OpenUiPromptAssets.DSL_RULES.contains("≤3 项"))
-        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("≤12 字"))
+        // 标签上限是显示宽度（CJK 计 2、拉丁计 1）而非字符数——ReplyLanguage 强制非中文用户
+        // 标签写本地语言，按字数拒会错杀正常英文标签（2026-11-28 终审 Important）
+        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("宽度 ≤12 个汉字位"))
+        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("拉丁字母约 24 字符"))
+        assertTrue(!OpenUiPromptAssets.DSL_RULES.contains("标签 ≤12 字"))
         // 旧形态不再被引导（标签 ≤8 字 / Buttons([...]) 防回潮——旧约束曾致规则段与合同段矛盾）
         assertTrue(!OpenUiPromptAssets.DSL_RULES.contains("variant = \"tertiary\""))
         assertTrue(!OpenUiPromptAssets.DSL_RULES.contains("标签 ≤8 字"))

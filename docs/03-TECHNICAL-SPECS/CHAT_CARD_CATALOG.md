@@ -1233,10 +1233,12 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   `surfaceVariant`，左标签 14sp 单行 fill + 右 chevron 弱色垂直居中——渲染层内置装饰，
   LLM DSL 不写）、≤3 项、action `@ToAssistant` 专属（追问语义固定「点选即作为用户消息
   发出」，@Navigate/@Run/Mutation 不收）。校验：`RenderOpenUiValidator` 区间级硬校验
-  （项数 >3 拒 / 子项须 Button / 动作白名单仅 @ToAssistant / 标签 >12 字拒），lint「一卡
+  （项数 >3 拒 / 子项须 Button / 动作白名单仅 @ToAssistant / 标签显示宽度 >12 汉字位拒——
+  CJK/全角/Emoji 计 2、拉丁计 1，共 24 宽度单位，按宽度不按字数），`OpenUiContract.LANG_VERSION`
+  1→2（组件集扩容 bump 规则首次适用），lint「一卡
   Button ≤3」计数剔除 FollowupBar 区间（语义域不同，自校验接管）；prompt：DSL_RULES 后续
   选项段 `Buttons([...], direction="row")` 换教 `FollowupBar([...])`（删「≤8 字/较长改竖排」
-  fallback，改 ≤12 字）+ `GOLDEN_FOLLOWUP_PROGRAM` 同步换形态 + `OpenUiTurnNative.SYSTEM_PROMPT`
+  fallback，改宽度 ≤12 汉字位）+ `GOLDEN_FOLLOWUP_PROGRAM` 同步换形态 + `OpenUiTurnNative.SYSTEM_PROMPT`
   回复形态段同步（消矛盾指令）；渲染：Android `OpenUiContentFollowupBar` / iOS
   `OpenUiFollowupBarComponent` 各一分支（Android dispatch coverage 钉住 + iOS 渲染 smoke；
   action 缺省端侧合成 `@ToAssistant(label)` 兜底；pressed 首版 = 系统反馈 ripple / `.plain`，

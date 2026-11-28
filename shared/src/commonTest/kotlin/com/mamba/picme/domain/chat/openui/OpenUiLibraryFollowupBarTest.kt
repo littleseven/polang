@@ -11,9 +11,9 @@ import kotlinx.coroutines.test.runTest
  * FollowupBar 组件注册钉住（2026-11-28 追问选项重设计，spec
  * 《2026-11-28-followup-chips-redesign-design》§3.1）：回复收尾的追问选项条，
  * `items` 收 Button 列表（与 Buttons.buttons 同构；端侧左标签右 chevron，LLM 只写
- * label + action）。项数 ≤3 / 仅 @ToAssistant / 标签 ≤12 字的硬校验在 server 校验层
- * （RenderOpenUiValidator），端侧 schema 不拦。白名单 103→104，componentNames 自动
- * 派生、server ALLOWED_COMPONENTS 同源跟随。
+ * label + action）。项数 ≤3 / 仅 @ToAssistant / 标签宽度 ≤12 汉字位（CJK 计 2、拉丁
+ * 计 1，共 24 宽度单位）的硬校验在 shared 校验层（RenderOpenUiValidator），端侧 schema
+ * 不拦。白名单 103→104，componentNames 自动派生、server ALLOWED_COMPONENTS 同源跟随。
  * 校验入口沿用 OpenUiSession.prepare() 会话口径（OpenUiLibraryHtmlTest 同形态）。
  */
 class OpenUiLibraryFollowupBarTest {

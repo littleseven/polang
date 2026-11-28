@@ -224,10 +224,61 @@ object RenderOpenUiValidator {
     private val BUTTON_CALL = Regex("""(?<![@${'$'}A-Za-z0-9_])Button\s*\(""")
 
     /** FollowupBar 追问选项条上限（2026-11-28 追问选项重设计，spec §3.1）：项数 ≤3（追问是
-     *  轻引导不是菜单）；选项标签 ≤12 字（全宽列表单行显示，超长端侧 ellipsis——prompt 层
-     *  引导短标签，超长在服务端同轮纠正）。与「一卡 Button ≤3」lint 口径解耦，自校验。 */
+     *  轻引导不是菜单）；选项标签显示宽度 ≤12 个汉字位（全宽列表单行显示，超宽端侧 ellipsis
+     *  ——prompt 层引导短标签，超宽在服务端同轮纠正）。与「一卡 Button ≤3」lint 口径解耦，
+     *  自校验。 */
     private const val MAX_FOLLOWUP_ITEMS = 3
-    private const val MAX_FOLLOWUP_LABEL_LENGTH = 12
+
+    /** 选项标签显示宽度上限，单位 = 半个汉字位（[labelWidth]）：24 = 12 个汉字位，等价于 spec
+     *  「标签 ≤12 字」的宽度语义。按宽度而非字符数：ReplyLanguage 强制 EN/ES/FR 用户标签写
+     *  本地语言，拉丁字母按字数计会把 "Pick best shots"（15 字符）这类正常标签硬拒 →
+     *  纠正回环 → 整条回复可能降级裸文本（2026-11-28 终审）。 */
+    private const val MAX_FOLLOWUP_LABEL_WIDTH = 24
+
+    /** 宽字符码点区段（East Asian Wide/Fullwidth 主干 + Emoji 主块）：每个计 2 个宽度单位；
+     *  区段外的码点（拉丁字母、数字、零散窄符号如 ✓）计 1。近似表——覆盖标签的常见字符集，
+     *  不追求与平台字体度量逐字一致。 */
+    private val WIDE_CODE_POINTS: List<IntRange> = listOf(
+        0x1100..0x115F, // 谚文字母
+        0x2E80..0x303E, // CJK 部首补充/康熙部首/CJK 符号与标点
+        0x3041..0x33FF, // 平假名/片假名/注音/谚文兼容字母/CJK 笔画/封装 CJK/兼容用
+        0x3400..0x4DBF, // CJK 统一表意扩展 A
+        0x4E00..0x9FFF, // CJK 统一表意
+        0xA000..0xA4CF, // 彝文
+        0xAC00..0xD7A3, // 谚文音节
+        0xF900..0xFAFF, // CJK 兼容表意
+        0xFE10..0xFE19, // 竖排形式
+        0xFE30..0xFE4F, // CJK 兼容形式
+        0xFF00..0xFF60, // 全角形式（ASCII/标点）
+        0xFFE0..0xFFE6, // 全角符号
+        0x1F300..0x1F64F, // Emoji：符号与象形/表情
+        0x1F680..0x1F6FF, // Emoji：交通/符号
+        0x1F900..0x1F9FF, // Emoji：补充符号
+        0x1FA70..0x1FAFF, // Emoji：扩展 A
+        0x20000..0x3FFFF, // CJK 统一表意扩展 B 及以后
+    )
+
+    /** 标签显示宽度（单位 = 半个汉字位）：[WIDE_CODE_POINTS] 内码点计 2，其余计 1；代理对按
+     *  单个码点计（不按 UTF-16 code unit 双算，commonMain 无 Character.codePointAt 故手工合并）。 */
+    private fun labelWidth(text: String): Int {
+        var width = 0
+        var index = 0
+        while (index < text.length) {
+            val first = text[index]
+            val codePoint = if (
+                first in '\uD800'..'\uDBFF' && index + 1 < text.length &&
+                text[index + 1] in '\uDC00'..'\uDFFF'
+            ) {
+                index++
+                0x10000 + ((first - '\uD800') shl 10) + (text[index] - '\uDC00')
+            } else {
+                first.code
+            }
+            index++
+            width += if (WIDE_CODE_POINTS.any { range -> codePoint in range }) 2 else 1
+        }
+        return width
+    }
 
     /** `@动作` 调用名（FollowupBar 区间「动作仅 @ToAssistant」白名单扫描）：须在剥离字符串
      *  字面量后的区间结构上跑——标签/选项全文里提到 @Navigate 字样不算动作。 */
@@ -470,11 +521,12 @@ object RenderOpenUiValidator {
             }
 
         // 2b. FollowupBar 区间校验（2026-11-28 追问选项重设计，spec §3.1，上限见
-        //     MAX_FOLLOWUP_ITEMS KDoc）：项数 ≤3、子项须为 Button、每项动作须带 @ToAssistant 且
-        //     区间内不出现其它动作、标签 ≤12 字。区间走调用树（字符串感知——标签文案里的
-        //     Button( 字样不误计），标签取原文首参字面量；动作白名单扫描在剥离字面量后的区间
-        //     结构上做（文案里提到动作字样不算）。按项而非栏级：端侧渲染不过滤非 ToAssistant
-        //     动作，缺动作的项是死 chip——server 是唯一关卡。近似边界：项列表走语句引用
+        //     MAX_FOLLOWUP_ITEMS / MAX_FOLLOWUP_LABEL_WIDTH KDoc）：项数 ≤3、子项须为 Button、
+        //     每项动作须带 @ToAssistant 且区间内不出现其它动作、标签显示宽度 ≤12 汉字位。
+        //     区间走调用树（字符串感知——标签文案里的 Button( 字样不误计），标签取原文首参
+        //     字面量；动作白名单扫描在剥离字面量后的区间结构上做（文案里提到动作字样不算）。
+        //     按项而非栏级：端侧渲染不过滤非 ToAssistant 动作，缺动作的项是死 chip——server 是
+        //     唯一关卡。近似边界：项列表走语句引用
         //     （items = $followups / FollowupBar(followups)）时区间内无内联 Button，静态不可
         //     分析——不报缺动作错杀好负载，漏判由端侧 schema/渲染兜底。
         followupBarNodes(program).forEach { node ->
@@ -503,8 +555,11 @@ object RenderOpenUiValidator {
                     val which = label?.let { text -> "「$text」" } ?: ""
                     violations += "FollowupBar 选项${which}缺 @ToAssistant 动作（每个选项都必须带 @ToAssistant——追问语义固定为「点选即作为用户消息发出」，跳页/写操作请用卡内 Button）"
                 }
-                if (label != null && label.length > MAX_FOLLOWUP_LABEL_LENGTH) {
-                    violations += "FollowupBar 选项标签 \"$label\" 超 $MAX_FOLLOWUP_LABEL_LENGTH 字（全宽列表单行显示，超长会被拒；缩短标签，完整语境写进 @ToAssistant 的选项全文）"
+                if (label != null) {
+                    val width = labelWidth(label)
+                    if (width > MAX_FOLLOWUP_LABEL_WIDTH) {
+                        violations += "FollowupBar 选项标签 \"$label\" 显示宽度 $width 超上限（最多 12 个汉字位 = $MAX_FOLLOWUP_LABEL_WIDTH 宽度单位，CJK/全角/Emoji 每字计 2、拉丁字母数字计 1；全宽列表单行显示，超宽会被拒；缩短标签，完整语境写进 @ToAssistant 的选项全文）"
+                    }
                 }
             }
         }

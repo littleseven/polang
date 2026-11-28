@@ -31,8 +31,11 @@ object OpenUiContract {
      * （旧端可感知，见 Tombstone 前向兼容口径在 OpenUI 程序层的对偶）；未知组件名
      * → 求值产占位节点可见降级，不再静默丢弃（OpenUiValue.UnknownComponent）。
      * 旧 server 无此字段 = null，不提示。
+     *
+     * 版本史：1 = 2026-11-11 协商机制上线；2 = 2026-11-28 +FollowupBar（组件集 103→104，
+     * bump 规则首次适用）。
      */
-    const val LANG_VERSION = 1
+    const val LANG_VERSION = 2
 
     const val HANDLE_SCHEME = "local://"
 
