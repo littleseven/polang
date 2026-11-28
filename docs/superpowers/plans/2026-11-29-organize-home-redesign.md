@@ -3313,6 +3313,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 > **修订（第二组评审修复 `0ee344071a` 之后，本节代码片段以此为准）**：`OrganizeHubProjections.organizeTilesOf` 的签名已改为 `(board, quickTidyCover, monthReviewCover, hasMonths)`——「滑动整理」瓷贴封面不再是月份封面的代位，而是最新一张照片。接线方式：`OrganizeBoardWithStory` 增字段 `quickTidyCover: String?`（= `OrganizeHubProjections.newestPhotoUri(items)`，与 board / story / suggestions 在同一次 `map` 内算出；`stateIn` 初值补 `null`）；`DedupViewModel` 按 `cleanupSuggestions` 同样的写法暴露 `val quickTidyCover: StateFlow<String?>`；`DedupHubContent` 增参数 `quickTidyCover: String?`（置于 `swipeMonths` 之后），调用 `organizeTilesOf(board = board, quickTidyCover = quickTidyCover, monthReviewCover = swipeMonths.firstOrNull()?.coverUri, hasMonths = swipeMonths.isNotEmpty())`；调用点按 `suggestions` 的同一路径（`collectAsState` → 具名实参）透传。下文片段里凡与此冲突处以本修订为准。
 
+> **落地记录（`5c06fea83`）**：Task 10/11 已按上文实现，与片段的偏差——(1)「来源 Top-3」规则只留一个常量 `DedupHubStorage.SOURCE_TOP_N`，`SourceLedgerRow` 与 `shouldShowSourceListEntry` 从 `DedupHomeHub.kt` 迁入该文件，旧的 `STORY_SOURCE_TOP_N` 删除；(2) `DedupHubContent` 为守住 detekt `LongMethod`（80 行）把隐私脚注抽成 `OrganizePrivacyNote()`；(3) 任务中心入口复用 `MainPagerHost` 里聊天页已有的 `Screen.TaskCenter` 导航（`launchSingleTop`），没有新增 `MainActivity` 参数；(4) 旧 `OrgHeroCard` / `StorageStorySection` / `StorageStorySourcesArea` / `SwipeMonthReviewEntry` / `orgBrandGradient` 已删；七个旧文案键（`org_hero_label`、`org_hero_across`、`org_hero_review`、`org_categories`、`org_story_ledger`、`org_story_stale_screenshots`、`org_story_app_noise`）已无代码引用，留待文档任务决定去留。全模块单测 1997 条 / 0 失败。
+
 重写 `DedupHubContent`，删掉被替代的旧区块；`DedupViewModel` 增 `cleanupSuggestions` 流；新出口经三层透传。
 
 **Files:**
