@@ -181,28 +181,33 @@ final class CloudAgentChatStore: ObservableObject {
     private func onFrame(_ frame: AgUiFrame) {
         guard state == .chat else { return }
         translator.onFrame(
-            frame,
+            frame: frame,
             onEvent: { [weak self] event in
                 guard let self else { return }
                 switch event {
-                case .assistantText(let text):
-                    append(Message(id: nextId(), role: .assistant, text: text))
-                case .openUiCard(let program, _):
+                case let e as CloudTurnEventAssistantText:
+                    append(Message(id: nextId(), role: .assistant, text: e.text))
+                case let e as CloudTurnEventOpenUiCard:
                     // 发卡/程序形态终结：工具行摘要（Android 调试页同口径）
-                    append(Message(id: nextId(), role: .tool, text: "render_ui_openui(len=\(program.count))"))
-                case .htmlCard(let html, let summary):
-                    appendHtmlCard(html: html, summary: summary)
-                case .openUiCardDelta:
+                    append(Message(id: nextId(), role: .tool, text: "render_ui_openui(len=\(e.program.count))"))
+                case let e as CloudTurnEventHtmlCard:
+                    appendHtmlCard(html: e.html, summary: e.summary)
+                case is CloudTurnEventOpenUiCardDelta:
                     break // 主聊天流式预览由 ChatViewModel 消费；调试页 M1 不上屏
-                case .done:
+                case is CloudTurnEventDone:
                     inFlight = false
-                case .error(let message):
-                    append(Message(id: nextId(), role: .error, text: message))
+                case let e as CloudTurnEventError:
+                    append(Message(id: nextId(), role: .error, text: e.message))
                     inFlight = false
+                default:
+                    break // 步骤时间线事件不上屏
                 }
             },
-            onToolRequest: { [weak self] requestId, tool, args in
-                self?.handleToolRequest(requestId: requestId, tool: tool, args: args)
+            onToolRequest: { [weak self] request in
+                self?.handleToolRequest(
+                    requestId: request.requestId,
+                    tool: request.tool,
+                    args: CloudDeviceToolArgs.decode(request.argsJson))
             }
         )
     }

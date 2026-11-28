@@ -102,11 +102,14 @@ import com.mamba.picme.domain.chat.streaming.ChatStreamTurnAdapter
 import com.mamba.picme.domain.chat.streaming.StreamingPacingController
 import com.mamba.picme.domain.chat.streaming.TurnPartsReducer
 import com.mamba.picme.domain.chat.streaming.TurnStreamEvent
-import com.mamba.picme.features.cloudagent.AgentStepTimeline
 import com.mamba.picme.features.cloudagent.CloudAgentChannelChoice
 import com.mamba.picme.features.cloudagent.CloudAgentChannelResolver
 import com.mamba.picme.features.cloudagent.CloudAgentTurnRunner
-import com.mamba.picme.features.cloudagent.CloudTurnEvent
+import com.mamba.picme.domain.chat.cloud.CloudTurnEvent
+import com.mamba.picme.domain.chat.cloud.CloudTurnReducer
+import com.mamba.picme.domain.chat.cloud.CloudTurnState
+import com.mamba.picme.domain.chat.cloud.persistedMessages
+import com.mamba.picme.domain.chat.updateOpenUiViewState
 import com.mamba.picme.features.cloudagent.agentStepLabelRes
 import com.mamba.picme.features.gallery.MediaViewModel
 import com.mamba.picme.features.gallery.components.shareMediaAssets
@@ -2220,10 +2223,14 @@ class ChatViewModel(
     private val cloudSessions = mutableMapOf<String, CloudSession>()
 
     /**
-     * 云端回合步骤时间线 reducer（瞬态，跟随 VM 生命周期，每回合开头 clear）。
-     * 单线程契约：onEvent 回调顺序消费（SSE reader 串行），快照经 `_streamingMessage.copy(agentSteps=...)` 上屏。
+     * 云端回合状态机（瞬态，跟随 VM 生命周期，每回合开头 reset）。
+     * SSE reader 与 HTML Rejected 的 Main 回调以本实例为锁串行调用，状态快照只读。
      */
-    private val cloudStepTimeline = AgentStepTimeline()
+    private val cloudTurnReducer = CloudTurnReducer(
+        stepLabel = { tool ->
+            agentStepLabelRes(tool)?.let { stringContext().getString(it) }
+        },
+    )
 
     /**
      * 云端编排回合：占位消息以整条消息粒度实时更新（云端无 token 流式），SSE 收尾后统一落 Room。
@@ -2238,22 +2245,16 @@ class ChatViewModel(
             .toReplyLanguage(Locale.getDefault().toLanguageTag()).name
 
         try {
-            val answer = StringBuilder()
-            val cards = CloudTurnCardFlush()
-            var serverError: String? = null
+            val reducer = cloudTurnReducer
+            synchronized(reducer) { reducer.reset() }
             _openUiStreamProgram.value = null // 防上回合异常残留（openui P2 流式预览）
-            cloudStepTimeline.clear() // 步骤时间线同为回合级瞬态，开局清空
-            var result = runCloudTurnOnce(
-                prepared.runner, prepared.token, prepared.session, text, answer, cards, replyLanguage
-            ) { serverError = it }
+            var result = runCloudTurnOnce(prepared.runner, prepared.token, prepared.session, text, reducer, replyLanguage)
             // 会话失效（服务端过期/重启丢映射）→ 丢弃映射、重建一次重试
             if (result.isFailure && isCloudSessionInvalid(result.exceptionOrNull())) {
                 Logger.w(TAG, "Cloud session ${prepared.session.sessionId} invalid, recreating")
                 cloudSessions.remove(sessionId)
-                answer.clear()
-                cards.clear()
-                serverError = null
-                cloudStepTimeline.clear()
+                synchronized(reducer) { reducer.reset() }
+                _openUiStreamProgram.value = null
                 _streamingMessage.value = _streamingMessage.value?.copy(
                     content = stringContext().getString(STREAMING_THINKING_HINT_RES),
                     isThinking = true,
@@ -2262,19 +2263,18 @@ class ChatViewModel(
                 )
                 val fresh = ensureCloudSession(prepared.api, prepared.token, sessionId, prepared.choice)
                 if (fresh != null) {
-                    result = runCloudTurnOnce(
-                        prepared.runner, prepared.token, fresh, text, answer, cards, replyLanguage
-                    ) { serverError = it }
+                    result = runCloudTurnOnce(prepared.runner, prepared.token, fresh, text, reducer, replyLanguage)
                 }
             }
 
-            // SSE 结束后在挂起上下文统一收尾落库（onEvent 回调非挂起，不能直接写 Room）。
-            // done 帧性能数据统一装配（映射同 DeepSeek 先例：prefill=0 隐藏、decode=回合耗时）；
-            // 旧服务端无 usage（tokens 全 0）不装配，避免渲染全 0 指标行。
             _streamingMessage.value = null
-            val performance = cards.doneUsage.toLlmPerformanceOrNull()
-            flushCloudTurnCards(sessionId, cards, performance)
-            finishCloudTurn(sessionId, result, serverError, answer, performance)
+            val state = synchronized(reducer) { reducer.state }
+            persistCloudTurnMessages(
+                sessionId = sessionId,
+                state = state,
+                includeTrailingText = result.isSuccess && state.serverError == null,
+            )
+            finishCloudTurn(sessionId, result, state.serverError)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2295,22 +2295,6 @@ class ChatViewModel(
         val choice: CloudAgentChannelChoice,
     )
 
-    /**
-     * OpenUI 卡落库队列（runCloudTurnOnce 参数收拢，detekt LongParameterList）。
-     * onEvent 回调非挂起不能直接写 Room，先快照「卡前文本 + 卡事件」，SSE 结束后在挂起上下文
-     * 按序落库（保证云端文本、工具结果卡、GenUI 图表卡按序渲染，US-2）。
-     */
-    private class CloudTurnCardFlush(
-        val openUiFlushes: MutableList<Pair<String, CloudTurnEvent.OpenUiCard>> = mutableListOf(),
-    ) {
-        /** done 帧回合性能数据（2026-11-01）：随卡队列走同一回合级瞬态通道，重试/清空一并复位。 */
-        var doneUsage: CloudTurnEvent.Done? = null
-
-        fun clear() {
-            openUiFlushes.clear()
-            doneUsage = null
-        }
-    }
 
     /**
      * 云端回合前置准备：依赖/登录态（/agent 会话需服务端账号 token，访客设备级额度仅覆盖
@@ -2370,27 +2354,30 @@ class ChatViewModel(
         return CloudTurnPrepared(api, runner, token, session, choice)
     }
 
-    /** SSE 结束后按序落库 OpenUI 卡：先落卡前已累积文本（text 行），再落卡行。 */
-    private suspend fun flushCloudTurnCards(
+    /** SSE 结束后按序持久化 shared Reducer 产出的 Text/OpenUI Parts。 */
+    private suspend fun persistCloudTurnMessages(
         sessionId: String,
-        cards: CloudTurnCardFlush,
-        performance: LlmPerformance? = null,
+        state: CloudTurnState,
+        includeTrailingText: Boolean,
     ) {
-        for ((pendingText, card) in cards.openUiFlushes) {
-            if (pendingText.isNotBlank()) insertAgentMessage(sessionId, pendingText, CLOUD_MODEL_LABEL, performance)
-            insertOpenUiCardMessage(sessionId, card, performance, langVersion = cards.doneUsage?.langVersion)
-            // 正式卡落库后流式预览让位（Room Flow 重放前的空窗仅一帧量级，无双显）
-            _openUiStreamProgram.value = null
+        state.persistedMessages(includeTrailingText).forEach { message ->
+            chatMessageDao.insertPartsMessage(
+                sessionId = sessionId,
+                role = ModelInputRole.ASSISTANT,
+                parts = message.parts,
+                modelUsed = message.modelUsed,
+                extraMetadataJson = performanceMetadataJson(message.performance),
+            )
         }
+        chatSessionDao.touchSession(sessionId)
+        _openUiStreamProgram.value = null
     }
 
-    /** 云端回合终态收尾上屏：失败（409 跑轮占用单独文案）/服务端错误帧/正文三态。 */
+    /** 云端回合终态错误收尾；成功正文已由 shared Projection 持久化。 */
     private suspend fun finishCloudTurn(
         sessionId: String,
         result: Result<Unit>,
         serverError: String?,
-        answer: StringBuilder,
-        performance: LlmPerformance? = null,
     ) {
         when {
             result.isFailure && isCloudRoundInFlight(result.exceptionOrNull()) -> insertAgentMessage(
@@ -2408,8 +2395,6 @@ class ChatViewModel(
                 "error"
             )
             serverError != null -> insertAgentMessage(sessionId, serverError, "error")
-            answer.isNotBlank() -> insertAgentMessage(sessionId, answer.toString(), CLOUD_MODEL_LABEL, performance)
-            else -> Unit // Done 但无文本（纯工具回合且服务端无总结）：静默收场
         }
     }
 
@@ -2433,90 +2418,76 @@ class ChatViewModel(
         }
     }
 
-    /** 单趟云端回合：帧事件驱动占位气泡；终态（Error 帧）经 [onServerError] 传出。 */
+    /** 单趟云端回合：事件经 shared Reducer 折叠，原生侧只处理 UI 与 HTML 副作用。 */
     private suspend fun runCloudTurnOnce(
         runner: CloudAgentTurnRunner,
         token: String,
         session: CloudSession,
         text: String,
-        answer: StringBuilder,
-        cards: CloudTurnCardFlush,
+        reducer: CloudTurnReducer,
         replyLanguage: String,
-        onServerError: (String) -> Unit,
     ): Result<Unit> = runner.runTurn(
         token,
         session.sessionId,
         text,
         session.byokApiKey,
         replyLanguage,
-        // AG-UI 回滚闸（spec《AG-UI 迁移》M2，默认 true=v2 端点；false=强制 v1 kind 帧链路）
         agUiEnabled = userSettingsRepository.cloudAgUiEnabledFlow.first(),
     ) { event ->
         when (event) {
-            is CloudTurnEvent.AssistantText -> {
-                if (answer.isNotEmpty()) answer.append("\n\n")
-                answer.append(event.text)
+            is CloudTurnEvent.AssistantText -> synchronized(reducer) {
+                reducer.onEvent(event)
                 _streamingMessage.value = _streamingMessage.value?.copy(
-                    content = answer.toString(),
+                    content = reducer.state.answer,
                     isThinking = false,
-                    showCursor = true
+                    showCursor = true,
                 )
             }
-            is CloudTurnEvent.ToolCall -> Unit // 步骤时间线接管进度表达（M1），保留事件供调试页
-            is CloudTurnEvent.HtmlCard -> {
-                // 云端 render_html 产物：清洗后复用 emitHtmlCardMessage 落 Room（DB Flow 驱动上屏；
-                // 其内部 feedToolOutput 在云端回合无 pending 占位时 no-op，安全）。
-                // Rejected 降级：summary 并入答复文本收尾上屏，不落卡不崩溃。
-                val htmlEvent = event
-                viewModelScope.launch {
-                    when (val sanitized = HtmlCardSanitizer.sanitize(htmlEvent.html)) {
-                        is HtmlCardSanitizer.Result.Ok ->
-                            emitHtmlCardMessage(
-                                sanitized.html,
-                                summary = htmlEvent.summary.ifBlank { null }
-                            )
-                        is HtmlCardSanitizer.Result.Rejected -> {
-                            Logger.w(TAG, "Cloud html_card rejected: ${sanitized.reason}")
-                            if (htmlEvent.summary.isNotBlank()) {
-                                if (answer.isNotEmpty()) answer.append("\n\n")
-                                answer.append(htmlEvent.summary)
+            is CloudTurnEvent.OpenUiCardDelta -> synchronized(reducer) {
+                reducer.onEvent(event)
+                _openUiStreamProgram.value = reducer.openUiPreviewOrNull
+            }
+            is CloudTurnEvent.StepStarted,
+            is CloudTurnEvent.StepFinished,
+            -> synchronized(reducer) {
+                reducer.onEvent(event)
+                if (event is CloudTurnEvent.StepStarted &&
+                    agentStepLabelRes(event.tool) == null && event.tool != "server_time"
+                ) {
+                    Logger.w(TAG, "cloud step: unknown tool ${event.tool}, skipped")
+                }
+                if (event is CloudTurnEvent.StepFinished) {
+                    reducer.state.steps.firstOrNull { it.stepId == event.stepId }?.let { step ->
+                        Logger.d(TAG, "cloud step: ${step.label} -> ${step.status}")
+                    }
+                }
+                val steps = reducer.state.steps
+                _streamingMessage.update { msg ->
+                    msg?.copy(agentSteps = steps, isThinking = false)
+                }
+            }
+            else -> {
+                synchronized(reducer) { reducer.onEvent(event) }
+                if (event is CloudTurnEvent.HtmlCard) {
+                    viewModelScope.launch {
+                        when (val sanitized = HtmlCardSanitizer.sanitize(event.html)) {
+                            is HtmlCardSanitizer.Result.Ok ->
+                                emitHtmlCardMessage(
+                                    sanitized.html,
+                                    summary = event.summary.ifBlank { null },
+                                )
+                            is HtmlCardSanitizer.Result.Rejected -> {
+                                Logger.w(TAG, "Cloud html_card rejected: ${sanitized.reason}")
+                                if (event.summary.isNotBlank()) {
+                                    synchronized(reducer) {
+                                        reducer.onEvent(CloudTurnEvent.AssistantText(event.summary))
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-            is CloudTurnEvent.OpenUiCard -> {
-                // 卡前文本同款快照：onEvent 非挂起，SSE 结束后按序落库
-                cards.openUiFlushes += answer.toString() to event
-                answer.clear()
-            }
-            is CloudTurnEvent.OpenUiCardDelta -> {
-                // openui P2 流式预览：瞬态内存轨，正式卡帧在 flushCloudTurnCards 落库后清空
-                _openUiStreamProgram.value = event.program
-            }
-            is CloudTurnEvent.Error -> onServerError(event.message)
-            is CloudTurnEvent.StepStarted -> {
-                val labelRes = agentStepLabelRes(event.tool)
-                if (labelRes == null) {
-                    // server_time 契约不上时间线；未知工具跳过并告警一记（不污染进度表达）
-                    if (event.tool != "server_time") {
-                        Logger.w(TAG, "cloud step: unknown tool ${event.tool}, skipped")
-                    }
-                } else {
-                    cloudStepTimeline.start(event.stepId, stringContext().getString(labelRes))
-                    _streamingMessage.update { msg ->
-                        msg?.copy(agentSteps = cloudStepTimeline.steps, isThinking = false)
-                    }
-                }
-            }
-            is CloudTurnEvent.StepFinished -> {
-                // 未知 id（孤儿 observation / 上回合 pending 重放）被 reducer 忽略返回 null，update 无害
-                cloudStepTimeline.finish(event.stepId, event.ok)?.let { step ->
-                    Logger.d(TAG, "cloud step: ${step.label} -> ${step.status}")
-                }
-                _streamingMessage.update { msg -> msg?.copy(agentSteps = cloudStepTimeline.steps) }
-            }
-            is CloudTurnEvent.Done -> cards.doneUsage = event // 性能数据收尾时统一装配（flush/finish）
         }
     }
 
@@ -3145,37 +3116,8 @@ class ChatViewModel(
     }
 
     /**
-     * 插入 OpenUI 卡消息（data_genui_program + role=agent，openui P2，parts-first：
-     * OpenUiCard part 直建，投影 content 列 = 整颗 part JSON 沿 tool_browser 先例）。
-     * [langVersion] 为服务端语言版本（done 帧，版本协商）：高于端侧 OpenUiContract.LANG_VERSION
-     * 时卡顶部提示升级；旧服务端 null 不提示。
-     */
-    private suspend fun insertOpenUiCardMessage(
-        sessionId: String,
-        event: CloudTurnEvent.OpenUiCard,
-        performance: LlmPerformance? = null,
-        langVersion: Int? = null,
-    ) {
-        chatMessageDao.insertPartsMessage(
-            sessionId = sessionId,
-            role = ModelInputRole.ASSISTANT,
-            parts = listOf(
-                MessagePart.OpenUiCard(
-                    partId = "p0",
-                    program = event.program,
-                    fallbackSummary = event.fallbackSummary,
-                    langVersion = langVersion,
-                ),
-            ),
-            modelUsed = "cloud_agent",
-            extraMetadataJson = performanceMetadataJson(performance),
-        )
-        chatSessionDao.touchSession(sessionId)
-    }
-
-    /**
      * 本地回合终稿统一落库（spec《本地回合 OpenUI 统一》U2-4）：回滚闸 on 且终稿嗅探为
-     * OpenUI 程序 → 落 `data_genui_program` part（与云端 [insertOpenUiCardMessage] 同款
+     * OpenUI 程序 → 落 `data_genui_program` part（与云端 shared CloudTurnProjection 同款
      * part 构造，端侧语言版本恒为 [OpenUiContract.LANG_VERSION]）；reasoning/source
      * parts 随行在卡前（排序立法同 [insertAgentMessage]）。
      * 开关 off（回滚位）或非程序文本（防御不可达——engine 层 ensureValidProgram 已兜底
@@ -3215,11 +3157,9 @@ class ChatViewModel(
         val entity = chatMessageDao.getMessageById(messageId) ?: return
         val parts = entity.decodeParts()
         val part = parts.filterIsInstance<MessagePart.OpenUiCard>().firstOrNull() ?: return
-        val updated = part.copy(viewState = viewState)
-        chatMessageDao.replacePartsMessage(
-            entity,
-            parts.map { p -> if (p === part) updated else p },
-        )
+        val updated = updateOpenUiViewState(parts, part.partId, viewState)
+        if (updated === parts) return
+        chatMessageDao.replacePartsMessage(entity, updated)
     }
 
     /** 非挂起包装：组合作用域随页面离开即取消会丢选择态，统一改由 viewModelScope 承载。 */
@@ -3854,31 +3794,7 @@ class ChatViewModel(
         }.getOrNull()
     }
 
-    /**
-     * 从 metadata JSON 解析本地 LLM 性能指标
-     */
-    /**
-     * 云端回合 done 帧性能数据 → [LlmPerformance]（映射同 DeepSeek streamResult 先例：
-     * prefill=0 隐藏、decode=回合端到端耗时、speed=completion/耗时）。旧服务端无 usage
-     * （tokens 双 0）返回 null——不落全 0 指标行（对齐 parsePerformanceMetadata 的护栏语义）。
-     */
-    private fun CloudTurnEvent.Done?.toLlmPerformanceOrNull(): LlmPerformance? {
-        val done = this ?: return null
-        val prompt = done.promptTokens ?: 0
-        val completion = done.completionTokens ?: 0
-        if (prompt <= 0 && completion <= 0) return null
-        val elapsed = done.elapsedMs ?: 0
-        return LlmPerformance(
-            promptLen = prompt,
-            decodeLen = completion,
-            prefillTimeMs = 0,
-            decodeTimeMs = elapsed,
-            prefillSpeed = 0f,
-            decodeSpeed = if (elapsed > 0 && completion > 0) completion.toFloat() / elapsed * 1000 else 0f,
-            usedSandbox = false
-        )
-    }
-
+    /** 从 metadata JSON 解析本地 LLM 性能指标。 */
     private fun parsePerformanceMetadata(metadata: String): LlmPerformance? {
         return try {
             val json = JSONObject(metadata)

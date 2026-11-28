@@ -6,6 +6,8 @@ import com.mamba.picme.agent.core.facade.AgentOrchestrator
 import com.mamba.picme.agent.core.model.config.AssistantPersona
 import com.mamba.picme.data.local.ChatMessageDao
 import com.mamba.picme.data.local.ChatSessionDao
+import com.mamba.picme.core.agenttools.DeviceToolExecutor
+import com.mamba.picme.data.remote.picme.CloudAgentApi
 import com.mamba.picme.data.remote.picme.PoLangAuthClient
 import com.mamba.picme.domain.model.AppLanguage
 import com.mamba.picme.domain.repository.UserSettingsRepository
@@ -58,6 +60,8 @@ abstract class ChatViewModelTestBase {
     protected val mediaSearchEngine: MediaSearchEngine = mockk(relaxed = true)
     protected val picMeAuthClient: PoLangAuthClient = mockk(relaxed = true)
     protected val getGallerySummaryUseCase: GetGallerySummaryUseCase = mockk(relaxed = true)
+    protected open val cloudAgentApi: CloudAgentApi? = null
+    protected open val deviceToolExecutor: DeviceToolExecutor? = null
 
     // ── Overridable initial flow values ────────────────────────────
 
@@ -152,6 +156,8 @@ abstract class ChatViewModelTestBase {
             // decode 段与主线程同调度器（setMain 的 UnconfinedTestDispatcher）：
             // runTest 下同步执行，advanceUntilIdle 即可等 decode 完成（M4 review 🟡2 注入点）
             messageDecodeDispatcher = Dispatchers.Main,
+            cloudAgentApi = cloudAgentApi,
+            deviceToolExecutor = deviceToolExecutor,
         )
     )
 

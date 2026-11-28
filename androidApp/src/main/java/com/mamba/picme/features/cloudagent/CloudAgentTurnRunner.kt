@@ -6,52 +6,12 @@ import com.mamba.picme.core.agenttools.DeviceToolExecutor
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.data.remote.picme.CloudAgentApi
 import com.mamba.picme.data.remote.picme.CloudFrame
+import com.mamba.picme.domain.chat.cloud.AgUiCloudTurnTranslator
+import com.mamba.picme.domain.chat.cloud.CloudTurnEvent
 import com.mamba.picme.domain.chat.openui.OpenUiProgramSummary
-import com.mamba.picme.domain.chat.streaming.AgUiFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import org.json.JSONObject
-
-/** 云端回合上屏/收尾信号（Chat 主页与调试页共用）。 */
-sealed interface CloudTurnEvent {
-    /** 助手答复整条文本（SSE 事件粒度为整条消息，非 token 增量）。 */
-    data class AssistantText(val text: String) : CloudTurnEvent
-
-    /** 服务端下发 tool_request，端侧已受理执行。 */
-    data class ToolCall(val tool: String) : CloudTurnEvent
-
-    /** 一步开始（action 事件；stepId = 服务端事件 id）。 */
-    data class StepStarted(val stepId: Long, val tool: String) : CloudTurnEvent
-
-    /** 一步结束（observation 事件；stepId = payload.actionEventId；ok = content 非 "error" 前缀）。 */
-    data class StepFinished(val stepId: Long, val ok: Boolean) : CloudTurnEvent
-
-    /** 云端 render_html 产物（H5 卡）：完整自包含 HTML + 一句话摘要。 */
-    data class HtmlCard(val html: String, val summary: String) : CloudTurnEvent
-
-    data class Error(val message: String) : CloudTurnEvent
-
-    /** render_ui_openui 云端发卡（OpenUI Lang 1.0 程序；数据端上 local_handle 补全）。 */
-    data class OpenUiCard(
-        val program: String,
-        val fallbackSummary: String,
-    ) : CloudTurnEvent
-
-    /** render_ui_openui 流式预览（openui P2）：已到达的 program 前缀，正式卡帧前渐进上屏。 */
-    data class OpenUiCardDelta(val program: String) : CloudTurnEvent
-
-    /** 本轮 SSE 正常收尾（done 帧；携带回合性能数据，旧服务端为 null）。 */
-    data class Done(
-        val promptTokens: Long? = null,
-        val completionTokens: Long? = null,
-        val elapsedMs: Long? = null,
-        /** OpenUI 语言协议版本（版本协商）：落 OpenUiCard part，旧服务端为 null。 */
-        val langVersion: Int? = null,
-    ) : CloudTurnEvent
-}
 
 /**
  * 云端 Agent 单回合执行器（spec §5 状态机的共享内核，M2.5 自 CloudAgentChatViewModel 提取）：
@@ -86,8 +46,9 @@ class CloudAgentTurnRunner(
         if (agUiEnabled && api.agUiEndpointSupported) {
             val translator = AgUiCloudTurnTranslator()
             val v2 = api.postMessageV2(appToken, sessionId, text, key, replyLanguage) { frame ->
-                translator.onFrame(frame, onEvent) { requestId, tool, args ->
-                    handleDeviceToolRequest(appToken, sessionId, requestId, tool, args, onEvent)
+                translator.onFrame(frame, onEvent) { request ->
+                    val args = runCatching { JSONObject(request.argsJson) }.getOrElse { JSONObject() }
+                    handleDeviceToolRequest(appToken, sessionId, request.requestId, request.tool, args, onEvent)
                 }
             }
             if (v2.isSuccess || !isAgUiRouteMissing(v2.exceptionOrNull())) return v2
@@ -229,163 +190,5 @@ class CloudAgentTurnRunner(
 
     companion object {
         private const val TAG = "CloudAgent"
-    }
-}
-
-/**
- * v2（AG-UI）帧 → [CloudTurnEvent] 翻译器（spec《AG-UI 迁移》§4 映射表的端侧倒影）。
- * 单回合状态（文本块聚合 / 工具参数累计），每回合由 [CloudAgentTurnRunner.runTurn] 新建。
- *
- * 与 v1 [CloudAgentTurnRunner.handleEvent] 对齐的口径：
- * - TEXT_MESSAGE_* 聚合成整条文本后走同一 `looksLikeProgram` 嗅探（程序 → OpenUiCard，
- *   否则 AssistantText）；多块流式增量经 `looksLikeProgramPrefix` 门判出 OpenUiCardDelta
- *   （单 chunk 块 = 非流式整条消息，不出预览帧，对齐 v1 openui_delta 仅程序流产出的语义）；
- *   role=user 块整段跳过（用户消息本地已先上屏）；
- * - **stream/evt 双块去重**（服务端 TurnFrameSink 契约）：流式预览块（`stream-*`）END 后事件
- *   暂存 [pendingFinal]，终结块（`evt-*` assistant）START 到达则丢弃候选（改写场景 evt 携带
- *   权威全文），任何其它帧到达先 flush 候选（等值场景无 evt 续帧）——两形态恒单卡；
- * - TOOL_CALL_START → StepStarted（toolCallId `act-{eventId}` 解析回服务端事件 id）；
- *   ARGS 累计到 END 全量解析（render_ui_openui → OpenUiCard，坏帧记日志容错同 v1）；
- * - TOOL_CALL_RESULT → StepFinished（`act-0` 孤儿帧跳过，同 v1 actionEventId=0 口径）；
- * - CUSTOM(device_tool_request) → 设备工具桥（ToolCall 上屏由调用方回调触发）；
- * - RUN_FINISHED metadata → Done；RUN_ERROR → Error；RUN_STARTED 仅回合边界信号。
- */
-private class AgUiCloudTurnTranslator {
-
-    /** 进行中文本块：messageId → (role, 累计文本, content 帧计数)。 */
-    private data class TextBlock(val role: String, val buf: StringBuilder, var chunks: Int)
-
-    private val textBlocks = mutableMapOf<String, TextBlock>()
-    private val toolNames = mutableMapOf<String, String>()
-    private val toolArgs = mutableMapOf<String, StringBuilder>()
-
-    /**
-     * 终结候选（服务端 stream/evt 去重契约，TurnFrameSink §双形态）：
-     * 流式预览块（stream-*）END 后暂存事件不上屏——随后 evt-*（assistant）START 到达
-     * = ensureValidProgram 改写场景，evt 携带权威全文取代候选（防双卡）；
-     * 任何其它帧到达 = 等值场景（无 evt 续帧），候选 flush 转正上屏。
-     */
-    private var pendingFinal: CloudTurnEvent? = null
-
-    fun onFrame(
-        frame: AgUiFrame,
-        onEvent: (CloudTurnEvent) -> Unit,
-        onToolRequest: (requestId: String, tool: String, args: JSONObject) -> Unit,
-    ) {
-        if (frame is AgUiFrame.TextMessageStart && frame.isFinalAssistantBlock) {
-            // 改写场景：evt 块到达，丢弃 stream 候选（权威全文在 evt 块内）
-            pendingFinal = null
-        } else {
-            // 等值场景/工具交错：候选转正（evt assistant START 之外的一切帧都先 flush）
-            flushPendingFinal(onEvent)
-        }
-        when (frame) {
-            is AgUiFrame.RunStarted -> Unit // 回合边界信号（v1 无对应物），暂不上屏
-            is AgUiFrame.TextMessageStart -> textBlocks[frame.messageId] =
-                TextBlock(frame.role, StringBuilder(), 0)
-            is AgUiFrame.TextMessageContent -> textBlocks[frame.messageId]?.let { block ->
-                block.buf.append(frame.delta)
-                block.chunks++
-                // 流式程序预览：第二 chunk 起（单 chunk = 非流式整条消息）且前缀像程序
-                if (block.role == "assistant" && block.chunks >= 2 &&
-                    OpenUiProgramSummary.looksLikeProgramPrefix(block.buf.toString())
-                ) {
-                    onEvent(CloudTurnEvent.OpenUiCardDelta(block.buf.toString()))
-                }
-            }
-            is AgUiFrame.TextMessageEnd -> textBlocks.remove(frame.messageId)?.let { block ->
-                if (block.role != "assistant") return@let
-                val content = block.buf.toString()
-                val event = if (OpenUiProgramSummary.looksLikeProgram(content)) {
-                    CloudTurnEvent.OpenUiCard(
-                        program = content,
-                        fallbackSummary = OpenUiProgramSummary.extractFallbackSummary(content),
-                    )
-                } else {
-                    CloudTurnEvent.AssistantText(content)
-                }
-                // stream-* = 流式预览块：暂存候选等 evt 续帧裁决；evt-*（及旧服务端整条块）直上屏
-                if (frame.messageId.startsWith(STREAM_MESSAGE_PREFIX)) {
-                    pendingFinal = event
-                } else {
-                    onEvent(event)
-                }
-            }
-            is AgUiFrame.ToolCallStart -> {
-                toolNames[frame.toolCallId] = frame.toolCallName
-                toolArgs[frame.toolCallId] = StringBuilder()
-                parseActEventId(frame.toolCallId)?.let { stepId ->
-                    onEvent(CloudTurnEvent.StepStarted(stepId, frame.toolCallName))
-                }
-            }
-            is AgUiFrame.ToolCallArgs -> toolArgs[frame.toolCallId]?.append(frame.delta)
-            is AgUiFrame.ToolCallEnd -> {
-                val args = toolArgs.remove(frame.toolCallId)?.toString() ?: ""
-                if (toolNames.remove(frame.toolCallId) == CloudAgentToolContract.TOOL_RENDER_UI_OPENUI) {
-                    // 与 v1 action 帧同口径：坏 args 记日志忽略，不拖垮整回合
-                    runCatching {
-                        val argsJson = JSONObject(args)
-                        CloudTurnEvent.OpenUiCard(
-                            program = argsJson.getString("program"),
-                            fallbackSummary = argsJson.optString("fallbackSummary"),
-                        )
-                    }.onSuccess { card -> onEvent(card) }
-                        .onFailure { e ->
-                            Logger.w(TAG, "render_ui_openui v2 args ignored: ${e.message}")
-                        }
-                }
-            }
-            is AgUiFrame.ToolCallResult -> {
-                val stepId = parseActEventId(frame.toolCallId)
-                // act-0 = 渲染门控例行孤儿帧（v1 actionEventId=0 同口径跳过）
-                if (stepId != null && stepId != 0L) {
-                    onEvent(CloudTurnEvent.StepFinished(stepId, !frame.content.startsWith("error")))
-                }
-            }
-            is AgUiFrame.Custom -> if (frame.name == CUSTOM_DEVICE_TOOL_REQUEST) {
-                val value = frame.value
-                val requestId = value?.get("request_id")?.jsonPrimitive?.content.orEmpty()
-                val tool = value?.get("tool")?.jsonPrimitive?.content.orEmpty()
-                if (requestId.isNotBlank() && tool.isNotBlank()) {
-                    onEvent(CloudTurnEvent.ToolCall(tool))
-                    val args = value?.get("args")?.toString()?.let { runCatching { JSONObject(it) }.getOrNull() }
-                        ?: JSONObject()
-                    onToolRequest(requestId, tool, args)
-                }
-            }
-            is AgUiFrame.RunFinished -> onEvent(
-                CloudTurnEvent.Done(
-                    promptTokens = frame.metadata?.get("prompt_tokens")?.jsonPrimitive?.longOrNull,
-                    completionTokens = frame.metadata?.get("completion_tokens")?.jsonPrimitive?.longOrNull,
-                    elapsedMs = frame.metadata?.get("elapsed_ms")?.jsonPrimitive?.longOrNull,
-                    langVersion = frame.metadata?.get("openui_lang_version")?.jsonPrimitive?.intOrNull,
-                ),
-            )
-            is AgUiFrame.RunError -> onEvent(CloudTurnEvent.Error(frame.message))
-        }
-    }
-
-    /** evt-*（assistant）START = 服务端终结块（权威全文）到达信号。 */
-    private val AgUiFrame.TextMessageStart.isFinalAssistantBlock: Boolean
-        get() = messageId.startsWith(FINAL_MESSAGE_PREFIX) && role == "assistant"
-
-    /** 暂存的终结候选转正上屏（等值场景/回合收尾/工具交错前调用）。 */
-    private fun flushPendingFinal(onEvent: (CloudTurnEvent) -> Unit) {
-        pendingFinal?.let { onEvent(it) }
-        pendingFinal = null
-    }
-
-    private fun parseActEventId(toolCallId: String): Long? =
-        toolCallId.removePrefix("act-").toLongOrNull()
-
-    companion object {
-        private const val TAG = "CloudAgent"
-        private const val CUSTOM_DEVICE_TOOL_REQUEST = "device_tool_request"
-
-        /** 服务端流式预览块 messageId 前缀（TurnFrameSink `stream-{N}`）。 */
-        private const val STREAM_MESSAGE_PREFIX = "stream-"
-
-        /** 服务端终结块 messageId 前缀（TurnFrameSink `evt-{eventId}`）。 */
-        private const val FINAL_MESSAGE_PREFIX = "evt-"
     }
 }
