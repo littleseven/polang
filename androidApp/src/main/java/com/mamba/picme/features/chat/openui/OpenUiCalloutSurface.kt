@@ -69,7 +69,6 @@ internal fun OpenUiCalloutSurface(
     modifier: Modifier = Modifier,
 ) {
     val body = text?.takeIf { raw -> raw.isNotBlank() }
-    val action = onAction
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -89,10 +88,10 @@ internal fun OpenUiCalloutSurface(
             } else {
                 OpenUiCalloutBodyRow(toneColor = toneColor, icon = icon, body = body)
             }
-            if (actionLabel != null && action != null) {
+            if (actionLabel != null && onAction != null) {
                 OpenUiCalloutAction(
                     label = actionLabel,
-                    onAction = action,
+                    onAction = onAction,
                     modifier = Modifier.align(Alignment.End),
                 )
             }

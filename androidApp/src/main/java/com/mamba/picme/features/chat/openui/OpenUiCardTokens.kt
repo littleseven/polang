@@ -215,19 +215,20 @@ object OpenUiCardTokens {
 
     /**
      * CAPTION 字阶合成（纯函数）：`inCard` = true → [base] 叠 [inCardCaptionStyle]（merge 只写字号 / 行高，
-     * base 的字重 / 字距 / 字体族保留）；false → [base] 原样返回。卡内 CAPTION 以主题 labelSmall 为 base
-     * （与 [textStyle] CAPTION 分支同源，卡外 12/16 → 卡内 13/17），组合期完整字阶见 [inCardCaptionTextStyle]。
+     * base 的字重 / 字距 / 字体族保留）；false → [base] 原样返回。卡内 CAPTION 以 [textStyle] CAPTION 分支
+     * （主题 labelSmall 12/16）为 base——与卡外同一基准，叠出 13/17；组合期完整字阶见 [inCardCaptionTextStyle]。
      */
     fun captionTextStyle(base: TextStyle, inCard: Boolean): TextStyle =
         if (inCard) base.merge(inCardCaptionStyle) else base
 
     /**
-     * 卡内 CAPTION 完整字阶（组合期取主题）：主题 labelSmall 经 [captionTextStyle] 叠 [inCardCaptionStyle]（13/17），
-     * 等价 `labelSmall.copy(fontSize = 13.sp, lineHeight = 17.sp)`。纯值 [inCardCaptionStyle] 只含字号 / 行高
-     * （供 JUnit 钉值）；渲染现场一律取本属性——merge 只写一处，唯一消费方是 [OpenUiSecondaryCaptionText]。
+     * 卡内 CAPTION 完整字阶（组合期取主题）：与卡外同一基准——[textStyle] CAPTION 分支（主题 labelSmall 12/16）
+     * 经 [captionTextStyle] 叠 [inCardCaptionStyle]（13/17），等价 `labelSmall.copy(fontSize = 13.sp, lineHeight = 17.sp)`
+     * （字重 / 字距 / 字体族随 labelSmall）。纯值 [inCardCaptionStyle] 只含字号 / 行高（供 JUnit 钉值）；渲染现场
+     * 一律取本属性——merge 只写一处，唯一消费方是 [OpenUiSecondaryCaptionText]。
      */
     val inCardCaptionTextStyle: TextStyle
-        @Composable get() = captionTextStyle(MaterialTheme.typography.labelSmall, inCard = true)
+        @Composable get() = captionTextStyle(textStyle(OpenUiTextRole.CAPTION), inCard = true)
 
     /** 卡外 Markdown 正文字阶 16sp / 行高 24（与对话气泡同字号，现状维持）。 */
     private val outOfCardMarkdownStyle: TextStyle = TextStyle(fontSize = 16.sp, lineHeight = 24.sp)

@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1361,13 +1362,16 @@ private fun OpenUiBarChart(
                             )
                         } else {
                             // 2026-10-31 对帧校准（OpenUILayouts）：轴标签 CAPTION 12sp；v14：卡内次级色（字号不变）；
-                            // 单行不折行（v14 评审修复 D）：长标签折行会撑破「轴标签带 20dp + 柱区 72dp」的定高行
+                            // 单行不折行（v14 评审修复 D）：长标签折行会撑破「轴标签带 20dp + 柱区 72dp」的定高行；
+                            // 超宽省略号 + 居中（与抽稀分支同形；maxLines = 1 下 Text 缺省 Clip 会把 2025-01 硬切成 202）
                             Text(
                                 text = bucket.label,
                                 style = labelStyle,
                                 color = labelColor,
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     } else {

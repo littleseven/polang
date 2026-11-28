@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -117,7 +118,8 @@ internal fun Modifier.barChartEdgeLabelInset(index: Int, bucketCount: Int, gap: 
     }
 
 /**
- * 抽稀后的桶标签：定宽、单行、不折行、居中（柱列中心对齐由调用侧 Column 保证）。
+ * 抽稀后的桶标签：定宽、单行、不折行、居中（柱列中心对齐由调用侧 Column 保证），超宽省略号
+ * （maxLines = 1 + softWrap = false 下 Text 缺省 Clip 会把超宽标签硬切，如 2025-01 → 202）。
  * [color] 缺省 [Color.Unspecified] = Text 缺省色、[style] 缺省主题 labelSmall（多系列 / 官方形态沿用现状）；
  * v14 单系列柱图传轴标签同一字阶（CAPTION 12sp）与颜色（卡内次级色），不再与普通轴标签两种字阶并排。
  */
@@ -135,6 +137,7 @@ internal fun BarChartBucketLabel(
         modifier = modifier.requiredWidth(BAR_CHART_LABEL_WIDTH),
         maxLines = 1,
         softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
     )
 }
