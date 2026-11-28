@@ -63,6 +63,7 @@
 | **StatItem** | 同 StatRow 单元 | 同上（与 StatRow 共用单元皮肤） |
 | **Callout** | 语义色淡底色块；图标 + 标题同列，正文缩进在图标右侧 | **左导轨**：底 `surfaceVariant`、左缘 3dp 语义色竖条（上下留 0，随圆角裁切）；标题行 = 18dp 语义色图标 + 14sp SemiBold `onSurface`；正文 14sp `onSurface × 0.8` 通栏；可选动作行右对齐（见 §5.2） |
 | **TextCallout** | 另一个独立组件：自己的色块（8dp 圆角 + 22dp 图标），与 Callout 各画各的 | 与 Callout **共用同一左导轨表面**（`variant` neutral / info / success / warning / danger 映射到同一组语义色与图标） |
+| **Label / 小号 TextContent** | 与卡内 CAPTION 视觉相同（12sp onSurfaceVariant），但不在本表内 | 卡内同走「次级文字」规则：13sp / 行高 17 + `secondaryText`（显式 `colorRole` 仍优先）；卡外不变 |
 | **Progress** | 4dp 轨道 surfaceVariant + primary 填充 | 轨道改 `onSurface × 0.12`（Light 下 surfaceVariant 与卡底几乎同色，看不见）；填充 primary；高度 6dp、圆角 3 |
 | **ProgressRow（新）** | — | 见 §5.1 |
 | **BarChart（单系列）** | 蓝 `#64B5F6` + `onSurface × 0.06` 柱道，柱高按 `barAreaHeight` | 柱 **primary**、去掉柱道、柱顶圆角 4dp、绘图区高 72dp；轴标签 12sp 次级色，抽稀规则不变；选中柱 primary、未选中柱 alpha 0.45（既有 `barUnselectedAlpha`） |
