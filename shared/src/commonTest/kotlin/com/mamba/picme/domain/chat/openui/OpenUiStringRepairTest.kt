@@ -159,16 +159,102 @@ class OpenUiStringRepairTest {
     }
 
     @Test
-    fun `pathological literal gives up within budget instead of hanging`() {
-        // 24 段赋值样片段 → 错误假设的组合数远超步数预算：要么原文放行、要么一次修对，不许挂起
+    fun `pathological assignment-like literal is repaired linearly within budget`() {
+        // 24 段赋值样片段：每个错误候选的下一字符（`v` / `k` / `。`）即在非原子位失败、立刻换下一个
+        // 候选，回溯是线性的（实测约 350 步、200 段约 3200 步，远低于 MAX_STEPS）——不会指数爆炸、
+        // 不会触发预算放行，恰一次修对（48 个内引号全部转义为单个字面量）
         val body = (1..24).joinToString(" ") { i -> "k$i = \"v$i\"" }
         val program = "root = Text(\"写法是 $body。\")"
         val repaired = OpenUiStringRepair.repair(program)
+        assertEquals("root = Text(\"写法是 " + body.replace("\"", "\\\"") + "。\")", repaired)
         val literals = OpenUiStringScan.literals(repaired)
-        assertTrue(
-            repaired === program ||
-                (literals.size == 1 && literals[0].content.count { ch -> ch == '"' } == 48),
-            "budget outcome: " + (if (repaired === program) "unchanged" else "literals=${literals.size}"),
+        assertEquals(1, literals.size)
+        assertEquals(48, literals[0].content.count { ch -> ch == '"' })
+    }
+
+    // ── 近似边界钉值（2026-11-29 独立 fuzz 评审）：以下都是文法级歧义 / 安全无操作的现状行为，
+    //    断言的是「今天实际输出什么」，任何改动都必须是有意为之 ──
+
+    @Test
+    fun `inner quote directly followed by a separator is repaired as two literals`() {
+        // 歧义边界 ①（就近优先）：`"hi"` 之后的 `,` 是合法后继，就近候选被接受——修成两个字面量，
+        // 无法恢复为一个字符串（端上 Text 只读首实参 `He said "hi`）。fuzz 评审残余集中于此形态
+        val repaired = OpenUiStringRepair.repair("""root = Text("He said "hi", "bye" now")""")
+        assertEquals("""root = Text("He said \"hi", "bye\" now")""", repaired)
+        assertEquals(
+            listOf("""He said \"hi""", """bye\" now"""),
+            OpenUiStringScan.literals(repaired).map { literal -> literal.content },
+        )
+    }
+
+    @Test
+    fun `inner quotes around an equals sign are rewritten into a binding shape`() {
+        // 歧义边界 ②：`=` 是合法后继，两侧就近候选都成立——并非原文放行，而是被当成 `X = Y` 绑定形态
+        // 改写（端上解析为 3 个位置实参 `写法 "a` / Null / `b" 这样`，Text 只读首实参）。钉住现状
+        assertEquals(
+            """root = Text("写法 \"a"="b\" 这样")""",
+            OpenUiStringRepair.repair("""root = Text("写法 "a"="b" 这样")"""),
+        )
+    }
+
+    @Test
+    fun `inner quote followed by a comment start is left for stripComments`() {
+        // 歧义边界 ③：注释起首（`//` / `#`）也算合法后继 → 就近候选被接受、原文同一引用放行；
+        // 其后整行被 OpenUiParser 注释剥离当注释吃掉（prepareSource 只剩 `Text("a "`），字面量不修
+        val slashes = """root = Text("a "//b" c")"""
+        val hash = """root = Text("tag "#"hot" 这里")"""
+        assertSame(slashes, OpenUiStringRepair.repair(slashes))
+        assertSame(hash, OpenUiStringRepair.repair(hash))
+        assertEquals("root = Text(\"a \"", OpenUiParser.prepareSource(slashes))
+        assertEquals("root = Text(\"tag \"", OpenUiParser.prepareSource(hash))
+    }
+
+    @Test
+    fun `adjacent trailing quotes are resolved towards the syntactic closer`() {
+        // 歧义边界 ④（相邻 `""` 固有歧义）：候选 `明"` 之后是 `"`（不合法）→ 回溯到尾 `"`（其后是 `)`），
+        // 此形态恰好读作「词尾引号 + 闭合引号」修成单字面量 `叫"小明"`；与空串 / 已转义引号的读法无法区分
+        val repaired = OpenUiStringRepair.repair("""root = Text("叫"小明"")""")
+        assertEquals("""root = Text("叫\"小明\"")""", repaired)
+        assertEquals(
+            listOf("""叫\"小明\""""),
+            OpenUiStringScan.literals(repaired).map { literal -> literal.content },
+        )
+    }
+
+    @Test
+    fun `bom-prefixed line is skipped as a whole without repair`() {
+        // 安全无操作：BOM 既非 `$` 也非标识符起首 → depth-0 行首判定不成立、整行跳过（单步），
+        // 该行字面量不修、原文同一引用返回；BOM 落在注释行时后续语句照常修
+        val bom = "\uFEFFroot = Text(\"a \"b\" c\")"
+        assertSame(bom, OpenUiStringRepair.repair(bom))
+        assertEquals(
+            "\uFEFF// summary: x\nroot = Text(\"a \\\"b\\\" c\")",
+            OpenUiStringRepair.repair("\uFEFF// summary: x\nroot = Text(\"a \"b\" c\")"),
+        )
+    }
+
+    @Test
+    fun `literals on depth-0 continuation lines are left untouched`() {
+        // 安全无操作：括号栈为空时换行置 lineHead，续行以 `?` / `:` / 标识符起首但不是 `名 =` 形态
+        // → 整行跳过，续行上的字面量不扫不修
+        val ternary = "root = \$flag\n    ? Text(\"x \"y\" z\")\n    : Text(\"p\")"
+        val plus = "root = Text(\"a\") +\n    Text(\"b \"c\" d\")"
+        assertSame(ternary, OpenUiStringRepair.repair(ternary))
+        assertSame(plus, OpenUiStringRepair.repair(plus))
+    }
+
+    @Test
+    fun `stray token after a statement aborts the whole program`() {
+        // 安全无操作（all-or-nothing）：语句之后同一行出现近似文法不认识的 token → 回溯耗尽、整程序
+        // 扫描返回 null、原文同一引用放行——前面本可修复的字面量也一并不修
+        val stray = """root = Text("a "b" c") junk"""
+        assertSame(stray, OpenUiStringRepair.repair(stray))
+        val twoStatements = "a = Text(\"a \"b\" c\")\nb = Text(\"d \"e\" f\") junk"
+        assertSame(twoStatements, OpenUiStringRepair.repair(twoStatements))
+        // 对照：去掉游离 token 后两条语句都修
+        assertEquals(
+            "a = Text(\"a \\\"b\\\" c\")\nb = Text(\"d \\\"e\\\" f\")",
+            OpenUiStringRepair.repair("a = Text(\"a \"b\" c\")\nb = Text(\"d \"e\" f\")"),
         )
     }
 

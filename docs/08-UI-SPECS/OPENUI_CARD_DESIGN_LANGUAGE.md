@@ -3,7 +3,7 @@
 > **状态**：生效中（v14，2026-11-29；批次史见 §6 变更记录）
 > **适用**：OpenUI 协议渲染的全部聊天卡片（`data_genui_program`，2026-11-08 自 `data_ui_openui` 语义化改名），Android 先行，iOS 跟随
 > **上位约束**：根 `AGENTS.md`（[PARITY]/[I18N] 红线）、`docs/08-UI-SPECS/PARITY_MASTER_PLAN.md`
-> **实现锚点**：`androidApp/.../openui/OpenUiCardTokens.kt`（token SSOT + 卡内上下文 `LocalOpenUiInCard`）、`OpenUiNodeRenderer.kt`（组件皮肤）、`OpenUiCalloutSurface.kt`（Callout / TextCallout 共用左导轨表面，v14）、server `RenderOpenUiToolService`（LLM 构图引导）
+> **实现锚点**：`androidApp/.../openui/OpenUiCardTokens.kt`（token SSOT + 卡内上下文 `LocalOpenUiInCard`）、`OpenUiNodeRenderer.kt`（组件皮肤）、`OpenUiCalloutSurface.kt`（Callout / TextCallout 共用左导轨表面，v14）、server `OpenUiTurnNative.SYSTEM_PROMPT`（= shared `OpenUiTurnNativeContract.buildSystemPrompt()` 组装；LLM 构图引导 = `OpenUiPromptAssets.DSL_RULES`）
 
 ## 0. 定位与三条架构原则
 
