@@ -37,12 +37,21 @@ import com.mamba.picme.features.gallery.organize.organizeTrackColor
 internal fun organizeCaptionStyle(): TextStyle =
     MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp)
 
-/** 区块头：标题（17sp SemiBold）+ 可选右侧动作文字（13sp primary）。 */
+/** 列表项标题字阶（瓷贴标题、清理建议行标题）：titleMedium 15sp SemiBold。 */
+@Composable
+internal fun organizeItemTitleStyle(): TextStyle =
+    MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+
+/**
+ * 区块头：标题（17sp SemiBold）+ 可选 [trailing] 插槽（标题右侧、动作文字之前的非点击内容，
+ * 如空间卡「已用 X」说明）+ 可选右侧动作文字（13sp primary）。
+ */
 @Composable
 internal fun OrganizeHubSectionHeader(
     title: String,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -53,6 +62,7 @@ internal fun OrganizeHubSectionHeader(
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.weight(1f),
         )
+        trailing?.invoke()
         if (actionLabel != null && onAction != null) {
             Text(
                 text = actionLabel,

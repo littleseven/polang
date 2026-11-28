@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,7 +55,34 @@ private val STORAGE_BAR_CORNER = 5.dp
 private val LEGEND_DOT_SIZE = 6.dp
 
 /**
- * 空间去哪了（整理首页 v3）：堆叠条（照片 / 视频 / 截图）+ 图例 + 来源 Top3 行 +
+ * 空间卡三段互斥账目（字节非负）：照片（不含截图）/ 视频（不含录屏）/ 截图（含录屏），三段之和 = 已用。
+ * [StorageStory] 的 photoBytes / videoBytes / screenshotBytes 是各自的总账，截图 ⊂ 照片 ∪ 视频，
+ * 直接拿三者堆叠会把截图重复计入。
+ */
+private data class StorageParts(val photo: Long, val video: Long, val screenshot: Long)
+
+/** 堆叠条的一段 / 图例的一项：颜色 + 文案 + 字节。 */
+private data class StorageSegment(val color: Color, val labelRes: Int, val bytes: Long)
+
+/** 从 [StorageStory] 划出互斥三段，各段下限 0（数据异常时不出负权重）。 */
+private fun storagePartsOf(story: StorageStory): StorageParts {
+    val screenshotRecordingBytes = story.screenshotBytes - story.screenshotPhotoBytes
+    return StorageParts(
+        photo = (story.photoBytes - story.screenshotPhotoBytes).coerceAtLeast(0L),
+        video = (story.videoBytes - screenshotRecordingBytes).coerceAtLeast(0L),
+        screenshot = story.screenshotBytes.coerceAtLeast(0L),
+    )
+}
+
+/** 堆叠条与图例共用的三段清单；字节为 0 的段不出。 */
+private fun storageSegmentsOf(parts: StorageParts): List<StorageSegment> = listOf(
+    StorageSegment(OrganizeDataColors.photo, R.string.org_kind_photo, parts.photo),
+    StorageSegment(OrganizeDataColors.video, R.string.org_kind_video, parts.video),
+    StorageSegment(OrganizeDataColors.screenshot, R.string.org_source_screenshots, parts.screenshot),
+).filter { segment -> segment.bytes > 0L }
+
+/**
+ * 空间去哪了（整理首页 v3）：堆叠条（照片 / 视频 / 截图，互斥三段）+ 图例 + 来源 Top3 行 +
  * 「查看全部来源」展开完整来源列表 + 新鲜度脚注。视频只统计不出建议（口径见 StorageStory）。
  * [sourcesExpanded] 由调用方持有（清理建议「聊天转存」行与本卡开关共用同一展开态）。
  */
@@ -70,28 +96,28 @@ internal fun OrganizeStorageSection(
     onAnalyzeNow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val segments = storageSegmentsOf(storagePartsOf(story))
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.org_storage_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(R.string.org_storage_used, FormatBytes.format(story.totalBytes)),
-                style = organizeCaptionStyle(),
-                color = organizeSecondaryText(),
-            )
-        }
+        OrganizeHubSectionHeader(
+            title = stringResource(R.string.org_storage_title),
+            trailing = {
+                // 「已用 X」钉在 story 总账（含截图），不随三段互斥口径变
+                Text(
+                    text = stringResource(R.string.org_storage_used, FormatBytes.format(story.totalBytes)),
+                    style = organizeCaptionStyle(),
+                    color = organizeSecondaryText(),
+                )
+            },
+        )
         OrganizeHubCard(
-            contentPadding = OrganizeHubTokens.cardCorner,
+            contentPadding = OrganizeHubTokens.cardPadding,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StorageBar(story)
-            StorageLegend(story)
+            StorageBar(segments)
+            StorageLegend(segments)
             OrganizeHubHairline()
             StorageSources(story = story, onOpenSource = onOpenSource)
             SourcesToggle(story = story, sourcesExpanded = sourcesExpanded, onToggleSources = onToggleSources)
@@ -111,22 +137,17 @@ internal fun OrganizeStorageSection(
     }
 }
 
-/** 堆叠条：照片 / 视频 / 截图按字节占比分段（占比为 0 的段不出）。 */
+/** 堆叠条：互斥三段按字节占比分段（占比为 0 的段不在清单里，自然不出）。 */
 @Composable
-private fun StorageBar(story: StorageStory) {
-    val parts = listOf(
-        StorageSegment(OrganizeDataColors.photo, story.photoBytes),
-        StorageSegment(OrganizeDataColors.video, story.videoBytes),
-        StorageSegment(OrganizeDataColors.screenshot, story.screenshotBytes),
-    )
-    val shares = OrganizeHubProjections.sharesOf(parts.map { part -> part.bytes })
+private fun StorageBar(segments: List<StorageSegment>) {
+    val shares = OrganizeHubProjections.sharesOf(segments.map { segment -> segment.bytes })
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(STORAGE_BAR_HEIGHT),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        parts.forEachIndexed { index, part ->
+        segments.forEachIndexed { index, segment ->
             val share = shares.getOrNull(index) ?: 0f
             if (share > 0f) {
                 Box(
@@ -134,31 +155,24 @@ private fun StorageBar(story: StorageStory) {
                         .weight(share)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(STORAGE_BAR_CORNER))
-                        .background(part.color),
+                        .background(segment.color),
                 )
             }
         }
     }
 }
 
-/** 堆叠条的一段：颜色 + 字节。 */
-private data class StorageSegment(val color: Color, val bytes: Long)
-
-/** 图例：色点 + 「类别 大小」。 */
+/** 图例：色点 + 「类别 大小」，与堆叠条同一清单。 */
 @Composable
-private fun StorageLegend(story: StorageStory) {
+private fun StorageLegend(segments: List<StorageSegment>) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendItem(color = OrganizeDataColors.photo, labelRes = R.string.org_kind_photo, bytes = story.photoBytes)
-        LegendItem(color = OrganizeDataColors.video, labelRes = R.string.org_kind_video, bytes = story.videoBytes)
-        LegendItem(
-            color = OrganizeDataColors.screenshot,
-            labelRes = R.string.org_source_screenshots,
-            bytes = story.screenshotBytes,
-        )
+        segments.forEach { segment ->
+            LegendItem(color = segment.color, labelRes = segment.labelRes, bytes = segment.bytes)
+        }
     }
 }
 
@@ -177,6 +191,8 @@ private fun LegendItem(color: Color, labelRes: Int, bytes: Long) {
         Text(
             text = stringResource(labelRes) + " " + FormatBytes.format(bytes),
             style = organizeCaptionStyle(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -221,7 +237,7 @@ private fun SourcesToggle(
     )
 }
 
-/** 来源行：来源名 + 迷你进度条 + 数值（右对齐），整行可点进来源详情页。 */
+/** 来源行：来源名 + 迷你进度条 + 数值（右对齐，定宽单行），整行可点进来源详情页。 */
 @Composable
 private fun SourceBarRow(ledger: SourceLedger, fraction: Float, onClick: () -> Unit) {
     Row(
@@ -240,6 +256,9 @@ private fun SourceBarRow(ledger: SourceLedger, fraction: Float, onClick: () -> U
             style = organizeCaptionStyle(),
             color = organizeSecondaryText(),
             maxLines = 1,
+            // 定宽 76dp：超长数值省略号收尾，绝不换行把行撑高
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
             textAlign = TextAlign.End,
             modifier = Modifier.width(SOURCE_VALUE_WIDTH),
         )

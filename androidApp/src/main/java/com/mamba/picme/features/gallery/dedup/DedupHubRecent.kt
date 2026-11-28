@@ -1,6 +1,5 @@
 package com.mamba.picme.features.gallery.dedup
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,8 +32,9 @@ import com.mamba.picme.R
 import com.mamba.picme.core.designsystem.StatusColor
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.usertask.UserTask
-import com.mamba.picme.domain.usertask.UserTaskKind
 import com.mamba.picme.domain.usertask.UserTaskStatus
+import com.mamba.picme.features.chat.taskcenter.userTaskStatusRes
+import com.mamba.picme.features.chat.taskcenter.userTaskTitleRes
 import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 
@@ -43,7 +43,9 @@ private val STATUS_DOT_SIZE = 8.dp
 
 /**
  * 最近（整理首页 v3）：最多 3 行整理相关任务（进行中优先），点击进任务中心。
- * 无整理类任务时整个区块不渲染。M2 接入 CLEANUP_EXECUTE 任务后无需改本区块。
+ * 无整理类任务时整个区块不渲染。
+ * M2 接入 CLEANUP_EXECUTE 等新任务时：须扩展 `UserTaskLabels.kt` 的标题 / 状态映射，
+ * 整理相关的新 kind 还要进 [OrganizeHubProjections] 的 `ORGANIZE_TASK_KINDS`，本区块代码才无需改。
  */
 @Composable
 internal fun RecentOrganizeTasksSection(onOpenTaskCenter: () -> Unit, modifier: Modifier = Modifier) {
@@ -52,14 +54,13 @@ internal fun RecentOrganizeTasksSection(onOpenTaskCenter: () -> Unit, modifier: 
     val tasks by app.container.userTaskRegistry.tasks.collectAsState()
     val recent = remember(tasks) { OrganizeHubProjections.recentOrganizeTasks(tasks) }
     if (recent.isEmpty()) return
-    val taskCenterLabel = stringResource(R.string.task_center_title)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap),
     ) {
         OrganizeHubSectionHeader(
             title = stringResource(R.string.org_recent_title),
-            actionLabel = taskCenterLabel + " ›",
+            actionLabel = stringResource(R.string.org_recent_all),
             onAction = onOpenTaskCenter,
         )
         OrganizeHubCard {
@@ -95,12 +96,13 @@ private fun RecentTaskRow(task: UserTask, onClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = stringResource(taskTitleRes(task.kind)),
+                // 与任务中心卡片同契约：任务自带 displayName 时优先
+                text = task.displayName ?: stringResource(userTaskTitleRes(task.kind)),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val status = stringResource(taskStatusRes(task.status))
+            val status = stringResource(userTaskStatusRes(task.status))
             Text(
                 text = if (task.progressText.isNullOrBlank()) status else status + " · " + task.progressText,
                 style = MaterialTheme.typography.bodySmall,
@@ -125,21 +127,4 @@ private fun taskDotColor(status: UserTaskStatus): Color = when (status) {
     UserTaskStatus.FAILED -> StatusColor.error
     UserTaskStatus.COMPLETED -> StatusColor.info
     UserTaskStatus.CANCELLED -> MaterialTheme.colorScheme.onSurface.copy(alpha = OrganizeHubTokens.CHEVRON_ALPHA)
-}
-
-@StringRes
-private fun taskTitleRes(kind: UserTaskKind): Int = when (kind) {
-    UserTaskKind.TAG_SCAN -> R.string.user_task_title_tag_scan
-    UserTaskKind.MODEL_DOWNLOAD -> R.string.user_task_title_model_download
-    UserTaskKind.DEDUP_SCAN -> R.string.user_task_title_dedup_scan
-}
-
-@StringRes
-private fun taskStatusRes(status: UserTaskStatus): Int = when (status) {
-    UserTaskStatus.PENDING -> R.string.user_task_status_pending
-    UserTaskStatus.RUNNING -> R.string.user_task_status_running
-    UserTaskStatus.PAUSED -> R.string.user_task_status_paused
-    UserTaskStatus.COMPLETED -> R.string.user_task_status_completed
-    UserTaskStatus.FAILED -> R.string.user_task_status_failed
-    UserTaskStatus.CANCELLED -> R.string.user_task_status_cancelled
 }

@@ -65,12 +65,13 @@ class OrganizeHubProjectionsTest {
         )
         val tiles = OrganizeHubProjections.organizeTilesOf(
             board = board,
+            quickTidyCover = "newest",
             monthReviewCover = "cover",
             hasMonths = true,
         )
         assertEquals(
             listOf(
-                OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "cover"),
+                OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "newest"),
                 OrganizeTile.Action(OrganizeTileAction.MONTH_REVIEW, "cover"),
                 OrganizeTile.Category(duplicates),
                 OrganizeTile.Category(screen),
@@ -92,6 +93,7 @@ class OrganizeHubProjectionsTest {
         )
         val tiles = OrganizeHubProjections.organizeTilesOf(
             board = board,
+            quickTidyCover = null,
             monthReviewCover = null,
             hasMonths = false,
         )
@@ -100,6 +102,44 @@ class OrganizeHubProjectionsTest {
             tiles,
         )
     }
+
+    @Test
+    fun `newest photo uri picks the latest capture date, ties by smallest uri, photos only`() {
+        val items = listOf(
+            item("older", captureDate = 100L),
+            item("tie-b", captureDate = 300L),
+            item("tie-a", captureDate = 300L),
+            // 视频即使最新也不当封面；未知时间不参与
+            item("video", captureDate = 400L, isVideo = true),
+            item("undated", captureDate = 0L),
+        )
+        assertEquals("content://media/external/tie-a", OrganizeHubProjections.newestPhotoUri(items))
+    }
+
+    @Test
+    fun `newest photo uri is null without photo candidates`() {
+        assertNull(OrganizeHubProjections.newestPhotoUri(emptyList()))
+        assertNull(OrganizeHubProjections.newestPhotoUri(listOf(item("video", captureDate = 10L, isVideo = true))))
+        assertNull(OrganizeHubProjections.newestPhotoUri(listOf(item("undated", captureDate = 0L))))
+    }
+
+    private fun item(
+        name: String,
+        captureDate: Long,
+        isVideo: Boolean = false,
+    ): OrganizeItem = OrganizeItem(
+        uri = "content://media/external/$name",
+        isVideo = isVideo,
+        captureDate = captureDate,
+        sizeBytes = 1_000L,
+        relativePath = null,
+        ocrText = null,
+        pixelArea = null,
+        labels = null,
+        hasFace = false,
+        aestheticScore = null,
+        faceQualityScore = null,
+    )
 
     private fun card(
         category: OrganizeCategory,

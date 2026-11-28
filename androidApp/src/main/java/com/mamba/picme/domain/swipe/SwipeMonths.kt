@@ -16,7 +16,10 @@ data class SwipeMonth(
 
 object SwipeMonths {
 
-    /** 可用月份（与建队同口径只统计非视频媒体），新→旧；封面 = 该月拍摄日期最新的一张（同日按 uri 定序）。 */
+    /**
+     * 可用月份（与建队同口径只统计非视频媒体），新→旧；封面 = 该月拍摄时间最新的一张——
+     * 拍摄时间戳（毫秒）完全相同时按 uri 定序（字典序最大者胜），不是按「日」粒度。
+     */
     fun availableMonths(items: List<OrganizeItem>): List<SwipeMonth> {
         val cal = Calendar.getInstance()
         return items

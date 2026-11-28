@@ -32,6 +32,9 @@ object OrganizeHubTokens {
 
     /** 卡片圆角。 */
     val cardCorner = 16.dp
+
+    /** 卡片内边距（Hero / 空间卡等自带内边距的卡；与 [cardCorner] 数值相同但语义独立，勿互相顶替）。 */
+    val cardPadding = 16.dp
 }
 
 /**

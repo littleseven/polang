@@ -562,6 +562,7 @@
     <string name="org_kind_photo">Photos</string>
     <string name="org_kind_video">Videos</string>
     <string name="org_recent_title">Recent</string>
+    <string name="org_recent_all">Task center ›</string>
 
     <!-- Swipe review（F2 手势快速整理全屏页） -->
     <string name="swipe_title">Quick tidy</string>

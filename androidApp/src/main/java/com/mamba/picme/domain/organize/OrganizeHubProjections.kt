@@ -79,17 +79,31 @@ object OrganizeHubProjections {
     }
 
     /**
+     * 最新一张照片的 uri（「滑动整理」封面；真正的队列头需整套分类，P1 不做）。
+     * 只看照片且 [OrganizeItem.captureDate] > 0；拍摄时间相同按 uri 字典序最小者；无候选 → null。
+     */
+    fun newestPhotoUri(items: List<OrganizeItem>): String? = items
+        .asSequence()
+        .filter { item -> !item.isVideo && item.captureDate > 0L }
+        .minWithOrNull(
+            compareByDescending<OrganizeItem> { item -> item.captureDate }
+                .thenBy { item -> item.uri },
+        )
+        ?.uri
+
+    /**
      * 瓷贴清单：滑动整理 → 按月回顾（[hasMonths] 为真才有）→ 固定三类目 → 更多类目。
      * 类目零命中且信号 READY 不出格；NEEDS_SCAN 保留（引导去扫描）。
-     * [monthReviewCover] = 最近可回顾月份的封面 uri，同时充当「滑动整理」封面。
+     * [quickTidyCover] = 滑动整理封面（[newestPhotoUri]）；[monthReviewCover] = 最近可回顾月份的封面 uri。
      */
     fun organizeTilesOf(
         board: OrganizeBoard,
+        quickTidyCover: String?,
         monthReviewCover: String?,
         hasMonths: Boolean,
     ): List<OrganizeTile> {
         val tiles = mutableListOf<OrganizeTile>(
-            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, monthReviewCover),
+            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, quickTidyCover),
         )
         if (hasMonths) {
             tiles += OrganizeTile.Action(OrganizeTileAction.MONTH_REVIEW, monthReviewCover)

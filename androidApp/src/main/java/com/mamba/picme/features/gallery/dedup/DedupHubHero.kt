@@ -41,9 +41,12 @@ private val HERO_NUMBER_SIZE = 36.sp
 /** 拼贴最多取几张建议代表图。 */
 private const val COLLAGE_SIZE = 3
 
-/** 拼贴画布尺寸（宽 × 高）与单图外框尺寸（外框 68 = 图 64 + 两侧各 2dp 描边）。 */
-private val COLLAGE_WIDTH = 104.dp
-private val COLLAGE_HEIGHT = 76.dp
+/**
+ * 拼贴画布尺寸（宽 × 高）与单图外框尺寸（外框 68 = 图 64 + 两侧各 2dp 描边）。
+ * 画布 = 最后槽位偏移 + 外框：宽 108 = 40 + 68，高 78 = 10 + 68——再小后帧就溢进卡内边距。
+ */
+private val COLLAGE_WIDTH = 108.dp
+private val COLLAGE_HEIGHT = 78.dp
 private val COLLAGE_FRAME_SIZE = 68.dp
 
 /** 拼贴各槽位相对画布左上角的偏移：后 / 中 / 前。 */
@@ -55,7 +58,7 @@ private val COLLAGE_OFFSETS = listOf(40.dp to 10.dp, 20.dp to 5.dp, 0.dp to 0.dp
  */
 @Composable
 internal fun OrganizeHubHero(suggestions: CleanupSuggestions) {
-    OrganizeHubCard(contentPadding = OrganizeHubTokens.cardCorner) {
+    OrganizeHubCard(contentPadding = OrganizeHubTokens.cardPadding) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -174,10 +177,7 @@ private fun SuggestionRow(suggestion: CleanupSuggestion, onClick: () -> Unit) {
         ) {
             Text(
                 text = stringResource(suggestionTitleRes(suggestion.kind)),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = organizeItemTitleStyle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

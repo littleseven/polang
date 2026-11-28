@@ -15,6 +15,12 @@ data class StorageStory(
     val videoBytes: Long,
     /** 全部截图（含录屏）。 */
     val screenshotBytes: Long,
+    /**
+     * [screenshotBytes] 里属于照片的那部分（录屏不计）。截图 ⊂ 照片 ∪ 视频：
+     * 空间卡三段互斥 = 照片 `photoBytes − screenshotPhotoBytes` / 视频 `videoBytes − (screenshotBytes − screenshotPhotoBytes)` /
+     * 截图 `screenshotBytes`，三段之和 = [totalBytes]。
+     */
+    val screenshotPhotoBytes: Long,
     /** ≥ 365 天的截图张数（仅照片，录屏不算；剔除重要度保护档——建议行只推可删的，Task 7.6）。 */
     val staleScreenshotCount: Int,
     val staleScreenshotBytes: Long,
@@ -46,6 +52,7 @@ data class StorageStory(
                 photoBytes = items.filterNot { item -> item.isVideo }.sumOf { item -> item.sizeBytes },
                 videoBytes = items.filter { item -> item.isVideo }.sumOf { item -> item.sizeBytes },
                 screenshotBytes = screenshots.sumOf { item -> item.sizeBytes },
+                screenshotPhotoBytes = screenshots.filterNot { item -> item.isVideo }.sumOf { item -> item.sizeBytes },
                 staleScreenshotCount = staleScreenshots.size,
                 staleScreenshotBytes = staleScreenshots.sumOf { item -> item.sizeBytes },
                 sourceLedgers = bySource.map { (source, group) ->

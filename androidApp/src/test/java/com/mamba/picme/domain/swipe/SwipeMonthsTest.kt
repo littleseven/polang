@@ -70,4 +70,25 @@ class SwipeMonthsTest {
         )
         assertEquals("content://media/external/newer", SwipeMonths.availableMonths(items).single().coverUri)
     }
+
+    @Test
+    fun `cover tie on identical capture date resolves by uri`() {
+        val sameInstant = msOf(2026, 11, 18)
+        val items = listOf(
+            item("tie-b", sameInstant),
+            item("tie-a", sameInstant),
+            item("earlier", msOf(2026, 11, 3)),
+        )
+        // 拍摄时间戳（毫秒）完全相同 → uri 字典序最大者当封面；日期不同仍以日期优先
+        assertEquals("content://media/external/tie-b", SwipeMonths.availableMonths(items).single().coverUri)
+    }
+
+    @Test
+    fun `undated items and empty input yield no months`() {
+        assertEquals(emptyList<SwipeMonth>(), SwipeMonths.availableMonths(emptyList()))
+        assertEquals(
+            emptyList<SwipeMonth>(),
+            SwipeMonths.availableMonths(listOf(item("unknown", 0L), item("negative", -1L))),
+        )
+    }
 }

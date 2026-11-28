@@ -28,10 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mamba.picme.R
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeTile
@@ -88,10 +86,7 @@ private fun OrganizeTileView(tile: OrganizeTile, onClick: () -> Unit, modifier: 
         ) {
             Text(
                 text = stringResource(tileTitleRes(tile)),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = organizeItemTitleStyle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

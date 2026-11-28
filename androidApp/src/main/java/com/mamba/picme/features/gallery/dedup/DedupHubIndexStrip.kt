@@ -1,11 +1,14 @@
 package com.mamba.picme.features.gallery.dedup
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,7 +27,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mamba.picme.PoLangApplication
 import com.mamba.picme.R
 import com.mamba.picme.core.common.Logger
@@ -34,6 +36,7 @@ import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.tag.scan.LibraryCompletion
 import com.mamba.picme.domain.tag.scan.TagScanOrchestrator
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
+import kotlinx.coroutines.CancellationException
 
 private const val TAG = "PoLang:OrganizeHub"
 
@@ -41,99 +44,133 @@ private const val TAG = "PoLang:OrganizeHub"
 private val STRIP_CORNER = 12.dp
 private val STRIP_PADDING_H = 14.dp
 private val STRIP_PADDING_V = 12.dp
-private val STRIP_PERCENT_SIZE = 13.sp
 private val STRIP_LABEL_GAP = 4.dp
 
+/** 标签行（标签 + 百分比）至多占状态带内容宽度的比例：长语言 + 大字号下进度轨不会被挤到 0。 */
+private const val LABEL_MAX_WIDTH_FRACTION = 0.5f
+
 /**
- * 索引就绪度状态带（整理首页 v3）：与扫描 Tab 成果面板的环同一总进度。
- * 进行中 →「索引中 X%」+「查看」；未完成且空闲 →「索引就绪 X%」+「继续扫描」；
- * 索引完成或库为空不渲染。点击切到扫描 Tab（[onOpenScan]）。
+ * 最近一次非空 Service 完成度的记忆容器。普通容器而非 State：只在 composition 内读写，写入不触发重组。
+ */
+private class ServiceCompletionMemory {
+    var last: LibraryCompletion? = null
+}
+
+/**
+ * 索引就绪度数据获取（与渲染分离）：
+ * - Service 流有值（扫描会话活跃）→ 直接用；无值 → 本地按同公式读库（同扫描页口径，仅传输不同），
+ *   只在进页与扫描起止时取一次，不轮询。Service 接管期间作废旧的本地读数（那是扫描前口径）。
+ * - 扫描结束 Service 流落回 null 的瞬间本地读数尚未到达：先顶上最近一次 Service 值——
+ *   状态带不闪没，也不闪回扫描前的旧百分比；本地读数到了再切换。
+ * - 读库的取消异常照常上抛（不吞），真实失败记日志并按「不渲染」降级。
  */
 @Composable
-internal fun IndexReadinessStrip(onOpenScan: () -> Unit) {
+private fun rememberIndexReadiness(): IndexReadiness? {
     val context = LocalContext.current
     val app = context.applicationContext as PoLangApplication
     val libraryCompletion by app.container.tagGenerationLibraryCompletion.collectAsState()
     val isScanning by app.container.tagGenerationIsScanning.collectAsState()
-    var localCompletion by remember { mutableStateOf<LibraryCompletion?>(null) }
     val hasServiceCompletion = libraryCompletion != null
-    // 无活跃会话时 Service 流为 null：本地同公式构造（同扫描页口径，仅传输不同）。
-    // 只在进页与扫描起止时取一次，不做轮询。
+    var localCompletion by remember { mutableStateOf<LibraryCompletion?>(null) }
     LaunchedEffect(hasServiceCompletion, isScanning) {
-        if (!hasServiceCompletion) {
-            localCompletion = runCatching {
-                TagScanOrchestrator.getDbStats(AppDatabase.getDatabase(context))
-            }.fold(
-                onSuccess = { stats ->
-                    LibraryCompletion(
-                        totalPhotos = stats.photoCount,
-                        remainingPass1 = stats.remainingForPass1,
-                        remainingPass3 = stats.remainingForPass3,
-                    )
-                },
-                onFailure = { error ->
-                    Logger.w(TAG, "index readiness stats failed", error)
-                    null
-                },
-            )
-        }
+        localCompletion = if (hasServiceCompletion) null else readLocalCompletion(context)
     }
-    val completion = libraryCompletion ?: localCompletion
-    val readiness = completion?.let { value ->
+    val serviceMemory = remember { ServiceCompletionMemory() }
+    if (libraryCompletion != null) {
+        serviceMemory.last = libraryCompletion
+    }
+    val completion = libraryCompletion ?: localCompletion ?: serviceMemory.last
+    return completion?.let { value ->
         OrganizeHubProjections.indexReadinessOf(
             percent = value.percentRounded(),
             scanning = isScanning,
             totalPhotos = value.totalPhotos,
         )
     }
-    if (readiness == null) return
+}
 
+/** 本地读库构造完成度；取消异常上抛，真实失败记日志返回 null。 */
+private suspend fun readLocalCompletion(context: Context): LibraryCompletion? = try {
+    val stats = TagScanOrchestrator.getDbStats(AppDatabase.getDatabase(context))
+    LibraryCompletion(
+        totalPhotos = stats.photoCount,
+        remainingPass1 = stats.remainingForPass1,
+        remainingPass3 = stats.remainingForPass3,
+    )
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Logger.w(TAG, "index readiness stats failed", e)
+    null
+}
+
+/** 标签行：标签（13sp 次级）+ 百分比（13sp SemiBold primary；spec §5.4 不烘进标签文案）。 */
+@Composable
+private fun IndexStripLabel(readiness: IndexReadiness, modifier: Modifier = Modifier) {
     Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP),
+    ) {
+        Text(
+            text = stringResource(
+                if (readiness is IndexReadiness.Running) {
+                    R.string.org_index_running
+                } else {
+                    R.string.org_index_ready
+                },
+            ),
+            style = organizeCaptionStyle(),
+            color = organizeSecondaryText(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = stringResource(R.string.org_index_percent, readiness.percent),
+            style = organizeCaptionStyle().copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/**
+ * 索引就绪度状态带（整理首页 v3）：进行中 →「索引中 X%」+「查看」；未完成且空闲 →「索引就绪 X%」+「继续扫描」；
+ * 索引完成或库为空不渲染。点击切到扫描 Tab（[onOpenScan]）。数据获取见 [rememberIndexReadiness]。
+ */
+@Composable
+internal fun IndexReadinessStrip(onOpenScan: () -> Unit) {
+    val readiness = rememberIndexReadiness()
+    if (readiness == null) return
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(STRIP_CORNER))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onOpenScan)
             .padding(horizontal = STRIP_PADDING_H, vertical = STRIP_PADDING_V),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // 标签行按需取宽、至多一半内容宽，进度轨吃掉剩余：不用 weight(fill = false)——
+        // 它把未用的份额空在行尾（fill 的轨道吃不到），默认设置下动作文字就不再贴右缘
+        val labelMaxWidth = maxWidth * LABEL_MAX_WIDTH_FRACTION
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            IndexStripLabel(readiness = readiness, modifier = Modifier.widthIn(max = labelMaxWidth))
+            OrganizeProgressBar(
+                fraction = readiness.percent / OrganizeHubProjections.COMPLETE_PERCENT.toFloat(),
+                modifier = Modifier.weight(1f),
+            )
             Text(
                 text = stringResource(
-                    if (readiness is IndexReadiness.Running) {
-                        R.string.org_index_running
-                    } else {
-                        R.string.org_index_ready
-                    },
+                    if (readiness is IndexReadiness.Running) R.string.org_index_view else R.string.org_index_continue,
                 ),
-                style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE),
-                color = organizeSecondaryText(),
+                style = organizeCaptionStyle().copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // 百分比独立成段（spec §5.4：13sp SemiBold primary），不再烘进标签文案。
-            Text(
-                text = stringResource(R.string.org_index_percent, readiness.percent),
-                style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE, fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
-            )
         }
-        OrganizeProgressBar(
-            fraction = readiness.percent / OrganizeHubProjections.COMPLETE_PERCENT.toFloat(),
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = stringResource(
-                if (readiness is IndexReadiness.Running) R.string.org_index_view else R.string.org_index_continue,
-            ),
-            style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE, fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

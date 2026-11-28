@@ -541,6 +541,7 @@
     <string name="org_kind_photo">照片</string>
     <string name="org_kind_video">视频</string>
     <string name="org_recent_title">最近</string>
+    <string name="org_recent_all">任务中心 ›</string>
 
     <!-- Swipe review（F2 手势快速整理全屏页） -->
     <string name="swipe_title">快速整理</string>
