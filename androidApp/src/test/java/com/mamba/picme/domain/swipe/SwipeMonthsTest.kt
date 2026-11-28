@@ -12,8 +12,9 @@ class SwipeMonthsTest {
             clear(); set(year, month - 1, day)
         }.timeInMillis
 
+    /** [uri] 为短名，拼成真实 content uri（封面断言用）。 */
     private fun item(uri: String, captureDate: Long, isVideo: Boolean = false) = OrganizeItem(
-        uri = uri,
+        uri = "content://media/external/$uri",
         isVideo = isVideo,
         captureDate = captureDate,
         sizeBytes = 1_000_000L,
@@ -38,9 +39,9 @@ class SwipeMonthsTest {
         val months = SwipeMonths.availableMonths(items)
         assertEquals(
             listOf(
-                SwipeMonth(2026, 11, 2),
-                SwipeMonth(2026, 9, 1),
-                SwipeMonth(2025, 12, 1),
+                SwipeMonth(2026, 11, 2, coverUri = "content://media/external/b"),
+                SwipeMonth(2026, 9, 1, coverUri = "content://media/external/c"),
+                SwipeMonth(2025, 12, 1, coverUri = "content://media/external/d"),
             ),
             months,
         )
@@ -58,5 +59,15 @@ class SwipeMonthsTest {
         val (start, end) = SwipeMonths.rangeContaining(msOf(2026, 11, 19))
         assertEquals(msOf(2026, 11, 1), start)
         assertEquals(msOf(2026, 12, 1), end)
+    }
+
+    @Test
+    fun `month cover is the newest photo of that month, videos never win`() {
+        val items = listOf(
+            item("older", msOf(2026, 11, 3)),
+            item("newer", msOf(2026, 11, 18)),
+            item("newest-video", msOf(2026, 11, 25), isVideo = true),
+        )
+        assertEquals("content://media/external/newer", SwipeMonths.availableMonths(items).single().coverUri)
     }
 }
