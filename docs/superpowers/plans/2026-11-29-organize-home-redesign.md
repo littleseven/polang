@@ -2518,6 +2518,7 @@ import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
 import com.mamba.picme.core.common.FormatBytes
 import com.mamba.picme.domain.dedup.DedupScanState
+import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.SourceLedger
 import com.mamba.picme.domain.organize.StorageStory
@@ -2833,6 +2834,9 @@ import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 /** 状态圆点边长。 */
 private val STATUS_DOT_SIZE = 8.dp
 
+/** 已取消任务的状态圆点色（中性灰）。 */
+private val CANCELLED_DOT_COLOR = Color(0xFF7F7F7F)
+
 /**
  * 最近（整理首页 v3）：最多 3 行整理相关任务（进行中优先），点击进任务中心。
  * 无整理类任务时整个区块不渲染。M2 接入 CLEANUP_EXECUTE 任务后无需改本区块。
@@ -2915,7 +2919,7 @@ private fun taskDotColor(status: UserTaskStatus): Color = when (status) {
     UserTaskStatus.PAUSED -> StatusColor.warningAmber
     UserTaskStatus.FAILED -> StatusColor.error
     UserTaskStatus.COMPLETED -> StatusColor.info
-    UserTaskStatus.CANCELLED -> Color(0xFF7F7F7F)
+    UserTaskStatus.CANCELLED -> CANCELLED_DOT_COLOR
 }
 
 @StringRes
