@@ -78,4 +78,16 @@ class DuplicateGrouperTest {
         // a 无 md5，不进 exact 组
         assertEquals(0, groups.getValue("a").exactGroupSize)
     }
+
+    @Test
+    fun `similar group key is shared by cluster members and null for others`() {
+        // 组标识供清理建议按簇计组并扣 keeper：簇内成员共享同一键（取簇内首个成员 uri），非成员为 null
+        val base = 0b000011110000111100001111000011110000111100001111000011110000L
+        val groups = DuplicateGrouper.group(
+            listOf(row("a", phash = base), row("b", phash = base xor 0b11L), row("c"))
+        )
+        assertEquals("a", groups.getValue("a").similarGroupKey)
+        assertEquals("a", groups.getValue("b").similarGroupKey)
+        assertEquals(null, groups.getValue("c").similarGroupKey)
+    }
 }

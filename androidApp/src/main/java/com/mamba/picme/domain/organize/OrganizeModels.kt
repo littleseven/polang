@@ -47,6 +47,8 @@ data class OrganizeItem(
     val exactDupGroupKey: String? = null,
     /** 文件名（Room `fileName` 列穿透）；截图重要度分级（screenshotImportanceOf）包名解析主信号。 */
     val displayName: String? = null,
+    /** 视觉相似簇标识（簇内首个成员 uri）；null = 不在相似簇。供清理建议按簇计组并扣 keeper。 */
+    val similarDupGroupKey: String? = null,
 )
 
 /** 置信度分级（详情页三段分组 + 预选口径）。 */

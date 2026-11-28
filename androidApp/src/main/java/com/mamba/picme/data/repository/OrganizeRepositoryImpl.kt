@@ -95,6 +95,7 @@ class OrganizeRepositoryImpl(
                 exactDupGroupSize = dup?.exactGroupSize ?: 0,
                 similarDupGroupSize = dup?.similarGroupSize ?: 0,
                 exactDupGroupKey = dup?.exactGroupKey,
+                similarDupGroupKey = dup?.similarGroupKey,
             )
         }
     }

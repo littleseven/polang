@@ -18,6 +18,8 @@ object DuplicateGrouper {
         val similarGroupSize: Int = 0,
         /** 精确组标识（组内共享 MD5）；仅 exactGroupSize ≥ 2 时非空，供聚合侧按组去重扣 keeper。 */
         val exactGroupKey: String? = null,
+        /** 相似组标识（簇内首个成员的 uri）；仅 similarGroupSize ≥ 2 时非空，供清理建议按簇计组并扣 keeper。 */
+        val similarGroupKey: String? = null,
     )
 
     fun group(inputs: List<HashInput>): Map<String, DupInfo> {
@@ -32,6 +34,7 @@ object DuplicateGrouper {
             input.phash?.let { phash -> input.uri to phash }
         }
         val similarSizeByUri = mutableMapOf<String, Int>()
+        val similarKeyByUri = mutableMapOf<String, String>()
         if (phashUris.size >= 2) {
             // clusterByHamming 返回成员下标簇（仅保留 size≥2 的组），按下标回映 uri
             val clusters = PerceptualHash.clusterByHamming(
@@ -39,8 +42,11 @@ object DuplicateGrouper {
                 threshold = PerceptualHash.SIMILAR_HAMMING_THRESHOLD,
             )
             clusters.forEach { cluster ->
+                // 组标识取簇内首个成员的 uri：输入序（rowid 序）稳定 → 同簇成员共享同一键
+                val groupKey = phashUris[cluster.first()].first
                 cluster.forEach { index ->
                     similarSizeByUri[phashUris[index].first] = cluster.size
+                    similarKeyByUri[phashUris[index].first] = groupKey
                 }
             }
         }
@@ -51,6 +57,7 @@ object DuplicateGrouper {
                 exactGroupSize = exact?.first ?: 0,
                 similarGroupSize = similarSizeByUri[input.uri] ?: 0,
                 exactGroupKey = exact?.second,
+                similarGroupKey = similarKeyByUri[input.uri],
             )
         }
     }
