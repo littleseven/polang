@@ -207,14 +207,18 @@ private fun StorageSources(story: StorageStory, onOpenSource: (AppSource) -> Uni
     }
 }
 
-/** 「查看全部来源 / 收起」入口：来源种类 > 3 才出（含 OTHER——完整列表是 OTHER 的唯一入口）。 */
+/**
+ * 「查看全部来源 / 收起」入口：来源种类 > 3 才出（含 OTHER——完整列表是 OTHER 的唯一入口）；
+ * 已展开时恒出——清理建议「聊天转存」行会把 [sourcesExpanded] 置真，来源 ≤ 3 时若没有开关就收不回来。
+ */
 @Composable
 private fun SourcesToggle(
     story: StorageStory,
     sourcesExpanded: Boolean,
     onToggleSources: () -> Unit,
 ) {
-    if (!shouldShowSourceListEntry(story.sourceLedgers)) return
+    val visible = sourcesExpanded || shouldShowSourceListEntry(story.sourceLedgers)
+    if (!visible) return
     Text(
         text = stringResource(
             if (sourcesExpanded) R.string.org_sources_collapse else R.string.org_sources_view_all,
@@ -241,7 +245,12 @@ private fun SourceBarRow(ledger: SourceLedger, fraction: Float, onClick: () -> U
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(text = stringResource(appSourceLabelRes(ledger.source)), style = MaterialTheme.typography.bodyMedium)
-        OrganizeProgressBar(fraction = fraction, modifier = Modifier.weight(1f))
+        OrganizeProgressBar(
+            fraction = fraction,
+            // 迷你条填充用照片数据色（与堆叠条 / 图例同一组数据色，对齐 Ardot 帧）；primary 只留给动作
+            color = OrganizeDataColors.photo,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             text = FormatBytes.format(ledger.bytes),
             style = organizeCaptionStyle(),

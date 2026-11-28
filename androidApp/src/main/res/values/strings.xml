@@ -557,6 +557,7 @@
     <string name="org_tile_quick_tidy_sub">Swipe through likely rejects</string>
     <string name="org_tile_month_sub">One month at a time</string>
     <string name="org_tile_more">More categories</string>
+    <string name="org_tile_more_sub">Docs · Portraits · Blur</string>
     <string name="org_storage_title">Where space went</string>
     <string name="org_storage_used">%1$s used</string>
     <string name="org_kind_photo">Photos</string>

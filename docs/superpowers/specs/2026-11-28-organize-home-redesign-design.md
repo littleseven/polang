@@ -85,7 +85,8 @@
 
 - 区块头：「清理建议」17sp SemiBold + 右侧「方案详情 ›」13sp `primary`（仅 M2 接线后显示，见 §8）。
 - 卡片：圆角 16 裁切；行间 1dp `outlineVariant` 分隔线。
-- 行（高约 68dp，内边距 12/16/12/12，垂直居中）：缩略图 56×44 圆角 8 + 文字列（标题 15sp SemiBold；副文 12sp 次级）+ 右侧数值（`potentialBytes`，14sp SemiBold）：预选行 `primary`，仅列出（未预选）行用次级色。
+- 行（高约 68dp，内边距 12/16/12/12，垂直居中）：缩略图 56×44 圆角 8 + 文字列（标题 15sp SemiBold；副文 12sp 次级）+ 右侧数值（`displayBytes`，14sp SemiBold）：预选行 `primary`，仅列出（未预选）行用次级色。
+- **行值口径**：预选行显示 `displayBytes`（= 计入 Hero 的可释放量 `bytes`）；仅列出（未预选）行显示 `potentialBytes`（该行全部成员的潜在量，含仅列出的簇 / 张），用次级色；**Hero = 预选行显示值之和**。（真机首轮 2026-11-29：行此前一律显示 `potentialBytes`，混合视觉重复行含仅列出的截图 / 文档簇 → 四行之和 321.1 MB ≠ Hero 305.4 MB；改后逐行对账。）
 - **行序固定按把握度**（对齐上游 spec §7）：完全重复 → 视觉重复 → 过期截图 → App 转存 → 大文件照片。「仅列出」行（大文件照片；只含截图 / 文档簇的视觉重复行）：数值用次级色、**不计入 Hero**；大文件照片行副文写明「仅列出，不预选」。
 - 副文口径：`N 组 · 每组保留一张` / `N 张 · 一年以上` / `N 张 · 来自微信等`（来源名取自现有 `org_source_*`）。
 - 点击去向（沿用现有可达路径，不新开导航）：
@@ -118,14 +119,15 @@
 
 | 格位 | 封面 | 副文 | 点击 |
 |------|------|------|------|
-| 滑动整理 | 最新一张照片（`OrganizeHubProjections.newestPhotoUri`；真正的队列头需整套分类，P1 不做） | 「快速过一遍废片」 | `onQuickTidy`（现状） |
-| 按月回顾 | 最近可回顾月份首张 | 「一个月一个月清」 | 现有月份选择对话框 |
+| 滑动整理 | 低质量类目（模糊 / 低质量人像）的首张预览（`OrganizeHubProjections.quickTidyCoverOf`：先 `LOW_QUALITY_PHOTOS` 再 `LOW_QUALITY_PORTRAITS`，即滑动队列的「废片」桶）；没有则最新一张非截图照片（`newestPhotoUri`；真正的队列头需整套分类，P1 不做） | 「快速过一遍废片」 | `onQuickTidy`（现状） |
+| 按月回顾 | 最近可回顾月份首张（封面同样忽略截图，与滑动整理的兜底封面同源 `newestPhotoUri`；整月只有截图时无封面、出占位） | 「一个月一个月清」 | 现有月份选择对话框 |
 | 重复与相似 | `previewUris[0]` | `N 项 · 大小` | 现有去重配置（尺度 / 保留规则 / 开始扫描）与结果入口，宿主由内联展开改为底部弹层，内容零改动 |
 | 截图与录屏 | 同上 | 同上 | `onOpenCategory` |
 | 大文件 | 同上 | 同上 | `onOpenCategory` |
-| 更多类目 | 灰底色块 + 通用类目图标 | 其余类目名串联 | 全部类目页 |
+| 更多类目 | 灰底色块 + 通用类目图标 | 其余类目的短名串联（专用文案 `org_tile_more_sub`：文档 · 人像 · 模糊） | 全部类目页 |
 
 - 规则：`swipeMonths` 为空不渲染「按月回顾」；类目零命中且信号 READY 不渲染该格；`NEEDS_SCAN` 的格封面为灰底 +「需先扫描」，点击切扫描 Tab；「更多类目」恒在末位；瓷贴总数为奇数时它横跨两列补满末行。
+- 封面忽略截图（真机首轮 2026-11-29）：最新一张常是应用自身的暗色截图，当封面像空白，且「滑动整理」「按月回顾」两张瓷贴封面撞成同一张——`newestPhotoUri` 把 `appSourceOf(relativePath) == SCREENSHOTS` 的项排除出候选。「更多类目」副文同理：完整类目名串联（「文档与票据 · 低质量人像 · …」）单行截断，改用短标签。
 - **全部类目页**：新增 NavHost 二级页，承载现有六张完整类目卡（含「可释放 / 高置信 / 待确认 / 受保护」信息与可展开去重卡）——这些信息从首页下移，不删除。
 
 ### 5.6 空间去哪了
@@ -162,15 +164,17 @@ data class CleanupSuggestion(
     val kind: CleanupSuggestionKind,   // EXACT_DUP / VISUAL_DUP / STALE_SCREENSHOT / APP_NOISE / LARGE_PHOTO
     val count: Int,                    // 组数或张数
     val bytes: Long,                   // 计入 Hero 的字节：预选行 = 可释放量；未预选行 = 0
-    val potentialBytes: Long,          // 行展示用数值（含仅列出的簇）；bytes 只记计入 Hero 的部分
+    val potentialBytes: Long,          // 潜在量（含仅列出的簇 / 张）；bytes 只记计入 Hero 的部分
     val preselected: Boolean,          // 是否计入 Hero（LARGE_PHOTO 恒 false）
     val coverUri: String?,             // 行缩略图
     val target: CleanupSuggestionTarget, // 行点击去向：DEDUP_SHEET / CATEGORY(OrganizeCategory) / SOURCE_LIST
-)
+) {
+    val displayBytes: Long             // 行显示数值（派生，§5.3）：预选行 = bytes；仅列出（未预选）行 = potentialBytes
+}
 
 data class CleanupSuggestions(
     val rows: List<CleanupSuggestion>, // 按把握度排序，零命中行剔除
-    val totalBytes: Long,              // = Σ preselected 行 bytes —— Hero 主数字
+    val totalBytes: Long,              // = Σ preselected 行 bytes（即预选行 displayBytes 之和）—— Hero 主数字
 )
 ```
 

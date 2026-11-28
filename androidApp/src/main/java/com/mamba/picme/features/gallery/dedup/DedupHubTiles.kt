@@ -31,7 +31,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
-import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeTile
 import com.mamba.picme.domain.organize.OrganizeTileAction
 import com.mamba.picme.domain.organize.SignalCoverage
@@ -166,12 +165,9 @@ private fun tileSubtitle(tile: OrganizeTile): String = when (tile) {
         )
     }
 
-    // 副文 = 其余类目名串联（类目名取既有资源，不新增文案）。
-    // 类目名先在 map（inline lambda）里解析再 join：joinToString 的 transform 是 crossinline，
-    // 不是 @Composable 上下文，编译器拒绝在其中调用 stringResource
-    OrganizeTile.More -> OrganizeHubProjections.MORE_TILE_CATEGORIES
-        .map { category -> stringResource(organizeCategoryLabelRes(category)) }
-        .joinToString(" · ")
+    // 副文 = 其余类目的短名串联（专用文案 org_tile_more_sub）：真机上完整类目名串联
+    // 「文档与票据 · 低质量人像 · …」单行截断，改用可整行放下的短标签
+    OrganizeTile.More -> stringResource(R.string.org_tile_more_sub)
 }
 
 /**

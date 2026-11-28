@@ -190,7 +190,9 @@ private fun SuggestionRow(suggestion: CleanupSuggestion, onClick: () -> Unit) {
             )
         }
         Text(
-            text = formatBytes(suggestion.potentialBytes),
+            // 预选行显示计入 Hero 的可释放量（displayBytes = bytes），仅列出（未预选）行显示潜在量
+            // （displayBytes = potentialBytes）：Hero = 预选行显示值之和，列表与 Hero 逐行对账
+            text = formatBytes(suggestion.displayBytes),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             // 「仅列出」行（如大文件照片）数值用次级色：不计入 Hero
             color = if (suggestion.preselected) {

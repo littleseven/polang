@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -102,12 +103,16 @@ internal fun OrganizeHubCard(
     )
 }
 
-/** 细进度条：轨道 onSurface × 0.12、填充 primary；[fraction] 截断到 0..1。 */
+/**
+ * 细进度条：轨道 onSurface × 0.12、填充 [color]（默认 primary——索引带；空间卡来源行传照片数据色，
+ * primary 只留给动作）；[fraction] 截断到 0..1。
+ */
 @Composable
 internal fun OrganizeProgressBar(
     fraction: Float,
     modifier: Modifier = Modifier,
     height: Dp = 4.dp,
+    color: Color = MaterialTheme.colorScheme.primary,
 ) {
     Box(
         modifier = modifier
@@ -119,7 +124,7 @@ internal fun OrganizeProgressBar(
             modifier = Modifier
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
                 .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.primary),
+                .background(color),
         )
     }
 }

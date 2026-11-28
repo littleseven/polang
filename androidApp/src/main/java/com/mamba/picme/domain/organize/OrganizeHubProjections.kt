@@ -43,11 +43,10 @@ object OrganizeHubProjections {
         OrganizeCategory.LARGE_FILES,
     )
 
-    /** 「更多类目」瓷贴副文列出的类目。 */
-    val MORE_TILE_CATEGORIES = listOf(
-        OrganizeCategory.DOCUMENTS,
-        OrganizeCategory.LOW_QUALITY_PORTRAITS,
+    /** 「滑动整理」封面优先取的低质量类目（滑动队列的「废片」桶）：模糊照片优先，其次低质量人像。 */
+    private val QUICK_TIDY_COVER_CATEGORIES = listOf(
         OrganizeCategory.LOW_QUALITY_PHOTOS,
+        OrganizeCategory.LOW_QUALITY_PORTRAITS,
     )
 
     private val ORGANIZE_TASK_KINDS = setOf(UserTaskKind.TAG_SCAN, UserTaskKind.DEDUP_SCAN)
@@ -79,12 +78,19 @@ object OrganizeHubProjections {
     }
 
     /**
-     * 最新一张照片的 uri（「滑动整理」封面；真正的队列头需整套分类，P1 不做）。
-     * 只看照片且 [OrganizeItem.captureDate] > 0；拍摄时间相同按 uri 字典序最小者；无候选 → null。
+     * 最新一张非截图照片的 uri（「滑动整理」封面的兜底，亦为 `SwipeMonths` 月份封面的来源；
+     * 真正的队列头需整套分类，P1 不做）。
+     * 只看照片、[OrganizeItem.captureDate] > 0，且**忽略截图**（`appSourceOf(relativePath) == SCREENSHOTS`
+     * 不是候选：最新一张常是应用自身的暗色截图，当封面像空白，且两张瓷贴封面撞成同一张）；
+     * 拍摄时间相同按 uri 字典序最小者；无候选 → null。
      */
     fun newestPhotoUri(items: List<OrganizeItem>): String? = items
         .asSequence()
-        .filter { item -> !item.isVideo && item.captureDate > 0L }
+        .filter { item ->
+            !item.isVideo &&
+                item.captureDate > 0L &&
+                appSourceOf(item.relativePath) != AppSource.SCREENSHOTS
+        }
         .minWithOrNull(
             compareByDescending<OrganizeItem> { item -> item.captureDate }
                 .thenBy { item -> item.uri },
@@ -92,9 +98,23 @@ object OrganizeHubProjections {
         ?.uri
 
     /**
+     * 「滑动整理」瓷贴封面：滑动队列的「废片」桶——低质量照片（模糊）卡、其次低质量人像卡——
+     * 的首张预览 uri；两类都没有预览 → null（调用方回退 [newestPhotoUri]）。
+     * 真正的队列头需整套分类，P1 不做；取「废片」桶的预览已比「最新一张照片」更贴近滑动整理的实际内容。
+     */
+    fun quickTidyCoverOf(board: OrganizeBoard): String? =
+        QUICK_TIDY_COVER_CATEGORIES.firstNotNullOfOrNull { category ->
+            board.categories
+                .firstOrNull { candidate -> candidate.category == category }
+                ?.previewUris
+                ?.firstOrNull()
+        }
+
+    /**
      * 瓷贴清单：滑动整理 → 按月回顾（[hasMonths] 为真才有）→ 固定三类目 → 更多类目。
      * 类目零命中且信号 READY 不出格；NEEDS_SCAN 保留（引导去扫描）。
-     * [quickTidyCover] = 滑动整理封面（[newestPhotoUri]）；[monthReviewCover] = 最近可回顾月份的封面 uri。
+     * 滑动整理封面 = [quickTidyCoverOf]（低质量类目预览），没有则回退 [quickTidyCover]（[newestPhotoUri]）；
+     * [monthReviewCover] = 最近可回顾月份的封面 uri。
      */
     fun organizeTilesOf(
         board: OrganizeBoard,
@@ -103,7 +123,7 @@ object OrganizeHubProjections {
         hasMonths: Boolean,
     ): List<OrganizeTile> {
         val tiles = mutableListOf<OrganizeTile>(
-            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, quickTidyCover),
+            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, quickTidyCoverOf(board) ?: quickTidyCover),
         )
         if (hasMonths) {
             tiles += OrganizeTile.Action(OrganizeTileAction.MONTH_REVIEW, monthReviewCover)

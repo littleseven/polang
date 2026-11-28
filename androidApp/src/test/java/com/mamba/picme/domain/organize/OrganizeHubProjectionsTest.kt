@@ -123,16 +123,98 @@ class OrganizeHubProjectionsTest {
         assertNull(OrganizeHubProjections.newestPhotoUri(listOf(item("undated", captureDate = 0L))))
     }
 
+    @Test
+    fun `newest photo uri skips screenshots even when they are the newest`() {
+        val items = listOf(
+            // 真机缺陷：最新一张是应用自身的暗色截图，当封面像空白 → 截图不当候选
+            item("shot", captureDate = 400L, relativePath = "Pictures/Screenshots/shot.png"),
+            item("photo", captureDate = 100L, relativePath = "DCIM/Camera/a.jpg"),
+        )
+        assertEquals("content://media/external/photo", OrganizeHubProjections.newestPhotoUri(items))
+    }
+
+    @Test
+    fun `newest photo uri is null when only screenshots are candidates`() {
+        val items = listOf(
+            item("shot", captureDate = 400L, relativePath = "DCIM/Screenshots/shot.png"),
+            item("video", captureDate = 300L, relativePath = "DCIM/Camera/v.mp4", isVideo = true),
+        )
+        assertNull(OrganizeHubProjections.newestPhotoUri(items))
+    }
+
+    @Test
+    fun `quick tidy cover takes the first preview of the blur card, then the portrait card`() {
+        val blur = card(OrganizeCategory.LOW_QUALITY_PHOTOS, previewUris = listOf("blur-1", "blur-2"))
+        val portraits = card(OrganizeCategory.LOW_QUALITY_PORTRAITS, previewUris = listOf("portrait-1"))
+        assertEquals("blur-1", OrganizeHubProjections.quickTidyCoverOf(boardOf(blur, portraits)))
+
+        // 模糊卡没有预览 → 低质量人像卡的首张
+        val blurWithoutPreviews = card(OrganizeCategory.LOW_QUALITY_PHOTOS)
+        assertEquals("portrait-1", OrganizeHubProjections.quickTidyCoverOf(boardOf(blurWithoutPreviews, portraits)))
+
+        // 其它类目的预览不是滑动队列的「废片」桶，不当封面
+        val duplicates = card(OrganizeCategory.DUPLICATES, previewUris = listOf("dup-1"))
+        assertNull(OrganizeHubProjections.quickTidyCoverOf(boardOf(duplicates)))
+    }
+
+    @Test
+    fun `quick tidy cover is null for an empty board or low quality cards without previews`() {
+        assertNull(OrganizeHubProjections.quickTidyCoverOf(emptyBoard()))
+        val blur = card(OrganizeCategory.LOW_QUALITY_PHOTOS)
+        val portraits = card(OrganizeCategory.LOW_QUALITY_PORTRAITS)
+        assertNull(OrganizeHubProjections.quickTidyCoverOf(boardOf(blur, portraits)))
+    }
+
+    @Test
+    fun `quick tidy tile prefers the low quality preview over the newest photo`() {
+        val blur = card(OrganizeCategory.LOW_QUALITY_PHOTOS, previewUris = listOf("blur-1"))
+        val tiles = OrganizeHubProjections.organizeTilesOf(
+            board = boardOf(blur),
+            quickTidyCover = "newest",
+            monthReviewCover = null,
+            hasMonths = false,
+        )
+        assertEquals(OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "blur-1"), tiles.first())
+    }
+
+    @Test
+    fun `quick tidy tile falls back to the newest photo cover`() {
+        // 低质量两类卡都没有预览 → 回退最新一张非截图照片
+        val withoutPreviews = OrganizeHubProjections.organizeTilesOf(
+            board = boardOf(card(OrganizeCategory.LOW_QUALITY_PHOTOS), card(OrganizeCategory.LOW_QUALITY_PORTRAITS)),
+            quickTidyCover = "newest",
+            monthReviewCover = null,
+            hasMonths = false,
+        )
+        assertEquals(OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "newest"), withoutPreviews.first())
+        // 空看板 → 同样回退；回退封面也为空时瓷贴无封面（灰底占位）
+        val empty = OrganizeHubProjections.organizeTilesOf(
+            board = emptyBoard(),
+            quickTidyCover = "newest",
+            monthReviewCover = null,
+            hasMonths = false,
+        )
+        assertEquals(OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "newest"), empty.first())
+        val noCover = OrganizeHubProjections.organizeTilesOf(
+            board = emptyBoard(),
+            quickTidyCover = null,
+            monthReviewCover = null,
+            hasMonths = false,
+        )
+        assertEquals(OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, null), noCover.first())
+    }
+
     private fun item(
         name: String,
         captureDate: Long,
         isVideo: Boolean = false,
+        relativePath: String? = null,
     ): OrganizeItem = OrganizeItem(
         uri = "content://media/external/$name",
         isVideo = isVideo,
         captureDate = captureDate,
         sizeBytes = 1_000L,
-        relativePath = null,
+        relativePath = relativePath,
         ocrText = null,
         pixelArea = null,
         labels = null,
@@ -145,6 +227,7 @@ class OrganizeHubProjectionsTest {
         category: OrganizeCategory,
         totalCount: Int = 3,
         coverage: SignalCoverage = SignalCoverage.READY,
+        previewUris: List<String> = emptyList(),
     ): CategoryBoard = CategoryBoard(
         category = category,
         totalCount = totalCount,
@@ -153,9 +236,17 @@ class OrganizeHubProjectionsTest {
         highBytes = 0L,
         reviewCount = 0,
         protectedCount = 0,
-        previewUris = emptyList(),
+        previewUris = previewUris,
         coverage = coverage,
     )
+
+    private fun boardOf(vararg cards: CategoryBoard): OrganizeBoard = OrganizeBoard(
+        categories = cards.toList(),
+        heroReclaimBytes = 0L,
+        heroReviewCount = 0,
+    )
+
+    private fun emptyBoard(): OrganizeBoard = boardOf()
 
     private fun task(
         id: String,

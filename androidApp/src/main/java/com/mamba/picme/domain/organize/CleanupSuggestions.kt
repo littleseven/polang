@@ -34,7 +34,13 @@ data class CleanupSuggestion(
     val target: CleanupSuggestionTarget,
     /** APP_NOISE 行涉及的来源（副文「来自微信等」）；其余行为空。 */
     val sources: List<AppSource> = emptyList(),
-)
+) {
+    /**
+     * 行显示数值：预选行显示计入 Hero 的可释放量（= [bytes]），仅列出（未预选）行显示潜在量
+     * （= [potentialBytes]）。Hero = 预选行显示值之和，故列表与 Hero 逐行对账。
+     */
+    val displayBytes: Long get() = if (preselected) bytes else potentialBytes
+}
 
 /**
  * 整理首页 v3 的清理建议（spec《2026-11-28-organize-home-redesign-design》§6.1）：

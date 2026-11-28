@@ -544,6 +544,7 @@
     <string name="org_tile_quick_tidy_sub">Desliza entre fotos descartables</string>
     <string name="org_tile_month_sub">Mes a mes</string>
     <string name="org_tile_more">Más categorías</string>
+    <string name="org_tile_more_sub">Documentos · Retratos · Borroso</string>
     <string name="org_storage_title">Dónde va el espacio</string>
     <string name="org_storage_used">%1$s usados</string>
     <string name="org_kind_photo">Fotos</string>

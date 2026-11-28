@@ -233,7 +233,12 @@ fun DedupHomeRoute(
         DedupOptionsSheet(
             config = config,
             policy = policy,
-            onStartScan = { scanConfig -> viewModel.startScan(scanConfig) },
+            // 点「开始扫描」立刻收起弹层（同 OrganizeCategoriesScreen）：此前只在扫描服务回报 RUNNING、
+            // uiState 离开 Config 态后才由 LaunchedEffect 收起，中间弹层会滞留一小段
+            onStartScan = { scanConfig ->
+                showDedupSheet = false
+                viewModel.startScan(scanConfig)
+            },
             onOpenKeepRules = { showKeepRules = true },
             onDismiss = { showDedupSheet = false },
         )

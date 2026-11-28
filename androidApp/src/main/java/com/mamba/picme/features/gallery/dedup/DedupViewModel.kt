@@ -86,7 +86,7 @@ private data class OrganizeBoardWithStory(
     val board: OrganizeBoard,
     val story: StorageStory?,
     val suggestions: CleanupSuggestions?,
-    /** 「滑动整理」瓷贴封面 = 最新一张照片（[OrganizeHubProjections.newestPhotoUri]）。 */
+    /** 「滑动整理」瓷贴封面的兜底 = 最新一张非截图照片（[OrganizeHubProjections.newestPhotoUri]；低质量类目预览优先，见 organizeTilesOf）。 */
     val quickTidyCover: String?,
 )
 
@@ -147,7 +147,7 @@ class DedupViewModel(
         .map { result -> result.suggestions }
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
 
-    /** 「滑动整理」瓷贴封面 = 最新一张照片（整理首页 v3）；null = 未加载或库内无照片（瓷贴出灰底占位）。 */
+    /** 「滑动整理」瓷贴封面兜底 = 最新一张非截图照片（整理首页 v3）；null = 未加载或库内无非截图照片（低质量类目有预览时封面仍可用，否则瓷贴出灰底占位）。 */
     val quickTidyCover: StateFlow<String?> = organizeBoardStory
         .map { result -> result.quickTidyCover }
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)

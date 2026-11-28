@@ -536,6 +536,7 @@
     <string name="org_tile_quick_tidy_sub">快速過一遍廢片</string>
     <string name="org_tile_month_sub">一個月一個月清</string>
     <string name="org_tile_more">更多類目</string>
+    <string name="org_tile_more_sub">文件 · 人像 · 模糊</string>
     <string name="org_storage_title">空間去哪了</string>
     <string name="org_storage_used">已用 %1$s</string>
     <string name="org_kind_photo">照片</string>

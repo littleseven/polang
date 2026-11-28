@@ -79,6 +79,8 @@ class CleanupSuggestionsTest {
         // 仅列出仍有展示数值：18 − keeper 10
         assertEquals(8L, row.potentialBytes)
         assertFalse(row.preselected)
+        // 仅列出的视觉行：显示值 = 潜在量（与 Hero 对账：Hero 只加预选行，此行贡献 0）
+        assertEquals(8L, row.displayBytes)
         assertEquals(0L, result.totalBytes)
     }
 
@@ -261,6 +263,55 @@ class CleanupSuggestionsTest {
         assertEquals(8L, row.potentialBytes)
         assertFalse(row.preselected)
         assertEquals(0L, result.totalBytes)
+    }
+
+    @Test
+    fun `preselected row displays the bytes counted in the hero`() {
+        val result = suggestions(
+            listOf(
+                item("a", size = 30, exactGroupKey = "m1"),
+                item("b", size = 20, exactGroupKey = "m1"),
+                item("c", size = 10, exactGroupKey = "m1"),
+            )
+        )
+        val row = result.rows.single()
+        // 预选行：显示值 = 计入 Hero 的可释放量（60 − keeper 30；真机对账：Hero 与各行显示值之和必须相等）
+        assertEquals(30L, row.displayBytes)
+        assertEquals(row.bytes, row.displayBytes)
+        assertEquals(row.displayBytes, result.totalBytes)
+    }
+
+    @Test
+    fun `listed only row displays its potential bytes`() {
+        val result = suggestions(
+            listOf(item("big", size = 30_000_000L, pixelArea = 60_000_000L)),
+        )
+        val row = result.rows.single()
+        // 仅列出行（大文件照片）：bytes = 0 不计入 Hero，仍显示潜在量供用户参考
+        assertEquals(0L, row.bytes)
+        assertEquals(30_000_000L, row.displayBytes)
+        assertEquals(row.potentialBytes, row.displayBytes)
+        assertEquals(0L, result.totalBytes)
+    }
+
+    @Test
+    fun `mixed visual row displays bytes only so the hero reconciles with the list`() {
+        val result = suggestions(
+            listOf(
+                item("p-a", size = 30, similarGroupKey = "photos"),
+                item("p-b", size = 20, similarGroupKey = "photos"),
+                item("s-a", size = 10, path = "Pictures/Screenshots/a.png", similarGroupKey = "shots"),
+                item("s-b", size = 8, path = "Pictures/Screenshots/b.png", similarGroupKey = "shots"),
+            )
+        )
+        val row = result.rows.single()
+        // 真机缺陷：行显示 potentialBytes（含仅列出的截图簇）→ 四行之和 321.1 ≠ Hero 305.4。
+        // 混合视觉行已预选 → 显示值 = bytes（20），不含仅列出簇的 8
+        assertTrue(row.preselected)
+        assertEquals(28L, row.potentialBytes)
+        assertEquals(20L, row.displayBytes)
+        assertEquals(row.bytes, row.displayBytes)
+        assertEquals(row.displayBytes, result.totalBytes)
     }
 
     @Test

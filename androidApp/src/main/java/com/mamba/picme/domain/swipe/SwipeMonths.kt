@@ -18,9 +18,9 @@ data class SwipeMonth(
 object SwipeMonths {
 
     /**
-     * 可用月份（与建队同口径只统计非视频媒体），新→旧；封面 = 该月拍摄时间最新的一张——
-     * 并列口径与 [OrganizeHubProjections.newestPhotoUri] 同源（拍摄时间戳完全相同取 uri 字典序最小者），
-     * 不是按「日」粒度。
+     * 可用月份（与建队同口径只统计非视频媒体），新→旧；封面 = 该月拍摄时间最新的一张非截图照片——
+     * 口径与 [OrganizeHubProjections.newestPhotoUri] 同源（忽略截图；拍摄时间戳完全相同取 uri 字典序最小者），
+     * 不是按「日」粒度。整月只有截图时 [SwipeMonth.coverUri] 为 null（月份仍计入，瓷贴出占位）。
      */
     fun availableMonths(items: List<OrganizeItem>): List<SwipeMonth> {
         val cal = Calendar.getInstance()

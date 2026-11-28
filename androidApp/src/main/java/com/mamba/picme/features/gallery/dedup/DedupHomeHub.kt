@@ -129,7 +129,8 @@ private fun tileOpener(
  * Hero（可安全清理）→ 清理建议列表 → 索引就绪度状态带 → 自己整理瓷贴 → 空间去哪了 → 最近 → 隐私脚注。
  * Hero 数字与清理建议同源（CleanupSuggestions），逐行对账。看板未加载（stateIn 初值）时
  * Hero / 清理建议 / 瓷贴不渲染（防 0 假数据）；索引带与最近不依赖看板，恒渲染。
- * [quickTidyCover] = 「滑动整理」瓷贴封面（最新一张照片，与月份封面 [SwipeMonth.coverUri] 分开下发）。
+ * [quickTidyCover] = 「滑动整理」瓷贴封面的兜底（最新一张非截图照片；低质量类目有预览时优先取预览，
+ * 见 [OrganizeHubProjections.organizeTilesOf]），与月份封面 [SwipeMonth.coverUri] 分开下发。
  */
 @Suppress("LongParameterList") // hub 出口回调集（同 DedupHomeRoute 先例），聚合收口代价高于参数拆包
 @Composable

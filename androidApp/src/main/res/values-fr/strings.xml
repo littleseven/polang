@@ -544,6 +544,7 @@
     <string name="org_tile_quick_tidy_sub">Balaye les photos à éliminer</string>
     <string name="org_tile_month_sub">Mois par mois</string>
     <string name="org_tile_more">Autres catégories</string>
+    <string name="org_tile_more_sub">Docs · Portraits · Flou</string>
     <string name="org_storage_title">Où passe l\'espace</string>
     <string name="org_storage_used">%1$s utilisés</string>
     <string name="org_kind_photo">Photos</string>
