@@ -1102,7 +1102,7 @@ image_preview_overlay:
     states: "未保存 → chat_edit_save_to_gallery 可点；已保存 → chat_edit_saved_to_gallery 禁用"
     failure_toast: chat_edit_save_expired_failed   # LRU 已回收
   placeholder_asset:                       # chat 私有图（用户发送/AI 生成，file 路径未入册）桥接口径
-    rule: "uri→MediaAsset 反查未命中 → 合成占位 asset（id=0、type=PHOTO、uri 归一 file://、日期取文件 mtime）；依赖 Room 行的回调（删除/证件照/summary）按 id=0 守卫"
+    rule: "uri→MediaAsset 反查未命中 → 合成占位 asset（id=0、type=PHOTO、uri 归一 file://、日期取文件 mtime）；依赖 Room 行的回调（删除/证件照/summary）按 id=0 守卫——图库媒体主键为负数合成 id（-(mediaStoreId*10+类型盐)），守卫须为 id != 0，禁用 id > 0（2026-11-28 修复：id>0 误杀全部图库媒体致 OpenUI 进预览删除/证件照/summary 静默空操作）"
     page_tracking: "当前页经 MediaPager onPageViewed(uri) 回传按列表序反定位（assets 与 pages 1:1 同序）；切页同步 touchEditImage LRU 续期"
   ios_todo:
     - "预览浮层与相册查看器同构：黑底 + 横滑翻页 + 双指缩放 + 上滑删除 + 顶栏（返回/日期/Info/More）+ 底栏四件套"

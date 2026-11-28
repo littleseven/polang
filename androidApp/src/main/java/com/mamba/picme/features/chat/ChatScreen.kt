@@ -1213,7 +1213,8 @@ fun ChatScreen(
                     }
                 },
                 onShare = { asset ->
-                    if (asset.id > CHAT_PLACEHOLDER_ASSET_ID) {
+                    // 图库媒体（含负数合成 id）按媒体分享；占位图（id=0）是 chat 私有文件，按文件分享
+                    if (asset.id != CHAT_PLACEHOLDER_ASSET_ID) {
                         shareMediaAssets(context, listOf(asset))
                     } else {
                         shareChatLocalImage(context, asset.uri)
@@ -1222,13 +1223,13 @@ fun ChatScreen(
                 onEdit = { asset -> onNavigateToPhotoEditor(asset.uri, false) },
                 onAiOptimize = { asset -> onNavigateToPhotoEditor(asset.uri, true) },
                 onIdPhoto = { asset ->
-                    if (asset.id > CHAT_PLACEHOLDER_ASSET_ID) onNavigateToIDPhoto(asset.uri)
+                    if (asset.id != CHAT_PLACEHOLDER_ASSET_ID) onNavigateToIDPhoto(asset.uri)
                 },
                 onDelete = { asset ->
-                    if (asset.id > CHAT_PLACEHOLDER_ASSET_ID) trashPreviewAsset(asset)
+                    if (asset.id != CHAT_PLACEHOLDER_ASSET_ID) trashPreviewAsset(asset)
                 },
                 onSwipeUpDelete = { asset ->
-                    if (asset.id > CHAT_PLACEHOLDER_ASSET_ID) {
+                    if (asset.id != CHAT_PLACEHOLDER_ASSET_ID) {
                         mediaViewModel.requestTrash(asset, TRASH_TAG_PREVIEW_CHAT)
                     }
                 },
@@ -1237,7 +1238,7 @@ fun ChatScreen(
                 },
                 onDismissOcr = { mediaViewModel.clearOcrResult() },
                 onTriggerSummary = { id ->
-                    if (id > CHAT_PLACEHOLDER_ASSET_ID) mediaViewModel.triggerSummaryOnDemand(id)
+                    if (id != CHAT_PLACEHOLDER_ASSET_ID) mediaViewModel.triggerSummaryOnDemand(id)
                 },
                 onPageViewed = { uri -> mediaViewModel.markMediaViewed(uri) },
                 onReTag = { uri ->

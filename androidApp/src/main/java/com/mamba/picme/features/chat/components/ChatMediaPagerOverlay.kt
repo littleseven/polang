@@ -39,9 +39,11 @@ import kotlinx.coroutines.flow.StateFlow
 private const val TAG = "PoLang:Chat"
 
 /**
- * 占位 [MediaAsset] 的 id：Room `media_assets` 主键恒 ≥ 1，0 即「未入册」的
- * chat 私有图（用户发送图 / AI 编辑与优化结果，存 app 私有目录，不在 MediaStore）。
- * 宿主回调（删除/证件照/summary 等依赖 Room 行的动作）以此为守卫依据。
+ * 占位 [MediaAsset] 的 id：0 即「未入册」的 chat 私有图（用户发送图 / AI 编辑与
+ * 优化结果，存 app 私有目录，不在 MediaStore）。注意 Room `media_assets` 主键
+ * 并非恒 ≥ 1——生产行全部是负数合成 id（`syntheticMediaId` = `-(mediaStoreId*10+类型盐)`），
+ * 因此宿主回调（删除/证件照/summary 等依赖 Room 行的动作）必须以 `id != 0` 守卫，
+ * 不能用 `id > 0`，否则全部图库媒体会被误判为占位图而静默空操作。
  */
 const val CHAT_PLACEHOLDER_ASSET_ID = 0L
 
