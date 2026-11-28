@@ -43,6 +43,15 @@ internal fun barChartBarHeight(count: Int, maxCount: Int): Dp {
 internal fun isBarChartBarDimmed(isSelected: Boolean, hasSelection: Boolean): Boolean = hasSelection && !isSelected
 
 /**
+ * 单系列柱图「有无选中态」判定（v14 评审修复 B）：[selected] 非空**且命中任一桶标签**才算有选中态。
+ * 失配的 selected（state 残留 / LLM 预选写错 / 桶集换掉）原按 `!= null` 判有选中态 → 没有一根柱
+ * isSelected、整图全部压暗；现在视同无选中，全部实色。纯函数供单测钉住；调用侧把结果喂
+ * [isBarChartBarDimmed] 的 hasSelection。
+ */
+internal fun hasBarChartSelection(selected: String?, labels: List<String>): Boolean =
+    selected != null && labels.any { label -> label == selected }
+
+/**
  * 标签抽稀间隔（2026-10-24 all_years 事故修复）：桶数超过 [MAX_UNTHINNED_LABELS] 后按
  * 「可见标签 ≤ [MAX_VISIBLE_LABELS]」取间隔，每第 N 桶才渲染标签（选中桶恒显示）。
  * 12 桶及以内（典型单年逐月图）行为不变；80 桶（全部年份逐月）从 80 坨叠字降到 8 个标签。

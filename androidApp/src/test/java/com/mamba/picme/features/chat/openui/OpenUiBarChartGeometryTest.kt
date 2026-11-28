@@ -64,6 +64,26 @@ class OpenUiBarChartGeometryTest {
         // 有选中态：选中柱实色、未选中柱压到 barUnselectedAlpha
         assertFalse(isBarChartBarDimmed(isSelected = true, hasSelection = true))
         assertTrue(isBarChartBarDimmed(isSelected = false, hasSelection = true))
+        // 名义选中（isSelected）但无有效选中态：不压暗——hasSelection 只在 selected 命中某桶时为 true，
+        // 该组合在渲染侧不会出现，钉住 isBarChartBarDimmed 不自行推断选中态（v14 评审修复 B）
+        assertFalse(isBarChartBarDimmed(isSelected = true, hasSelection = false))
+    }
+
+    // v14 评审修复 B（2026-11-29）：selected 非空但与任何桶标签都不匹配（state 残留 / LLM 预选写错 /
+    // 桶集换掉）时，原 `selected != null` 即判有选中态 → 整图所有柱压暗、无一实色；改为命中任一桶才算
+    @Test
+    fun `bar chart has a selection only when selected matches a bucket label`() {
+        // 无选中（selected 为 null）→ 无选中态
+        assertFalse(hasBarChartSelection(selected = null, labels = listOf("1月", "2月")))
+        // 命中某一桶（首桶 / 末桶 / 中间桶均可）→ 有选中态
+        assertTrue(hasBarChartSelection(selected = "1月", labels = listOf("1月", "2月", "3月")))
+        assertTrue(hasBarChartSelection(selected = "2月", labels = listOf("1月", "2月", "3月")))
+        assertTrue(hasBarChartSelection(selected = "3月", labels = listOf("1月", "2月", "3月")))
+        // 失效选中：selected 非空但不匹配任何桶 → 无选中态（整图不再压暗）
+        assertFalse(hasBarChartSelection(selected = "去年11月", labels = listOf("1月", "2月", "3月")))
+        // 防御：无桶 / 空串 selected 不算命中
+        assertFalse(hasBarChartSelection(selected = "1月", labels = emptyList()))
+        assertFalse(hasBarChartSelection(selected = "", labels = listOf("1月", "2月")))
     }
 
     // v14 评审修复（2026-11-29）：抽稀轴标签定宽 [BAR_CHART_LABEL_WIDTH] 居中在窄桶列上，左右各溢出

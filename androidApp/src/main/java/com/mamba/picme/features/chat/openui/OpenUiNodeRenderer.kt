@@ -46,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -191,8 +190,9 @@ fun OpenUiNodeRenderer(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         ) {
             // v14（2026-11-29）：卡内上下文标记——子级据此切卡内字阶 / 次级色（LocalOpenUiInCard）；
-            // Card 自身在外，卡外恒 false
-            CompositionLocalProvider(LocalOpenUiInCard provides true) {
+            // Card 自身在外，卡外恒 false。解包根 Card 直渲 children 的宿主（EngineerTaskOpenUiCard）
+            // 须同样包 [OpenUiInCardScope]（v14 评审修复 A）
+            OpenUiInCardScope {
                 // 2026-10-30 align 治理（官方语义）：内容列恒 fillMaxWidth 使 align 相对卡宽
                 // 生效；缺省 stretch（官方 CSS 缺省）= 子组件撑满整宽
                 val alignRaw = node.alignRaw()
@@ -417,22 +417,23 @@ fun OpenUiNodeRenderer(
                 return
             }
             val role = OpenUiStyleMapper.parseTextRole(roleStr)
-            // v14（2026-11-29）：卡内 CAPTION 且未显式声明 colorRole → 13/17 次级色（卡内读不清，
-            // onSurfaceVariant 在 surfaceContainer 卡底仅 3.49:1）；卡外与显式 colorRole 维持 M4 现状
-            val secondaryCaption = OpenUiCardTokens.isSecondaryCaption(
-                inCard = LocalOpenUiInCard.current,
-                role = role,
-                colorRole = colorRole,
-            )
+            if (role == OpenUiTextRole.CAPTION) {
+                // v14（2026-11-29）：卡内 CAPTION 且未显式声明 colorRole → 13/17 次级色（卡内读不清，
+                // onSurfaceVariant 在 surfaceContainer 卡底仅 3.49:1）；卡外与显式 colorRole 维持 M4 现状——
+                // 整条规则只在 OpenUiSecondaryCaptionText 一处（v14 评审修复 C）
+                OpenUiSecondaryCaptionText(
+                    text = text,
+                    modifier = modifier,
+                    colorRole = colorRole,
+                    maxLines = maxLinesRaw ?: Int.MAX_VALUE,
+                    overflow = if (maxLinesRaw != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+                )
+                return
+            }
             Text(
                 text = text,
-                style = if (secondaryCaption) OpenUiCardTokens.inCardCaptionTextStyle else OpenUiCardTokens.textStyle(role),
-                // CAPTION 未显式声明 colorRole 时弱色（M4 §1.1 字阶：CAPTION 12sp 弱色）
-                color = when {
-                    secondaryCaption -> OpenUiCardTokens.secondaryText()
-                    role == OpenUiTextRole.CAPTION && colorRole == null -> MaterialTheme.colorScheme.onSurfaceVariant
-                    else -> OpenUiStyleMapper.color(colorRole)
-                },
+                style = OpenUiCardTokens.textStyle(role),
+                color = OpenUiStyleMapper.color(colorRole),
                 maxLines = maxLinesRaw ?: Int.MAX_VALUE,
                 overflow = if (maxLinesRaw != null) TextOverflow.Ellipsis else TextOverflow.Clip,
                 modifier = modifier,
@@ -475,11 +476,9 @@ fun OpenUiNodeRenderer(
             val rawHtml = (node.props["html"] as? OpenUiValue.Str)?.v.orEmpty()
             if (rawHtml.isBlank()) {
                 // 空 html 直接降级（2026-11-01 终审修复波）：不构建 HtmlCard 空白 WebView，
-                // 形态与 sanitizer Rejected 降级一致（CAPTION 弱色文案）
-                Text(
+                // 形态与 sanitizer Rejected 降级一致（CAPTION 弱色文案，经共享入口 OpenUiSecondaryCaptionText）
+                OpenUiSecondaryCaptionText(
                     text = stringResource(R.string.chat_openui_card_unavailable),
-                    style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = modifier,
                 )
                 return@run
@@ -501,10 +500,9 @@ fun OpenUiNodeRenderer(
                     modifier = modifier.fillMaxWidth(),
                 )
                 is HtmlCardSanitizer.Result.Rejected -> {
-                    Text(
+                    // CAPTION 弱色兜底文案（卡外 12/16 + onSurfaceVariant；卡内走次级规则——与空 html 降级同形）
+                    OpenUiSecondaryCaptionText(
                         text = stringResource(R.string.chat_openui_card_unavailable),
-                        style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = modifier,
                     )
                 }
@@ -1266,7 +1264,8 @@ private fun OpenUiBarChart(
     val maxCount = buckets.maxOf { bucket -> bucket.count }.coerceAtLeast(1)
     // v14 D1：单系列柱色 = primary（与整理首页同源，M4 色板首色蓝退役）；有选中态时未选中柱压暗
     val barColor = MaterialTheme.colorScheme.primary
-    val hasSelection = selected != null
+    // v14 评审修复 B：selected 命中任一桶才算有选中态——失配（state 残留 / 预选写错）时原 `!= null` 会把整图所有柱压暗
+    val hasSelection = hasBarChartSelection(selected = selected, labels = buckets.map { bucket -> bucket.label })
     // v14：标题 / 轴标签卡内走次级色（onSurfaceVariant 在 surfaceContainer 卡底仅 3.49:1）；卡外维持现状
     val secondaryCaption = OpenUiCardTokens.isSecondaryCaption(
         inCard = LocalOpenUiInCard.current,
@@ -1284,12 +1283,9 @@ private fun OpenUiBarChart(
     val scrollMode = buckets.size > BAR_CHART_SCROLL_THRESHOLD
     Column(modifier = modifier.fillMaxWidth()) {
         title?.let { text ->
-            // 2026-10-31 对帧校准（OpenUILayouts）：图表标题 CAPTION 弱色；v14：卡内走 13/17 次级色（isSecondaryCaption）
-            Text(
-                text = text,
-                style = if (secondaryCaption) OpenUiCardTokens.inCardCaptionTextStyle else OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                color = labelColor,
-            )
+            // 2026-10-31 对帧校准（OpenUILayouts）：图表标题 CAPTION 弱色；v14：卡内走 13/17 次级色——
+            // 与 Text 组件 CAPTION 路径同一入口（OpenUiSecondaryCaptionText，评审修复 C）
+            OpenUiSecondaryCaptionText(text = text)
         }
         // v14：Row 高 = 轴标签带（barLabelHeight）+ 柱区（barPlotHeight）= 92dp（原 A2uiCardTokens.barAreaHeight 120dp）
         Row(
@@ -1360,11 +1356,14 @@ private fun OpenUiBarChart(
                                 style = labelStyle,
                             )
                         } else {
-                            // 2026-10-31 对帧校准（OpenUILayouts）：轴标签 CAPTION 12sp；v14：卡内次级色（字号不变）
+                            // 2026-10-31 对帧校准（OpenUILayouts）：轴标签 CAPTION 12sp；v14：卡内次级色（字号不变）；
+                            // 单行不折行（v14 评审修复 D）：长标签折行会撑破「轴标签带 20dp + 柱区 72dp」的定高行
                             Text(
                                 text = bucket.label,
                                 style = labelStyle,
                                 color = labelColor,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     } else {
@@ -1379,9 +1378,12 @@ private fun OpenUiBarChart(
 /**
  * BarChart 官方形态（M5，2026-10-25 全量补全）：labels + series[{name, values}] +
  * variant=grouped（默认，每 label 一组并排柱，柱宽均分）/stacked（每 label 单柱分段堆叠）；
- * series>1 加图例行。几何复用 buckets 形态同一 token 面（barAreaHeight/barGap/
- * barChartLabelInterval/柱道+圆角柱端）；官方形态无 selected 绑定语义——不点选不回写
- * （buckets 形态点桶回写不变）。labels/series 解析不出 → 空占位不炸卡。
+ * series>1 加图例行。几何仍走 A2uiCardTokens 档（barAreaHeight 120dp 行高 / barGap /
+ * barChartLabelInterval / 满高柱道 barTrackAlpha + 圆角柱端），与单系列 buckets 形态
+ * [OpenUiBarChart] 自 v14 起已分道：单系列绘图区 [OpenUiCardTokens.barPlotHeight] 72dp、无柱道、
+ * 柱色 primary；本形态（多系列 / 官方形态）不在 v14 变更面，色板 / 柱道 / 120dp 行高原样。
+ * 官方形态无 selected 绑定语义——不点选不回写（buckets 形态点桶回写不变）。labels/series
+ * 解析不出 → 空占位不炸卡。
  */
 @Composable
 private fun OpenUiSeriesBarChart(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
@@ -1858,12 +1860,14 @@ private fun OpenUiLineChart(node: OpenUiValue.ComponentVal, modifier: Modifier =
  * （与 TextCallout 同源：底 surfaceVariant + 左缘 3dp 语义色竖条，正文通栏不再缩进在图标右侧）。
  * tone 颜色映射维持现状，仅 NEUTRAL（M5 官方五档对齐）的弱色由 onSurfaceVariant 改
  * [OpenUiCardTokens.secondaryText]（与 TextCallout(variant=neutral) 同口径）。
- * 协议尚无 actionLabel / action（P2 接入），动作参数恒传 null。
+ * 协议尚无 actionLabel / action（P2 接入），动作参数恒传 null。无标题且正文空白 → 整件不渲染（不出空壳）。
  */
 @Composable
 private fun OpenUiCallout(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
     val text = (node.props["text"] as? OpenUiValue.Str)?.v ?: return
     val title = (node.props["title"] as? OpenUiValue.Str)?.v
+    // 无标题且正文空白 → 整件不渲染（v14 评审修复 D：原仍画出导轨 + 图标 + 内边距的空壳）
+    if (text.isBlank() && title == null) return
     val tone = (node.props["tone"] as? OpenUiValue.Str)?.v ?: "INFO"
     val toneColor = when (tone) {
         "SUCCESS" -> StatusColor.success

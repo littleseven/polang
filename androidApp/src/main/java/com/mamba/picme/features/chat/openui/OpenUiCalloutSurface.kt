@@ -54,8 +54,9 @@ private val calloutContentPadding: PaddingValues = PaddingValues(
  *   通栏（不随图标缩进）；
  * - 无标题（[OpenUiCalloutBodyRow]）：图标与正文同行、顶对齐（间距 [Spacing.sm]）；
  * - 正文空白 / 缺省 → 不渲染正文；
- * - [actionLabel] 在场 → 正文下方右对齐一行 13sp SemiBold primary 文字按钮（[OpenUiCalloutAction]），点击回调
- *   [onAction]；为 null 时按钮不可点。P1 调用点恒传 null（协议尚无动作属性），P2 接 Callout action。
+ * - [actionLabel] 与 [onAction] 同时在场 → 正文下方右对齐一行 13sp SemiBold primary 文字按钮
+ *   （[OpenUiCalloutAction]）；任一为 null → 不渲染动作行（v14 评审修复 D：原只看 actionLabel，
+ *   有 label 无回调时会渲染一颗死按钮）。P1 调用点恒传 null（协议尚无动作属性），P2 接 Callout action。
  */
 @Composable
 internal fun OpenUiCalloutSurface(
@@ -68,6 +69,7 @@ internal fun OpenUiCalloutSurface(
     modifier: Modifier = Modifier,
 ) {
     val body = text?.takeIf { raw -> raw.isNotBlank() }
+    val action = onAction
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -87,10 +89,10 @@ internal fun OpenUiCalloutSurface(
             } else {
                 OpenUiCalloutBodyRow(toneColor = toneColor, icon = icon, body = body)
             }
-            actionLabel?.let { label ->
+            if (actionLabel != null && action != null) {
                 OpenUiCalloutAction(
-                    label = label,
-                    onAction = onAction,
+                    label = actionLabel,
+                    onAction = action,
                     modifier = Modifier.align(Alignment.End),
                 )
             }
@@ -156,10 +158,11 @@ private fun OpenUiCalloutBody(text: String) {
 /**
  * Callout 动作行文字按钮：13sp SemiBold primary（[OpenUiCardTokens.calloutActionStyle]）。触控区向四周外扩
  * [Spacing.sm] 并裁成胶囊（M3 文字按钮同形；M3 TextButton 有 58×40 最小尺寸，短文案会被居中、末缘与正文
- * 不齐，故自绘）：[onAction] 为 null 时不可点。上外扩即正文与按钮的间距。
+ * 不齐，故自绘）。只在 [OpenUiCalloutSurface] 同时拿到 actionLabel 与回调时渲染，故 [onAction] 非空。
+ * 上外扩即正文与按钮的间距。
  */
 @Composable
-private fun OpenUiCalloutAction(label: String, onAction: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun OpenUiCalloutAction(label: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
     Text(
         text = label,
         style = OpenUiCardTokens.calloutActionStyle,
@@ -168,11 +171,7 @@ private fun OpenUiCalloutAction(label: String, onAction: (() -> Unit)?, modifier
             // 水平外扩会推开末缘对齐：offset 把它推回，使文字末缘与正文右缘齐平；外扩部分落在表面 12dp 内边距内、不出表面
             .offset(x = Spacing.sm)
             .clip(CircleShape)
-            .clickable(
-                enabled = onAction != null,
-                role = Role.Button,
-                onClick = { onAction?.invoke() },
-            )
+            .clickable(role = Role.Button, onClick = onAction)
             .padding(Spacing.sm),
     )
 }

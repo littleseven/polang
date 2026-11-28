@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -677,34 +678,7 @@ private fun OpenUiContentHeader(
     }
 }
 
-/**
- * 未声明颜色的 CAPTION 文本（CardHeader / InlineHeader 副题、Label、TextContent 小号、StatRow 标签共用）：与 Text
- * 组件同一规则（[OpenUiCardTokens.isSecondaryCaption]）——卡内 [OpenUiCardTokens.inCardCaptionTextStyle]
- * 13/17 + [OpenUiCardTokens.secondaryText]，卡外维持 12/16 + onSurfaceVariant。读 [LocalOpenUiInCard]
- * 而非假定恒在卡内（这些组件通常在 Card 里，但渲染层不依赖该前提）。[maxLines] / [overflow] 缺省同 Text
- * （不限行、Clip），StatRow 标签传单行省略号。
- */
-@Composable
-private fun OpenUiSecondaryCaptionText(
-    text: String,
-    modifier: Modifier = Modifier,
-    maxLines: Int = Int.MAX_VALUE,
-    overflow: TextOverflow = TextOverflow.Clip,
-) {
-    val secondary = OpenUiCardTokens.isSecondaryCaption(
-        inCard = LocalOpenUiInCard.current,
-        role = OpenUiTextRole.CAPTION,
-        colorRole = null,
-    )
-    Text(
-        text = text,
-        style = if (secondary) OpenUiCardTokens.inCardCaptionTextStyle else OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-        color = if (secondary) OpenUiCardTokens.secondaryText() else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = maxLines,
-        overflow = overflow,
-        modifier = modifier,
-    )
-}
+// 卡内 CAPTION 说明文字的共享渲染入口 [OpenUiSecondaryCaptionText] 住在 OpenUiCardTokens.kt（v14 评审修复 C 上移）
 
 /** TextContent 字阶映射（spec §3.2）：small→CAPTION、default→BODY、large/small-heavy→SUBHEAD、large-heavy→HEADLINE。 */
 private fun textContentRole(raw: String?): OpenUiTextRole = when (raw) {
@@ -1596,34 +1570,38 @@ private fun OpenUiContentModal(
         }
     }
     Dialog(onDismissRequest = close) {
-        Card(shape = AppShapes.card) {
-            Column(modifier = Modifier.padding(Spacing.lg)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = title,
-                        style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD),
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = close, modifier = Modifier.size(IconSize.lg)) {
-                        openUiIcon("close")?.let { image ->
-                            Icon(
-                                imageVector = image,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(IconSize.sm),
-                            )
+        // 弹窗是独立窗口表面，不画在卡面上：即便 Modal 嵌在 Card 里也不继承卡内字阶 / 次级色
+        // （v14 评审修复 D：原靠 Dialog 的 CompositionLocal 继承隐式拿到 true，此处显式归零）
+        CompositionLocalProvider(LocalOpenUiInCard provides false) {
+            Card(shape = AppShapes.card) {
+                Column(modifier = Modifier.padding(Spacing.lg)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = title,
+                            style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD),
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = close, modifier = Modifier.size(IconSize.lg)) {
+                            openUiIcon("close")?.let { image ->
+                                Icon(
+                                    imageVector = image,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(IconSize.sm),
+                                )
+                            }
                         }
                     }
-                }
-                Column(
-                    modifier = Modifier.padding(top = Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                ) {
-                    OpenUiContentChildren(children, state, photoResolver, onAction)
+                    Column(
+                        modifier = Modifier.padding(top = Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    ) {
+                        OpenUiContentChildren(children, state, photoResolver, onAction)
+                    }
                 }
             }
         }
@@ -1677,7 +1655,7 @@ private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modif
  *
  * v14（2026-11-29，spec《openui-card-refinement-design》§4 / comp-statrow）：每格左右各
  * [OpenUiCardTokens.statCellPadding] 留白；格与格之间 1dp × 36dp 细分隔线（[OpenUiContentStatDivider]）随 Row
- * 垂直居中，单格不画；整体上下各留 2dp 呼吸。
+ * 垂直居中，单格不画；整体上下各留 [OpenUiCardTokens.statRowVerticalPadding] 呼吸。
  */
 @Composable
 private fun OpenUiContentStatRow(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
@@ -1693,7 +1671,7 @@ private fun OpenUiContentStatRow(node: OpenUiValue.ComponentVal, modifier: Modif
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = OpenUiCardTokens.statRowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { index, (value, label) ->

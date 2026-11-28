@@ -1,5 +1,6 @@
 package com.mamba.picme.features.chat.openui
 
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -13,8 +14,10 @@ import org.junit.Test
 /**
  * v14 卡精致化 token 钉值（2026-11-29，spec《openui-card-refinement-design》§3 字阶 / §4 皮肤表）：
  * 卡内次级文字 alpha、StatRow 数字字阶与分隔线几何、Callout 导轨、Progress 轨道、柱图画布高，
- * 以及 [OpenUiCardTokens.captionStyle] / [OpenUiCardTokens.markdownTypography] 两个纯函数的
- * 卡内 / 卡外字阶切换。皮肤本身（哪个组件换用哪个 token）由后续任务接线，这里只钉数值不钉渲染。
+ * 以及卡内 CAPTION 字阶合成 [OpenUiCardTokens.captionTextStyle]（纯函数：base 只叠字号 / 行高 13/17，
+ * 字重 / 字距 / 字体族随 base）与 [OpenUiCardTokens.markdownTypography] 的卡内 / 卡外切换。
+ * 皮肤接线已随 v14 落到渲染层：卡内 CAPTION 的「何时次级」归 [OpenUiCardTokens.isSecondaryCaption]、
+ * 「怎么画」归 [OpenUiSecondaryCaptionText] 一处，这里只钉数值不钉渲染。
  */
 class OpenUiCardTokensTest {
 
@@ -38,12 +41,14 @@ class OpenUiCardTokensTest {
     }
 
     @Test
-    fun `stat autosize and divider geometry are pinned`() {
+    fun `stat autosize divider geometry and row padding are pinned`() {
         assertEquals(20.sp, OpenUiCardTokens.statAutoSizeMin)
         assertEquals(2.sp, OpenUiCardTokens.statAutoSizeStep)
         assertEquals(36.dp, OpenUiCardTokens.statDividerHeight)
         assertEquals(8.dp, OpenUiCardTokens.statCellPadding)
         assertEquals(1.dp, OpenUiCardTokens.statDividerThickness)
+        // StatRow 整体上下呼吸（原渲染侧写死 padding(vertical = 2.dp)）
+        assertEquals(2.dp, OpenUiCardTokens.statRowVerticalPadding)
     }
 
     @Test
@@ -71,16 +76,37 @@ class OpenUiCardTokensTest {
         assertEquals(17.sp, style.lineHeight)
     }
 
+    // v14 评审修复 C：captionStyle(inCard) / outOfCardCaptionStyle 无生产调用方、已删——卡外 CAPTION 12/16 只在
+    // textStyle(CAPTION) 定义一次；卡内 = base 叠 inCardCaptionStyle（captionTextStyle），base 的字重 / 字距 / 字体族保留
     @Test
-    fun `caption style keeps 12sp 16sp out of card and switches to 13sp 17sp in card`() {
-        val outOfCard = OpenUiCardTokens.captionStyle(inCard = false)
-        assertEquals(12.sp, outOfCard.fontSize)
-        assertEquals(16.sp, outOfCard.lineHeight)
-
-        val inCard = OpenUiCardTokens.captionStyle(inCard = true)
+    fun `caption text style bumps only size and line height to 13sp 17sp in card`() {
+        // base = 主题 labelSmall 的 JUnit 替身（12 / 16 / Medium / 0.5sp 字距 / SansSerif）
+        val base = TextStyle(
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.5.sp,
+            fontFamily = FontFamily.SansSerif,
+        )
+        val inCard = OpenUiCardTokens.captionTextStyle(base = base, inCard = true)
         assertEquals(13.sp, inCard.fontSize)
         assertEquals(17.sp, inCard.lineHeight)
-        assertEquals(OpenUiCardTokens.inCardCaptionStyle, inCard)
+        // base 的字重 / 字距 / 字体族原样保留（merge 只写 [inCardCaptionStyle] 的字号 / 行高）
+        assertEquals(FontWeight.Medium, inCard.fontWeight)
+        assertEquals(0.5.sp, inCard.letterSpacing)
+        assertEquals(FontFamily.SansSerif, inCard.fontFamily)
+        // 叠进去的正是 inCardCaptionStyle 那份 13/17
+        assertEquals(OpenUiCardTokens.inCardCaptionStyle.fontSize, inCard.fontSize)
+        assertEquals(OpenUiCardTokens.inCardCaptionStyle.lineHeight, inCard.lineHeight)
+    }
+
+    @Test
+    fun `caption text style returns the base unchanged out of card`() {
+        val base = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+        assertEquals(base, OpenUiCardTokens.captionTextStyle(base = base, inCard = false))
+        // 卡外 CAPTION 字阶仍是 12/16（与 textStyle(CAPTION) 同值；不再有独立的 outOfCard 值）
+        assertEquals(12.sp, base.fontSize)
+        assertEquals(16.sp, base.lineHeight)
     }
 
     @Test
