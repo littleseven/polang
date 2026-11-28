@@ -249,7 +249,7 @@ AgentOrchestrator (:shared commonMain)
 | **图片消息** | ✅ | 聊天发送图片 → AI 分析 / 对话式编辑 |
 | **智能抠图 / 背景去除** | ✅ | U2Netp / ModNet / MediaPipe 三后端 + `MattingRouter` |
 | **证件照制作** | ✅ | `IDPhotoComposer` + `IDPhotoSpecs` 多规格，`features/idphoto` |
-| **整理中心 v2** | ✅ | 六互斥清理类目 / 三级置信度 / 价值保护 / 滑动整理（`domain/organize/` + `features/gallery/organize/`） |
+| **整理中心 v3** | ✅ | 六互斥清理类目 / 三级置信度 / 价值保护 / 滑动整理（`domain/organize/` + `features/gallery/organize/`）；首页 v3（2026-11-29）：可安全清理 Hero + 清理建议 + 索引就绪度 + 封面瓷贴 + 空间去哪了 + 最近 |
 | **回收站通用编排** | ✅ | `TrashSessionController` 统一回收站会话；「MANAGE_MEDIA 静默删除」开关（默认关闭） |
 | **回忆页** | ✅ | `features/gallery/memories/`：feed 大卡 + 详情页精选/全部分段 + 分享集合（`ACTION_SEND_MULTIPLE`） |
 | **预览页上滑删除** | ✅ | `SwipeUpDeleteGesture`：移入系统回收站，API < 30 降级永久删除 |
@@ -353,7 +353,7 @@ PoLang 以技术探索与能力验证为核心目标，**聚焦 Gallery/Editor +
 | **智能消除** | 🔄 开发中 | P1 | 圈选物体自动消除，AI 填充 |
 | **智能抠图 / 背景去除** | ✅ 已落地 | P1 | U2Netp / ModNet / MediaPipe 三后端 + `MattingRouter`，纯背景/换背景 |
 | 智能分组 | ✅ 已落地 | P1 | 人脸聚类 + Florence-2 场景标签 |
-| **整理中心 v2** | ✅ 已落地 | P0 | 六互斥清理类目 / 三级置信度 / 价值保护 / 滑动整理（`domain/organize/`），主页面 Pager 页 1「整理」双 Tab（整理 + 扫描） |
+| **整理中心 v3** | ✅ 已落地 | P0 | 六互斥清理类目 / 三级置信度 / 价值保护 / 滑动整理（`domain/organize/`），主页面 Pager 页 1「整理」双 Tab（整理 + 扫描）；首页 v3（2026-11-29）：可安全清理 Hero + 清理建议 + 索引就绪度 + 封面瓷贴 + 空间去哪了 + 最近 |
 | **智能搜索** | ✅ 已落地 | P1 | 自然语言搜索相册（"找出去年夏天的照片"，`ExplicitFirstSearchPipeline`）|
 | 专业调色面板 | 📋 规划中 | P1 | 曲线、HSL、分区调色 |
 | 批量编辑 | 📋 规划中 | P1 | 多图批量应用同一套参数 |
