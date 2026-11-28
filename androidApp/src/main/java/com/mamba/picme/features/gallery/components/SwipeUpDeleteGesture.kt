@@ -4,10 +4,10 @@ import kotlin.math.abs
 
 /**
  * MediaPager 上滑删除手势的纯判定逻辑（JVM 可测）。
- * 与滑动整理（SwipeReview）卡片同一手势语言：阈值 = 页高 25%，飞出 220ms。
+ * 与滑动整理（SwipeReview）卡片同一手势语言：阈值 = 页高 18%，飞出 220ms。
  */
 object SwipeUpDeleteGesture {
-    const val THRESHOLD_FRACTION = 0.25f
+    const val THRESHOLD_FRACTION = 0.18f
     const val FLY_OUT_MS = 220
     const val FLY_OUT_DISTANCE_FACTOR = 1.5f
 

@@ -57,7 +57,7 @@
   - 放大时优先图片平移，禁止触发翻页
   - 回到 1x 后恢复翻页功能
   - 长图页竖直拖动归阅读滚动，禁用上滑删除（`currentPageIsLongImage` 门控，删除走底栏按钮）
-- **上滑删除（回收站）**: `onSwipeUpDelete: ((MediaAsset) -> Unit)?` 可选参数，为 null 不挂手势；仅「未放大 + 非长图页 + 当前页 PHOTO + 竖直位移主导（abs(dy)>abs(dx)）+ OCR/Vision 浮层不可见」时 consume，松手超页高 25% 阈值向上飞出淡出（220ms）后回调，未超弹回；判定纯逻辑收口 `components/SwipeUpDeleteGesture.kt`（JVM 可测）；拖动中浮现提示胶囊（`preview_swipe_delete_hint` 五语，API<30 降级时经 `isTrashSupported` 切中性键 `preview_delete_hint`），与 SwipeReview ↑删除 同一手势语言
+- **上滑删除（回收站）**: `onSwipeUpDelete: ((MediaAsset) -> Unit)?` 可选参数，为 null 不挂手势；仅「未放大 + 非长图页 + 当前页 PHOTO + 竖直位移主导（abs(dy)>abs(dx)）+ OCR/Vision 浮层不可见」时 consume，松手超页高 18% 阈值向上飞出淡出（220ms）后回调，未超弹回；判定纯逻辑收口 `components/SwipeUpDeleteGesture.kt`（JVM 可测）；拖动中浮现提示胶囊（`preview_swipe_delete_hint` 五语，API<30 降级时经 `isTrashSupported` 切中性键 `preview_delete_hint`），与 SwipeReview ↑删除 同一手势语言
 - **删除通路（`MediaViewModel.requestTrash(asset, tag)` 返回实际 Route）**: API 30+ → `TrashSessionController`（`MediaStore.createTrashRequest`，30 天可恢复；in-flight 标志防单槽竞态，`cancelPendingRequest(tag)` 供宿主解绑防悬挂）；API < 30 → `PreviewTrashRouting` 降级永久删除 + 系统授权框。域层与跨宿主口径见 `androidApp/AGENTS.md` §2.2 `domain/trash/`
 - **分享出口（可选 `onShare` 覆盖，2026-11-27）**: 底栏分享默认内置 ACTION_SEND 直发 `asset.uri`（content:// 相册媒体场景）；宿主传 `onShare` 覆盖可自定义——chat 宿主借此将未入册的私有 file 图复制到 `cacheDir/share/` 经 FileProvider 分享（`ChatMediaPagerOverlay.shareChatLocalImage`）
 - **chat 宿主复用（2026-11-27）**: chat 图片预览经 `features/chat/components/ChatMediaPagerOverlay.kt` 桥接 `pages→assets` 后直接挂本组件（占位 asset id=0，依赖 Room 行的回调由 chat 宿主按 id 守卫）；三宿主 = Gallery / Chat / MemoryDetail
