@@ -667,13 +667,19 @@ private fun OpenUiContentHeader(
 }
 
 /**
- * 未声明颜色的 CAPTION 文本（CardHeader / InlineHeader 副题、Label、TextContent 小号共用）：与 Text
+ * 未声明颜色的 CAPTION 文本（CardHeader / InlineHeader 副题、Label、TextContent 小号、StatRow 标签共用）：与 Text
  * 组件同一规则（[OpenUiCardTokens.isSecondaryCaption]）——卡内 [OpenUiCardTokens.inCardCaptionTextStyle]
  * 13/17 + [OpenUiCardTokens.secondaryText]，卡外维持 12/16 + onSurfaceVariant。读 [LocalOpenUiInCard]
- * 而非假定恒在卡内（这些组件通常在 Card 里，但渲染层不依赖该前提）。
+ * 而非假定恒在卡内（这些组件通常在 Card 里，但渲染层不依赖该前提）。[maxLines] / [overflow] 缺省同 Text
+ * （不限行、Clip），StatRow 标签传单行省略号。
  */
 @Composable
-private fun OpenUiSecondaryCaptionText(text: String, modifier: Modifier = Modifier) {
+private fun OpenUiSecondaryCaptionText(
+    text: String,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
     val secondary = OpenUiCardTokens.isSecondaryCaption(
         inCard = LocalOpenUiInCard.current,
         role = OpenUiTextRole.CAPTION,
@@ -683,6 +689,8 @@ private fun OpenUiSecondaryCaptionText(text: String, modifier: Modifier = Modifi
         text = text,
         style = if (secondary) OpenUiCardTokens.inCardCaptionTextStyle else OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
         color = if (secondary) OpenUiCardTokens.secondaryText() else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = maxLines,
+        overflow = overflow,
         modifier = modifier,
     )
 }
@@ -1634,7 +1642,13 @@ private fun OpenUiContentModal(
 // StatRow/Banner 新增 + ListItem 实渲染化：原语之上的固化经典构图，LLM 一行调用即得
 // 正确版式（stat tile 构图不再靠 Row+Column+Text(DISPLAY) 拼装纪律）。
 
-/** 单项统计格（StatRow 项 / StatItem 独立保底共用）：DISPLAY 大数字 + CAPTION 弱色标签居中。 */
+/**
+ * 单项统计格（StatRow 项 / StatItem 独立保底共用）：大数字 + CAPTION 标签居中；格本身不画分隔线
+ * （分隔线由 StatRow 在格与格之间补，StatItem 独立出现时没有）。v14（2026-11-29，spec
+ * 《openui-card-refinement-design》§4）：数字 32sp [OpenUiCardTokens.displayStyle] → [OpenUiCardTokens.statValueStyle]
+ * 28sp Bold tnum；标签走卡内次级文字规则（[OpenUiSecondaryCaptionText] 同源：卡内 13/17 + secondaryText，
+ * 卡外维持 12/16 + onSurfaceVariant）。
+ */
 @Composable
 private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modifier = Modifier) {
     Column(
@@ -1643,24 +1657,22 @@ private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modif
         // 2026-10-31 对帧校准（OpenUILayouts pattern-stats-report）：数字与标签 2dp 间隙
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // autoSize 收缩防截断：StatRow 4 等分格内 "8,146" 级长数字在固定 32sp 下必省略号
-        // （2026-11-20 相册健康报告卡实测），下限取 SUBHEAD 15sp 附近的 14sp 保底可读
+        // autoSize 收缩防截断：StatRow 4 等分格内 "8,146" 级长数字在固定字号下必省略号
+        // （2026-11-20 相册健康报告卡实测）；v14 从 28sp 逐级缩到 statAutoSizeMin 20sp，仍单行
         Text(
             text = value,
-            style = OpenUiCardTokens.displayStyle,
+            style = OpenUiCardTokens.statValueStyle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(
-                minFontSize = 14.sp,
-                maxFontSize = OpenUiCardTokens.displayStyle.fontSize,
-                stepSize = 2.sp,
+                minFontSize = OpenUiCardTokens.statAutoSizeMin,
+                maxFontSize = OpenUiCardTokens.statValueStyle.fontSize,
+                stepSize = OpenUiCardTokens.statAutoSizeStep,
             ),
         )
         label?.let { text ->
-            Text(
+            OpenUiSecondaryCaptionText(
                 text = text,
-                style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1668,7 +1680,13 @@ private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modif
     }
 }
 
-/** StatRow：经典统计行——2~4 项等分（weight 1f），item 缺 value 剔除、全丢 → 空占位。 */
+/**
+ * StatRow：经典统计行——2~4 项等分（weight 1f），item 缺 value 剔除、全丢 → 空占位。
+ *
+ * v14（2026-11-29，spec《openui-card-refinement-design》§4 / comp-statrow）：每格左右各
+ * [OpenUiCardTokens.statCellPadding] 留白；格与格之间 1dp × 36dp 细分隔线（[OpenUiContentStatDivider]）随 Row
+ * 垂直居中，单格不画；整体上下各留 2dp 呼吸。
+ */
 @Composable
 private fun OpenUiContentStatRow(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
     val items = (node.props["items"] as? OpenUiValue.Arr)?.v.orEmpty().mapNotNull { item ->
@@ -1680,11 +1698,36 @@ private fun OpenUiContentStatRow(node: OpenUiValue.ComponentVal, modifier: Modif
         Box(modifier = modifier)
         return
     }
-    Row(modifier = modifier.fillMaxWidth()) {
-        items.forEach { (value, label) ->
-            OpenUiContentStatCell(value = value, label = label, modifier = Modifier.weight(1f))
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEachIndexed { index, (value, label) ->
+            if (index > 0) {
+                OpenUiContentStatDivider()
+            }
+            OpenUiContentStatCell(
+                value = value,
+                label = label,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = OpenUiCardTokens.statCellPadding),
+            )
         }
     }
+}
+
+/** StatRow 格间细分隔线：[OpenUiCardTokens.statDividerThickness] × [OpenUiCardTokens.statDividerHeight]，outlineVariant。 */
+@Composable
+private fun OpenUiContentStatDivider() {
+    Box(
+        modifier = Modifier
+            .width(OpenUiCardTokens.statDividerThickness)
+            .height(OpenUiCardTokens.statDividerHeight)
+            .background(MaterialTheme.colorScheme.outlineVariant),
+    )
 }
 
 /** Banner 缺省宽高比 16:9（显式 aspect 钳 [0.5, 2.5]，Image PROP_ASPECT 同口径）。 */
