@@ -367,7 +367,7 @@ ADR-016 对齐的「主流协议」中，OpenAI 是传输层实际采用的家�
 | 编辑结果卡 | `tool_image_edit` | isEditResult 分支 | 原生 | — | ✅ |
 | 浏览器直播卡 | `tool_browser` | `BrowserLiveCard` + `BrowserFramePreviewOverlay`（M2 全屏接管） | 原生（帧位图：M2 WS binary 推流 / HTTP base64） | —（视觉契约固化 chat.yaml §18） | ✅（Android 首发，iOS 跟随） |
 | ~~A2UI GenUI 卡~~（已退役 2026-11-05） | `data_ui`（已退役） | ~~`A2uiCardHost`~~（androidx.a2ui 官方渲染器，polang catalog = material + BarChart；已随退役拆除） | 原生（Compose，云端下发骨架 + 端上 HandleResolver 填槽） | —（GenUI 生成物无固定帧） | ❌ 已退役（2026-11-05 OpenUI 唯一化；v28 重置后运行时零存量行，v5 备份恢复落 Tombstone，详见 data_ui 节） |
-| OpenUI GenUI 卡 | `data_genui_program` | `OpenUiCardHost`（自研 Compose 渲染器，103 件组件库） | 原生（Compose，回合原生：终结回复即 OpenUI 程序，端上 OpenUiSession 求值 + local_handle 填槽 + 布局矫正/门禁；2026-11-24 起云端/本地回合双来源同渲染） | —（GenUI 生成物无固定帧；版式范式帧 `refs/ardot/pattern-*`） | ✅（2026-10-24 接入；2026-11-01 起回合原生；2026-11-05 起唯一 GenUI 线；2026-11-08 值语义化改名 `data_genui_program`；2026-11-24 起本地回合产出）；iOS ✅ 2026-11-12（SwiftUI 原生渲染 + 云端回合接线，见 data_genui_program 节 iOS 渲染 bullet） |
+| OpenUI GenUI 卡 | `data_genui_program` | `OpenUiCardHost`（自研 Compose 渲染器，104 件组件库） | 原生（Compose，回合原生：终结回复即 OpenUI 程序，端上 OpenUiSession 求值 + local_handle 填槽 + 布局矫正/门禁；2026-11-24 起云端/本地回合双来源同渲染） | —（GenUI 生成物无固定帧；版式范式帧 `refs/ardot/pattern-*`） | ✅（2026-10-24 接入；2026-11-01 起回合原生；2026-11-05 起唯一 GenUI 线；2026-11-08 值语义化改名 `data_genui_program`；2026-11-24 起本地回合产出）；iOS ✅ 2026-11-12（SwiftUI 原生渲染 + 云端回合接线，见 data_genui_program 节 iOS 渲染 bullet） |
 | 思考过程折叠块 | `reasoning`（bare；永不作 type 投影源） | `ReasoningPartBlock`（Android）/ iOS `reasoningItem` | 原生 | —（跟随会话帧） | ✅（2026-11-08；默认折叠，生产开关默认关，§4.10） |
 | 引用 chips 行 | `source_url` / `source_document`（连续聚合单 item） | `SourceChipsRow`（Android）/ iOS `sourceChipsItem` | 原生 | —（跟随会话帧） | ✅（2026-11-08；web_search 结果 ≤5 条，§4.10） |
 | Claude 步骤附加区 | `text`（+ role=agent）+ metadata `claude_agent_state` | `AgentMessageExtras` / `ClaudeAgentSteps` | 原生 | — | ✅ |
@@ -1014,7 +1014,7 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   相等门控——绑定全保留的卡在纯交互后零树级重组（真机验证：勾选 CheckBox 时焦点中的
   Input 文本与焦点均不丢）；
   polang OpenUI 组件库（SSOT = shared `OpenUiLibrary.componentNames`，server 白名单
-  真引用同一清单，**现 103 项** = 官方全量适配 + 本仓扩展件；2026-10-24 M2+M3 时为
+  真引用同一清单，**现 104 项** = 官方全量适配 + 本仓扩展件；2026-10-24 M2+M3 时为
   二十一组件，早期核心：
   Card/Row/Column/Text/Button/BarChart/Image + Icon/Divider/List/Tabs/CheckBox/ChoicePicker/Slider
   + Table/PieChart/LineChart/Callout/Markdown/Accordion/Switch（M3 新增 prop 类型 PRIMITIVE_ARRAY：
@@ -1223,6 +1223,30 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   （@ToAssistant 双端已实路由为用户消息上行）；iOS 零改动（OpenUI 双端同源渲染）。
   测试钉住：规则段字面量 + 系统提示词引导 + 黄金示例过结构校验/布局门禁/lint 三闸 +
   shared OpenUiSession 真实求值出 Column(Markdown + 3×Button) 组件树。
+- **追问选项重设计批次（2026-11-28，spec《2026-11-28-followup-chips-redesign-design》，shared + 双端渲染 + prompt + Ardot）**：
+  上一批次 Buttons 横排追问的形态换代——端侧实为 M3 TextButton 纯文字横排（无底无边、
+  可点可供性弱，长标签被迫竖排），Ardot 三方向 mockup 比选后用户拍板全宽列表条。
+  **组合谱系定位**：对话形态收尾的轻引导（非卡内 CTA——`primary` 绿留给卡内主按钮，
+  追问走中性色）；数据卡内在收尾 Markdown 讲解之后追加同一件，跟随卡内布局。组件库
+  103→104 新增 `FollowupBar(items*=[Button...])`（与 `Buttons.buttons` 同构，只消费子
+  Button 的 label + action）——形态：全宽列表条（竖排、条间距 8dp、cornerRadius 12 + 底
+  `surfaceVariant`，左标签 14sp 单行 fill + 右 chevron 弱色垂直居中——渲染层内置装饰，
+  LLM DSL 不写）、≤3 项、action `@ToAssistant` 专属（追问语义固定「点选即作为用户消息
+  发出」，@Navigate/@Run/Mutation 不收）。校验：`RenderOpenUiValidator` 区间级硬校验
+  （项数 >3 拒 / 子项须 Button / 动作白名单仅 @ToAssistant / 标签显示宽度 >12 汉字位拒——
+  CJK/全角/Emoji 计 2、拉丁计 1，共 24 宽度单位，按宽度不按字数），`OpenUiContract.LANG_VERSION`
+  1→2（组件集扩容 bump 规则首次适用），lint「一卡
+  Button ≤3」计数剔除 FollowupBar 区间（语义域不同，自校验接管）；prompt：DSL_RULES 后续
+  选项段 `Buttons([...], direction="row")` 换教 `FollowupBar([...])`（删「≤8 字/较长改竖排」
+  fallback，改宽度 ≤12 汉字位）+ `GOLDEN_FOLLOWUP_PROGRAM` 同步换形态 + `OpenUiTurnNative.SYSTEM_PROMPT`
+  回复形态段同步（消矛盾指令）；渲染：Android `OpenUiContentFollowupBar` / iOS
+  `OpenUiFollowupBarComponent` 各一分支（Android dispatch coverage 钉住 + iOS 渲染 smoke；
+  action 缺省端侧合成 `@ToAssistant(label)` 兜底；pressed 首版 = 系统反馈 ripple / `.plain`，
+  底色加深档留后续迭代）；Buttons/Button 语义零改动——存量卡（含旧形态追问）不受影响、
+  不迁移。Ardot：`followup_row` 组件化入 ChatComponents + 正典 `chat/conversation` 接 3
+  实例 + A/B/C mockup 三帧清理。K/N 适配：`removeSpans` 改 common stdlib `deleteRange`
+  （`StringBuilder.delete` 是 JVM 专有）。server /agent 线零代码改动（校验栈与 prompt 资产
+  已收口 shared）。
 - **端到端例子（turn-native 时序，2026-11-01 起）**：「统计我今年的照片」→ 云端回合
   search_media 取数（display=false）命中注册 handle → LLM 终结回复直接输出整颗
   BarChart 程序（buckets = Query("local_handle", {handle: "local://scan/<id>"})；流式

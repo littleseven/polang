@@ -71,6 +71,10 @@ data class OpenUiComponent(val name: String, val props: List<OpenUiProp>)
  * （L2 沙箱卡入树，html* / display?，INLINE 缺省 / FULLPAGE 全屏查看器）。
  * 2026-11-02 任务卡 OpenUI 化批次：+Progress；Tag +tone（实心档）、Icon +container、
  * Text +maxLines；Row weights 0=hug 语义（渲染层）。
+ * 2026-11-28 追问选项重设计（spec《2026-11-28-followup-chips-redesign-design》§3.1）：
+ * +FollowupBar（回复收尾的追问选项条，items=[Button...] 与 Buttons.buttons 同构；
+ * ≤3 项 / 仅 @ToAssistant / 标签宽度 ≤12 汉字位的硬校验在 RenderOpenUiValidator，端侧
+ * schema 不拦）。
  * 数据声明式：组件名 → 位置参数列表；验证（[OpenUiRuntime]）与渲染（androidApp
  * OpenUiNodeRenderer）共用同一份。
  */
@@ -892,6 +896,12 @@ object OpenUiLibrary {
                     default = OpenUiValue.Str("row"),
                     enumValues = listOf("row", "column"),
                 ),
+            ),
+        ),
+        OpenUiComponent(
+            "FollowupBar",
+            listOf(
+                OpenUiProp("items", OpenUiPropType.COMPONENT_LIST, required = true),
             ),
         ),
         OpenUiComponent(

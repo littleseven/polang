@@ -3,7 +3,7 @@ import SharedKit
 
 // MARK: - OpenUI 节点渲染器（openui P2 iOS 对等端）
 //
-// 组件覆盖 = OpenUiLibrary.componentNames 103 项全集（shared SSOT；本 switch 逐名分发，
+// 组件覆盖 = OpenUiLibrary.componentNames 104 项全集（shared SSOT；2026-11-28 +FollowupBar；本 switch 逐名分发，
 // 未命中落 UnknownComponent 占位块——与引擎 UnknownComponent 占位节点同口径的前向兼容）。
 // 视觉走 OpenUiTokens（Android 定稿镜像）；动作经 ctx.onAction 整链交宿主（iosMain 控制器执行）。
 
@@ -122,6 +122,7 @@ struct OpenUiNodeRenderer: View {
         case "OptionCards": OpenUiOptionCardsComponent(node: node, ctx: ctx)
         case "OptionCard": EmptyView() // 数据形状
         case "Buttons": OpenUiButtonsComponent(node: node, ctx: ctx)
+        case "FollowupBar": OpenUiFollowupBarComponent(node: node, ctx: ctx)
         case "IconButton": OpenUiIconButtonComponent(node: node, ctx: ctx)
         case "Modal": OpenUiModalComponent(node: node, ctx: ctx)
         case "Tabs": OpenUiTabsComponent(node: node, ctx: ctx)
@@ -1090,4 +1091,84 @@ private func formatTrend(_ value: Double) -> String {
     value.truncatingRemainder(dividingBy: 1) == 0
         ? String(format: "%.0f", value)
         : String(format: "%.1f", value)
+}
+
+// MARK: - FollowupBar（追问选项条，2026-11-28 重设计）
+
+/// FollowupBar 选项行模型：子 Button 只消费 label + action（spec §2）。action 缺省时合成
+/// @ToAssistant(label)——点击即以用户消息上行（Android labeledActionsOrDefault 同口径，行恒可点）。
+struct OpenUiFollowupBarItem {
+    let label: String
+    let actions: [OpenUiAction]
+}
+
+/// FollowupBar：回复收尾的追问选项条（2026-11-28 追问选项重设计，spec
+/// 《2026-11-28-followup-chips-redesign-design》§2；对等 Android OpenUiContentFollowupBar）——
+/// 竖排全宽行，左标签（fill 单行尾省略）右 chevron（渲染层内置装饰，LLM DSL 不写）；
+/// surfaceVariant 底 r12、padding 14·12、条间距 8；语义色沿兄弟组件取法
+/// （label=onSurface / secondaryLabel=onSurfaceVariant / secondarySystemBackground=surfaceVariant）。
+/// 项数上限 50（Android MAX_CONTENT_ITEMS 同值：validator 常规路径拦 >3，items = $ref 语句
+/// 引用路径区间内无内联子项、静态不可判，本上限是该漏判路径的端侧唯一上界）。
+/// pressed 反馈首版用系统按压态（.plain），spec §2 的底色加深档留后续批次。
+struct OpenUiFollowupBarComponent: View {
+    /// 端侧项数上限（Android MAX_CONTENT_ITEMS 同值）。
+    static let maxItems = 50
+
+    let node: IosOpenUiNodeMirror
+    let ctx: OpenUiRenderContext
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(Array(Self.items(in: node).enumerated()), id: \.offset) { _, item in
+                OpenUiFollowupRow(item: item, ctx: ctx)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// items → 行模型：非组件子项 / 无 label 子项丢弃（Android `?: return@forEach` 同口径，不炸卡）。
+    static func items(in node: IosOpenUiNodeMirror) -> [OpenUiFollowupBarItem] {
+        ouItems(OpenUiPropsBag(node: node).raw("items")).prefix(maxItems).compactMap { item -> OpenUiFollowupBarItem? in
+            guard let button = (item as? IosOpenUiValNodeVal)?.node else { return nil }
+            let props = OpenUiPropsBag(node: button)
+            guard let label = ouText(props.raw("label")) else { return nil }
+            let actions = ouActions(props.raw("action"))
+            return OpenUiFollowupBarItem(
+                label: label,
+                actions: actions.isEmpty
+                    ? [OpenUiAction(name: OpenUiContract.Actions.shared.TO_ASSISTANT,
+                                    args: [OpenUiValueStr(v: label)], target: nil)]
+                    : actions)
+        }
+    }
+}
+
+/// 单条选项行：全宽 Button（系统按压态），label 单行尾省略 + 右侧 chevron 垂直居中。
+private struct OpenUiFollowupRow: View {
+    let item: OpenUiFollowupBarItem
+    let ctx: OpenUiRenderContext
+
+    var body: some View {
+        Button {
+            ctx.onAction(item.actions)
+        } label: {
+            HStack(spacing: 8) {
+                Text(item.label)
+                    .font(OpenUiTokens.font(role: "BODY"))
+                    .foregroundColor(Color(.label))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 16))
+                    .foregroundColor(Color(.secondaryLabel))
+                    .accessibilityHidden(true) // 装饰件：无障碍只读标签（Android contentDescription = null）
+            }
+            .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
+            .background(Color(.secondarySystemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
 }

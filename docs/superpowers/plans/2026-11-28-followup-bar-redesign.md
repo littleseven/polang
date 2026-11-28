@@ -660,9 +660,11 @@ git commit -m "docs: FollowupBar 重设计三处文档同步（AGENTS/CATALOG/sp
 
 ## 验收清单（对照 spec）
 
-- [ ] 白名单 104，FollowupBar props=items(COMPONENT_LIST, required)
-- [ ] validator：>3 项拒 / 非 @ToAssistant 拒 / 标签 >12 字拒 / lint Button 计数不含 FollowupBar 区间
-- [ ] DSL_RULES 教 FollowupBar（无 tertiary 残留），黄金示例过三闸
-- [ ] Android/iOS 各一渲染分支，dispatch coverage 钉住
-- [ ] Ardot：followup_row 组件化 + 正典接线 + A/B/C 帧清理 + health-check 0 + Light 过 + 快照入库
-- [ ] 三处文档同步
+- [x] 白名单 104，FollowupBar props=items(COMPONENT_LIST, required)
+- [x] validator：>3 项拒 / 非 @ToAssistant 拒 / 标签显示宽度 >12 汉字位拒（终审改宽度口径：CJK 计 2/拉丁计 1，共 24 宽度单位，按宽度不按字数）/ lint Button 计数不含 FollowupBar 区间
+- [x] DSL_RULES 教 FollowupBar（无 tertiary 残留），黄金示例过三闸
+- [x] Android/iOS 各一渲染分支，dispatch coverage 钉住
+- [x] Ardot：followup_row 组件化 + 正典接线 + A/B/C 帧清理 + health-check 0 + Light 过 + 快照入库
+  - 遗留：全量 PNG 快照本批次未重跑（仅落结构/manifest/组件双模图，commit f2b1f4996；OpenUILayouts 页 553:1 已在 manifest pages，原「待入页清单」归因不成立——chat-conversation.png 等帧图待下次全量快照刷新）
+- [x] 终审 Important：`OpenUiContract.LANG_VERSION` 1→2（组件集扩容 bump 规则首次适用）+ 标签上限改显示宽度 + DSL_RULES 后续选项段/`OpenUiPromptAssetsTest` 同步改钉
+- [x] 三处文档同步

@@ -1,11 +1,11 @@
 {
   "endpoint": "http://127.0.0.1:50501/api/v1/mcp",
-  "exportedAt": "2026-10-31T23:56:07+08:00",
+  "exportedAt": "2026-11-28T13:41:20+08:00",
   "file": {
     "id": "715061534788814",
     "name": "polang-ui-spec",
     "permission": "readwrite",
-    "url": "cocraft://localhost/file/715061534788814?node_id=553%3A1"
+    "url": "https://ardot.tencent.com/file/715061534788814?node_id=267%3A21"
   },
   "note": "云端画布为编辑工作区；本目录快照由 export-ardot-snapshot.py 生成（多页聚合，2026-08-16 起），重跑覆盖。变量 SSOT=shared/src/commonMain/resources/design-tokens.json，不在本快照内。",
   "pages": [
@@ -741,5 +741,5 @@
     }
   ],
   "scale": 1,
-  "structureSha256": "344a4020e57688403a8ec89d9f353ef320e270beadee399344ce2f48c9abd04c"
+  "structureSha256": "5dbccf1f9a4cf4cfba92bc92bc43be45af0cc83199ff05caad3d13d258594793"
 }

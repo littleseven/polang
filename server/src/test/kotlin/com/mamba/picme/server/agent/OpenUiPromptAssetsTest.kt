@@ -85,23 +85,30 @@ class OpenUiPromptAssetsTest {
     }
 
     @Test
-    fun `dsl rules pin follow-up options section`() {
-        // 2026-11-24 follow-up 批次：后续选项段是 LLM 唯一可见的 follow-up 规则文档
+    fun `follow-up rules teach followup bar semantics`() {
+        // 2026-11-28 FollowupBar 重设计：后续选项段是 LLM 唯一可见的 follow-up 规则文档
         assertTrue(OpenUiPromptAssets.DSL_RULES.contains("后续选项"))
-        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("回复干净结束"))
-        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("选项标签 ≤8 字"))
-        // 对话形态 root 升级约定（Column([Markdown, Buttons])）必须写进规则
-        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("Column([Markdown(正文), Buttons([...])])"))
-        // 数量口径与 lint 阈值同源（一卡 Button ≤3 个）
-        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("合计 ≤3"))
+        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("FollowupBar([Button(选项标签, @ToAssistant(选项全文))"))
+        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("≤3 项"))
+        // 标签上限是显示宽度（CJK 计 2、拉丁计 1）而非字符数——ReplyLanguage 强制非中文用户
+        // 标签写本地语言，按字数拒会错杀正常英文标签（2026-11-28 终审 Important）
+        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("宽度 ≤12 个汉字位"))
+        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("拉丁字母约 24 字符"))
+        assertTrue(!OpenUiPromptAssets.DSL_RULES.contains("标签 ≤12 字"))
+        // 旧形态不再被引导（标签 ≤8 字 / Buttons([...]) 防回潮——旧约束曾致规则段与合同段矛盾）
+        assertTrue(!OpenUiPromptAssets.DSL_RULES.contains("variant = \"tertiary\""))
+        assertTrue(!OpenUiPromptAssets.DSL_RULES.contains("标签 ≤8 字"))
+        assertTrue(!OpenUiPromptAssets.DSL_RULES.contains("Buttons([...])"))
         // 黄金示例内嵌进规则正文（同源钉住）
         assertTrue(OpenUiPromptAssets.DSL_RULES.contains(OpenUiPromptAssets.GOLDEN_FOLLOWUP_PROGRAM))
+        // 签名清单含 FollowupBar
+        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("FollowupBar(items*=[Button...])"))
     }
 
     @Test
     fun `follow-up golden program evaluates in shared engine`() {
         // 端上真实渲染走 shared OpenUiSession 求值——黄金示例除服务端结构校验外，
-        // 必须被引擎解析成 Column([Markdown, Buttons(3×Button)]) 组件树（防 DSL 写法
+        // 必须被引擎解析成 Column([Markdown, FollowupBar(3×Button)]) 组件树（防 DSL 写法
         // 过得了正则级校验、过不了真解析器的脱节；管理后台组件树预览同路径）
         val result = runBlocking {
             OpenUiSession(
@@ -114,9 +121,9 @@ class OpenUiPromptAssetsTest {
         assertEquals("Column", root.type)
         val children = (root.props["children"] as? OpenUiValue.Arr)?.v.orEmpty()
         assertEquals(2, children.size)
-        val buttons = children[1] as? OpenUiValue.ComponentVal
-        assertEquals("Buttons", buttons?.type)
-        val items = (buttons?.props?.get("buttons") as? OpenUiValue.Arr)?.v.orEmpty()
+        val followupBar = children[1] as? OpenUiValue.ComponentVal
+        assertEquals("FollowupBar", followupBar?.type)
+        val items = (followupBar?.props?.get("items") as? OpenUiValue.Arr)?.v.orEmpty()
         assertEquals(3, items.size)
         items.forEach { item ->
             val button = item as? OpenUiValue.ComponentVal

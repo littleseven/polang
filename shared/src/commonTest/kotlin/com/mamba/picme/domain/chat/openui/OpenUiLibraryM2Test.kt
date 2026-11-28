@@ -52,6 +52,7 @@ class OpenUiLibraryM2Test {
         // 2026-11-01 turn-native T1 +Html（L2 沙箱入树，spec §3.6）= 101 注册项
         // 2026-11-02 任务卡 OpenUI 化批次 +Progress（通用进度条）= 102 注册项
         // 2026-11-04 本地视频批次 +Video（本地视频播放，#videos 投影）= 103 注册项
+        // 2026-11-28 追问选项重设计批次 +FollowupBar（追问选项条，spec §3.1）= 104 注册项
         assertEquals(
             setOf(
                 // 既有 21（M1~M3）
@@ -93,7 +94,9 @@ class OpenUiLibraryM2Test {
                 "Progress",
                 // 本地视频批次 1（2026-11-04 本仓扩展）
                 "Video",
-            ).also { expected -> assertEquals(103, expected.size) },
+                // 追问选项重设计批次 1（2026-11-28 本仓扩展，spec《2026-11-28-followup-chips-redesign-design》§3.1）
+                "FollowupBar",
+            ).also { expected -> assertEquals(104, expected.size) },
             OpenUiLibrary.components.keys,
         )
     }
@@ -131,9 +134,10 @@ class OpenUiLibraryM2Test {
         // 分层 runtime M1.5：componentNames 是 server 校验器/prompt 生成的消费面，
         // 必须与 components 注册表同源（派生而非平行清单）
         assertEquals(OpenUiLibrary.components.keys, OpenUiLibrary.componentNames)
-        assertEquals(103, OpenUiLibrary.componentNames.size)
+        assertEquals(104, OpenUiLibrary.componentNames.size)
         assertTrue("Card" in OpenUiLibrary.componentNames)
         assertTrue("Video" in OpenUiLibrary.componentNames)
+        assertTrue("FollowupBar" in OpenUiLibrary.componentNames)
     }
 
     // ── BINDABLE_BOOLEAN（CheckBox.checked） ─────────────────────────

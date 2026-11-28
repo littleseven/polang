@@ -66,12 +66,20 @@ class OpenUiTurnNativeTest {
     }
 
     // 2026-11-24 follow-up 批次：形态定位段放宽——对话回复有自然后续时 root 可
-    // 升级为 Column([Markdown, Buttons]) 补选项排；没有后续保持裸 Markdown
+    // 升级为 Column([Markdown, FollowupBar]) 补追问选项条；没有后续保持裸 Markdown。
+    // 2026-11-28 FollowupBar 重设计：回复形态段与 DSL 规则后续选项段须同教新形态——
+    // 两段曾一度互相矛盾（合同教 Buttons、规则教 FollowupBar），系统提示词内不得再有旧形态
     @Test
     fun `system prompt pins follow-up options guidance`() {
         val prompt = OpenUiTurnNative.SYSTEM_PROMPT
-        assertTrue(prompt.contains("Column([Markdown(正文), Buttons([...])])"))
+        // 钉合同文本本身：剥离 DSL_RULES 等共享资产后断言（不依赖其恰好折行），
+        // 防仅靠 DSL_RULES 同源内嵌蒙混过绿、回复形态段仍教旧形态
+        val contractOnly = prompt.replace(OpenUiPromptAssets.DSL_RULES, "")
+        assertTrue(contractOnly.contains("root 升级为 Column([Markdown(正文), FollowupBar([...])])"))
+        assertTrue(contractOnly.contains("后续选项段补 FollowupBar 选项条"))
         assertTrue(prompt.contains("没有自然后续就保持裸 Markdown 干净收尾"))
+        // 旧形态不再出现在系统提示词任何段落
+        assertTrue(!prompt.contains("Buttons([...])"))
         // 后续选项黄金示例经 DSL_RULES 同源内嵌进系统提示词，且自身过终结校验
         assertTrue(prompt.contains(OpenUiPromptAssets.GOLDEN_FOLLOWUP_PROGRAM))
         assertNull(RenderOpenUiValidator.validateProgramToError(OpenUiPromptAssets.GOLDEN_FOLLOWUP_PROGRAM))
