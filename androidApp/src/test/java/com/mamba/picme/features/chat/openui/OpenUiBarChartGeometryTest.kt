@@ -12,7 +12,8 @@ import org.junit.Test
  * 「BarChart（单系列）」+ §10 D1）：满高柱 = [OpenUiCardTokens.barPlotHeight]（72dp，原 barAreaHeight −
  * barLabelHeight = 100dp），轴标签带 [A2uiCardTokens.barLabelHeight] 不变（Row 高 = 轴标签带 + 柱区
  * 120 → 92dp，渲染侧取同一组 token）；抽稀规则 [barChartLabelInterval] 本批不动，一并钉住防回归；
- * 柱色统一 primary，选中态只压暗未选中柱（[isBarChartBarDimmed]）。皮肤本身（去柱道 / primary /
+ * 柱色统一 primary，选中态只压暗未选中柱（[isBarChartBarDimmed]）；抽稀标签首尾越界内收量
+ * [barChartLabelEdgeInset]（v14 评审修复）。皮肤本身（去柱道 / primary /
  * 次级色的取色）由 OpenUiBarChart 接线，真机截图验收。
  */
 class OpenUiBarChartGeometryTest {
@@ -63,5 +64,47 @@ class OpenUiBarChartGeometryTest {
         // 有选中态：选中柱实色、未选中柱压到 barUnselectedAlpha
         assertFalse(isBarChartBarDimmed(isSelected = true, hasSelection = true))
         assertTrue(isBarChartBarDimmed(isSelected = false, hasSelection = true))
+    }
+
+    // v14 评审修复（2026-11-29）：抽稀轴标签定宽 [BAR_CHART_LABEL_WIDTH] 居中在窄桶列上，左右各溢出
+    // (68 − 列宽) / 2，首尾附近标签因此越出图表边界（14 桶样例首标签「去年11月」被卡左内边距裁掉）
+    private fun inset(index: Int, count: Int, column: Float = 20f, label: Float = 68f, gap: Float = 6f): Float =
+        barChartLabelEdgeInset(index = index, bucketCount = count, columnWidth = column, labelWidth = label, gap = gap)
+
+    @Test
+    fun `thinned edge labels shift inward by exactly the overflow and land on the chart bounds`() {
+        // 14 桶非横滑：列宽 20px、barGap 6px → 步距 26px，标签两侧各溢出 24px
+        val column = 20f
+        val label = 68f
+        val gap = 6f
+        val stride = column + gap
+        // 首标签：左侧溢出 24px → 右移 24px；内收后标签左缘恰在图表左边界（0）
+        assertEquals(24f, inset(index = 0, count = 14), 0.001f)
+        assertEquals(0f, 0 * stride + (column - label) / 2f + 24f, 0.001f)
+        // 第二列起离左边界 ≥ 26px > 24px：不内收
+        assertEquals(0f, inset(index = 1, count = 14), 0.001f)
+        // 中间标签恒居中
+        assertEquals(0f, inset(index = 6, count = 14), 0.001f)
+        // 14 桶抽稀的末个可见标签在 index 12：离右边界 26px > 24px，不内收（与真机「贴到右缘」一致）
+        assertEquals(0f, inset(index = 12, count = 14), 0.001f)
+        // 末标签：右侧溢出 24px → 左移 24px（负值）；内收后标签右缘恰在图表右边界
+        assertEquals(-24f, inset(index = 13, count = 14), 0.001f)
+        val chartRight = 14 * column + 13 * gap
+        assertEquals(chartRight, 13 * stride + (column + label) / 2f - 24f, 0.001f)
+    }
+
+    @Test
+    fun `thinned edge labels inset deeper in scroll mode and not at all on wide columns`() {
+        // 横滑模式列宽 12px → 溢出 28px、步距 18px：index 1 仍越界 10px → 内收 10px；index 2 起 0
+        assertEquals(28f, inset(index = 0, count = 80, column = 12f), 0.001f)
+        assertEquals(10f, inset(index = 1, count = 80, column = 12f), 0.001f)
+        assertEquals(0f, inset(index = 2, count = 80, column = 12f), 0.001f)
+        assertEquals(-28f, inset(index = 79, count = 80, column = 12f), 0.001f)
+        // 列宽 ≥ 标签宽：无溢出，全部居中
+        assertEquals(0f, inset(index = 0, count = 14, column = 68f), 0.001f)
+        assertEquals(0f, inset(index = 13, count = 14, column = 90f), 0.001f)
+        // 防御：无桶 / 索引越界不内收
+        assertEquals(0f, inset(index = 0, count = 0, column = 12f), 0.001f)
+        assertEquals(0f, inset(index = 14, count = 14, column = 12f), 0.001f)
     }
 }

@@ -6,9 +6,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * 柱状图几何 / 柱态助手（自 features.chat.a2ui.PolangBarChartComponent 迁入，2026-11-05 A2UI 退役；
@@ -61,14 +65,63 @@ internal val BAR_CHART_SCROLL_BAR_WIDTH = 12.dp
 internal val BAR_CHART_LABEL_WIDTH = 68.dp
 
 /**
+ * 抽稀轴标签的边界内收量（v14 评审修复，px 纯函数）：定宽 [BAR_CHART_LABEL_WIDTH] 的标签居中在
+ * [columnWidth] 宽的桶列上，列宽不足时左右各溢出 (labelWidth − columnWidth) / 2；第 [index] 列到图表
+ * 左 / 右边界的距离分别是 index × (columnWidth + gap) / (bucketCount − 1 − index) × 同值，溢出超出该
+ * 距离的部分即越界量。返回标签相对桶列中心的水平平移：正值右移（首侧标签起点收进左边界）、负值
+ * 左移（末侧标签终点收进右边界）、中间标签 0 保持居中；索引越界 / 无桶返回 0。
+ */
+internal fun barChartLabelEdgeInset(index: Int, bucketCount: Int, columnWidth: Float, labelWidth: Float, gap: Float): Float {
+    if (bucketCount <= 0 || index !in 0 until bucketCount) return 0f
+    val sideOverflow = ((labelWidth - columnWidth) / 2f).coerceAtLeast(0f)
+    val stride = columnWidth + gap
+    val startOverflow = (sideOverflow - index * stride).coerceAtLeast(0f)
+    val endOverflow = (sideOverflow - (bucketCount - 1 - index) * stride).coerceAtLeast(0f)
+    return startOverflow - endOverflow
+}
+
+/**
+ * 抽稀轴标签边界内收修饰符：读取所在桶列宽（Column 的 weight / 定宽经交叉轴 maxWidth 约束传给子级），
+ * 按 [barChartLabelEdgeInset] 把标签向图表内侧平移。标签本体仍由 [BarChartBucketLabel] 的 requiredWidth
+ * 定宽居中（列窄于标签时 requiredWidth 已向父级报列宽、把文字居中溢出），本修饰符只叠加平移，列宽
+ * 无界时不平移。只接单系列柱图抽稀分支。
+ */
+internal fun Modifier.barChartEdgeLabelInset(index: Int, bucketCount: Int, gap: Dp): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val inset = if (constraints.hasBoundedWidth) {
+            barChartLabelEdgeInset(
+                index = index,
+                bucketCount = bucketCount,
+                columnWidth = constraints.maxWidth.toFloat(),
+                labelWidth = BAR_CHART_LABEL_WIDTH.roundToPx().toFloat(),
+                gap = gap.roundToPx().toFloat(),
+            )
+        } else {
+            0f
+        }
+        val width = constraints.constrainWidth(placeable.width)
+        val x = ((width - placeable.width) / 2f + inset).roundToInt()
+        layout(width, placeable.height) {
+            placeable.placeRelative(x = x, y = 0)
+        }
+    }
+
+/**
  * 抽稀后的桶标签：定宽、单行、不折行、居中（柱列中心对齐由调用侧 Column 保证）。
- * [color] 缺省 [Color.Unspecified] = Text 缺省色（多系列 / 官方形态沿用现状）；v14 单系列柱图卡内传次级色。
+ * [color] 缺省 [Color.Unspecified] = Text 缺省色、[style] 缺省主题 labelSmall（多系列 / 官方形态沿用现状）；
+ * v14 单系列柱图传轴标签同一字阶（CAPTION 12sp）与颜色（卡内次级色），不再与普通轴标签两种字阶并排。
  */
 @Composable
-internal fun BarChartBucketLabel(label: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+internal fun BarChartBucketLabel(
+    label: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    style: TextStyle = MaterialTheme.typography.labelSmall,
+) {
     Text(
         text = label,
-        style = MaterialTheme.typography.labelSmall,
+        style = style,
         color = color,
         modifier = modifier.requiredWidth(BAR_CHART_LABEL_WIDTH),
         maxLines = 1,

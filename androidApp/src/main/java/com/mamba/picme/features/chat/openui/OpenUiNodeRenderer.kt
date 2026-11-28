@@ -1229,7 +1229,9 @@ private data class Bucket(val label: String, val count: Int)
  * v14（2026-11-29，spec《openui-card-refinement-design》§4 + §10 D1）：柱色统一 primary（无选中态全部实色，
  * 有选中态只压暗未选中柱 [isBarChartBarDimmed]）、去掉满高柱道、绘图区高 [OpenUiCardTokens.barPlotHeight]
  * （Row 高 = 轴标签带 + 柱区 120 → 92dp）；标题走卡内 CAPTION 规则（卡内 13/17 次级色）、轴标签 12sp 卡内
- * 次级色；抽稀 / 横滑 / 点选回写不变。多系列 / 官方形态见 [OpenUiSeriesBarChart]，不在本批变更面。
+ * 次级色（抽稀标签同字阶同色——评审修复，原回落 labelSmall 10sp）；抽稀标签首尾按越界量内收
+ * （[barChartEdgeLabelInset]，中间居中）；横滑 / 点选回写不变。多系列 / 官方形态见 [OpenUiSeriesBarChart]，
+ * 不在本批变更面。
  */
 @Composable
 private fun OpenUiBarChart(
@@ -1272,8 +1274,9 @@ private fun OpenUiBarChart(
         colorRole = null,
     )
     val labelColor = if (secondaryCaption) OpenUiCardTokens.secondaryText() else MaterialTheme.colorScheme.onSurfaceVariant
-    // 抽稀标签卡外沿用 Text 缺省色（现状），卡内与普通轴标签同一次级色
-    val thinnedLabelColor = if (secondaryCaption) labelColor else Color.Unspecified
+    // 轴标签字阶（2026-10-31 对帧校准：CAPTION 12sp）：普通 / 抽稀标签同一字阶同一颜色——抽稀标签曾回落
+    // labelSmall（10sp Medium），与同图普通标签两种字阶并排（v14 评审修复）
+    val labelStyle = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION)
     // 多桶抽稀：与 PolangBarChartComponent 同一 barChartLabelInterval（all_years ~80 桶
     // 全量标签叠成数字串的事故在 A2UI 侧已修，此处保持逐项对齐）
     val labelInterval = barChartLabelInterval(buckets.size)
@@ -1344,12 +1347,23 @@ private fun OpenUiBarChart(
                     // 抽稀位也占满标签高：柱底对齐依赖「柱+标签」恒高（barChartBarHeight KDoc）
                     if (index % labelInterval == 0 || isSelected) {
                         if (labelInterval > 1) {
-                            BarChartBucketLabel(bucket.label, color = thinnedLabelColor)
+                            // 抽稀标签：与普通轴标签同字阶同色（卡内次级色 / 卡外 onSurfaceVariant），定宽 68dp 保持；
+                            // 首尾附近标签按越界量内收（barChartEdgeLabelInset），中间标签居中
+                            BarChartBucketLabel(
+                                label = bucket.label,
+                                modifier = Modifier.barChartEdgeLabelInset(
+                                    index = index,
+                                    bucketCount = buckets.size,
+                                    gap = A2uiCardTokens.barGap,
+                                ),
+                                color = labelColor,
+                                style = labelStyle,
+                            )
                         } else {
                             // 2026-10-31 对帧校准（OpenUILayouts）：轴标签 CAPTION 12sp；v14：卡内次级色（字号不变）
                             Text(
                                 text = bucket.label,
-                                style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
+                                style = labelStyle,
                                 color = labelColor,
                             )
                         }

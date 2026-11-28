@@ -89,8 +89,9 @@ class OpenUiComponentGalleryV14Test {
         assertEquals(3, arrayItems(threeCells.props["items"]).size)
         val fourCells = child(cards[1], "StatRow")
         val values = arrayItems(fourCells.props["items"]).map { item -> (item as OpenUiValue.Obj).let { obj -> str(obj.v, "value") } }
-        assertEquals(4, values.size)
-        assertTrue("4 格行应含长数值以触发自动缩字：$values", values.any { value -> value != null && value.length >= 9 })
+        // 4 格行用 5 位数量级触发自动缩字（28sp 下超宽、20sp 下限内整字可读）；不得出现 1,234,567
+        // 这类 20sp 仍放不下、真机截成「1,234…」的数值（v14 评审修复，真机截图实证）
+        assertEquals(listOf("12,788", "3,456", "260", "564"), values)
         val standalone = child(cards[2], "StatItem")
         assertEquals("2,717", str(standalone.props, "value"))
     }

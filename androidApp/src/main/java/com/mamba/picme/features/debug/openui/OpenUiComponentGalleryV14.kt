@@ -4,7 +4,7 @@ import com.mamba.picme.domain.chat.openui.OpenUiPromptAssets
 
 /**
  * 调试画廊 v14 皮肤样例（2026-11-29 卡精致化 v14，spec《2026-11-29-openui-card-refinement-design》§4）：
- * 五条样例一一对应真机验收清单——统计条（StatRow 3 格 / 4 格长数值自动缩字 / 独立 StatItem）、
+ * 五条样例一一对应真机验收清单——统计条（StatRow 3 格 / 4 格长数值自动缩字不截断 / 独立 StatItem）、
  * Callout 三态 + TextCallout 同源皮肤、Progress（8 / 66 / 100 三档 + 统计卡同款标签行）、单系列
  * 柱图（8 桶 / 14 桶抽稀）、相册统计卡（程序直接引用 shared 黄金示例 [OpenUiPromptAssets.GOLDEN_ALBUM_STATS]，
  * 不另抄一份）。名字固定（真机验收脚本按名字找），经 [openUiDemoGroups] 首位组接入画廊（免滚动即可见）；
@@ -17,7 +17,7 @@ internal val openUiComponentDemosV14: List<OpenUiComponentDemo> = listOf(
         "v14 统计条",
         """root = Column([Card([StatRow([{value: "7,888", label: "照片"}, {value: "260", label: "视频"}, """ +
             """{value: "564", label: "人物"}])]), """ +
-            """Card([StatRow([{value: "12,788", label: "照片"}, {value: "1,234,567", label: "总像素"}, """ +
+            """Card([StatRow([{value: "12,788", label: "照片"}, {value: "3,456", label: "总像素"}, """ +
             """{value: "260", label: "视频"}, {value: "564", label: "人物"}])]), """ +
             """Card([StatItem("2,717", "待打标签")])])""",
     ),
