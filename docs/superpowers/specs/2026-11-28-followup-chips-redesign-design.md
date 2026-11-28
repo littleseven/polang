@@ -31,6 +31,8 @@ Ardot 三方向 mockup（A 胶囊 Chip 流 / B 全宽列表条 / C 气泡预告�
 | 数量 | ≤3（不放宽；与既有「一卡 Button ≤3」lint 口径解耦，FollowupBar 自校验） |
 | 文字放宽 | 标签 ≤12 字（全宽行单行从容容纳，废除「>8 字改竖排」fallback；超长 ellipsis 不换行） |
 
+> 实现近似记录：pressed 态首版为系统反馈（Android ripple / iOS .plain），底色加深档留后续迭代；正典画布选项区与上文间距跟随 AgentTextCol 容器 gap（6dp），端侧 DSL Column 缺省 spacing=m（12dp）为准。
+
 绿色（`primary`）不用于追问选项：留给卡内主 CTA，追问是轻引导用中性色。
 方向 B 相对 A 的收益：点击面积大（触控友好）、长标签零换行焦虑、与卡内列表语言一致。
 
@@ -109,8 +111,8 @@ FollowupBar([Button("挑最佳镜头", @ToAssistant("从上周的照片里挑出
 
 ## 7. 交付物清单
 
-- [ ] shared：OpenUiLibrary +validator +OpenUiPromptAssets（DSL_RULES 段 + 黄金示例）+ 单测
-- [ ] Android：OpenUiContentFollowupBar + 单测
-- [ ] iOS：OpenUiFollowupBarComponent + 单测
-- [ ] Ardot：followup_chip 组件化 + 正典接线 + B/C 帧删除 + health-check/Light/快照
-- [ ] 模块文档同步：`shared/AGENTS.md` openui 节、`CHAT_CARD_CATALOG.md` data_genui_program 节登记 FollowupBar
+- [x] shared：OpenUiLibrary +validator +OpenUiPromptAssets（DSL_RULES 段 + 黄金示例）+ 单测
+- [x] Android：OpenUiContentFollowupBar + 单测
+- [x] iOS：OpenUiFollowupBarComponent + 单测
+- [x] Ardot：followup_row 组件化 + 正典接线 + A/B/C mockup 帧删除 + health-check/Light 过 + 快照（structure/manifest 已入库；全量 PNG 待 OpenUILayouts 页入快照页清单后重跑，见 plan 验收清单遗留注记）
+- [x] 模块文档同步：`shared/AGENTS.md` openui 节、`CHAT_CARD_CATALOG.md` data_genui_program 节登记 FollowupBar

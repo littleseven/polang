@@ -660,9 +660,10 @@ git commit -m "docs: FollowupBar 重设计三处文档同步（AGENTS/CATALOG/sp
 
 ## 验收清单（对照 spec）
 
-- [ ] 白名单 104，FollowupBar props=items(COMPONENT_LIST, required)
-- [ ] validator：>3 项拒 / 非 @ToAssistant 拒 / 标签 >12 字拒 / lint Button 计数不含 FollowupBar 区间
-- [ ] DSL_RULES 教 FollowupBar（无 tertiary 残留），黄金示例过三闸
-- [ ] Android/iOS 各一渲染分支，dispatch coverage 钉住
-- [ ] Ardot：followup_row 组件化 + 正典接线 + A/B/C 帧清理 + health-check 0 + Light 过 + 快照入库
-- [ ] 三处文档同步
+- [x] 白名单 104，FollowupBar props=items(COMPONENT_LIST, required)
+- [x] validator：>3 项拒 / 非 @ToAssistant 拒 / 标签 >12 字拒 / lint Button 计数不含 FollowupBar 区间
+- [x] DSL_RULES 教 FollowupBar（无 tertiary 残留），黄金示例过三闸
+- [x] Android/iOS 各一渲染分支，dispatch coverage 钉住
+- [x] Ardot：followup_row 组件化 + 正典接线 + A/B/C 帧清理 + health-check 0 + Light 过 + 快照入库
+  - 遗留：全量快照待 OpenUILayouts 页(553:1)入快照脚本页清单后重跑（结构/manifest 已含本批次事实，commit f2b1f4996）
+- [x] 三处文档同步
