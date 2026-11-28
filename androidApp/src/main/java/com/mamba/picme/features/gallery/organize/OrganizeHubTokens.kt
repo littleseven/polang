@@ -1,0 +1,55 @@
+package com.mamba.picme.features.gallery.organize
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/**
+ * 整理首页 v3 页面级 token（spec《2026-11-28-organize-home-redesign-design》§5）。
+ * 颜色一律取 Material colorScheme 语义色 + 透明度；圆角 / 间距对齐 Ardot 帧
+ * `proposal-organize-hybrid`。
+ */
+object OrganizeHubTokens {
+
+    /**
+     * 卡内次级文字透明度（onSurface × alpha）。onSurfaceVariant 在 surfaceContainer 上
+     * 对比度只有约 3.5:1（Light 更低），不用于卡内说明文字。
+     */
+    const val SECONDARY_TEXT_ALPHA = 0.62f
+
+    /** 进度轨道透明度（onSurface × alpha）。 */
+    const val TRACK_ALPHA = 0.12f
+
+    /** 行尾 chevron 透明度。 */
+    const val CHEVRON_ALPHA = 0.45f
+
+    /** 区块间距（Hero / 清理建议 / 索引带 / 自己整理 / 空间 / 最近 之间）。 */
+    val sectionGap = 20.dp
+
+    /** 区块头与区块内容的间距。 */
+    val headerGap = 12.dp
+
+    /** 卡片圆角。 */
+    val cardCorner = 16.dp
+}
+
+/**
+ * 空间叙事数据色（照片 / 视频 / 截图）。镜像 Ardot 变量 chart/blue、color/lavender、
+ * chart/orange 的双模同值，iOS 跟随时按 organize.yaml §7 取同一组值。
+ */
+object OrganizeDataColors {
+    val photo = Color(0xFF64B5F6)
+    val video = Color(0xFFD0BCFF)
+    val screenshot = Color(0xFFFFB74D)
+}
+
+/** 卡内次级文字色。 */
+@Composable
+internal fun organizeSecondaryText(): Color =
+    MaterialTheme.colorScheme.onSurface.copy(alpha = OrganizeHubTokens.SECONDARY_TEXT_ALPHA)
+
+/** 进度轨道色。 */
+@Composable
+internal fun organizeTrackColor(): Color =
+    MaterialTheme.colorScheme.onSurface.copy(alpha = OrganizeHubTokens.TRACK_ALPHA)

@@ -1,0 +1,244 @@
+package com.mamba.picme.features.gallery.dedup
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mamba.picme.R
+import com.mamba.picme.domain.organize.CleanupSuggestion
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
+import com.mamba.picme.domain.organize.CleanupSuggestionTarget
+import com.mamba.picme.domain.organize.CleanupSuggestions
+import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
+import com.mamba.picme.features.gallery.organize.appSourceLabelRes
+import com.mamba.picme.features.gallery.organize.organizeSecondaryText
+
+/** Hero 主数字字阶。 */
+private val HERO_NUMBER_SIZE = 36.sp
+
+/** 拼贴最多取几张建议代表图。 */
+private const val COLLAGE_SIZE = 3
+
+/** 拼贴画布尺寸（宽 × 高）与单图尺寸。 */
+private val COLLAGE_WIDTH = 104.dp
+private val COLLAGE_HEIGHT = 76.dp
+private val COLLAGE_IMAGE_SIZE = 64.dp
+private val COLLAGE_FRAME_SIZE = 68.dp
+
+/** 拼贴各槽位相对画布左上角的偏移：后 / 中 / 前。 */
+private val COLLAGE_OFFSETS = listOf(40.dp to 10.dp, 20.dp to 5.dp, 0.dp to 0.dp)
+
+/**
+ * Hero（整理首页 v3）：可安全清理 + 大数字 + 信任副文 + 建议代表图拼贴；
+ * 没有可清理内容 → 一行空结果文案（主按钮随 M2 接线，本批不渲染）。
+ */
+@Composable
+internal fun OrganizeHubHero(suggestions: CleanupSuggestions) {
+    OrganizeHubCard(contentPadding = OrganizeHubTokens.cardCorner) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.org_cleanup_safe_label),
+                    style = organizeCaptionStyle(),
+                    color = organizeSecondaryText(),
+                )
+                if (suggestions.totalBytes > 0L) {
+                    Text(
+                        text = formatBytes(suggestions.totalBytes),
+                        style = TextStyle(
+                            fontSize = HERO_NUMBER_SIZE,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(R.string.org_cleanup_trust),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = organizeSecondaryText(),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.org_cleanup_empty),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            val coverUris = suggestions.rows
+                .mapNotNull { row -> row.coverUri }
+                .distinct()
+                .take(COLLAGE_SIZE)
+            if (coverUris.isNotEmpty()) {
+                CleanupCollage(coverUris = coverUris)
+            }
+        }
+    }
+}
+
+/** 建议代表图叠放拼贴：后图在下、前图在上；每张带 2dp 卡底色外框，叠放处自然留缝。 */
+@Composable
+private fun CleanupCollage(coverUris: List<String>) {
+    val frameColor = MaterialTheme.colorScheme.surfaceContainer
+    Box(modifier = Modifier.size(COLLAGE_WIDTH, COLLAGE_HEIGHT)) {
+        // 不足三张时靠前摆放：1 张 = 前位，2 张 = 中位 + 前位
+        val firstSlot = COLLAGE_SIZE - coverUris.size
+        coverUris.forEachIndexed { index, uri ->
+            val slot = COLLAGE_OFFSETS[firstSlot + index]
+            Box(
+                modifier = Modifier
+                    .offset(x = slot.first, y = slot.second)
+                    .size(COLLAGE_FRAME_SIZE)
+                    .border(2.dp, frameColor, RoundedCornerShape(13.dp))
+                    .padding(2.dp),
+            ) {
+                OrganizeCoverImage(
+                    uri = uri,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(12.dp)),
+                )
+            }
+        }
+    }
+}
+
+/** 清理建议列表：按把握度排序的缩略图行；零行不渲染。 */
+@Composable
+internal fun CleanupSuggestionsSection(
+    suggestions: CleanupSuggestions,
+    onOpenTarget: (CleanupSuggestionTarget) -> Unit,
+) {
+    if (suggestions.rows.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap)) {
+        OrganizeHubSectionHeader(title = stringResource(R.string.org_suggest_title))
+        OrganizeHubCard {
+            suggestions.rows.forEachIndexed { index, suggestion ->
+                if (index > 0) {
+                    OrganizeHubHairline()
+                }
+                SuggestionRow(
+                    suggestion = suggestion,
+                    onClick = { onOpenTarget(suggestion.target) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionRow(suggestion: CleanupSuggestion, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        OrganizeCoverImage(
+            uri = suggestion.coverUri,
+            modifier = Modifier
+                .size(56.dp, 44.dp)
+                .clip(RoundedCornerShape(8.dp)),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = stringResource(suggestionTitleRes(suggestion.kind)),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = suggestionSubtitle(suggestion),
+                style = MaterialTheme.typography.bodySmall,
+                color = organizeSecondaryText(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = formatBytes(suggestion.potentialBytes),
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            // 「仅列出」行（如大文件照片）数值用次级色：不计入 Hero
+            color = if (suggestion.preselected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                organizeSecondaryText()
+            },
+        )
+    }
+}
+
+@StringRes
+private fun suggestionTitleRes(kind: CleanupSuggestionKind): Int = when (kind) {
+    CleanupSuggestionKind.EXACT_DUP -> R.string.org_suggest_exact_dup
+    CleanupSuggestionKind.VISUAL_DUP -> R.string.org_suggest_visual_dup
+    CleanupSuggestionKind.STALE_SCREENSHOT -> R.string.org_suggest_stale
+    CleanupSuggestionKind.APP_NOISE -> R.string.org_suggest_app_noise
+    CleanupSuggestionKind.LARGE_PHOTO -> R.string.org_suggest_large_photo
+}
+
+@Composable
+private fun suggestionSubtitle(suggestion: CleanupSuggestion): String = when (suggestion.kind) {
+    CleanupSuggestionKind.EXACT_DUP,
+    CleanupSuggestionKind.VISUAL_DUP,
+    -> pluralStringResource(
+        R.plurals.org_suggest_sub_groups, suggestion.count, suggestion.count,
+    )
+
+    CleanupSuggestionKind.STALE_SCREENSHOT -> pluralStringResource(
+        R.plurals.org_suggest_sub_years, suggestion.count, suggestion.count,
+    )
+
+    // 来源名先在 map（inline lambda）里解析再 join：joinToString 的 transform 不是 @Composable 上下文，
+    // 编译器拒绝在其中调用 stringResource
+    CleanupSuggestionKind.APP_NOISE -> {
+        val sourceNames = suggestion.sources
+            .map { source -> stringResource(appSourceLabelRes(source)) }
+            .joinToString(" / ")
+        pluralStringResource(
+            R.plurals.org_suggest_sub_source,
+            suggestion.count,
+            suggestion.count,
+            sourceNames,
+        )
+    }
+
+    CleanupSuggestionKind.LARGE_PHOTO -> pluralStringResource(
+        R.plurals.org_suggest_sub_large, suggestion.count, suggestion.count,
+    )
+}
