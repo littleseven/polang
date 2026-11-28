@@ -645,7 +645,11 @@ private fun OpenUiValue.ComponentVal.willRenderTextLike(state: Map<String, OpenU
     }
 }
 
-/** Section 起头判定（M4 §1.1）：SUBHEAD 标题 / 图表 / 表格；M5：新图表同档。 */
+/**
+ * Section 起头判定（M4 §1.1）：SUBHEAD 标题 / 图表 / 表格；M5：新图表同档。
+ * 与 prompt 文案耦合：DSL_RULES 7.6 ③「分区起头自动 ≥16dp」与「页内分区标题 → Text(…, "SUBHEAD")」
+ * 两条（OpenUiPromptAssets.kt）按本集合口径写——改本集合必须同改那两处文案，反之亦然。
+ */
 private fun OpenUiValue.ComponentVal.isSectionStart(): Boolean =
     type == "BarChart" || type == "PieChart" || type == "LineChart" || type == "Table" ||
         type in openUiChartComponentNames ||
