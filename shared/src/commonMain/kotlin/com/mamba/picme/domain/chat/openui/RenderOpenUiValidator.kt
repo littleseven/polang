@@ -275,7 +275,9 @@ object RenderOpenUiValidator {
         }
         val sb = StringBuilder(text)
         merged.sortedByDescending { span -> span.first }.forEach { span ->
-            sb.delete(span.first, (span.last + 1).coerceAtMost(sb.length))
+            // commonMain 须用 deleteRange：`delete(start, end)` 是 java.lang.StringBuilder 专有 API，
+            // JVM/Android 因 typealias 可解析，Kotlin/Native（iOS SharedKit）编译即 Unresolved reference
+            sb.deleteRange(span.first, (span.last + 1).coerceAtMost(sb.length))
         }
         return sb.toString()
     }
