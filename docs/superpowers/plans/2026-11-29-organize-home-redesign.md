@@ -1644,14 +1644,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mamba.picme.R
-import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupSuggestion
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.CleanupSuggestionTarget
 import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
 import com.mamba.picme.features.gallery.organize.appSourceLabelRes
-import com.mamba.picme.features.gallery.organize.organizeCaptionStyle
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 
 /** Hero 主数字字阶。 */
@@ -1843,11 +1841,19 @@ private fun suggestionSubtitle(suggestion: CleanupSuggestion): String = when (su
         R.plurals.org_suggest_sub_years, suggestion.count, suggestion.count,
     )
 
-    CleanupSuggestionKind.APP_NOISE -> stringResource(
-        R.string.org_suggest_sub_source,
-        suggestion.count,
-        suggestion.sources.joinToString(" / ") { source -> stringResource(appSourceLabelRes(source)) },
-    )
+    // 来源名先在 map（inline lambda）里解析再 join：joinToString 的 transform 不是 @Composable 上下文，
+    // 编译器拒绝在其中调用 stringResource
+    CleanupSuggestionKind.APP_NOISE -> {
+        val sourceNames = suggestion.sources
+            .map { source -> stringResource(appSourceLabelRes(source)) }
+            .joinToString(" / ")
+        pluralStringResource(
+            R.plurals.org_suggest_sub_source,
+            suggestion.count,
+            suggestion.count,
+            sourceNames,
+        )
+    }
 
     CleanupSuggestionKind.LARGE_PHOTO -> pluralStringResource(
         R.plurals.org_suggest_sub_large, suggestion.count, suggestion.count,
@@ -1921,7 +1927,6 @@ import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.tag.scan.LibraryCompletion
 import com.mamba.picme.domain.tag.scan.TagScanOrchestrator
 import com.mamba.picme.domain.tag.scan.percentRounded
-import com.mamba.picme.features.gallery.organize.organizeCaptionStyle
 
 private const val TAG = "PoLang:OrganizeHub"
 
@@ -2409,14 +2414,12 @@ import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
 import com.mamba.picme.core.common.FormatBytes
 import com.mamba.picme.domain.dedup.DedupScanState
-import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.SourceLedger
 import com.mamba.picme.domain.organize.StorageStory
 import com.mamba.picme.features.gallery.organize.OrganizeDataColors
 import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
 import com.mamba.picme.features.gallery.organize.appSourceLabelRes
-import com.mamba.picme.features.gallery.organize.organizeCaptionStyle
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 import com.mamba.picme.service.dedup.DedupScanService
 
