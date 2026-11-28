@@ -1,2 +1,5 @@
-- Fixed crashes on startup and media scanning — large libraries load reliably now
-- Stability and performance improvements
+- New Clean-up hub: AI-picked keepers with reasons, monthly review and a shareable report
+- Chat follow-up suggestions got a fresh new look — tap to send as your message
+- Photos in chat open in a unified full-screen viewer (share, edit, delete)
+- "View all" in browse cards now paginates the full result set
+- Photo search guidance and stability improvements
