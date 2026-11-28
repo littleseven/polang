@@ -101,9 +101,9 @@ import com.mamba.picme.features.common.chat.AgentMarkdown
  *
  * 语义样式令牌（role/colorRole/spacing）：枚举解析与 colorRole 颜色映射只读复用
  * [OpenUiStyleMapper]；字阶/间距阶梯自 M4 起走 OpenUI 专属 [OpenUiCardTokens]（A2UI 是
- * 对比实验对照组，样式冻结）。BarChart 几何与 PolangBarChartComponent 逐项对齐（同一
- * A2uiCardTokens + 柱高公式 barChartBarHeight + 标签抽稀 barChartLabelInterval + 选中高亮规则，
- * M4 起单系列柱色换色板首色）；Image 经 [photoResolver]
+ * 对比实验对照组，样式冻结）。BarChart 几何与 PolangBarChartComponent 逐项对齐（柱高公式
+ * barChartBarHeight + 标签抽稀 barChartLabelInterval + 点选回写规则；v14 起单系列柱色 primary、
+ * 绘图区 72dp，见文末）；Image 经 [photoResolver]
  * 渲染期端侧 id→uri 解析（[PRIVACY]：uri 不出端，spec《openui-image-component-design》D4）。
  *
  * M2（2026-10-24，spec《openui-component-library-m2-design》）：
@@ -132,7 +132,8 @@ import com.mamba.picme.features.common.chat.AgentMarkdown
  * - 字阶/间距/Divider/Image 圆角收口 OpenUI 专属 [OpenUiCardTokens]：字阶 20B/15SB/14/12，
  *   组件间距默认 md、Section（SUBHEAD/图表/表格）前 lg，Divider 0.5dp 弱色，Image 12dp 圆角；
  * - 图表色板弃「colorScheme 角色 + alpha 阶梯」同族色，换 [OpenUiCardTokens.chartPalette]
- *   6 色相离散色（蓝/橙/绿/紫/红/青）；BarChart 单系列用板首色（蓝），选中高亮沿用 primary；
+ *   6 色相离散色（蓝/橙/绿/紫/红/青）；BarChart 单系列用板首色（蓝），选中高亮沿用 primary
+ *   （v14 起单系列改 primary，见下）；
  * - Tabs 弃 M3 TabRow/ScrollableTabRow，改自绘胶囊分段控件（surfaceVariant 圆角容器 +
  *   primary 选中胶囊），>4 页签横滑；选中态 remember 键 = 页签标题列表（M2 口径不变）；
  * - 空绑定兜底：Text/Markdown 含 Binding 且解析结果 trim 后以 `:`/`：` 结尾 → 丢组件不渲染。
@@ -167,7 +168,9 @@ import com.mamba.picme.features.common.chat.AgentMarkdown
  * v14（2026-11-29，spec《openui-card-refinement-design》卡精致化，协议不变）：Card 容器色
  * surfaceContainer；卡内（[LocalOpenUiInCard]）CAPTION 13/17 次级色、Markdown 正文 15/22——
  * 卡外与显式 colorRole 一律维持现状（判定见 [OpenUiCardTokens.isSecondaryCaption]）；Callout 改画
- * [OpenUiCalloutSurface] 左导轨表面（与 TextCallout 同源，NEUTRAL 语义色改 secondaryText）。
+ * [OpenUiCalloutSurface] 左导轨表面（与 TextCallout 同源，NEUTRAL 语义色改 secondaryText）；
+ * 单系列 BarChart：柱色 primary（spec §10 D1）、去柱道、绘图区 [OpenUiCardTokens.barPlotHeight]
+ * 72dp、标题 / 轴标签卡内次级色（多系列 / Pie / Line 不动）。
  */
 @Composable
 fun OpenUiNodeRenderer(
@@ -1221,7 +1224,13 @@ private fun OpenUiSlider(
 
 private data class Bucket(val label: String, val count: Int)
 
-/** BarChart：几何与 PolangBarChartComponent 逐项对齐；M4 起单系列柱色换色板首色（蓝）；点桶 = @Set(selected 绑定变量, label)。 */
+/**
+ * BarChart（单系列 buckets 形态）：几何与 PolangBarChartComponent 逐项对齐；点桶 = @Set(selected 绑定变量, label)。
+ * v14（2026-11-29，spec《openui-card-refinement-design》§4 + §10 D1）：柱色统一 primary（无选中态全部实色，
+ * 有选中态只压暗未选中柱 [isBarChartBarDimmed]）、去掉满高柱道、绘图区高 [OpenUiCardTokens.barPlotHeight]
+ * （Row 高 = 轴标签带 + 柱区 120 → 92dp）；标题走卡内 CAPTION 规则（卡内 13/17 次级色）、轴标签 12sp 卡内
+ * 次级色；抽稀 / 横滑 / 点选回写不变。多系列 / 官方形态见 [OpenUiSeriesBarChart]，不在本批变更面。
+ */
 @Composable
 private fun OpenUiBarChart(
     node: OpenUiValue.ComponentVal,
@@ -1253,9 +1262,18 @@ private fun OpenUiBarChart(
         else -> null
     }
     val maxCount = buckets.maxOf { bucket -> bucket.count }.coerceAtLeast(1)
-    // M4 §1.2：单系列柱色 = 色板首色（蓝）；选中高亮沿用 primary 语义
-    val barColor = OpenUiCardTokens.chartSingleSeries
-    val selectedBarColor = MaterialTheme.colorScheme.primary
+    // v14 D1：单系列柱色 = primary（与整理首页同源，M4 色板首色蓝退役）；有选中态时未选中柱压暗
+    val barColor = MaterialTheme.colorScheme.primary
+    val hasSelection = selected != null
+    // v14：标题 / 轴标签卡内走次级色（onSurfaceVariant 在 surfaceContainer 卡底仅 3.49:1）；卡外维持现状
+    val secondaryCaption = OpenUiCardTokens.isSecondaryCaption(
+        inCard = LocalOpenUiInCard.current,
+        role = OpenUiTextRole.CAPTION,
+        colorRole = null,
+    )
+    val labelColor = if (secondaryCaption) OpenUiCardTokens.secondaryText() else MaterialTheme.colorScheme.onSurfaceVariant
+    // 抽稀标签卡外沿用 Text 缺省色（现状），卡内与普通轴标签同一次级色
+    val thinnedLabelColor = if (secondaryCaption) labelColor else Color.Unspecified
     // 多桶抽稀：与 PolangBarChartComponent 同一 barChartLabelInterval（all_years ~80 桶
     // 全量标签叠成数字串的事故在 A2UI 侧已修，此处保持逐项对齐）
     val labelInterval = barChartLabelInterval(buckets.size)
@@ -1263,13 +1281,14 @@ private fun OpenUiBarChart(
     val scrollMode = buckets.size > BAR_CHART_SCROLL_THRESHOLD
     Column(modifier = modifier.fillMaxWidth()) {
         title?.let { text ->
-            // 2026-10-31 对帧校准（OpenUILayouts）：图表标题 CAPTION 12 弱色（帧 SSOT）
+            // 2026-10-31 对帧校准（OpenUILayouts）：图表标题 CAPTION 弱色；v14：卡内走 13/17 次级色（isSecondaryCaption）
             Text(
                 text = text,
-                style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = if (secondaryCaption) OpenUiCardTokens.inCardCaptionTextStyle else OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
+                color = labelColor,
             )
         }
+        // v14：Row 高 = 轴标签带（barLabelHeight）+ 柱区（barPlotHeight）= 92dp（原 A2uiCardTokens.barAreaHeight 120dp）
         Row(
             modifier = (
                 if (scrollMode) {
@@ -1277,7 +1296,7 @@ private fun OpenUiBarChart(
                 } else {
                     Modifier.fillMaxWidth()
                 }
-                ).height(A2uiCardTokens.barAreaHeight),
+                ).height(A2uiCardTokens.barLabelHeight + OpenUiCardTokens.barPlotHeight),
             horizontalArrangement = Arrangement.spacedBy(A2uiCardTokens.barGap),
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -1291,60 +1310,47 @@ private fun OpenUiBarChart(
                         Modifier.weight(1f)
                     },
                 ) {
-                    // 设计规范 §3.1：满高柱道（track）+ 圆角柱端——稀疏数据也有结构感
-                    Box(contentAlignment = Alignment.BottomCenter) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(barChartBarHeight(maxCount, maxCount))
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = OpenUiCardTokens.barCornerRadius,
-                                        topEnd = OpenUiCardTokens.barCornerRadius,
-                                    )
+                    // v14：去掉满高柱道（M4 §3.1 的 onSurface × barTrackAlpha 轨道退役）；柱顶圆角 barCornerRadius、
+                    // 柱底直角；柱底对齐靠 Row 的 Bottom 对齐（柱 + 标签 ≤ Row 高）
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(barChartBarHeight(bucket.count, maxCount))
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = OpenUiCardTokens.barCornerRadius,
+                                    topEnd = OpenUiCardTokens.barCornerRadius,
                                 )
-                                .background(
-                                    MaterialTheme.colorScheme.onSurface
-                                        .copy(alpha = OpenUiCardTokens.barTrackAlpha)
-                                )
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(barChartBarHeight(bucket.count, maxCount))
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = OpenUiCardTokens.barCornerRadius,
-                                        topEnd = OpenUiCardTokens.barCornerRadius,
-                                    )
-                                )
-                                .background(
-                                    if (isSelected) selectedBarColor
-                                    else barColor.copy(alpha = A2uiCardTokens.barUnselectedAlpha)
-                                )
-                                .clickable {
-                                    onAction(
-                                        listOf(
-                                            OpenUiAction(
-                                                name = OpenUiContract.Actions.SET,
-                                                args = listOf(OpenUiValue.Str(bucket.label)),
-                                                target = selectedTarget,
-                                            )
+                            )
+                            .background(
+                                if (isBarChartBarDimmed(isSelected = isSelected, hasSelection = hasSelection)) {
+                                    barColor.copy(alpha = A2uiCardTokens.barUnselectedAlpha)
+                                } else {
+                                    barColor
+                                }
+                            )
+                            .clickable {
+                                onAction(
+                                    listOf(
+                                        OpenUiAction(
+                                            name = OpenUiContract.Actions.SET,
+                                            args = listOf(OpenUiValue.Str(bucket.label)),
+                                            target = selectedTarget,
                                         )
                                     )
-                                }
-                        )
-                    }
+                                )
+                            },
+                    )
                     // 抽稀位也占满标签高：柱底对齐依赖「柱+标签」恒高（barChartBarHeight KDoc）
                     if (index % labelInterval == 0 || isSelected) {
                         if (labelInterval > 1) {
-                            BarChartBucketLabel(bucket.label)
+                            BarChartBucketLabel(bucket.label, color = thinnedLabelColor)
                         } else {
-                            // 2026-10-31 对帧校准（OpenUILayouts）：轴标签 CAPTION 弱色
+                            // 2026-10-31 对帧校准（OpenUILayouts）：轴标签 CAPTION 12sp；v14：卡内次级色（字号不变）
                             Text(
                                 text = bucket.label,
                                 style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = labelColor,
                             )
                         }
                     } else {

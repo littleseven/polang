@@ -95,7 +95,7 @@ object OpenUiCardTokens {
     /** BarChart 柱端圆角（topStart/topEnd）。 */
     val barCornerRadius: Dp = 4.dp
 
-    /** BarChart 满高柱道底色 alpha（onSurface × alpha，给稀疏数据以结构感）。 */
+    /** BarChart 满高柱道底色 alpha（onSurface × alpha，给稀疏数据以结构感）。v14 起仅多系列 / 官方形态柱图沿用，单系列去柱道。 */
     const val barTrackAlpha: Float = 0.06f
 
     /** PieChart 环形描边宽（donut，中心承载总值）。 */
@@ -110,7 +110,8 @@ object OpenUiCardTokens {
     /**
      * 图表 6 色相离散色板（spec §1.2：蓝/橙/绿/紫/红/青，Material 300 系 tone——
      * 深底可读、luminance 适中）。数据可视化分类色是静态数据色而非主题语义色，收口于此。
-     * BarChart 单系列用板首色（蓝，[chartSingleSeries]）；PieChart/LineChart 用全板轮转。
+     * PieChart/LineChart 用全板轮转；板首色（蓝，[chartSingleSeries]）v14 起不再是单系列 BarChart 柱色
+     * （改 colorScheme.primary，spec《openui-card-refinement-design》§10 D1），色板与该取值保持不动。
      */
     val chartPalette: List<Color> = listOf(
         Color(0xFF64B5F6), // 蓝 Blue 300
@@ -190,7 +191,10 @@ object OpenUiCardTokens {
     /** Progress 轨道 / 填充圆角（原 2dp）。 */
     val progressCornerRadius: Dp = 3.dp
 
-    /** 单系列柱图画布高（柱最大高度，原 100dp）；柱顶数值标签带不变。 */
+    /**
+     * 单系列柱图画布高（柱最大高度，原 barAreaHeight − barLabelHeight = 100dp）；柱下轴标签带
+     * （A2uiCardTokens.barLabelHeight 20dp）不变，柱区 Row 高 = 轴标签带 + 本值（barChartBarHeight 取本值）。
+     */
     val barPlotHeight: Dp = 72.dp
 
     /** 卡外 CAPTION 字阶 12sp / 行高 16（= [textStyle] CAPTION 的字号 / 行高）。 */
