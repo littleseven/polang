@@ -88,8 +88,9 @@ class ScanPhotosViewAllTest {
             override suspend fun payloadOf(domain: String, handleId: String): String? =
                 if (domain == OpenUiContract.DOMAIN_SCAN && handleId == "5e2de79235c6") payload else null
         }
-        val resolver = OpenUiPhotoResolver { photoId ->
-            OpenUiPhoto(uri = "content://media/$photoId", faceFocusY = null)
+        val resolver = object : OpenUiPhotoResolver {
+            override suspend fun resolve(photoId: Long): OpenUiPhoto? =
+                OpenUiPhoto(uri = "content://media/$photoId", faceFocusY = null)
         }
         val uris = resolveCardFullPhotoUris(
             handleLookup = lookup,
@@ -108,8 +109,9 @@ class ScanPhotosViewAllTest {
         val lookup = object : HandleLookup {
             override suspend fun payloadOf(domain: String, handleId: String): String? = null
         }
-        val resolver = OpenUiPhotoResolver { photoId ->
-            OpenUiPhoto(uri = "content://media/$photoId", faceFocusY = null)
+        val resolver = object : OpenUiPhotoResolver {
+            override suspend fun resolve(photoId: Long): OpenUiPhoto? =
+                OpenUiPhoto(uri = "content://media/$photoId", faceFocusY = null)
         }
         val uris = resolveCardFullPhotoUris(
             handleLookup = lookup,

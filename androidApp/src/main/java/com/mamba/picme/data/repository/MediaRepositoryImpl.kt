@@ -22,6 +22,7 @@ import com.mamba.picme.domain.repository.AndroidMediaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -69,6 +70,11 @@ class MediaRepositoryImpl(
         UserPreferencesRepository(appContext).getAppLanguageBlocking()
     }
     private val refreshVersion = MutableStateFlow(0)
+
+    // 已成功删除的媒体 uri 累积集（回收站 Trashed 经 removeTrashedFromLocalCache、
+    // 永久删除经 deleteMediaByIds 成功分支双通道汇入；单调只增，进程生命周期有界）
+    private val _deletedMediaUris = MutableStateFlow<Set<String>>(emptySet())
+    override val deletedMediaUris: StateFlow<Set<String>> = _deletedMediaUris
 
     // 系统媒体缓存：仅在显式刷新时更新，避免每次 Room Flow 发射都查询 MediaStore
     // 这是滚动性能问题的根因之一 —— 后台索引频繁触发 Room 更新，
@@ -267,6 +273,11 @@ class MediaRepositoryImpl(
             pendingDeleteIds = null
             // id=0 才是未入库哨兵；负 id（如 sample 数据）是合法入库行，不能漏删。
             val localIds = successfullyDeletedIds.filter { id -> id != 0L }
+            // 永久删除成功项同步进删除集（OpenUI 卡等静态 uri 快照消费方失效剔除用）
+            _deletedMediaUris.value = _deletedMediaUris.value +
+                assetsToDelete.filter { asset -> asset.id in successfullyDeletedIds }
+                    .map { asset -> asset.uri }
+                    .toSet()
             if (localIds.isNotEmpty()) {
                 Logger.d(TAG, "Deleting local DB records: $localIds")
                 mediaDao.deleteMediaByIds(localIds)
@@ -312,6 +323,7 @@ class MediaRepositoryImpl(
         if (uris.isEmpty()) return
         val uriSet = uris.toSet()
         Logger.d(TAG, "Optimistically removing ${uriSet.size} trashed media from local cache")
+        _deletedMediaUris.value = _deletedMediaUris.value + uriSet
         withContext(Dispatchers.IO) {
             systemMediaCache.value = systemMediaCache.value.filterNot { asset -> asset.uri in uriSet }
 

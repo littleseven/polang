@@ -361,6 +361,12 @@ private fun OpenUiReadyContent(
             projectedIds = extractProjectedPhotoIds(session.state.values),
         )
     }
+    // 删除失效（2026-11-28 缩略图黑洞修复）：预解析翻页集是静态快照，chat 预览上滑
+    // 删除等通路成功后剔除死 uri——否则点其他照片进翻页会带着已删页（黑色页面）
+    val deletedMediaUris by produceState<Set<String>>(initialValue = emptySet(), photoResolver) {
+        photoResolver.deletedMediaUris.collect { value = it }
+    }
+    val liveSessionPhotoUris = allSessionPhotoUris.filter { uri -> uri !in deletedMediaUris }
     // 已发射 viewState 指纹（归一化后比对，同值不重复持久化；初值取 part 携带态的归一化，
     // 避免冷启动首轮 Set 同值时多写一次 Room）
     var lastEmittedViewState by remember(session) {
@@ -454,7 +460,7 @@ private fun OpenUiReadyContent(
             val clickedUri = (action.args.firstOrNull() as? OpenUiValue.Str)?.v
             val argUris = action.args.mapNotNull { arg -> (arg as? OpenUiValue.Str)?.v }
             dispatchScope.launch {
-                val precomputed = allSessionPhotoUris
+                val precomputed = liveSessionPhotoUris
                 val fullUris = if (clickedUri != null && precomputed.contains(clickedUri)) {
                     precomputed
                 } else {
