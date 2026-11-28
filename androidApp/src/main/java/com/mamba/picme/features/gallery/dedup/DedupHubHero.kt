@@ -41,10 +41,9 @@ private val HERO_NUMBER_SIZE = 36.sp
 /** 拼贴最多取几张建议代表图。 */
 private const val COLLAGE_SIZE = 3
 
-/** 拼贴画布尺寸（宽 × 高）与单图尺寸。 */
+/** 拼贴画布尺寸（宽 × 高）与单图外框尺寸（外框 68 = 图 64 + 两侧各 2dp 描边）。 */
 private val COLLAGE_WIDTH = 104.dp
 private val COLLAGE_HEIGHT = 76.dp
-private val COLLAGE_IMAGE_SIZE = 64.dp
 private val COLLAGE_FRAME_SIZE = 68.dp
 
 /** 拼贴各槽位相对画布左上角的偏移：后 / 中 / 前。 */
