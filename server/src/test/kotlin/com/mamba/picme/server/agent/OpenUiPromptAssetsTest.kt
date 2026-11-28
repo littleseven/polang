@@ -139,6 +139,59 @@ class OpenUiPromptAssetsTest {
         assertTrue("旧口径「有月度/年度分布时」不得残留", !bullet.contains("（有月度/年度分布时）"))
     }
 
+    // v14 评审修复 F（2026-11-29）：范式条目原漏掉黄金示例里的「索引就绪度」小节，且柱图括注插在
+    // 「+ Callout 结论/下一步 +」之后把 A + B + C 链拆断；改为与黄金示例同序——标题行 + StatRow +
+    // （有就绪度/占比类数据时）SUBHEAD 小节 + 每项标签行/进度 + Callout；柱图后置为「有真实分布数据再加」
+    @Test
+    fun `album stats paradigm lists the readiness section and keeps the chain`() {
+        val rules = OpenUiPromptAssets.DSL_RULES
+        val statsIndex = rules.indexOf("- 相册统计/概览（")
+        val bulletEnd = rules.indexOf("黄金示例：", statsIndex)
+        assertTrue("DSL_RULES 缺相册统计/概览范式条目", statsIndex >= 0 && bulletEnd > statsIndex)
+        val bullet = rules.substring(statsIndex, bulletEnd)
+        // 与黄金示例同序：StatRow 之后是（有就绪度/占比类数据时的）SUBHEAD 小节，再是每项写法与 Callout
+        // （raw string 5 空格续行一并钉住：链不得再被括注拆断）
+        assertTrue(
+            "范式条目应有就绪度/占比类数据的 SUBHEAD 小节（紧跟 StatRow）",
+            bullet.contains("+ StatRow 关键数字 +\n     （有就绪度/占比类数据时）SUBHEAD 小节 + 每项"),
+        )
+        assertTrue(
+            "范式条目应给出每项「标签行 + Progress」写法并直连 Callout",
+            bullet.contains(
+                "「Row([Text(项目), Text(数值)], weights = [1, 0]) + Progress(百分比)」+\n" +
+                    "     Callout 结论/下一步；有 #histogram 等真实分布数据时再加一张单系列柱图",
+            ),
+        )
+        assertTrue("数字不在 Markdown 正文里复述", bullet.contains("不在 Markdown 正文里复述"))
+        // 旧括注（`**数据**时` 起头、插在 + Callout 之后拆断链）不得残留
+        assertTrue("旧括注「有…**数据**时」不得残留", !bullet.contains("**数据**时"))
+        assertTrue("旧「）单系列柱图；」收尾不得残留", !bullet.contains("）单系列柱图；"))
+    }
+
+    // v14 评审修复 E（2026-11-29）：prompt 曾自相矛盾——黄金示例用 Text("索引就绪度", "SUBHEAD") 作分区标题（渲染器只把
+    // SUBHEAD 字阶的 Text / 图表 / Table 当分区起头，CardHeader 不是、吃不到 ≥16dp 分区间距），而通用布局食谱仍教
+    // 「页内分区标题 → CardHeader」、7.6 ③ 的「渲染器对分区起头自动 ≥16dp」又不点名组件
+    @Test
+    fun `layout recipe teaches SUBHEAD Text as the in card section title`() {
+        val rules = OpenUiPromptAssets.DSL_RULES
+        assertTrue(
+            "食谱应教页内分区标题用 SUBHEAD Text",
+            rules.contains("- 页内分区标题 → Text(\"分区标题\", \"SUBHEAD\")（分区起头自动 ≥16dp，无需 Spacer）；"),
+        )
+        assertTrue(
+            "食谱应把 CardHeader 留给带尾部动作位的分组标题",
+            rules.contains("CardHeader 留给带尾部动作位的分组标题（如「查看全部」）"),
+        )
+        assertTrue("旧口径「页内分区标题 → CardHeader」不得残留", !rules.contains("页内分区标题 → CardHeader"))
+        assertTrue("旧写法 CardHeader(\"分区标题\", \"可选副题\") 不得残留", !rules.contains("CardHeader(\"分区标题\", \"可选副题\")"))
+        // 7.6 ③：「分区起头自动 ≥16dp」须点名真正算分区起头的组件，不再让模型以为 CardHeader 也算
+        assertTrue(
+            "7.6 ③ 应点名分区起头 = SUBHEAD 字阶的 Text / 图表 / Table",
+            rules.contains("渲染器对分区起头（SUBHEAD 字阶的 Text / 图表 / Table）自动 ≥16dp，无需手动加 Spacer"),
+        )
+        assertTrue("7.6 ③ 旧的无组件口径不得残留", !rules.contains("渲染器对分区起头自动 ≥16dp"))
+    }
+
     @Test
     fun `album stats golden program passes protocol and layout gates`() {
         val golden = OpenUiPromptAssets.GOLDEN_ALBUM_STATS

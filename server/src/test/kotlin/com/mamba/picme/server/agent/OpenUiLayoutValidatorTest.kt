@@ -53,6 +53,21 @@ class OpenUiLayoutValidatorTest {
         )
     }
 
+    // v14 评审修复 E（2026-11-29）：R1 两处错误文本曾教「用 CardHeader 分区」——与 prompt 黄金示例
+    // （Text(…, "SUBHEAD") 作分区标题；CardHeader 不被端侧当作分区起点、吃不到分区间距）矛盾，统一为 SUBHEAD Text
+    @Test
+    fun `r1 messages recommend SUBHEAD Text as the section title instead of CardHeader`() {
+        val cardDepth = OpenUiLayoutValidator.validate("root = Card([Card([Card([Text(\"c\")])])])")
+            .single { v -> v.contains("Card 嵌套") }
+        assertTrue("R1 卡嵌套文本应推荐 Text(…, \"SUBHEAD\") 分区", cardDepth.contains("内层分区用 Text(\"分区标题\", \"SUBHEAD\")"))
+        assertTrue("R1 卡嵌套文本应把 CardHeader 留给带尾部动作位的分组标题", cardDepth.contains("CardHeader 只用于带尾部动作位的分组标题"))
+        assertTrue("R1 卡嵌套文本不得再教 CardHeader 分区", !cardDepth.contains("内层分区用 CardHeader"))
+        val chain = OpenUiLayoutValidator.validate("root = Card([Row([Column([Row([Column([Row([Text(\"深\")])])])])])])")
+            .single { v -> v.contains("容器嵌套链") }
+        assertTrue("R1 容器链文本应推荐 Text(…, \"SUBHEAD\") 分区", chain.contains("用平铺 + Text(\"分区标题\", \"SUBHEAD\") 分区替代层层包裹"))
+        assertTrue("R1 容器链文本不得再教 CardHeader 分区", !chain.contains("CardHeader(\"分区标题\")"))
+    }
+
     @Test
     fun `r2 rejects duplicated signature pieces in one card`() {
         val program = "root = Card([Banner(\"a\"), Banner(\"b\")])"

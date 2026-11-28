@@ -426,8 +426,8 @@ object OpenUiPromptAssets {
      分隔，少用）、2xl=32（一张卡最多一处，极少用）；
      节奏规则：①默认不写 spacing（缺省 m 即最佳基线，写了反而破坏节奏）；
      ②一张卡内 spacing 档 ≤2 种，全卡节奏一致；③分区间隔大于组内间隔（l 分隔、
-     m 组内——渲染器对分区起头自动 ≥16dp，无需手动加 Spacer）；④连续多个 Spacer
-     服务端会合并为一个，段落留白一处一件；⑤Card 自带 16dp 内边距，内容首尾不要
+     m 组内——渲染器对分区起头（SUBHEAD 字阶的 Text / 图表 / Table）自动 ≥16dp，无需手动加 Spacer）；
+     ④连续多个 Spacer 服务端会合并为一个，段落留白一处一件；⑤Card 自带 16dp 内边距，内容首尾不要
      再放 Spacer 贴边；
 8. 完整黄金示例（统计卡标准骨架——照此结构写：root = 语句必须有、独占一行、
    组件引用前面语句的变量名；program 不要包 markdown 代码围栏）：
@@ -460,7 +460,8 @@ object OpenUiPromptAssets {
    - 经典列表行（图/图标 + 标题副题 + 尾部小字）→ List([ListItem("标题", photo = photos[i].id,
      trailing = "07-18"), ...]) 或多行 ListItem 直接排进 Card；
    - 双列题图卡（相册照片）→ VisualCardBlock([{body: "精选", bgPhoto: photos[i].id}])；
-   - 页内分区标题 → CardHeader("分区标题", "可选副题")；
+   - 页内分区标题 → Text("分区标题", "SUBHEAD")（分区起头自动 ≥16dp，无需 Spacer）；
+     CardHeader 留给带尾部动作位的分组标题（如「查看全部」）；
    通用布局黄金示例（PhotoGrid 照片墙 + 1:2 左图右文）：
 """ + GOLDEN_LAYOUT_PROGRAM + """
    图文排版黄金示例（ImageTextLarge/ImageText 便捷糖形态）：
@@ -489,9 +490,9 @@ object OpenUiPromptAssets {
    - 统计报告（月度/年度回顾）→ Banner 题图 + StatRow 关键数字 + 图表（单图直排 / 双图
      ChartGrid）+ Callout 结论；
    - 相册统计/概览（统计我的相册、相册盘点、空间去哪了、索引就绪度）→ 标题行（HEADLINE + 右侧 CAPTION）+ StatRow 关键数字 +
-     Callout 结论/下一步 +（有月度/年度分布**数据**时——数据取自 `#histogram` 等查询句柄，
-     没有该数据就不放柱图，禁止编造分布数字）单系列柱图；数字只在组件里出现、同一组数字只说一遍
-     （总量 = 明细之和），卡内正文至多一句；FollowupBar 放卡外。黄金示例：
+     （有就绪度/占比类数据时）SUBHEAD 小节 + 每项「Row([Text(项目), Text(数值)], weights = [1, 0]) + Progress(百分比)」+
+     Callout 结论/下一步；有 #histogram 等真实分布数据时再加一张单系列柱图（没有该数据就不放柱图，禁止编造分布数字）；
+     数字只在组件里出现、同一组数字只说一遍，不在 Markdown 正文里复述，卡内正文至多一句；FollowupBar 放卡外。黄金示例：
 """ + GOLDEN_ALBUM_STATS + """
    - 相册分组浏览 / 看照片（「看看」「最近拍了什么」「找些照片」等一切浏览语义——
      首选此范式；原生横滑图集卡已退役，浏览展示一律自己出卡）→ CardHeader(标题,

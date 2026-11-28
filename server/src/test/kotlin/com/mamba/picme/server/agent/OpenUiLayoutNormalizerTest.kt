@@ -392,6 +392,22 @@ class OpenUiLayoutNormalizerTest {
         }
     }
 
+    // v14 评审修复 G（KDoc 精确化的行为钉）：「不是裸数组元素就跳过」只看追问条**本身**——它前一个非空白字符
+    // 是 `=`（命名实参值）/ `:`（对象字段）才跳过；命名数组值 children = [...] 内的元素前一个字符是 `,` / `[`，
+    // 与裸数组元素同样上提（旧注释把它一概归入「命名实参值 → 不动」是错的）
+    @Test
+    fun `n7 lifts a bar that is an element of a named array value`() {
+        val bar = "FollowupBar([Button(\"看看\", @ToAssistant(\"看看相册\"))])"
+        val namedArray = "root = Card(children = [Text(\"结论\", \"BODY\"), $bar])"
+        assertEquals(
+            "root = Column([Card(children = [Text(\"结论\", \"BODY\")]), $bar])",
+            OpenUiLayoutNormalizer.normalize(namedArray),
+        )
+        // 对象字段（前一个非空白字符是冒号）：不是数组元素，所在 Card 整体不动
+        val objectField = "root = Card([{note: $bar}, Text(\"结论\", \"BODY\")])"
+        assertEquals(objectField, OpenUiLayoutNormalizer.normalize(objectField))
+    }
+
     @Test
     fun `n7 leaves cards without followup bars byte-identical`() {
         val program = "// summary: 相册盘点\nroot = Column([Card([Text(\"相册盘点\", \"HEADLINE\"), " +

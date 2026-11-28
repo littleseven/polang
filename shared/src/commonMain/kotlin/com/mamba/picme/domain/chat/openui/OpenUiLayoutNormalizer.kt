@@ -25,14 +25,17 @@ import com.mamba.picme.agent.core.platform.logging.Logger
  * 自底向上重写（span 锚定原文，非调用区文本原样保留）；幂等。扫描失败/任何意外
  * 原文返回（runCatching 安全网：挂生产发射路径，宁可放过不可崩）。
  *
- * 近似边界（已知保守口径，设计如此）：N1/N4 的键检测扫节点 args 全区间（含子树
- * 原文），子树出现过 weights/align 即跳过追加（漏补无害）；N3 的「裸」同样扫全区间
- * 原文——唯一子自带命名实参的容器不解包（多一层壳无害），且裸判定只认命名实参，
- * 位置实参（如 spacing 枚举）随解包丢弃属规格内行为；行注释属死输入域——客户端
- * lexer 不支持注释，注释程序本就整卡致命降级、与矫正器无关（可忽略），其活变体
- * args 尾随逗号已由分离符归一吸收（见 appendNamedArg）。N7 两个保守口径：上提后卡内
- * 不剩任何内容件（只剩追问条 / Spacer 等留白件）不动——空卡比追问条在卡内更糟，存量
- * 渲染本就合法；追问条不是裸数组元素（命名实参值 / 对象字段）时所在 Card 整体不动。
+ * 近似边界（已知保守口径，设计如此）：
+ * - N1/N4：键检测扫节点 args 全区间（含子树原文），子树出现过 weights/align 即跳过追加（漏补无害）。
+ * - N3：「裸」同样扫全区间原文——唯一子自带命名实参的容器不解包（多一层壳无害）；裸判定只认
+ *   命名实参，位置实参（如 spacing 枚举）随解包丢弃属规格内行为。
+ * - 行注释：属死输入域——客户端 lexer 不支持注释，注释程序本就整卡致命降级、与矫正器无关
+ *   （可忽略）；其活变体 args 尾随逗号已由分离符归一吸收（见 appendNamedArg）。
+ * - N7 两个保守口径：①上提后卡内不剩任何内容件（只剩追问条 / Spacer 等留白件）不动——空卡比
+ *   追问条在卡内更糟，存量渲染本就合法；②跳过只看追问条**本身**是不是数组元素（前一个非空白
+ *   字符是 `,` 或 `[`）——它本身就是命名实参值（`title = FollowupBar(…)`，前一个字符 `=`）或对象
+ *   字段（前一个字符 `:`）时所在 Card 整体不动；命名数组值内的元素（`children = [Text(…),
+ *   FollowupBar(…)]`，前一个字符 `,` / `[`）与裸数组元素同样上提。
  */
 object OpenUiLayoutNormalizer {
 
@@ -133,8 +136,10 @@ object OpenUiLayoutNormalizer {
             val wrapBars = mutableListOf<String>()
             cards.forEach { card ->
                 val bars = OpenUiCallTree.componentChildren(card).filter { child -> child.name == "FollowupBar" }
+                // 本卡没有追问条 → 无事可做（其余 N1–N4 已在 renderRoots 处理过）
+                if (bars.isEmpty()) return@forEach
                 // 上提后卡内须剩内容件：只剩追问条 / 留白件的空卡比追问条在卡内更糟——不动
-                if (bars.isEmpty() || !keepsContentAfterLift(card)) return@forEach
+                if (!keepsContentAfterLift(card)) return@forEach
                 val claimedCommas = mutableSetOf<Int>()
                 val spans = bars.map { bar -> followupBarCutSpan(bar, card, program, claimedCommas) }
                 if (spans.any { span -> span == null }) return@forEach
@@ -166,8 +171,13 @@ object OpenUiLayoutNormalizer {
      * 逗号下标——居首的追问条吃其后逗号，紧邻的下一条本该吃前导逗号（同一个）便改吃其后
      * 逗号，否则下一子级前会残留前导逗号。居中/居末吃前导逗号（卡内不留尾随分隔符）；
      * 居首连同 `[` 后空白一起吃。吃其后逗号时连同其后**行内**空白（换行缩进留给下一子级，
-     * 多行卡保持原有行结构）。前后都不是裸数组元素的分隔形态（命名实参值 / 对象字段 /
-     * 残缺程序）→ null，所在 Card 整体不动。
+     * 多行卡保持原有行结构）。
+     *
+     * 数组元素形态的判定分两步，任一步不满足 → null（所在 Card 整体不动）：
+     * ① 追问条前一个非空白字符是 `,` **或** `[`（二者任一即可）——都不是（命名实参值
+     *   `title = FollowupBar(…)` 的 `=`、对象字段的 `:`、残缺程序越界）→ null；
+     * ② 前一个是未被吃掉的 `,` → 直接吃「前导逗号 + 追问条」；否则（前一个是 `[`，或前导逗号
+     *   已被紧邻的前一条吃掉）其后必须还有一个 `,` 可吃，没有 → null。
      */
     private fun followupBarCutSpan(
         bar: OpenUiCallTree.CallNode,
