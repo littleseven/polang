@@ -90,19 +90,20 @@ private fun rememberIndexReadiness(): IndexReadiness? {
 }
 
 /** 本地读库构造完成度；取消异常上抛，真实失败记日志返回 null。 */
-private suspend fun readLocalCompletion(context: Context): LibraryCompletion? = try {
-    val stats = TagScanOrchestrator.getDbStats(AppDatabase.getDatabase(context))
-    LibraryCompletion(
-        totalPhotos = stats.photoCount,
-        remainingPass1 = stats.remainingForPass1,
-        remainingPass3 = stats.remainingForPass3,
-    )
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    Logger.w(TAG, "index readiness stats failed", e)
-    null
-}
+private suspend fun readLocalCompletion(context: Context): LibraryCompletion? =
+    runCatching { TagScanOrchestrator.getDbStats(AppDatabase.getDatabase(context)) }
+        .onFailure { error ->
+            if (error is CancellationException) throw error
+            Logger.w(TAG, "index readiness stats failed", error)
+        }
+        .getOrNull()
+        ?.let { stats ->
+            LibraryCompletion(
+                totalPhotos = stats.photoCount,
+                remainingPass1 = stats.remainingForPass1,
+                remainingPass3 = stats.remainingForPass3,
+            )
+        }
 
 /**
  * 标签行：标签（13sp 次级）+ 百分比（13sp SemiBold primary；spec §5.4 不烘进标签文案）。

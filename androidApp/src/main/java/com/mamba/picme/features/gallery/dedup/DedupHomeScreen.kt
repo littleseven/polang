@@ -169,37 +169,11 @@ fun DedupHomeRoute(
             )
         },
         bottomBar = {
-            // 底部栏自行吞导航栏 inset（M3 Scaffold 约定 topBar/bottomBar 各管各的）：
-            // 外层 MainActivity 全局 0 insets，不加则 CTA 被三键虚拟导航遮挡
-            Box(modifier = Modifier.navigationBarsPadding()) {
-            when (val state = uiState) {
-                is DedupUiState.Scanning -> DedupScanningBottomBar(
-                    paused = state.paused,
-                    onPauseResume = {
-                        if (state.paused) viewModel.resumeScan() else viewModel.pauseScan()
-                    },
-                    onRunBackground = onNavigateBack,
-                )
-                is DedupUiState.Results -> {
-                    // 底部 CTA 与 VM 删除流同一口径（tabBatchUris，spec §12）：仅当前 Tab 的
-                    // batchEligible 组参与批量删除（SCENE 由底部提示代替 CTA）
-                    val batchUris = viewModel.tabBatchUris(state)
-                    val tabGroups = state.groups.filter { group -> group.level == state.selectedTab }
-                    DedupResultsBottomBar(
-                        isSceneTab = state.selectedTab == DedupLevel.SCENE,
-                        deleteCount = batchUris.size,
-                        deleteBytes = viewModel.batchReclaimBytes(tabGroups, batchUris),
-                        onDelete = { viewModel.deleteSelected() },
-                    )
-                }
-                is DedupUiState.Cleaned -> DedupCleanedBottomBar(
-                    remainingCount = state.remainingGroups.size,
-                    onContinue = { viewModel.continueWithRemaining() },
-                    onDone = { viewModel.resetToConfig() },
-                )
-                is DedupUiState.Config -> Unit
-            }
-            }
+            DedupStateBottomBar(
+                state = uiState,
+                viewModel = viewModel,
+                onRunBackground = onNavigateBack,
+            )
         }
     ) { padding ->
         Box(
@@ -295,6 +269,50 @@ fun DedupHomeRoute(
             }
         }
     }
+    }
+}
+
+/**
+ * 路由底部栏宿主：按 [DedupUiState] 四态切换——Scanning 暂停/后台运行、
+ * Results 当前 Tab 批量删除、Cleaned 继续/完成；Config 态无底栏。
+ * 自 [DedupHomeRoute] 原样抽出，组合位置与回调不变。
+ */
+@Composable
+private fun DedupStateBottomBar(
+    state: DedupUiState,
+    viewModel: DedupViewModel,
+    onRunBackground: () -> Unit,
+) {
+    // 底部栏自行吞导航栏 inset（M3 Scaffold 约定 topBar/bottomBar 各管各的）：
+    // 外层 MainActivity 全局 0 insets，不加则 CTA 被三键虚拟导航遮挡
+    Box(modifier = Modifier.navigationBarsPadding()) {
+        when (state) {
+            is DedupUiState.Scanning -> DedupScanningBottomBar(
+                paused = state.paused,
+                onPauseResume = {
+                    if (state.paused) viewModel.resumeScan() else viewModel.pauseScan()
+                },
+                onRunBackground = onRunBackground,
+            )
+            is DedupUiState.Results -> {
+                // 底部 CTA 与 VM 删除流同一口径（tabBatchUris，spec §12）：仅当前 Tab 的
+                // batchEligible 组参与批量删除（SCENE 由底部提示代替 CTA）
+                val batchUris = viewModel.tabBatchUris(state)
+                val tabGroups = state.groups.filter { group -> group.level == state.selectedTab }
+                DedupResultsBottomBar(
+                    isSceneTab = state.selectedTab == DedupLevel.SCENE,
+                    deleteCount = batchUris.size,
+                    deleteBytes = viewModel.batchReclaimBytes(tabGroups, batchUris),
+                    onDelete = { viewModel.deleteSelected() },
+                )
+            }
+            is DedupUiState.Cleaned -> DedupCleanedBottomBar(
+                remainingCount = state.remainingGroups.size,
+                onContinue = { viewModel.continueWithRemaining() },
+                onDone = { viewModel.resetToConfig() },
+            )
+            is DedupUiState.Config -> Unit
+        }
     }
 }
 
