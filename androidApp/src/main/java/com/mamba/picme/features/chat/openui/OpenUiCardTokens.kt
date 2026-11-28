@@ -186,6 +186,15 @@ object OpenUiCardTokens {
      */
     val inCardCaptionStyle: TextStyle = TextStyle(fontSize = 13.sp, lineHeight = 17.sp)
 
+    /**
+     * 卡内 CAPTION 完整字阶（组合期取主题）：labelSmall（字重 / 字距）叠 [inCardCaptionStyle]（13/17），
+     * 等价 `labelSmall.copy(fontSize = 13.sp, lineHeight = 17.sp)`。纯值 [captionStyle] / [inCardCaptionStyle]
+     * 只含字号 / 行高（供 JUnit 钉值）；渲染现场一律取本属性——merge 只写一处（Text 组件的卡内 CAPTION、
+     * 以及 Label / TextContent 小号 / CardHeader 副题经 OpenUiSecondaryCaptionText 共用）。
+     */
+    val inCardCaptionTextStyle: TextStyle
+        @Composable get() = MaterialTheme.typography.labelSmall.merge(inCardCaptionStyle)
+
     /** 卡外 Markdown 正文字阶 16sp / 行高 24（与对话气泡同字号，现状维持）。 */
     private val outOfCardMarkdownStyle: TextStyle = TextStyle(fontSize = 16.sp, lineHeight = 24.sp)
 
@@ -194,18 +203,17 @@ object OpenUiCardTokens {
 
     /**
      * CAPTION 字阶切换（纯函数，入参 = [LocalOpenUiInCard].current）：`false` → 卡外 12sp / 行高 16
-     * （现有 CAPTION 字阶，与 [textStyle] 同值），`true` → [inCardCaptionStyle]。只含字号 / 行高，
-     * 调用方叠加到主题 labelSmall（`MaterialTheme.typography.labelSmall.merge(...)`，等价
-     * `labelSmall.copy(fontSize, lineHeight)`），保留其字重 / 字距。
+     * （现有 CAPTION 字阶，与 [textStyle] 同值），`true` → [inCardCaptionStyle]。只含字号 / 行高；
+     * 渲染现场取完整字阶 [inCardCaptionTextStyle]（= 主题 labelSmall 叠本值，保留其字重 / 字距）。
      */
     fun captionStyle(inCard: Boolean): TextStyle = if (inCard) inCardCaptionStyle else outOfCardCaptionStyle
 
     /**
      * 卡内 CAPTION 次级态判定（纯函数）：[inCard]（= [LocalOpenUiInCard].current）且 role == CAPTION
-     * 且未显式声明 colorRole。命中 → 字阶叠 [captionStyle] 卡内档（调用方 `labelSmall.merge(...)`）、
-     * 颜色用 [secondaryText]；未命中一律维持现状——卡外 CAPTION 12/16 + onSurfaceVariant，
-     * 显式 colorRole → 12/16 + 映射色（含 SURFACE 这一弱色角色），非 CAPTION 不受影响。
-     * Text 组件（OpenUiNodeRenderer）与 CardHeader / InlineHeader 副题共用同一规则。
+     * 且未显式声明 colorRole。命中 → 字阶 [inCardCaptionTextStyle]、颜色用 [secondaryText]；未命中一律
+     * 维持现状——卡外 CAPTION 12/16 + onSurfaceVariant，显式 colorRole → 12/16 + 映射色（含 SURFACE
+     * 这一弱色角色），非 CAPTION 不受影响。Text 组件（OpenUiNodeRenderer）与 CardHeader / InlineHeader
+     * 副题、Label、TextContent 小号（OpenUiSecondaryCaptionText）共用同一规则。
      */
     fun isSecondaryCaption(inCard: Boolean, role: OpenUiTextRole?, colorRole: OpenUiColorRole?): Boolean =
         inCard && role == OpenUiTextRole.CAPTION && colorRole == null

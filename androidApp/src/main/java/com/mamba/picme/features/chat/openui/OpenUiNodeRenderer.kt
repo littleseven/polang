@@ -424,12 +424,7 @@ fun OpenUiNodeRenderer(
             )
             Text(
                 text = text,
-                style = if (secondaryCaption) {
-                    // 纯函数字阶只含字号 / 行高，叠在主题 labelSmall 上保留其字重 / 字距
-                    MaterialTheme.typography.labelSmall.merge(OpenUiCardTokens.captionStyle(inCard = true))
-                } else {
-                    OpenUiCardTokens.textStyle(role)
-                },
+                style = if (secondaryCaption) OpenUiCardTokens.inCardCaptionTextStyle else OpenUiCardTokens.textStyle(role),
                 // CAPTION 未显式声明 colorRole 时弱色（M4 §1.1 字阶：CAPTION 12sp 弱色）
                 color = when {
                     secondaryCaption -> OpenUiCardTokens.secondaryText()

@@ -157,12 +157,8 @@ internal fun OpenUiContentNode(
         "TagBlock" -> OpenUiContentTagBlock(node, modifier)
         "Label" -> {
             val text = (node.props["text"] as? OpenUiValue.Str)?.v ?: return
-            Text(
-                text = text,
-                style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = modifier,
-            )
+            // v14（2026-11-29）：Label = 未声明颜色的 CAPTION → 卡内走次级文字规则（Text 同源）
+            OpenUiSecondaryCaptionText(text = text, modifier = modifier)
         }
         "BoldText" -> OpenUiContentBoldText(node, state, modifier)
         "IconText" -> OpenUiContentIconText(node, modifier)
@@ -641,7 +637,7 @@ private fun OpenUiContentHeader(
     if (actionLabel == null) {
         Column(modifier = modifier) {
             Text(text = title, style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD))
-            subtitle?.let { text -> OpenUiContentHeaderSubtitle(text) }
+            subtitle?.let { text -> OpenUiSecondaryCaptionText(text) }
         }
         return
     }
@@ -651,7 +647,7 @@ private fun OpenUiContentHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD))
-            subtitle?.let { text -> OpenUiContentHeaderSubtitle(text) }
+            subtitle?.let { text -> OpenUiSecondaryCaptionText(text) }
         }
         Text(
             text = actionLabel,
@@ -671,13 +667,13 @@ private fun OpenUiContentHeader(
 }
 
 /**
- * CardHeader / InlineHeader 副题 = 未声明 colorRole 的 CAPTION：与 Text 组件同一规则
- * （[OpenUiCardTokens.isSecondaryCaption]）——卡内 13/17 + [OpenUiCardTokens.secondaryText]，
- * 卡外维持 12/16 + onSurfaceVariant。读 [LocalOpenUiInCard] 而非假定恒在卡内（Header 通常
- * 在 Card 里，但渲染层不依赖该前提）。
+ * 未声明颜色的 CAPTION 文本（CardHeader / InlineHeader 副题、Label、TextContent 小号共用）：与 Text
+ * 组件同一规则（[OpenUiCardTokens.isSecondaryCaption]）——卡内 [OpenUiCardTokens.inCardCaptionTextStyle]
+ * 13/17 + [OpenUiCardTokens.secondaryText]，卡外维持 12/16 + onSurfaceVariant。读 [LocalOpenUiInCard]
+ * 而非假定恒在卡内（这些组件通常在 Card 里，但渲染层不依赖该前提）。
  */
 @Composable
-private fun OpenUiContentHeaderSubtitle(text: String) {
+private fun OpenUiSecondaryCaptionText(text: String, modifier: Modifier = Modifier) {
     val secondary = OpenUiCardTokens.isSecondaryCaption(
         inCard = LocalOpenUiInCard.current,
         role = OpenUiTextRole.CAPTION,
@@ -685,13 +681,9 @@ private fun OpenUiContentHeaderSubtitle(text: String) {
     )
     Text(
         text = text,
-        // 纯函数字阶只含字号 / 行高，叠在主题 labelSmall 上保留其字重 / 字距
-        style = if (secondary) {
-            MaterialTheme.typography.labelSmall.merge(OpenUiCardTokens.captionStyle(inCard = true))
-        } else {
-            OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION)
-        },
+        style = if (secondary) OpenUiCardTokens.inCardCaptionTextStyle else OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
         color = if (secondary) OpenUiCardTokens.secondaryText() else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
     )
 }
 
@@ -713,16 +705,17 @@ private fun OpenUiContentTextContent(
     val text = resolveContentBindableText(node.props["text"], state) ?: return
     if (isEmptyBindingFallback(text)) return
     val role = textContentRole((node.props["size"] as? OpenUiValue.Str)?.v)
-    Text(
-        text = text,
-        style = OpenUiCardTokens.textStyle(role),
-        color = if (role == OpenUiTextRole.CAPTION) {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        modifier = modifier,
-    )
+    if (role == OpenUiTextRole.CAPTION) {
+        // v14（2026-11-29）：小号 = 未声明颜色的 CAPTION → 卡内走次级文字规则（Label / Text 同源）
+        OpenUiSecondaryCaptionText(text = text, modifier = modifier)
+    } else {
+        Text(
+            text = text,
+            style = OpenUiCardTokens.textStyle(role),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = modifier,
+        )
+    }
 }
 
 /** TextCallout：variant 小写映射 tone（danger→ERROR 红、neutral→弱色），渲染镜像 OpenUiCallout 模式。 */
