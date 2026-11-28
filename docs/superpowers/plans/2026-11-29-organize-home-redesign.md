@@ -328,6 +328,8 @@ class CleanupSuggestionsTest {
         // 仅列出仍有展示数值：18 − keeper 10
         assertEquals(8L, row.potentialBytes)
         assertFalse(row.preselected)
+        // 仅列出的视觉行：显示值 = 潜在量（与 Hero 对账：Hero 只加预选行，此行贡献 0）
+        assertEquals(8L, row.displayBytes)
         assertEquals(0L, result.totalBytes)
     }
 
@@ -513,6 +515,55 @@ class CleanupSuggestionsTest {
     }
 
     @Test
+    fun `preselected row displays the bytes counted in the hero`() {
+        val result = suggestions(
+            listOf(
+                item("a", size = 30, exactGroupKey = "m1"),
+                item("b", size = 20, exactGroupKey = "m1"),
+                item("c", size = 10, exactGroupKey = "m1"),
+            )
+        )
+        val row = result.rows.single()
+        // 预选行：显示值 = 计入 Hero 的可释放量（60 − keeper 30；真机对账：Hero 与各行显示值之和必须相等）
+        assertEquals(30L, row.displayBytes)
+        assertEquals(row.bytes, row.displayBytes)
+        assertEquals(row.displayBytes, result.totalBytes)
+    }
+
+    @Test
+    fun `listed only row displays its potential bytes`() {
+        val result = suggestions(
+            listOf(item("big", size = 30_000_000L, pixelArea = 60_000_000L)),
+        )
+        val row = result.rows.single()
+        // 仅列出行（大文件照片）：bytes = 0 不计入 Hero，仍显示潜在量供用户参考
+        assertEquals(0L, row.bytes)
+        assertEquals(30_000_000L, row.displayBytes)
+        assertEquals(row.potentialBytes, row.displayBytes)
+        assertEquals(0L, result.totalBytes)
+    }
+
+    @Test
+    fun `mixed visual row displays bytes only so the hero reconciles with the list`() {
+        val result = suggestions(
+            listOf(
+                item("p-a", size = 30, similarGroupKey = "photos"),
+                item("p-b", size = 20, similarGroupKey = "photos"),
+                item("s-a", size = 10, path = "Pictures/Screenshots/a.png", similarGroupKey = "shots"),
+                item("s-b", size = 8, path = "Pictures/Screenshots/b.png", similarGroupKey = "shots"),
+            )
+        )
+        val row = result.rows.single()
+        // 真机缺陷：行显示 potentialBytes（含仅列出的截图簇）→ 四行之和 321.1 ≠ Hero 305.4。
+        // 混合视觉行已预选 → 显示值 = bytes（20），不含仅列出簇的 8
+        assertTrue(row.preselected)
+        assertEquals(28L, row.potentialBytes)
+        assertEquals(20L, row.displayBytes)
+        assertEquals(row.bytes, row.displayBytes)
+        assertEquals(row.displayBytes, result.totalBytes)
+    }
+
+    @Test
     fun `shuffled input yields identical rows`() {
         val old = NOW - 400L * 24 * 3600 * 1000
         val items = listOf(
@@ -622,7 +673,13 @@ data class CleanupSuggestion(
     val target: CleanupSuggestionTarget,
     /** APP_NOISE 行涉及的来源（副文「来自微信等」）；其余行为空。 */
     val sources: List<AppSource> = emptyList(),
-)
+) {
+    /**
+     * 行显示数值：预选行显示计入 Hero 的可释放量（= [bytes]），仅列出（未预选）行显示潜在量
+     * （= [potentialBytes]）。Hero = 预选行显示值之和，故列表与 Hero 逐行对账。
+     */
+    val displayBytes: Long get() = if (preselected) bytes else potentialBytes
+}
 
 /**
  * 整理首页 v3 的清理建议（spec《2026-11-28-organize-home-redesign-design》§6.1）：
@@ -992,16 +1049,98 @@ class OrganizeHubProjectionsTest {
         assertNull(OrganizeHubProjections.newestPhotoUri(listOf(item("undated", captureDate = 0L))))
     }
 
+    @Test
+    fun `newest photo uri skips screenshots even when they are the newest`() {
+        val items = listOf(
+            // 真机缺陷：最新一张是应用自身的暗色截图，当封面像空白 → 截图不当候选
+            item("shot", captureDate = 400L, relativePath = "Pictures/Screenshots/shot.png"),
+            item("photo", captureDate = 100L, relativePath = "DCIM/Camera/a.jpg"),
+        )
+        assertEquals("content://media/external/photo", OrganizeHubProjections.newestPhotoUri(items))
+    }
+
+    @Test
+    fun `newest photo uri is null when only screenshots are candidates`() {
+        val items = listOf(
+            item("shot", captureDate = 400L, relativePath = "DCIM/Screenshots/shot.png"),
+            item("video", captureDate = 300L, relativePath = "DCIM/Camera/v.mp4", isVideo = true),
+        )
+        assertNull(OrganizeHubProjections.newestPhotoUri(items))
+    }
+
+    @Test
+    fun `quick tidy cover takes the first preview of the blur card, then the portrait card`() {
+        val blur = card(OrganizeCategory.LOW_QUALITY_PHOTOS, previewUris = listOf("blur-1", "blur-2"))
+        val portraits = card(OrganizeCategory.LOW_QUALITY_PORTRAITS, previewUris = listOf("portrait-1"))
+        assertEquals("blur-1", OrganizeHubProjections.quickTidyCoverOf(boardOf(blur, portraits)))
+
+        // 模糊卡没有预览 → 低质量人像卡的首张
+        val blurWithoutPreviews = card(OrganizeCategory.LOW_QUALITY_PHOTOS)
+        assertEquals("portrait-1", OrganizeHubProjections.quickTidyCoverOf(boardOf(blurWithoutPreviews, portraits)))
+
+        // 其它类目的预览不是滑动队列的「废片」桶，不当封面
+        val duplicates = card(OrganizeCategory.DUPLICATES, previewUris = listOf("dup-1"))
+        assertNull(OrganizeHubProjections.quickTidyCoverOf(boardOf(duplicates)))
+    }
+
+    @Test
+    fun `quick tidy cover is null for an empty board or low quality cards without previews`() {
+        assertNull(OrganizeHubProjections.quickTidyCoverOf(emptyBoard()))
+        val blur = card(OrganizeCategory.LOW_QUALITY_PHOTOS)
+        val portraits = card(OrganizeCategory.LOW_QUALITY_PORTRAITS)
+        assertNull(OrganizeHubProjections.quickTidyCoverOf(boardOf(blur, portraits)))
+    }
+
+    @Test
+    fun `quick tidy tile prefers the low quality preview over the newest photo`() {
+        val blur = card(OrganizeCategory.LOW_QUALITY_PHOTOS, previewUris = listOf("blur-1"))
+        val tiles = OrganizeHubProjections.organizeTilesOf(
+            board = boardOf(blur),
+            quickTidyCover = "newest",
+            monthReviewCover = null,
+            hasMonths = false,
+        )
+        assertEquals(OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "blur-1"), tiles.first())
+    }
+
+    @Test
+    fun `quick tidy tile falls back to the newest photo cover`() {
+        // 低质量两类卡都没有预览 → 回退最新一张非截图照片
+        val withoutPreviews = OrganizeHubProjections.organizeTilesOf(
+            board = boardOf(card(OrganizeCategory.LOW_QUALITY_PHOTOS), card(OrganizeCategory.LOW_QUALITY_PORTRAITS)),
+            quickTidyCover = "newest",
+            monthReviewCover = null,
+            hasMonths = false,
+        )
+        assertEquals(OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "newest"), withoutPreviews.first())
+        // 空看板 → 同样回退；回退封面也为空时瓷贴无封面（灰底占位）
+        val empty = OrganizeHubProjections.organizeTilesOf(
+            board = emptyBoard(),
+            quickTidyCover = "newest",
+            monthReviewCover = null,
+            hasMonths = false,
+        )
+        assertEquals(OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "newest"), empty.first())
+        val noCover = OrganizeHubProjections.organizeTilesOf(
+            board = emptyBoard(),
+            quickTidyCover = null,
+            monthReviewCover = null,
+            hasMonths = false,
+        )
+        assertEquals(OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, null), noCover.first())
+    }
+
     private fun item(
         name: String,
         captureDate: Long,
         isVideo: Boolean = false,
+        relativePath: String? = null,
     ): OrganizeItem = OrganizeItem(
         uri = "content://media/external/$name",
         isVideo = isVideo,
         captureDate = captureDate,
         sizeBytes = 1_000L,
-        relativePath = null,
+        relativePath = relativePath,
         ocrText = null,
         pixelArea = null,
         labels = null,
@@ -1014,6 +1153,7 @@ class OrganizeHubProjectionsTest {
         category: OrganizeCategory,
         totalCount: Int = 3,
         coverage: SignalCoverage = SignalCoverage.READY,
+        previewUris: List<String> = emptyList(),
     ): CategoryBoard = CategoryBoard(
         category = category,
         totalCount = totalCount,
@@ -1022,9 +1162,17 @@ class OrganizeHubProjectionsTest {
         highBytes = 0L,
         reviewCount = 0,
         protectedCount = 0,
-        previewUris = emptyList(),
+        previewUris = previewUris,
         coverage = coverage,
     )
+
+    private fun boardOf(vararg cards: CategoryBoard): OrganizeBoard = OrganizeBoard(
+        categories = cards.toList(),
+        heroReclaimBytes = 0L,
+        heroReviewCount = 0,
+    )
+
+    private fun emptyBoard(): OrganizeBoard = boardOf()
 
     private fun task(
         id: String,
@@ -1103,11 +1251,10 @@ object OrganizeHubProjections {
         OrganizeCategory.LARGE_FILES,
     )
 
-    /** 「更多类目」瓷贴副文列出的类目。 */
-    val MORE_TILE_CATEGORIES = listOf(
-        OrganizeCategory.DOCUMENTS,
-        OrganizeCategory.LOW_QUALITY_PORTRAITS,
+    /** 「滑动整理」封面优先取的低质量类目（滑动队列的「废片」桶）：模糊照片优先，其次低质量人像。 */
+    private val QUICK_TIDY_COVER_CATEGORIES = listOf(
         OrganizeCategory.LOW_QUALITY_PHOTOS,
+        OrganizeCategory.LOW_QUALITY_PORTRAITS,
     )
 
     private val ORGANIZE_TASK_KINDS = setOf(UserTaskKind.TAG_SCAN, UserTaskKind.DEDUP_SCAN)
@@ -1139,12 +1286,19 @@ object OrganizeHubProjections {
     }
 
     /**
-     * 最新一张照片的 uri（「滑动整理」封面；真正的队列头需整套分类，P1 不做）。
-     * 只看照片且 [OrganizeItem.captureDate] > 0；拍摄时间相同按 uri 字典序最小者；无候选 → null。
+     * 最新一张非截图照片的 uri（「滑动整理」封面的兜底，亦为 `SwipeMonths` 月份封面的来源；
+     * 真正的队列头需整套分类，P1 不做）。
+     * 只看照片、[OrganizeItem.captureDate] > 0，且**忽略截图**（`appSourceOf(relativePath) == SCREENSHOTS`
+     * 不是候选：最新一张常是应用自身的暗色截图，当封面像空白，且两张瓷贴封面撞成同一张）；
+     * 拍摄时间相同按 uri 字典序最小者；无候选 → null。
      */
     fun newestPhotoUri(items: List<OrganizeItem>): String? = items
         .asSequence()
-        .filter { item -> !item.isVideo && item.captureDate > 0L }
+        .filter { item ->
+            !item.isVideo &&
+                item.captureDate > 0L &&
+                appSourceOf(item.relativePath) != AppSource.SCREENSHOTS
+        }
         .minWithOrNull(
             compareByDescending<OrganizeItem> { item -> item.captureDate }
                 .thenBy { item -> item.uri },
@@ -1152,9 +1306,23 @@ object OrganizeHubProjections {
         ?.uri
 
     /**
+     * 「滑动整理」瓷贴封面：滑动队列的「废片」桶——低质量照片（模糊）卡、其次低质量人像卡——
+     * 的首张预览 uri；两类都没有预览 → null（调用方回退 [newestPhotoUri]）。
+     * 真正的队列头需整套分类，P1 不做；取「废片」桶的预览已比「最新一张照片」更贴近滑动整理的实际内容。
+     */
+    fun quickTidyCoverOf(board: OrganizeBoard): String? =
+        QUICK_TIDY_COVER_CATEGORIES.firstNotNullOfOrNull { category ->
+            board.categories
+                .firstOrNull { candidate -> candidate.category == category }
+                ?.previewUris
+                ?.firstOrNull()
+        }
+
+    /**
      * 瓷贴清单：滑动整理 → 按月回顾（[hasMonths] 为真才有）→ 固定三类目 → 更多类目。
      * 类目零命中且信号 READY 不出格；NEEDS_SCAN 保留（引导去扫描）。
-     * [quickTidyCover] = 滑动整理封面（[newestPhotoUri]）；[monthReviewCover] = 最近可回顾月份的封面 uri。
+     * 滑动整理封面 = [quickTidyCoverOf]（低质量类目预览），没有则回退 [quickTidyCover]（[newestPhotoUri]）；
+     * [monthReviewCover] = 最近可回顾月份的封面 uri。
      */
     fun organizeTilesOf(
         board: OrganizeBoard,
@@ -1163,7 +1331,7 @@ object OrganizeHubProjections {
         hasMonths: Boolean,
     ): List<OrganizeTile> {
         val tiles = mutableListOf<OrganizeTile>(
-            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, quickTidyCover),
+            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, quickTidyCoverOf(board) ?: quickTidyCover),
         )
         if (hasMonths) {
             tiles += OrganizeTile.Action(OrganizeTileAction.MONTH_REVIEW, monthReviewCover)
@@ -1251,6 +1419,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <string name="org_tile_quick_tidy_sub">Swipe through likely rejects</string>
     <string name="org_tile_month_sub">One month at a time</string>
     <string name="org_tile_more">More categories</string>
+    <string name="org_tile_more_sub">Docs · Portraits · Blur</string>
     <string name="org_storage_title">Where space went</string>
     <string name="org_storage_used">%1$s used</string>
     <string name="org_kind_photo">Photos</string>
@@ -1295,6 +1464,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <string name="org_tile_quick_tidy_sub">快速过一遍废片</string>
     <string name="org_tile_month_sub">一个月一个月清</string>
     <string name="org_tile_more">更多类目</string>
+    <string name="org_tile_more_sub">文档 · 人像 · 模糊</string>
     <string name="org_storage_title">空间去哪了</string>
     <string name="org_storage_used">已用 %1$s</string>
     <string name="org_kind_photo">照片</string>
@@ -1338,6 +1508,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <string name="org_tile_quick_tidy_sub">快速過一遍廢片</string>
     <string name="org_tile_month_sub">一個月一個月清</string>
     <string name="org_tile_more">更多類目</string>
+    <string name="org_tile_more_sub">文件 · 人像 · 模糊</string>
     <string name="org_storage_title">空間去哪了</string>
     <string name="org_storage_used">已用 %1$s</string>
     <string name="org_kind_photo">照片</string>
@@ -1385,6 +1556,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <string name="org_tile_quick_tidy_sub">Desliza entre fotos descartables</string>
     <string name="org_tile_month_sub">Mes a mes</string>
     <string name="org_tile_more">Más categorías</string>
+    <string name="org_tile_more_sub">Documentos · Retratos · Borroso</string>
     <string name="org_storage_title">Dónde va el espacio</string>
     <string name="org_storage_used">%1$s usados</string>
     <string name="org_kind_photo">Fotos</string>
@@ -1432,6 +1604,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <string name="org_tile_quick_tidy_sub">Balaye les photos à éliminer</string>
     <string name="org_tile_month_sub">Mois par mois</string>
     <string name="org_tile_more">Autres catégories</string>
+    <string name="org_tile_more_sub">Docs · Portraits · Flou</string>
     <string name="org_storage_title">Où passe l\'espace</string>
     <string name="org_storage_used">%1$s utilisés</string>
     <string name="org_kind_photo">Photos</string>
@@ -1558,6 +1731,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1641,12 +1815,16 @@ internal fun OrganizeHubCard(
     )
 }
 
-/** 细进度条：轨道 onSurface × 0.12、填充 primary；[fraction] 截断到 0..1。 */
+/**
+ * 细进度条：轨道 onSurface × 0.12、填充 [color]（默认 primary——索引带；空间卡来源行传照片数据色，
+ * primary 只留给动作）；[fraction] 截断到 0..1。
+ */
 @Composable
 internal fun OrganizeProgressBar(
     fraction: Float,
     modifier: Modifier = Modifier,
     height: Dp = 4.dp,
+    color: Color = MaterialTheme.colorScheme.primary,
 ) {
     Box(
         modifier = modifier
@@ -1658,7 +1836,7 @@ internal fun OrganizeProgressBar(
             modifier = Modifier
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
                 .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.primary),
+                .background(color),
         )
     }
 }
@@ -1884,7 +2062,9 @@ private fun SuggestionRow(suggestion: CleanupSuggestion, onClick: () -> Unit) {
             )
         }
         Text(
-            text = formatBytes(suggestion.potentialBytes),
+            // 预选行显示计入 Hero 的可释放量（displayBytes = bytes），仅列出（未预选）行显示潜在量
+            // （displayBytes = potentialBytes）：Hero = 预选行显示值之和，列表与 Hero 逐行对账
+            text = formatBytes(suggestion.displayBytes),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             // 「仅列出」行（如大文件照片）数值用次级色：不计入 Hero
             color = if (suggestion.preselected) {
@@ -2060,21 +2240,26 @@ private fun rememberIndexReadiness(): IndexReadiness? {
 }
 
 /** 本地读库构造完成度；取消异常上抛，真实失败记日志返回 null。 */
-private suspend fun readLocalCompletion(context: Context): LibraryCompletion? = try {
-    val stats = TagScanOrchestrator.getDbStats(AppDatabase.getDatabase(context))
-    LibraryCompletion(
-        totalPhotos = stats.photoCount,
-        remainingPass1 = stats.remainingForPass1,
-        remainingPass3 = stats.remainingForPass3,
-    )
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    Logger.w(TAG, "index readiness stats failed", e)
-    null
-}
+private suspend fun readLocalCompletion(context: Context): LibraryCompletion? =
+    runCatching { TagScanOrchestrator.getDbStats(AppDatabase.getDatabase(context)) }
+        .onFailure { error ->
+            if (error is CancellationException) throw error
+            Logger.w(TAG, "index readiness stats failed", error)
+        }
+        .getOrNull()
+        ?.let { stats ->
+            LibraryCompletion(
+                totalPhotos = stats.photoCount,
+                remainingPass1 = stats.remainingForPass1,
+                remainingPass3 = stats.remainingForPass3,
+            )
+        }
 
-/** 标签行：标签（13sp 次级）+ 百分比（13sp SemiBold primary；spec §5.4 不烘进标签文案）。 */
+/**
+ * 标签行：标签（13sp 次级）+ 百分比（13sp SemiBold primary；spec §5.4 不烘进标签文案）。
+ * 让位顺序：百分比不带 weight 先量、永远完整；标签 weight(1f, fill = false) 在余宽内按需取宽，
+ * 宽度不够时标签先省略——fill = false 使标签不足余宽时不撑满，百分比仍紧贴其后。
+ */
 @Composable
 private fun IndexStripLabel(readiness: IndexReadiness, modifier: Modifier = Modifier) {
     Row(
@@ -2094,6 +2279,7 @@ private fun IndexStripLabel(readiness: IndexReadiness, modifier: Modifier = Modi
             color = organizeSecondaryText(),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
         Text(
             text = stringResource(R.string.org_index_percent, readiness.percent),
@@ -2205,12 +2391,17 @@ class SwipeMonthsTest {
         }.timeInMillis
 
     /** [uri] 为短名，拼成真实 content uri（封面断言用）。 */
-    private fun item(uri: String, captureDate: Long, isVideo: Boolean = false) = OrganizeItem(
+    private fun item(
+        uri: String,
+        captureDate: Long,
+        isVideo: Boolean = false,
+        relativePath: String? = null,
+    ) = OrganizeItem(
         uri = "content://media/external/$uri",
         isVideo = isVideo,
         captureDate = captureDate,
         sizeBytes = 1_000_000L,
-        relativePath = null,
+        relativePath = relativePath,
         ocrText = null,
         pixelArea = null,
         labels = null,
@@ -2271,8 +2462,27 @@ class SwipeMonthsTest {
             item("tie-a", sameInstant),
             item("earlier", msOf(2026, 11, 3)),
         )
-        // 拍摄时间戳（毫秒）完全相同 → uri 字典序最大者当封面；日期不同仍以日期优先
-        assertEquals("content://media/external/tie-b", SwipeMonths.availableMonths(items).single().coverUri)
+        // 拍摄时间戳（毫秒）完全相同 → uri 字典序最小者当封面（与 OrganizeHubProjections.newestPhotoUri
+        // 同一口径，滑动整理封面与月份封面并列时取到同一张）；日期不同仍以日期优先
+        assertEquals("content://media/external/tie-a", SwipeMonths.availableMonths(items).single().coverUri)
+    }
+
+    @Test
+    fun `month cover skips screenshots, a screenshot-only month has no cover but still counts`() {
+        val items = listOf(
+            item("shot", msOf(2026, 11, 25), relativePath = "Pictures/Screenshots/shot.png"),
+            item("photo", msOf(2026, 11, 18), relativePath = "DCIM/Camera/a.jpg"),
+            item("shot-only", msOf(2026, 10, 3), relativePath = "Pictures/Screenshots/b.png"),
+        )
+        // 「按月回顾」瓷贴封面与 newestPhotoUri 同源：截图（常为暗色应用截图）不当封面
+        val months = SwipeMonths.availableMonths(items)
+        assertEquals(
+            listOf(
+                SwipeMonth(2026, 11, 2, coverUri = "content://media/external/photo"),
+                SwipeMonth(2026, 10, 1, coverUri = null),
+            ),
+            months,
+        )
     }
 
     @Test
@@ -2311,6 +2521,7 @@ data class SwipeMonth(
 ```kotlin
 package com.mamba.picme.domain.swipe
 
+import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeItem
 import java.util.Calendar
 
@@ -2328,8 +2539,9 @@ data class SwipeMonth(
 object SwipeMonths {
 
     /**
-     * 可用月份（与建队同口径只统计非视频媒体），新→旧；封面 = 该月拍摄时间最新的一张——
-     * 拍摄时间戳（毫秒）完全相同时按 uri 定序（字典序最大者胜），不是按「日」粒度。
+     * 可用月份（与建队同口径只统计非视频媒体），新→旧；封面 = 该月拍摄时间最新的一张非截图照片——
+     * 口径与 [OrganizeHubProjections.newestPhotoUri] 同源（忽略截图；拍摄时间戳完全相同取 uri 字典序最小者），
+     * 不是按「日」粒度。整月只有截图时 [SwipeMonth.coverUri] 为 null（月份仍计入，瓷贴出占位）。
      */
     fun availableMonths(items: List<OrganizeItem>): List<SwipeMonth> {
         val cal = Calendar.getInstance()
@@ -2344,9 +2556,7 @@ object SwipeMonths {
                     year = yearMonth / 100,
                     month = yearMonth % 100,
                     count = members.size,
-                    coverUri = members.maxWithOrNull(
-                        compareBy({ photo -> photo.captureDate }, { photo -> photo.uri }),
-                    )?.uri,
+                    coverUri = OrganizeHubProjections.newestPhotoUri(members),
                 )
             }
             .sortedWith(compareByDescending<SwipeMonth> { month -> month.year }
@@ -2415,7 +2625,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
-import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeTile
 import com.mamba.picme.domain.organize.OrganizeTileAction
 import com.mamba.picme.domain.organize.SignalCoverage
@@ -2550,12 +2759,9 @@ private fun tileSubtitle(tile: OrganizeTile): String = when (tile) {
         )
     }
 
-    // 副文 = 其余类目名串联（类目名取既有资源，不新增文案）。
-    // 类目名先在 map（inline lambda）里解析再 join：joinToString 的 transform 是 crossinline，
-    // 不是 @Composable 上下文，编译器拒绝在其中调用 stringResource
-    OrganizeTile.More -> OrganizeHubProjections.MORE_TILE_CATEGORIES
-        .map { category -> stringResource(organizeCategoryLabelRes(category)) }
-        .joinToString(" · ")
+    // 副文 = 其余类目的短名串联（专用文案 org_tile_more_sub）：真机上完整类目名串联
+    // 「文档与票据 · 低质量人像 · …」单行截断，改用可整行放下的短标签
+    OrganizeTile.More -> stringResource(R.string.org_tile_more_sub)
 }
 
 /**
@@ -2649,6 +2855,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -2672,11 +2881,15 @@ import com.mamba.picme.domain.organize.SourceLedger
 import com.mamba.picme.domain.organize.StorageStory
 import com.mamba.picme.features.gallery.organize.OrganizeDataColors
 import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
+import com.mamba.picme.features.gallery.organize.appSourceIcon
 import com.mamba.picme.features.gallery.organize.appSourceLabelRes
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 import com.mamba.picme.service.dedup.DedupScanService
 
-/** 空间卡里来源行的展示条数（来源账 Top3，不含 OTHER）。 */
+/**
+ * 空间卡来源账 Top3 规则的唯一常量：来源行展示条数（bytes 降序截断，不含 OTHER）
+ * 与「查看全部来源」入口阈值（来源总数 > N 才出，见 [shouldShowSourceListEntry]）共用。
+ */
 private const val SOURCE_TOP_N = 3
 
 /** 来源行数值列宽（固定宽，防长数值挤压进度条）。 */
@@ -2687,31 +2900,14 @@ private val STORAGE_BAR_HEIGHT = 10.dp
 private val STORAGE_BAR_CORNER = 5.dp
 private val LEGEND_DOT_SIZE = 6.dp
 
-/**
- * 空间卡三段互斥账目（字节非负）：照片（不含截图）/ 视频（不含录屏）/ 截图（含录屏），三段之和 = 已用。
- * [StorageStory] 的 photoBytes / videoBytes / screenshotBytes 是各自的总账，截图 ⊂ 照片 ∪ 视频，
- * 直接拿三者堆叠会把截图重复计入。
- */
-private data class StorageParts(val photo: Long, val video: Long, val screenshot: Long)
-
 /** 堆叠条的一段 / 图例的一项：颜色 + 文案 + 字节。 */
 private data class StorageSegment(val color: Color, val labelRes: Int, val bytes: Long)
 
-/** 从 [StorageStory] 划出互斥三段，各段下限 0（数据异常时不出负权重）。 */
-private fun storagePartsOf(story: StorageStory): StorageParts {
-    val screenshotRecordingBytes = story.screenshotBytes - story.screenshotPhotoBytes
-    return StorageParts(
-        photo = (story.photoBytes - story.screenshotPhotoBytes).coerceAtLeast(0L),
-        video = (story.videoBytes - screenshotRecordingBytes).coerceAtLeast(0L),
-        screenshot = story.screenshotBytes.coerceAtLeast(0L),
-    )
-}
-
-/** 堆叠条与图例共用的三段清单；字节为 0 的段不出。 */
-private fun storageSegmentsOf(parts: StorageParts): List<StorageSegment> = listOf(
-    StorageSegment(OrganizeDataColors.photo, R.string.org_kind_photo, parts.photo),
-    StorageSegment(OrganizeDataColors.video, R.string.org_kind_video, parts.video),
-    StorageSegment(OrganizeDataColors.screenshot, R.string.org_source_screenshots, parts.screenshot),
+/** 堆叠条与图例共用的三段清单：取 [StorageStory] 的互斥三段（口径归领域层），字节为 0 的段不出。 */
+private fun storageSegmentsOf(story: StorageStory): List<StorageSegment> = listOf(
+    StorageSegment(OrganizeDataColors.photo, R.string.org_kind_photo, story.photoPartBytes),
+    StorageSegment(OrganizeDataColors.video, R.string.org_kind_video, story.videoPartBytes),
+    StorageSegment(OrganizeDataColors.screenshot, R.string.org_source_screenshots, story.screenshotPartBytes),
 ).filter { segment -> segment.bytes > 0L }
 
 /**
@@ -2729,7 +2925,7 @@ internal fun OrganizeStorageSection(
     onAnalyzeNow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val segments = storageSegmentsOf(storagePartsOf(story))
+    val segments = storageSegmentsOf(story)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap),
@@ -2749,9 +2945,12 @@ internal fun OrganizeStorageSection(
             contentPadding = OrganizeHubTokens.cardPadding,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StorageBar(segments)
-            StorageLegend(segments)
-            OrganizeHubHairline()
+            // 三段全为 0（所有尺寸未知）：堆叠条与图例整体不出，不留空条 + 分隔线
+            if (segments.isNotEmpty()) {
+                StorageBar(segments)
+                StorageLegend(segments)
+                OrganizeHubHairline()
+            }
             StorageSources(story = story, onOpenSource = onOpenSource)
             SourcesToggle(story = story, sourcesExpanded = sourcesExpanded, onToggleSources = onToggleSources)
             if (sourcesExpanded) {
@@ -2773,6 +2972,7 @@ internal fun OrganizeStorageSection(
 /** 堆叠条：互斥三段按字节占比分段（占比为 0 的段不在清单里，自然不出）。 */
 @Composable
 private fun StorageBar(segments: List<StorageSegment>) {
+    // 清单内每段字节 > 0 → 总和 > 0，shares 与 segments 同序同长，无需再判 0 占比
     val shares = OrganizeHubProjections.sharesOf(segments.map { segment -> segment.bytes })
     Row(
         modifier = Modifier
@@ -2781,16 +2981,13 @@ private fun StorageBar(segments: List<StorageSegment>) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         segments.forEachIndexed { index, segment ->
-            val share = shares.getOrNull(index) ?: 0f
-            if (share > 0f) {
-                Box(
-                    modifier = Modifier
-                        .weight(share)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(STORAGE_BAR_CORNER))
-                        .background(segment.color),
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .weight(shares[index])
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(STORAGE_BAR_CORNER))
+                    .background(segment.color),
+            )
         }
     }
 }
@@ -2849,14 +3046,18 @@ private fun StorageSources(story: StorageStory, onOpenSource: (AppSource) -> Uni
     }
 }
 
-/** 「查看全部来源 / 收起」入口：来源种类 > 3 才出（含 OTHER——完整列表是 OTHER 的唯一入口）。 */
+/**
+ * 「查看全部来源 / 收起」入口：来源种类 > 3 才出（含 OTHER——完整列表是 OTHER 的唯一入口）；
+ * 已展开时恒出——清理建议「聊天转存」行会把 [sourcesExpanded] 置真，来源 ≤ 3 时若没有开关就收不回来。
+ */
 @Composable
 private fun SourcesToggle(
     story: StorageStory,
     sourcesExpanded: Boolean,
     onToggleSources: () -> Unit,
 ) {
-    if (!shouldShowSourceListEntry(story.sourceLedgers)) return
+    val visible = sourcesExpanded || shouldShowSourceListEntry(story.sourceLedgers)
+    if (!visible) return
     Text(
         text = stringResource(
             if (sourcesExpanded) R.string.org_sources_collapse else R.string.org_sources_view_all,
@@ -2883,7 +3084,12 @@ private fun SourceBarRow(ledger: SourceLedger, fraction: Float, onClick: () -> U
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(text = stringResource(appSourceLabelRes(ledger.source)), style = MaterialTheme.typography.bodyMedium)
-        OrganizeProgressBar(fraction = fraction, modifier = Modifier.weight(1f))
+        OrganizeProgressBar(
+            fraction = fraction,
+            // 迷你条填充用照片数据色（与堆叠条 / 图例同一组数据色，对齐 Ardot 帧）；primary 只留给动作
+            color = OrganizeDataColors.photo,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             text = FormatBytes.format(ledger.bytes),
             style = organizeCaptionStyle(),
@@ -2897,6 +3103,58 @@ private fun SourceBarRow(ledger: SourceLedger, fraction: Float, onClick: () -> U
         )
     }
 }
+
+/** 来源列表行（「查看全部来源」展开态）：图标 + 来源名 + N items · X + chevron，点击进来源详情页。 */
+@Composable
+private fun SourceLedgerRow(ledger: SourceLedger, onOpenSource: (AppSource) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onOpenSource(ledger.source) }
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = appSourceIcon(ledger.source),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = stringResource(appSourceLabelRes(ledger.source)),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(
+                R.string.org_cat_meta,
+                ledger.count,
+                FormatBytes.format(ledger.bytes),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * 「查看全部来源」入口判定（fix round 1 收口为纯函数可测）：非零来源总数（含 OTHER）>
+ * [SOURCE_TOP_N] 即出现。计数含 OTHER——完整列表是 OTHER 的唯一入口，
+ * 命名来源 ≤3 且无 IM（LOW_VALUE 行不渲染）时不能让 OTHER 不可达。
+ */
+internal fun shouldShowSourceListEntry(ledgers: List<SourceLedger>): Boolean =
+    ledgers.size > SOURCE_TOP_N
 
 /** 新鲜度脚注：上次分析相对时间 + 「立即分析」（去重扫描活性时禁用，口径不变）。 */
 @Composable
