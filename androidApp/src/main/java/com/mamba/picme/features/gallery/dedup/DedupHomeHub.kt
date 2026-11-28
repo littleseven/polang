@@ -553,7 +553,7 @@ private fun StorageStorySourcesArea(
 
 /** 来源列表行（hub 内展开形态）：图标 + 来源名 + N items · X + chevron，点击进来源详情页。 */
 @Composable
-private fun SourceLedgerRow(
+internal fun SourceLedgerRow(
     ledger: SourceLedger,
     onOpenSource: (AppSource) -> Unit,
 ) {
