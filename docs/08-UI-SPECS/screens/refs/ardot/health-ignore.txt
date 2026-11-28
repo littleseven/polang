@@ -133,3 +133,9 @@ tag_control_paused/Body/secRowStages
 OpenUILayouts/pattern-stats-report/chartGrid/pieCell/donutRow/donutWrap/donut/Vector
 OpenUILayouts/comp-chartgrid/stateCard/chartGrid/chartCell/lineChart/Vector
 OpenUILayouts/comp-chartgrid/stateCard/chartGrid/chartCell/lineChart/Ellipse
+
+# ── 整理首页 v3（2026-11-29 晋升 organize/hub + organize/hub_full）──────────
+# 待收编：两帧的清理建议行 ×5（content/suggestCard/row）与封面瓷贴 ×6
+# （content/gridRow/tile）同构复用，画布暂未组件化。health-check dup 未报
+# （各行缩略图/文案不同），故不登记路径豁免——登记会遮蔽这两棵子树的后续
+# 回归；组件化收编后本段注释随手移除。

@@ -78,7 +78,7 @@
 
 - 左列：标签「可安全清理」13sp 次级 → 主数字 36sp Bold `primary`（`formatBytes`）→ 副文「仅冗余内容 · 30 天内可恢复」12sp 次级。
 - 右侧拼贴：3 张 64dp 圆角 12 的候选缩略图叠放（最前一张带 2dp 卡底色描边），取清理建议各行的代表图。
-- 主按钮：通栏 44dp 圆角 22 `primary`，16sp SemiBold `onPrimary`，文案「让 AI 整理」。
+- 主按钮：通栏 44dp 圆角 22 `primary`，16sp SemiBold `onPrimary`，文案「让 AI 整理」。**M2 接线后才渲染**（决定 D2，见 §8）：P1 的实现与 Ardot 正典帧（`organize/hub`、`organize/hub_full`）均不含此按钮，首屏为 Hero 数字 + 清理建议 + 索引带。
 - 无缩略图可用（候选均未解码）时拼贴位留白，不占位图。
 
 ### 5.3 清理建议
