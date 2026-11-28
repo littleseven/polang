@@ -205,6 +205,8 @@ python3 scripts/check_doc_sync.py > /tmp/openui-v14-docsync.log 2>&1; echo "exit
 
 ## P2 语言面（ProgressRow + Callout 动作，LANG_VERSION 2→3）
 
+> **修订（P1 评审修复之后，以本段为准）**：卡内说明文字的唯一渲染入口是 `@Composable internal fun OpenUiSecondaryCaptionText(text, modifier, colorRole = null, maxLines, overflow)`（位于 `OpenUiCardTokens.kt`）；字阶的唯一来源是纯函数 `OpenUiCardTokens.captionTextStyle(base, inCard)` 与 `@Composable val inCardCaptionTextStyle`。Task 1–3 文中提到的 `captionStyle(inCard)` / `outOfCardCaptionStyle` 已删除。新组件一律用 `OpenUiSecondaryCaptionText`，不要再手写「字阶 + 颜色」二选一。卡内标记由 `OpenUiInCardScope { … }` 显式提供（Card 分支、`EngineerTaskOpenUiCard` 的两处宿主都用它）；`Callout` 的动作行在 `onAction == null` 时不渲染——P2 接动作时必须同时给 `actionLabel` 与 `onAction`。
+
 > 进入 P2 前确认：P1 已真机验收；发版窗口与 server 部署可对齐（见「坑 3 / 4」）。
 
 ### Task 11: 登记 ProgressRow、Callout 动作属性、LANG_VERSION 3（shared）
@@ -220,7 +222,7 @@ python3 scripts/check_doc_sync.py > /tmp/openui-v14-docsync.log 2>&1; echo "exit
 
 **Files:** `OpenUiContentRenderers.kt`（`openUiContentComponentNames` 90-106、Progress 分发 156 旁、新 composable）、`OpenUiNodeRenderer.kt`（`OpenUiCallout`）
 - [ ] **先写测试**：`OpenUiDispatchCoverageTest` 不用改也会变红（新组件没进任何分发集合）——以此作 RED。
-- [ ] `ProgressRow`：上行 `Row(fillMaxWidth)` = `Text(label, textStyle(BODY))`（14sp `onSurface`）+ 右侧 `Text(value, captionStyle(inCard = true), color = secondaryText())`；间距 8dp；下行复用 Task 5 的进度条；上下间距 6dp。
+- [ ] `ProgressRow`：上行 `Row(fillMaxWidth)` = `Text(label, textStyle(BODY))`（14sp `onSurface`）+ 右侧数值走共用的 `OpenUiSecondaryCaptionText(text = value, maxLines = 1, overflow = TextOverflow.Ellipsis)`（卡内 13sp/17sp 次级色、保留 labelSmall 的字重与字距；卡外自动回退——**不要**直接用 `inCardCaptionStyle` 或已删除的 `captionStyle(inCard)` 拼样式，会丢字重）；间距 8dp；下行复用 Task 5 的进度条；上下间距 6dp。
 - [ ] `OpenUiCallout`：读 `actionLabel` / `action`，走现有 `labeledActionsOrDefault`（缺 action 时合成 `@ToAssistant(actionLabel)`，与 CardHeader / ListBlock 同口径），把动作接到 `OpenUiCalloutSurface` 的 `actionLabel` / `onAction`。给 `OpenUiLabeledActionTest` 补一条 Callout 兜底用例。
 - [ ] 编译 + 单测；提交 `feat(openui): Android 渲染 ProgressRow 与 Callout 动作`
 
