@@ -67,7 +67,7 @@ class OpenUiLibraryFollowupBarTest {
         val result = rendered(
             OpenUiSession("""root = Card([FollowupBar(), Text("ok")])""", noTools).prepare(),
         )
-        val children = (result.root.props["children"] as OpenUiValue.Arr).v
+        val children = assertIs<OpenUiValue.Arr>(result.root.props["children"]).v
         assertEquals(1, children.size)
         assertTrue(result.errors.any { error -> error.code == "missing-required" })
     }

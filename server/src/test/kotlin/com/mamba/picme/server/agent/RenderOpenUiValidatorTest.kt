@@ -1166,11 +1166,29 @@ root = Card([Image(photos[0].id, 1.5, "http://insecure.example.com/a.png")])""",
     }
 
     @Test
+    fun `followup bar rejects mixed list where an item lacks to-assistant action`() {
+        // 按项校验：端侧渲染不过滤非 ToAssistant 动作，第二项无动作即死 chip——server 是唯一关卡
+        // （栏级「至少一个 @ToAssistant」会放过混合列表）；违规须定位到缺动作的那一项，
+        // 带动作的「a」不被牵连
+        val program = """root = FollowupBar([Button("a", @ToAssistant("a")), Button("b")])"""
+        val violations = RenderOpenUiValidator.validate(program)
+        assertTrue("实际：$violations", violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("「b」") })
+        assertTrue("实际：$violations", violations.none { violationsItem -> violationsItem.contains("「a」") })
+    }
+
+    @Test
+    fun `followup bar accepts to-assistant wrapped in action call`() {
+        // Action([...]) 包装内的 @ToAssistant 是 Button 的孙节点——按子树找，不误杀
+        val program = """root = FollowupBar([Button("a", Action([@ToAssistant("a")]))])"""
+        assertTrue("实际：${RenderOpenUiValidator.validate(program)}", RenderOpenUiValidator.validate(program).isEmpty())
+    }
+
+    @Test
     fun `followup bar rejects non button items`() {
         // spec §3.1：items 子节点须为 Button（端侧只消费其 label + action）
         val program = """root = FollowupBar([Text("x")])"""
         val violations = RenderOpenUiValidator.validate(program)
-        assertTrue("实际：$violations", violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("Button") })
+        assertTrue("实际：$violations", violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("须为 Button") })
     }
 
     @Test
@@ -1178,7 +1196,7 @@ root = Card([Image(photos[0].id, 1.5, "http://insecure.example.com/a.png")])""",
         val label = "一二三四五六七八九十一二三" // 13 字 > 12 上限
         val program = "root = FollowupBar([Button(\"$label\", @ToAssistant(\"$label\"))])"
         val violations = RenderOpenUiValidator.validate(program)
-        assertTrue(violations.any { violationsItem -> violationsItem.contains("12") })
+        assertTrue("实际：$violations", violations.any { violationsItem -> violationsItem.contains("FollowupBar") && violationsItem.contains("12") })
     }
 
     @Test
@@ -1224,7 +1242,7 @@ root = Card([Image(photos[0].id, 1.5, "http://insecure.example.com/a.png")])""",
             root = Card([Button("a", @Run("x")), Button("b", @Run("y")), Button("c", @Run("z")), FollowupBar([Button("f1", @ToAssistant("f1")), Button("f2", @ToAssistant("f2")), Button("f3", @ToAssistant("f3"))])])
         """.trimIndent()
         val warnings = RenderOpenUiValidator.lintComposition(program)
-        assertTrue("实际：$warnings", warnings.none { warningsItem -> warningsItem.contains("Button") && warningsItem.contains("3") })
+        assertTrue("实际：$warnings", warnings.isEmpty())
     }
 
     @Test
