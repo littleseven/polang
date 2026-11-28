@@ -201,6 +201,16 @@ object OpenUiCardTokens {
     fun captionStyle(inCard: Boolean): TextStyle = if (inCard) inCardCaptionStyle else outOfCardCaptionStyle
 
     /**
+     * 卡内 CAPTION 次级态判定（纯函数）：[inCard]（= [LocalOpenUiInCard].current）且 role == CAPTION
+     * 且未显式声明 colorRole。命中 → 字阶叠 [captionStyle] 卡内档（调用方 `labelSmall.merge(...)`）、
+     * 颜色用 [secondaryText]；未命中一律维持现状——卡外 CAPTION 12/16 + onSurfaceVariant，
+     * 显式 colorRole → 12/16 + 映射色（含 SURFACE 这一弱色角色），非 CAPTION 不受影响。
+     * Text 组件（OpenUiNodeRenderer）与 CardHeader / InlineHeader 副题共用同一规则。
+     */
+    fun isSecondaryCaption(inCard: Boolean, role: OpenUiTextRole?, colorRole: OpenUiColorRole?): Boolean =
+        inCard && role == OpenUiTextRole.CAPTION && colorRole == null
+
+    /**
      * Markdown 正文字阶切换（纯函数，入参 = [LocalOpenUiInCard].current）：`false` → 卡外 16sp / 行高 24，
      * `true` → 卡内 15sp / 行高 22。只含字号 / 行高，供 `AgentMarkdown` 的 `fontSize` / `lineHeight`
      * 形参取值。

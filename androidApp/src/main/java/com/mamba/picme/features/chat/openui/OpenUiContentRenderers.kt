@@ -610,19 +610,21 @@ private fun OpenUiContentMarkdownRenderer(
 ) {
     val text = resolveContentBindableText(node.props["textMarkdown"], state) ?: return
     if (isEmptyBindingFallback(text)) return
+    // v14（2026-11-29）：卡内正文 15/22、卡外 16/24（与 OpenUiMarkdown 同源切换）
+    val typography = OpenUiCardTokens.markdownTypography(LocalOpenUiInCard.current)
     AgentMarkdown(
         content = text,
         color = MaterialTheme.colorScheme.onSurface,
         // 2026-11-01 回复活感批次：与对话气泡同字号（OpenUiMarkdown 16/24 对齐）
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+        fontSize = typography.fontSize,
+        lineHeight = typography.lineHeight,
         modifier = modifier.fillMaxWidth(),
     )
 }
 
 // ── 内容/布局 21 ─────────────────────────────────────────────────────
 
-/** CardHeader/InlineHeader 同渲染（官方语义即轻量标题对）：SUBHEAD 标题 + CAPTION 弱色副题。 */
+/** CardHeader/InlineHeader 同渲染（官方语义即轻量标题对）：SUBHEAD 标题 + CAPTION 副题（卡内走 Text 同一次级规则）。 */
 @Composable
 private fun OpenUiContentHeader(
     title: String?,
@@ -639,13 +641,7 @@ private fun OpenUiContentHeader(
     if (actionLabel == null) {
         Column(modifier = modifier) {
             Text(text = title, style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD))
-            subtitle?.let { text ->
-                Text(
-                    text = text,
-                    style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            subtitle?.let { text -> OpenUiContentHeaderSubtitle(text) }
         }
         return
     }
@@ -655,13 +651,7 @@ private fun OpenUiContentHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD))
-            subtitle?.let { text ->
-                Text(
-                    text = text,
-                    style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            subtitle?.let { text -> OpenUiContentHeaderSubtitle(text) }
         }
         Text(
             text = actionLabel,
@@ -678,6 +668,31 @@ private fun OpenUiContentHeader(
             },
         )
     }
+}
+
+/**
+ * CardHeader / InlineHeader 副题 = 未声明 colorRole 的 CAPTION：与 Text 组件同一规则
+ * （[OpenUiCardTokens.isSecondaryCaption]）——卡内 13/17 + [OpenUiCardTokens.secondaryText]，
+ * 卡外维持 12/16 + onSurfaceVariant。读 [LocalOpenUiInCard] 而非假定恒在卡内（Header 通常
+ * 在 Card 里，但渲染层不依赖该前提）。
+ */
+@Composable
+private fun OpenUiContentHeaderSubtitle(text: String) {
+    val secondary = OpenUiCardTokens.isSecondaryCaption(
+        inCard = LocalOpenUiInCard.current,
+        role = OpenUiTextRole.CAPTION,
+        colorRole = null,
+    )
+    Text(
+        text = text,
+        // 纯函数字阶只含字号 / 行高，叠在主题 labelSmall 上保留其字重 / 字距
+        style = if (secondary) {
+            MaterialTheme.typography.labelSmall.merge(OpenUiCardTokens.captionStyle(inCard = true))
+        } else {
+            OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION)
+        },
+        color = if (secondary) OpenUiCardTokens.secondaryText() else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** TextContent 字阶映射（spec §3.2）：small→CAPTION、default→BODY、large/small-heavy→SUBHEAD、large-heavy→HEADLINE。 */

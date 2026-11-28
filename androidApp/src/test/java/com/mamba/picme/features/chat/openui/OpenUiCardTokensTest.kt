@@ -4,7 +4,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mamba.picme.domain.chat.openui.OpenUiTextRole
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -78,5 +81,24 @@ class OpenUiCardTokensTest {
         val inCard = OpenUiCardTokens.markdownTypography(inCard = true)
         assertEquals(15.sp, inCard.fontSize)
         assertEquals(22.sp, inCard.lineHeight)
+    }
+
+    @Test
+    fun `secondary caption applies only in card to CAPTION without explicit colorRole`() {
+        // 卡内 CAPTION 且未显式声明 colorRole → 卡内次级字阶 / 颜色
+        assertTrue(OpenUiCardTokens.isSecondaryCaption(inCard = true, role = OpenUiTextRole.CAPTION, colorRole = null))
+
+        // 卡外：维持现状（12/16 + onSurfaceVariant）
+        assertFalse(OpenUiCardTokens.isSecondaryCaption(inCard = false, role = OpenUiTextRole.CAPTION, colorRole = null))
+
+        // 显式 colorRole 一律胜出（含 SURFACE 这一弱色角色）：维持 12/16 + 映射色
+        OpenUiColorRole.entries.forEach { colorRole ->
+            assertFalse(OpenUiCardTokens.isSecondaryCaption(inCard = true, role = OpenUiTextRole.CAPTION, colorRole = colorRole))
+        }
+
+        // 非 CAPTION 角色与缺省角色（null → BODY）不受影响
+        listOf(OpenUiTextRole.HEADLINE, OpenUiTextRole.SUBHEAD, OpenUiTextRole.BODY, null).forEach { role ->
+            assertFalse(OpenUiCardTokens.isSecondaryCaption(inCard = true, role = role, colorRole = null))
+        }
     }
 }

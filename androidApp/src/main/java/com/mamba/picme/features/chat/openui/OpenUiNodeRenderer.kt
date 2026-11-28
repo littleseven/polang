@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -74,7 +75,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.mamba.picme.R
 import com.mamba.picme.core.common.Logger
@@ -165,6 +165,10 @@ import com.mamba.picme.features.common.chat.AgentMarkdown
  * 图片真实比例（相册元数据 / 网络图 intrinsic，加载成功采集、单帧过渡）> 组件缺省框；
  * 帧=真实比例时 Crop 退化为无损铺满。[frameAspectOf] 兜底比例参数化，
  * [intrinsicAspectOf] 为 coil intrinsic 采集入口（内容批组件接线见 OpenUiContentRenderers）。
+ *
+ * v14（2026-11-29，spec《openui-card-refinement-design》卡精致化，协议不变）：Card 容器色
+ * surfaceContainer；卡内（[LocalOpenUiInCard]）CAPTION 13/17 次级色、Markdown 正文 15/22——
+ * 卡外与显式 colorRole 一律维持现状（判定见 [OpenUiCardTokens.isSecondaryCaption]）。
  */
 @Composable
 fun OpenUiNodeRenderer(
@@ -177,7 +181,13 @@ fun OpenUiNodeRenderer(
     when (node.type) {
         // 2026-10-31 对帧校准（OpenUILayouts 七帧）：卡壳 16dp 圆角=画布 chat 卡惯例
         // （AppShapes.card=8 无此档，BrowserLiveCard 12 硬编码先例同款注记）
-        "Card" -> Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+        // v14（2026-11-29）：容器色 surfaceContainer（对齐 Ardot 帧与全 app 聊天卡；M3 缺省
+        // surfaceContainerHighest 深一档，卡内 surfaceVariant 块与卡同色、边界消失）；圆角 / 内边距 16 不变
+        "Card" -> Card(
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        ) {
             // v14（2026-11-29）：卡内上下文标记——子级据此切卡内字阶 / 次级色（LocalOpenUiInCard）；
             // Card 自身在外，卡外恒 false
             CompositionLocalProvider(LocalOpenUiInCard provides true) {
@@ -405,14 +415,26 @@ fun OpenUiNodeRenderer(
                 return
             }
             val role = OpenUiStyleMapper.parseTextRole(roleStr)
+            // v14（2026-11-29）：卡内 CAPTION 且未显式声明 colorRole → 13/17 次级色（卡内读不清，
+            // onSurfaceVariant 在 surfaceContainer 卡底仅 3.49:1）；卡外与显式 colorRole 维持 M4 现状
+            val secondaryCaption = OpenUiCardTokens.isSecondaryCaption(
+                inCard = LocalOpenUiInCard.current,
+                role = role,
+                colorRole = colorRole,
+            )
             Text(
                 text = text,
-                style = OpenUiCardTokens.textStyle(role),
-                // CAPTION 未显式声明 colorRole 时弱色（M4 §1.1 字阶：CAPTION 12sp 弱色）
-                color = if (role == OpenUiTextRole.CAPTION && colorRole == null) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                style = if (secondaryCaption) {
+                    // 纯函数字阶只含字号 / 行高，叠在主题 labelSmall 上保留其字重 / 字距
+                    MaterialTheme.typography.labelSmall.merge(OpenUiCardTokens.captionStyle(inCard = true))
                 } else {
-                    OpenUiStyleMapper.color(colorRole)
+                    OpenUiCardTokens.textStyle(role)
+                },
+                // CAPTION 未显式声明 colorRole 时弱色（M4 §1.1 字阶：CAPTION 12sp 弱色）
+                color = when {
+                    secondaryCaption -> OpenUiCardTokens.secondaryText()
+                    role == OpenUiTextRole.CAPTION && colorRole == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> OpenUiStyleMapper.color(colorRole)
                 },
                 maxLines = maxLinesRaw ?: Int.MAX_VALUE,
                 overflow = if (maxLinesRaw != null) TextOverflow.Ellipsis else TextOverflow.Clip,
@@ -1894,13 +1916,15 @@ private fun OpenUiMarkdown(
         else -> null
     } ?: return
     if (isEmptyBindingFallback(text)) return
+    // v14（2026-11-29）：卡内正文降一档 15/22（卡内正文不再是视觉主体）；卡外仍与对话气泡同字号
+    val typography = OpenUiCardTokens.markdownTypography(LocalOpenUiInCard.current)
     AgentMarkdown(
         content = text,
         color = MaterialTheme.colorScheme.onSurface,
         // 2026-11-01 回复活感批次：正文与对话气泡同字号（SegmentedAgentText 16/24 对齐，
         // 裸 Markdown 回复不再比提问小一号）
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+        fontSize = typography.fontSize,
+        lineHeight = typography.lineHeight,
         modifier = modifier.fillMaxWidth(),
     )
 }
