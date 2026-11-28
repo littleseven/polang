@@ -85,8 +85,8 @@
 
 - 区块头：「清理建议」17sp SemiBold + 右侧「方案详情 ›」13sp `primary`（仅 M2 接线后显示，见 §8）。
 - 卡片：圆角 16 裁切；行间 1dp `outlineVariant` 分隔线。
-- 行（高约 68dp，内边距 12/16/12/12，垂直居中）：缩略图 56×44 圆角 8 + 文字列（标题 15sp SemiBold；副文 12sp 次级）+ 右侧数值 14sp SemiBold `primary`。
-- **行序固定按把握度**（对齐上游 spec §7）：完全重复 → 视觉重复 → 过期截图 → App 转存 → 大文件照片。大文件照片行是「仅列出」：数值用次级色、副文写明「仅列出，不预选」，**不计入 Hero**。
+- 行（高约 68dp，内边距 12/16/12/12，垂直居中）：缩略图 56×44 圆角 8 + 文字列（标题 15sp SemiBold；副文 12sp 次级）+ 右侧数值（`potentialBytes`，14sp SemiBold）：预选行 `primary`，仅列出（未预选）行用次级色。
+- **行序固定按把握度**（对齐上游 spec §7）：完全重复 → 视觉重复 → 过期截图 → App 转存 → 大文件照片。「仅列出」行（大文件照片；只含截图 / 文档簇的视觉重复行）：数值用次级色、**不计入 Hero**；大文件照片行副文写明「仅列出，不预选」。
 - 副文口径：`N 组 · 每组保留一张` / `N 张 · 一年以上` / `N 张 · 来自微信等`（来源名取自现有 `org_source_*`）。
 - 点击去向（沿用现有可达路径，不新开导航）：
 
@@ -107,6 +107,7 @@
   - 进行中：标签「索引中」+ 实时进度，动作「查看 ›」。
   - 未完成且空闲：标签「索引就绪」+ 进度，动作「继续扫描 ›」。
   - 已完成：**不渲染**（新鲜度信息在 5.6 脚注）。
+  - 库为空（无照片）：**不渲染**。
 - 点击：切到扫描 Tab（现有 `onOpenScan`）。
 
 ### 5.5 自己整理
@@ -124,7 +125,7 @@
 | 大文件 | 同上 | 同上 | `onOpenCategory` |
 | 更多类目 | 固定样例色块 | 其余类目名串联 | 全部类目页 |
 
-- 规则：`swipeMonths` 为空不渲染「按月回顾」；类目零命中且信号 READY 不渲染该格；`NEEDS_SCAN` 的格封面为灰底 +「需先扫描」，点击切扫描 Tab；除两个动作格外奇数格时「更多类目」补位成偶数。
+- 规则：`swipeMonths` 为空不渲染「按月回顾」；类目零命中且信号 READY 不渲染该格；`NEEDS_SCAN` 的格封面为灰底 +「需先扫描」，点击切扫描 Tab；「更多类目」恒在末位；瓷贴总数为奇数时它横跨两列补满末行。
 - **全部类目页**：新增 NavHost 二级页，承载现有六张完整类目卡（含「可释放 / 高置信 / 待确认 / 受保护」信息与可展开去重卡）——这些信息从首页下移，不删除。
 
 ### 5.6 空间去哪了
@@ -160,7 +161,8 @@
 data class CleanupSuggestion(
     val kind: CleanupSuggestionKind,   // EXACT_DUP / VISUAL_DUP / STALE_SCREENSHOT / APP_NOISE / LARGE_PHOTO
     val count: Int,                    // 组数或张数
-    val bytes: Long,                   // 该行展示的字节
+    val bytes: Long,                   // 计入 Hero 的字节：预选行 = 可释放量；未预选行 = 0
+    val potentialBytes: Long,          // 行展示用数值（含仅列出的簇）；bytes 只记计入 Hero 的部分
     val preselected: Boolean,          // 是否计入 Hero（LARGE_PHOTO 恒 false）
     val coverUri: String?,             // 行缩略图
     val target: CleanupSuggestionTarget, // 行点击去向：DEDUP_SHEET / CATEGORY(OrganizeCategory) / SOURCE_LIST
@@ -172,12 +174,13 @@ data class CleanupSuggestions(
 )
 ```
 
-- `EXACT_DUP`：精确组（同 MD5）成员字节和 − 每组一张保留（`userOverride` 的 keeper 优先，否则按现行保留规则）。
-- `VISUAL_DUP`：视觉组（pHash 簇，剔除与精确组完全重合者）同上；截图 / 文档视觉组 `autoPreselected = false` → `preselected = false`。
-- `STALE_SCREENSHOT`：直接取 `storageStory.staleScreenshotCount / staleScreenshotBytes`（≥365 天、仅照片、已剔除保护档）。
-- `APP_NOISE`：低价值 IM 来源的照片，剔除收藏项（`isFavorite`）。「滑动整理 KEEP 抑制期内不进建议」需要 DataStore 里的抑制历史，纯函数拿不到——留给 M2 方案面兜底（上游 spec D4 保护信号）。
-- `LARGE_PHOTO`：`LARGE_FILES` 类目中的照片成员（视频不进）。
-- **不进建议**：低质量两类、一切视频（含录屏）、场景相似组。
+- `EXACT_DUP`：精确组（同 MD5）成员字节和 − 每组扣一张保留（字节最大者，与 `OrganizeCategorizer.board` 同口径）；`userOverride` keeper 是去重会话运行态，纯函数不可见，P1 不参与 Hero 口径，M2 方案面接线时以方案分组的 keeper 为准。`bytes` = `potentialBytes`。
+- `VISUAL_DUP`：视觉组（pHash 簇，剔除与精确组完全重合者）每组扣一张保留（同 `EXACT_DUP` 口径；簇内已有精确成员时 keeper 已由完全重复行扣过）。截图 / 文档视觉簇仅列出：其潜在量不计 `bytes`、计入 `potentialBytes`；行级 `preselected = bytes > 0`。
+- `STALE_SCREENSHOT`：直接取 `storageStory.staleScreenshotCount / staleScreenshotBytes`（≥365 天、仅照片、已剔除保护档）。`bytes` = `potentialBytes`。
+- `APP_NOISE`：低价值 IM 来源的照片，剔除收藏项（`isFavorite`）。「滑动整理 KEEP 抑制期内不进建议」需要 DataStore 里的抑制历史，纯函数拿不到——留给 M2 方案面兜底（上游 spec D4 保护信号）。`bytes` = `potentialBytes`。
+- `LARGE_PHOTO`：`LARGE_FILES` 类目中的照片成员；仅列出：`bytes = 0`、`potentialBytes` = 该类合计、`preselected = false`。
+- **不进建议**：低质量两类、一切视频（含录屏）、场景相似组。「只收照片」（含录屏）在 `of()` 入口单点成立（`items.filter { !isVideo }` 后再分行），对全部行（含重复两行）生效。
+- **已知限制**：视觉重复按 `DuplicateGrouper` 的全库单一 pHash 阈值计簇；去重结果页（`DedupScanner`）按内容类型分桶、截图桶用更严阈值 → 两边簇数可能不同，首页「视觉重复」行与去重结果页不保证逐组一致，后续对齐。
 
 ### 6.2 口径变更（决定 D1，已采纳）
 
@@ -208,6 +211,7 @@ data class CleanupSuggestions(
 | 索引进行中 | 正常 | 正常 | 正常 | 「索引中」+ 查看 | 正常 | 正常 |
 | 索引未完成且空闲 | 正常 | 正常 | 正常 | 「索引就绪」+ 继续扫描 | 正常 | 正常 |
 | 索引已完成 | 正常 | 正常 | 正常 | 不渲染 | 正常 | 正常 |
+| 库为空（无照片） | 「没有可安全清理的内容」 | 不渲染 | 不渲染 | 不渲染 | 全量 | 按任务 |
 | 某类目 `NEEDS_SCAN` | 正常 | 正常 | 正常 | — | 该格灰底「需先扫描」 | — |
 | `swipeMonths` 为空 | 正常 | 正常 | 正常 | — | 无「按月回顾」格 | — |
 | 无整理类任务 | 正常 | 正常 | 正常 | — | — | 不渲染 |

@@ -133,9 +133,13 @@ import com.mamba.picme.core.common.PerceptualHash
 /**
  * dedup_hash 缓存 → 重复组成员信息（纯函数）：
  * 精确组 = 同 MD5 且成员 ≥2；相似组 = pHash 汉明距离 ≤ [PerceptualHash.SIMILAR_HAMMING_THRESHOLD]
- * 并查集聚类且成员 ≥2（与去重 2.0 VISUAL 同一阈值口径）。
+ * 并查集聚类且成员 ≥2（全库单一阈值，不按内容类型分桶）。
+ * 已知限制：去重 2.0 的 `DedupScanner`（`clusterVisualByContentType`）按内容类型分桶、截图桶用更严阈值，
+ * 本函数不分桶 → 两边簇数可能不同，首页「视觉重复」行与去重结果页不保证逐组一致，后续对齐。
  * 输入仅依赖 data 层投影出的 uri/md5/phash 三元组，不依赖 Room 实体（保持 domain 纯净）。
  * 前置：[inputs] 的 uri 唯一（dedup_hash 表 PK 保证）；重复 uri 会被静默折叠。
+ * 相似组标识 = 簇内输入序首个成员的 uri；生产侧（`OrganizeRepositoryImpl.queryDuplicateInfo`）输入按 uri 排序，
+ * 故为簇内最小 uri。
  */
 object DuplicateGrouper {
 
@@ -146,7 +150,10 @@ object DuplicateGrouper {
         val similarGroupSize: Int = 0,
         /** 精确组标识（组内共享 MD5）；仅 exactGroupSize ≥ 2 时非空，供聚合侧按组去重扣 keeper。 */
         val exactGroupKey: String? = null,
-        /** 相似组标识（簇内首个成员的 uri）；仅 similarGroupSize ≥ 2 时非空，供清理建议按簇计组并扣 keeper。 */
+        /**
+         * 相似组标识（簇内输入序首个成员的 uri；生产侧输入按 uri 排序 → 簇内最小 uri）；
+         * 仅 similarGroupSize ≥ 2 时非空，供清理建议按簇计组并扣 keeper。
+         */
         val similarGroupKey: String? = null,
     )
 
@@ -170,7 +177,7 @@ object DuplicateGrouper {
                 threshold = PerceptualHash.SIMILAR_HAMMING_THRESHOLD,
             )
             clusters.forEach { cluster ->
-                // 组标识取簇内首个成员的 uri：输入序（rowid 序）稳定 → 同簇成员共享同一键
+                // 组标识取簇内首个成员（输入序）的 uri；生产侧输入按 uri 排序 → 即簇内最小 uri，同簇成员共享同一键
                 val groupKey = phashUris[cluster.first()].first
                 cluster.forEach { index ->
                     similarSizeByUri[phashUris[index].first] = cluster.size
@@ -242,6 +249,7 @@ Hero 数字与清理建议列表的唯一数据源。五类行按把握度降序
 ```kotlin
 package com.mamba.picme.domain.organize
 
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -263,6 +271,7 @@ class CleanupSuggestionsTest {
         assertEquals(1, row.count)
         // 60 − 组内最大 30（keeper，与 board 的 DUPLICATES 口径一致）
         assertEquals(30L, row.bytes)
+        assertEquals(30L, row.potentialBytes)
         assertTrue(row.preselected)
         assertEquals(CleanupSuggestionTarget.DedupSheet, row.target)
         assertEquals("content://media/external/a", row.coverUri)
@@ -281,6 +290,7 @@ class CleanupSuggestionsTest {
         assertEquals(CleanupSuggestionKind.VISUAL_DUP, result.rows.single().kind)
         assertEquals(1, result.rows.single().count)
         assertEquals(30L, result.rows.single().bytes)
+        assertEquals(30L, result.rows.single().potentialBytes)
         assertEquals(30L, result.totalBytes)
     }
 
@@ -312,8 +322,11 @@ class CleanupSuggestionsTest {
             )
         )
         val row = result.rows.single()
+        assertEquals(CleanupSuggestionKind.VISUAL_DUP, row.kind)
         assertEquals(1, row.count)
         assertEquals(0L, row.bytes)
+        // 仅列出仍有展示数值：18 − keeper 10
+        assertEquals(8L, row.potentialBytes)
         assertFalse(row.preselected)
         assertEquals(0L, result.totalBytes)
     }
@@ -358,6 +371,7 @@ class CleanupSuggestionsTest {
         assertEquals(CleanupSuggestionKind.APP_NOISE, row.kind)
         assertEquals(1, row.count)
         assertEquals(7L, row.bytes)
+        assertEquals(7L, row.potentialBytes)
         assertEquals(listOf(AppSource.WECHAT), row.sources)
         assertEquals(CleanupSuggestionTarget.SourceList, row.target)
     }
@@ -372,7 +386,8 @@ class CleanupSuggestionsTest {
         )
         assertEquals(listOf(CleanupSuggestionKind.LARGE_PHOTO), result.rows.map { row -> row.kind })
         assertEquals(1, result.rows.single().count)
-        assertEquals(30_000_000L, result.rows.single().bytes)
+        assertEquals(0L, result.rows.single().bytes)
+        assertEquals(30_000_000L, result.rows.single().potentialBytes)
         assertFalse(result.rows.single().preselected)
         assertEquals(0L, result.totalBytes)
     }
@@ -422,9 +437,109 @@ class CleanupSuggestionsTest {
         assertEquals(0L, result.totalBytes)
     }
 
+    @Test
+    fun `videos sharing duplicate keys produce no rows`() {
+        val old = NOW - 400L * 24 * 3600 * 1000
+        val result = suggestions(
+            listOf(
+                item("v-a", size = 30, isVideo = true, exactGroupKey = "m1"),
+                item("v-b", size = 20, isVideo = true, exactGroupKey = "m1"),
+                item("v-c", size = 10, isVideo = true, similarGroupKey = "k"),
+                item("v-d", size = 5, isVideo = true, similarGroupKey = "k"),
+                item("v-stale", size = 10, path = "Pictures/Screenshots/v.png", isVideo = true, captureDate = old),
+                item("v-im", size = 7, path = "Pictures/WeChat/v.mp4", isVideo = true),
+                item("v-big", size = 200_000_000L, pixelArea = 60_000_000L, isVideo = true),
+            )
+        )
+        // 「只收照片」在 of() 入口单点成立：含录屏在内的一切视频不进任何一行，重复行亦然
+        assertTrue(result.rows.isEmpty())
+        assertEquals(0L, result.totalBytes)
+    }
+
+    @Test
+    fun `mixed visual row counts listed-only clusters into potential bytes only`() {
+        val result = suggestions(
+            listOf(
+                item("p-a", size = 30, similarGroupKey = "photos"),
+                item("p-b", size = 20, similarGroupKey = "photos"),
+                item("s-a", size = 10, path = "Pictures/Screenshots/a.png", similarGroupKey = "shots"),
+                item("s-b", size = 8, path = "Pictures/Screenshots/b.png", similarGroupKey = "shots"),
+            )
+        )
+        val row = result.rows.single()
+        assertEquals(CleanupSuggestionKind.VISUAL_DUP, row.kind)
+        assertEquals(2, row.count)
+        // 可预选簇：50 − 30；仅列出的截图簇 18 − 10 只进展示数值
+        assertEquals(20L, row.bytes)
+        assertEquals(28L, row.potentialBytes)
+        assertTrue(row.preselected)
+        assertEquals("content://media/external/p-a", row.coverUri)
+        assertEquals(20L, result.totalBytes)
+    }
+
+    @Test
+    fun `screenshots without capture date never count as stale`() {
+        val old = NOW - 400L * 24 * 3600 * 1000
+        val result = suggestions(
+            listOf(
+                item("unknown", size = 10, path = "Pictures/Screenshots/unknown.png", captureDate = 0L),
+                item("old", size = 4, path = "Pictures/Screenshots/old.png", captureDate = old),
+            )
+        )
+        val row = result.rows.single()
+        assertEquals(CleanupSuggestionKind.STALE_SCREENSHOT, row.kind)
+        assertEquals(1, row.count)
+        assertEquals(4L, row.bytes)
+        assertEquals(4L, row.potentialBytes)
+        assertEquals("content://media/external/old", row.coverUri)
+    }
+
+    @Test
+    fun `document visual clusters are listed only`() {
+        val result = suggestions(
+            listOf(
+                item("doc-a", size = 12, similarGroupKey = "docs").copy(labels = "receipt"),
+                item("doc-b", size = 8, similarGroupKey = "docs").copy(labels = "receipt"),
+            )
+        )
+        val row = result.rows.single()
+        assertEquals(CleanupSuggestionKind.VISUAL_DUP, row.kind)
+        assertEquals(1, row.count)
+        assertEquals(0L, row.bytes)
+        // 20 − keeper 12：只进展示数值
+        assertEquals(8L, row.potentialBytes)
+        assertFalse(row.preselected)
+        assertEquals(0L, result.totalBytes)
+    }
+
+    @Test
+    fun `shuffled input yields identical rows`() {
+        val old = NOW - 400L * 24 * 3600 * 1000
+        val items = listOf(
+            item("im", size = 7, path = "Pictures/WeChat/im.jpg"),
+            item("big", size = 30_000_000L, pixelArea = 60_000_000L),
+            item("old", size = 10, path = "Pictures/Screenshots/old.png", captureDate = old),
+            item("v-a", size = 30, similarGroupKey = "k"),
+            item("v-b", size = 20, similarGroupKey = "k"),
+            item("s-a", size = 10, path = "Pictures/Screenshots/s.png", similarGroupKey = "shots"),
+            item("s-b", size = 8, path = "Pictures/Screenshots/t.png", similarGroupKey = "shots"),
+            item("x", size = 30, exactGroupKey = "m1"),
+            item("y", size = 20, exactGroupKey = "m1"),
+        )
+        val reference = suggestions(items)
+        // 基线：20（精确）+ 20（视觉可预选簇）+ 10（过期截图）+ 7（App 转存）
+        assertEquals(57L, reference.totalBytes)
+        repeat(SHUFFLE_ROUNDS) { round ->
+            val shuffled = suggestions(items.shuffled(Random(round.toLong())))
+            assertEquals(reference.rows, shuffled.rows)
+            assertEquals(reference.totalBytes, shuffled.totalBytes)
+        }
+    }
+
     private fun suggestions(items: List<OrganizeItem>): CleanupSuggestions =
         CleanupSuggestions.of(items, now = NOW)
 
+    @Suppress("LongParameterList") // 测试夹具工厂：与 OrganizeItem 构造参数一一对应（未用到的可选信号走默认值），非生产 API
     private fun item(
         name: String,
         size: Long = 10L,
@@ -454,6 +569,9 @@ class CleanupSuggestionsTest {
 
     companion object {
         private const val NOW = 1_764_000_000_000L
+
+        /** 乱序轮数：固定种子逐轮洗牌，保证可复现。 */
+        private const val SHUFFLE_ROUNDS = 20
     }
 }
 ```
@@ -471,7 +589,6 @@ Expected: `exit=1`，`Unresolved reference: CleanupSuggestions`
 package com.mamba.picme.domain.organize
 
 import com.mamba.picme.domain.dedup.DedupContentType
-import com.mamba.picme.domain.dedup.detectContentType
 
 /**
  * 清理建议行种类。声明序 = 把握度降序（对齐 Agent 清理 spec §7 的建议清单序），
@@ -495,9 +612,11 @@ data class CleanupSuggestion(
     val kind: CleanupSuggestionKind,
     /** 组数（重复两类）或张数（其余三类）。 */
     val count: Int,
-    /** 该行展示的字节：预选行 = 可释放量；「仅列出」行 = 该类合计。 */
+    /** 计入 Hero 的字节：预选行 = 可释放量；未预选行 = 0。 */
     val bytes: Long,
-    /** 是否计入 Hero 总量（LARGE_PHOTO 恒 false）。 */
+    /** 行展示用数值：该行全部成员的潜在可释放量（含仅列出的簇 / 张）。 */
+    val potentialBytes: Long,
+    /** 是否计入 Hero 总量（LARGE_PHOTO 恒 false；VISUAL_DUP 无可预选簇时为 false）。 */
     val preselected: Boolean,
     val coverUri: String?,
     val target: CleanupSuggestionTarget,
@@ -507,9 +626,9 @@ data class CleanupSuggestion(
 
 /**
  * 整理首页 v3 的清理建议（spec《2026-11-28-organize-home-redesign-design》§6.1）：
- * Hero 主数字与清理建议列表的唯一数据源。只收冗余、只收照片——
+ * Hero 主数字与清理建议列表的唯一数据源。只收冗余、只收照片（在 [of] 入口单点过滤）——
  * 低质量两类与一切视频（含录屏）不进建议；一个媒体最多进一行（按把握度先到先得）。
- * 纯函数，[now] 注入保证测试确定性。
+ * 纯函数，`now` 注入保证测试确定性。
  */
 data class CleanupSuggestions(
     val rows: List<CleanupSuggestion>,
@@ -525,14 +644,19 @@ data class CleanupSuggestions(
             DedupContentType.DOCUMENT,
         )
 
+        /**
+         * 「只收照片」契约在入口单点成立：一切视频（含录屏）在此过滤，
+         * 对五行（含重复两行）一律生效，各行函数不再各自判 `isVideo`。
+         */
         fun of(items: List<OrganizeItem>, now: Long): CleanupSuggestions {
+            val photos = items.filter { item -> !item.isVideo }
             val consumed = HashSet<String>()
             val rows = listOf(
-                exactDuplicatesRow(items, consumed),
-                visualDuplicatesRow(items, consumed),
-                staleScreenshotRow(items, consumed, now),
-                appNoiseRow(items, consumed),
-                largePhotoRow(items, consumed),
+                exactDuplicatesRow(photos, consumed),
+                visualDuplicatesRow(photos, consumed),
+                staleScreenshotRow(photos, consumed, now),
+                appNoiseRow(photos, consumed),
+                largePhotoRow(photos, consumed),
             ).filterNotNull()
             return CleanupSuggestions(
                 rows = rows,
@@ -542,10 +666,10 @@ data class CleanupSuggestions(
 
         /** 完全重复：同 MD5 组，每组扣一张 keeper（组内字节最大者，同 board 口径）。 */
         private fun exactDuplicatesRow(
-            items: List<OrganizeItem>,
+            photos: List<OrganizeItem>,
             consumed: MutableSet<String>,
         ): CleanupSuggestion? {
-            val groups = items
+            val groups = photos
                 .filter { item -> item.exactDupGroupKey != null }
                 .groupBy { item -> item.exactDupGroupKey }
             val bytes = groups.values.sumOf { group ->
@@ -556,7 +680,7 @@ data class CleanupSuggestions(
                 count = groups.size,
                 members = groups.values.flatten(),
                 bytes = bytes,
-                preselected = true,
+                potentialBytes = bytes,
                 target = CleanupSuggestionTarget.DedupSheet,
                 consumed = consumed,
             )
@@ -565,64 +689,67 @@ data class CleanupSuggestions(
         /**
          * 视觉重复：pHash 簇。精确组成员已归完全重复行，这里只看簇内其余成员；
          * 簇内已有精确成员时 keeper 由完全重复行扣过，不再多扣。
+         * `bytes` 只累计可预选簇；仅列出簇（全截图 / 全文档）的潜在量只进 `potentialBytes`。
          */
         private fun visualDuplicatesRow(
-            items: List<OrganizeItem>,
+            photos: List<OrganizeItem>,
             consumed: MutableSet<String>,
         ): CleanupSuggestion? {
-            val clusters = items
+            val clusters = photos
                 .filter { item -> item.exactDupGroupKey == null && item.similarDupGroupKey != null }
                 .groupBy { item -> item.similarDupGroupKey }
             if (clusters.isEmpty()) return null
-            val clustersWithExactMember: Set<String?> = items
+            val clustersWithExactMember: Set<String?> = photos
                 .filter { item -> item.exactDupGroupKey != null && item.similarDupGroupKey != null }
                 .map { item -> item.similarDupGroupKey }
                 .toSet()
             var bytes = 0L
+            var potentialBytes = 0L
             clusters.values.forEach { cluster ->
-                val listedOnly = cluster.all { item ->
-                    visualContentType(item) in LISTED_ONLY_CONTENT_TYPES
+                val keeper = if (cluster.first().similarDupGroupKey in clustersWithExactMember) {
+                    0L
+                } else {
+                    cluster.maxOf { item -> item.sizeBytes }
                 }
-                if (!listedOnly) {
-                    val keeper = if (cluster.first().similarDupGroupKey in clustersWithExactMember) {
-                        0L
-                    } else {
-                        cluster.maxOf { item -> item.sizeBytes }
-                    }
-                    bytes += cluster.sumOf { item -> item.sizeBytes } - keeper
-                }
+                val reclaim = cluster.sumOf { item -> item.sizeBytes } - keeper
+                potentialBytes += reclaim
+                val listedOnly = cluster.all { item -> item.dedupContentType() in LISTED_ONLY_CONTENT_TYPES }
+                if (!listedOnly) bytes += reclaim
             }
             return buildRow(
                 kind = CleanupSuggestionKind.VISUAL_DUP,
                 count = clusters.size,
                 members = clusters.values.flatten(),
                 bytes = bytes,
-                preselected = bytes > 0L,
+                potentialBytes = potentialBytes,
                 target = CleanupSuggestionTarget.DedupSheet,
                 consumed = consumed,
             )
         }
 
-        /** 过期截图：与 [StorageStory] 建议行同一规则（≥365 天、仅照片、剔除保护档），并跳过已被重复行取走的项。 */
+        /**
+         * 过期截图：与 [StorageStory] 建议行同一规则（≥365 天、剔除保护档；仅照片由 [of] 保证），
+         * 并跳过已被重复行取走的项。
+         */
         private fun staleScreenshotRow(
-            items: List<OrganizeItem>,
+            photos: List<OrganizeItem>,
             consumed: MutableSet<String>,
             now: Long,
         ): CleanupSuggestion? {
-            val members = items.filter { item ->
+            val members = photos.filter { item ->
                 item.uri !in consumed &&
                     appSourceOf(item.relativePath) == AppSource.SCREENSHOTS &&
-                    !item.isVideo &&
                     item.captureDate > 0L &&
                     now - item.captureDate >= StorageStory.STALE_SCREENSHOT_AGE_MS &&
                     !screenshotImportanceOf(item).isProtectedTier
             }
+            val bytes = members.sumOf { item -> item.sizeBytes }
             return buildRow(
                 kind = CleanupSuggestionKind.STALE_SCREENSHOT,
                 count = members.size,
                 members = members,
-                bytes = members.sumOf { item -> item.sizeBytes },
-                preselected = true,
+                bytes = bytes,
+                potentialBytes = bytes,
                 target = CleanupSuggestionTarget.Category(OrganizeCategory.SCREEN_CONTENT),
                 consumed = consumed,
             )
@@ -630,21 +757,21 @@ data class CleanupSuggestions(
 
         /** App 转存：低价值 IM 来源的照片，剔除收藏项。 */
         private fun appNoiseRow(
-            items: List<OrganizeItem>,
+            photos: List<OrganizeItem>,
             consumed: MutableSet<String>,
         ): CleanupSuggestion? {
-            val members = items.filter { item ->
+            val members = photos.filter { item ->
                 item.uri !in consumed &&
-                    !item.isVideo &&
                     !item.isFavorite &&
                     appSourceOf(item.relativePath).defaultTier == SourceTier.LOW_VALUE
             }
+            val bytes = members.sumOf { item -> item.sizeBytes }
             val row = buildRow(
                 kind = CleanupSuggestionKind.APP_NOISE,
                 count = members.size,
                 members = members,
-                bytes = members.sumOf { item -> item.sizeBytes },
-                preselected = true,
+                bytes = bytes,
+                potentialBytes = bytes,
                 target = CleanupSuggestionTarget.SourceList,
                 consumed = consumed,
             )
@@ -656,58 +783,56 @@ data class CleanupSuggestions(
             )
         }
 
-        /** 大文件照片：只列出、不预选（spec：大文件引导用户自己看）。 */
+        /** 大文件照片：只列出、不预选（spec：大文件引导用户自己看）；`potentialBytes` = 该类合计。 */
         private fun largePhotoRow(
-            items: List<OrganizeItem>,
+            photos: List<OrganizeItem>,
             consumed: MutableSet<String>,
         ): CleanupSuggestion? {
-            val members = items.filter { item ->
-                item.uri !in consumed &&
-                    !item.isVideo &&
-                    (item.pixelArea ?: 0L) >= OrganizeThresholds.LARGE_PHOTO_PIXEL_AREA &&
-                    item.sizeBytes >= OrganizeThresholds.LARGE_PHOTO_BYTES
-            }
+            val members = photos.filter { item -> item.uri !in consumed && isLargePhoto(item) }
             return buildRow(
                 kind = CleanupSuggestionKind.LARGE_PHOTO,
                 count = members.size,
                 members = members,
-                bytes = members.sumOf { item -> item.sizeBytes },
-                preselected = false,
+                bytes = 0L,
+                potentialBytes = members.sumOf { item -> item.sizeBytes },
                 target = CleanupSuggestionTarget.Category(OrganizeCategory.LARGE_FILES),
                 consumed = consumed,
             )
         }
 
-        /** 空成员 → 不出行；否则占用成员并取封面（按 uri 排序取首张，稳定序防缩略图闪换）。 */
+        /**
+         * 空成员 → 不出行；否则占用成员并取封面（按 uri 排序取首张，稳定序防缩略图闪换）。
+         * 预选规则随行种类固定：大文件照片恒仅列出；视觉重复有可预选簇才预选；其余恒预选。
+         */
         private fun buildRow(
             kind: CleanupSuggestionKind,
             count: Int,
             members: List<OrganizeItem>,
             bytes: Long,
-            preselected: Boolean,
+            potentialBytes: Long,
             target: CleanupSuggestionTarget,
             consumed: MutableSet<String>,
         ): CleanupSuggestion? {
             if (members.isEmpty()) return null
             consumed += members.map { item -> item.uri }
+            val preselected = when (kind) {
+                CleanupSuggestionKind.LARGE_PHOTO -> false
+                CleanupSuggestionKind.VISUAL_DUP -> bytes > 0L
+                CleanupSuggestionKind.EXACT_DUP,
+                CleanupSuggestionKind.STALE_SCREENSHOT,
+                CleanupSuggestionKind.APP_NOISE,
+                -> true
+            }
             return CleanupSuggestion(
                 kind = kind,
                 count = count,
                 bytes = bytes,
+                potentialBytes = potentialBytes,
                 preselected = preselected,
                 coverUri = members.minByOrNull { item -> item.uri }?.uri,
                 target = target,
             )
         }
-
-        private fun visualContentType(item: OrganizeItem): DedupContentType = detectContentType(
-            path = item.relativePath,
-            ocrText = item.ocrText,
-            pixelArea = item.pixelArea,
-            labels = item.labels,
-            hasFace = item.hasFace,
-            faceQualityScore = item.faceQualityScore,
-        )
     }
 }
 ```
@@ -715,7 +840,7 @@ data class CleanupSuggestions(
 - [ ] **Step 4: 跑测试确认通过**
 
 Run: `./gradlew :androidApp:testDebugUnitTest --tests "com.mamba.picme.domain.organize.CleanupSuggestionsTest" > /tmp/test.log 2>&1; echo "exit=$?"; grep -E "FAILED|BUILD" /tmp/test.log`
-Expected: `exit=0`，`BUILD SUCCESSFUL`，10 个用例全绿
+Expected: `exit=0`，`BUILD SUCCESSFUL`，15 个用例全绿
 
 - [ ] **Step 5: 提交**
 
@@ -897,7 +1022,7 @@ package com.mamba.picme.domain.organize
 
 import com.mamba.picme.domain.usertask.UserTask
 import com.mamba.picme.domain.usertask.UserTaskKind
-import com.mamba.picme.domain.usertask.UserTaskStatus
+import com.mamba.picme.domain.usertask.UserTaskMapping
 
 /** 索引就绪度状态带的三态；索引完成或库为空 → 投影返回 null（不渲染）。 */
 sealed interface IndexReadiness {
@@ -946,11 +1071,6 @@ object OrganizeHubProjections {
     )
 
     private val ORGANIZE_TASK_KINDS = setOf(UserTaskKind.TAG_SCAN, UserTaskKind.DEDUP_SCAN)
-    private val ACTIVE_STATUSES = setOf(
-        UserTaskStatus.PENDING,
-        UserTaskStatus.RUNNING,
-        UserTaskStatus.PAUSED,
-    )
 
     fun indexReadinessOf(percent: Int, scanning: Boolean, totalPhotos: Int): IndexReadiness? {
         if (totalPhotos <= 0 || percent >= COMPLETE_PERCENT) return null
@@ -966,7 +1086,7 @@ object OrganizeHubProjections {
         tasks
             .filter { task -> task.kind in ORGANIZE_TASK_KINDS }
             .sortedWith(
-                compareByDescending<UserTask> { task -> task.status in ACTIVE_STATUSES }
+                compareByDescending<UserTask> { task -> UserTaskMapping.isActive(task.status) }
                     .thenByDescending { task -> task.updatedAt },
             )
             .take(RECENT_TASK_LIMIT)
@@ -1690,7 +1810,7 @@ private fun SuggestionRow(suggestion: CleanupSuggestion, onClick: () -> Unit) {
             )
         }
         Text(
-            text = formatBytes(suggestion.bytes),
+            text = formatBytes(suggestion.potentialBytes),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             // 「仅列出」行（如大文件照片）数值用次级色：不计入 Hero
             color = if (suggestion.preselected) {
@@ -3400,7 +3520,7 @@ hub:
         color: secondary_text
         max_lines: 2
       value:
-        text: "formatBytes(row.bytes)"
+        text: "formatBytes(row.potentialBytes)"
         font: { font: bodyMedium, weight: semibold }
         color: "preselected → primary；仅列出行 → secondary_text"
       titles: { EXACT_DUP: org_suggest_exact_dup, VISUAL_DUP: org_suggest_visual_dup, STALE_SCREENSHOT: org_suggest_stale, APP_NOISE: org_suggest_app_noise, LARGE_PHOTO: org_suggest_large_photo }

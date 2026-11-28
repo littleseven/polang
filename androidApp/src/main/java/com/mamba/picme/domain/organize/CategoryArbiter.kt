@@ -27,15 +27,7 @@ object CategoryArbiter {
         if (isScreenContent(item)) return OrganizeCategory.SCREEN_CONTENT
         if (!item.isVideo) {
             // 3. 文档与票据（沿用 dedup 内容类型判定，同引避免分层倒置）
-            val contentType = detectContentType(
-                path = item.relativePath,
-                ocrText = item.ocrText,
-                pixelArea = item.pixelArea,
-                labels = item.labels,
-                hasFace = item.hasFace,
-                faceQualityScore = item.faceQualityScore,
-            )
-            if (contentType == DedupContentType.DOCUMENT) return OrganizeCategory.DOCUMENTS
+            if (item.dedupContentType() == DedupContentType.DOCUMENT) return OrganizeCategory.DOCUMENTS
             // 4. 低质人像
             val faceQuality = item.faceQualityScore
             if (item.hasFace && faceQuality != null &&
@@ -71,8 +63,26 @@ object CategoryArbiter {
         if (item.isVideo) {
             item.sizeBytes >= OrganizeThresholds.LARGE_VIDEO_BYTES
         } else {
-            val area = item.pixelArea ?: 0L
-            area >= OrganizeThresholds.LARGE_PHOTO_PIXEL_AREA &&
-                item.sizeBytes >= OrganizeThresholds.LARGE_PHOTO_BYTES
+            isLargePhoto(item)
         }
 }
+
+/**
+ * 大文件照片（[OrganizeCategory.LARGE_FILES] 的照片分支）：像素面积与字节数同时达到阈值。
+ * 不判 `isVideo`，视频 / 照片的取舍由调用方决定。
+ */
+internal fun isLargePhoto(item: OrganizeItem): Boolean {
+    val area = item.pixelArea ?: 0L
+    return area >= OrganizeThresholds.LARGE_PHOTO_PIXEL_AREA &&
+        item.sizeBytes >= OrganizeThresholds.LARGE_PHOTO_BYTES
+}
+
+/** 单媒体 dedup 内容类型：转发 6 参 [detectContentType]，整理中心多处同引避免分层倒置。 */
+internal fun OrganizeItem.dedupContentType(): DedupContentType = detectContentType(
+    path = relativePath,
+    ocrText = ocrText,
+    pixelArea = pixelArea,
+    labels = labels,
+    hasFace = hasFace,
+    faceQualityScore = faceQualityScore,
+)

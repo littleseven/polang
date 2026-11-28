@@ -2,7 +2,7 @@ package com.mamba.picme.domain.organize
 
 import com.mamba.picme.domain.usertask.UserTask
 import com.mamba.picme.domain.usertask.UserTaskKind
-import com.mamba.picme.domain.usertask.UserTaskStatus
+import com.mamba.picme.domain.usertask.UserTaskMapping
 
 /** 索引就绪度状态带的三态；索引完成或库为空 → 投影返回 null（不渲染）。 */
 sealed interface IndexReadiness {
@@ -51,11 +51,6 @@ object OrganizeHubProjections {
     )
 
     private val ORGANIZE_TASK_KINDS = setOf(UserTaskKind.TAG_SCAN, UserTaskKind.DEDUP_SCAN)
-    private val ACTIVE_STATUSES = setOf(
-        UserTaskStatus.PENDING,
-        UserTaskStatus.RUNNING,
-        UserTaskStatus.PAUSED,
-    )
 
     fun indexReadinessOf(percent: Int, scanning: Boolean, totalPhotos: Int): IndexReadiness? {
         if (totalPhotos <= 0 || percent >= COMPLETE_PERCENT) return null
@@ -71,7 +66,7 @@ object OrganizeHubProjections {
         tasks
             .filter { task -> task.kind in ORGANIZE_TASK_KINDS }
             .sortedWith(
-                compareByDescending<UserTask> { task -> task.status in ACTIVE_STATUSES }
+                compareByDescending<UserTask> { task -> UserTaskMapping.isActive(task.status) }
                     .thenByDescending { task -> task.updatedAt },
             )
             .take(RECENT_TASK_LIMIT)

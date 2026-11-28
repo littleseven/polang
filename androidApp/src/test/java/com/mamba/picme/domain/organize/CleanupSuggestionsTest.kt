@@ -1,5 +1,6 @@
 package com.mamba.picme.domain.organize
 
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,6 +22,7 @@ class CleanupSuggestionsTest {
         assertEquals(1, row.count)
         // 60 − 组内最大 30（keeper，与 board 的 DUPLICATES 口径一致）
         assertEquals(30L, row.bytes)
+        assertEquals(30L, row.potentialBytes)
         assertTrue(row.preselected)
         assertEquals(CleanupSuggestionTarget.DedupSheet, row.target)
         assertEquals("content://media/external/a", row.coverUri)
@@ -39,6 +41,7 @@ class CleanupSuggestionsTest {
         assertEquals(CleanupSuggestionKind.VISUAL_DUP, result.rows.single().kind)
         assertEquals(1, result.rows.single().count)
         assertEquals(30L, result.rows.single().bytes)
+        assertEquals(30L, result.rows.single().potentialBytes)
         assertEquals(30L, result.totalBytes)
     }
 
@@ -70,8 +73,11 @@ class CleanupSuggestionsTest {
             )
         )
         val row = result.rows.single()
+        assertEquals(CleanupSuggestionKind.VISUAL_DUP, row.kind)
         assertEquals(1, row.count)
         assertEquals(0L, row.bytes)
+        // 仅列出仍有展示数值：18 − keeper 10
+        assertEquals(8L, row.potentialBytes)
         assertFalse(row.preselected)
         assertEquals(0L, result.totalBytes)
     }
@@ -116,6 +122,7 @@ class CleanupSuggestionsTest {
         assertEquals(CleanupSuggestionKind.APP_NOISE, row.kind)
         assertEquals(1, row.count)
         assertEquals(7L, row.bytes)
+        assertEquals(7L, row.potentialBytes)
         assertEquals(listOf(AppSource.WECHAT), row.sources)
         assertEquals(CleanupSuggestionTarget.SourceList, row.target)
     }
@@ -130,7 +137,8 @@ class CleanupSuggestionsTest {
         )
         assertEquals(listOf(CleanupSuggestionKind.LARGE_PHOTO), result.rows.map { row -> row.kind })
         assertEquals(1, result.rows.single().count)
-        assertEquals(30_000_000L, result.rows.single().bytes)
+        assertEquals(0L, result.rows.single().bytes)
+        assertEquals(30_000_000L, result.rows.single().potentialBytes)
         assertFalse(result.rows.single().preselected)
         assertEquals(0L, result.totalBytes)
     }
@@ -180,9 +188,109 @@ class CleanupSuggestionsTest {
         assertEquals(0L, result.totalBytes)
     }
 
+    @Test
+    fun `videos sharing duplicate keys produce no rows`() {
+        val old = NOW - 400L * 24 * 3600 * 1000
+        val result = suggestions(
+            listOf(
+                item("v-a", size = 30, isVideo = true, exactGroupKey = "m1"),
+                item("v-b", size = 20, isVideo = true, exactGroupKey = "m1"),
+                item("v-c", size = 10, isVideo = true, similarGroupKey = "k"),
+                item("v-d", size = 5, isVideo = true, similarGroupKey = "k"),
+                item("v-stale", size = 10, path = "Pictures/Screenshots/v.png", isVideo = true, captureDate = old),
+                item("v-im", size = 7, path = "Pictures/WeChat/v.mp4", isVideo = true),
+                item("v-big", size = 200_000_000L, pixelArea = 60_000_000L, isVideo = true),
+            )
+        )
+        // 「只收照片」在 of() 入口单点成立：含录屏在内的一切视频不进任何一行，重复行亦然
+        assertTrue(result.rows.isEmpty())
+        assertEquals(0L, result.totalBytes)
+    }
+
+    @Test
+    fun `mixed visual row counts listed-only clusters into potential bytes only`() {
+        val result = suggestions(
+            listOf(
+                item("p-a", size = 30, similarGroupKey = "photos"),
+                item("p-b", size = 20, similarGroupKey = "photos"),
+                item("s-a", size = 10, path = "Pictures/Screenshots/a.png", similarGroupKey = "shots"),
+                item("s-b", size = 8, path = "Pictures/Screenshots/b.png", similarGroupKey = "shots"),
+            )
+        )
+        val row = result.rows.single()
+        assertEquals(CleanupSuggestionKind.VISUAL_DUP, row.kind)
+        assertEquals(2, row.count)
+        // 可预选簇：50 − 30；仅列出的截图簇 18 − 10 只进展示数值
+        assertEquals(20L, row.bytes)
+        assertEquals(28L, row.potentialBytes)
+        assertTrue(row.preselected)
+        assertEquals("content://media/external/p-a", row.coverUri)
+        assertEquals(20L, result.totalBytes)
+    }
+
+    @Test
+    fun `screenshots without capture date never count as stale`() {
+        val old = NOW - 400L * 24 * 3600 * 1000
+        val result = suggestions(
+            listOf(
+                item("unknown", size = 10, path = "Pictures/Screenshots/unknown.png", captureDate = 0L),
+                item("old", size = 4, path = "Pictures/Screenshots/old.png", captureDate = old),
+            )
+        )
+        val row = result.rows.single()
+        assertEquals(CleanupSuggestionKind.STALE_SCREENSHOT, row.kind)
+        assertEquals(1, row.count)
+        assertEquals(4L, row.bytes)
+        assertEquals(4L, row.potentialBytes)
+        assertEquals("content://media/external/old", row.coverUri)
+    }
+
+    @Test
+    fun `document visual clusters are listed only`() {
+        val result = suggestions(
+            listOf(
+                item("doc-a", size = 12, similarGroupKey = "docs").copy(labels = "receipt"),
+                item("doc-b", size = 8, similarGroupKey = "docs").copy(labels = "receipt"),
+            )
+        )
+        val row = result.rows.single()
+        assertEquals(CleanupSuggestionKind.VISUAL_DUP, row.kind)
+        assertEquals(1, row.count)
+        assertEquals(0L, row.bytes)
+        // 20 − keeper 12：只进展示数值
+        assertEquals(8L, row.potentialBytes)
+        assertFalse(row.preselected)
+        assertEquals(0L, result.totalBytes)
+    }
+
+    @Test
+    fun `shuffled input yields identical rows`() {
+        val old = NOW - 400L * 24 * 3600 * 1000
+        val items = listOf(
+            item("im", size = 7, path = "Pictures/WeChat/im.jpg"),
+            item("big", size = 30_000_000L, pixelArea = 60_000_000L),
+            item("old", size = 10, path = "Pictures/Screenshots/old.png", captureDate = old),
+            item("v-a", size = 30, similarGroupKey = "k"),
+            item("v-b", size = 20, similarGroupKey = "k"),
+            item("s-a", size = 10, path = "Pictures/Screenshots/s.png", similarGroupKey = "shots"),
+            item("s-b", size = 8, path = "Pictures/Screenshots/t.png", similarGroupKey = "shots"),
+            item("x", size = 30, exactGroupKey = "m1"),
+            item("y", size = 20, exactGroupKey = "m1"),
+        )
+        val reference = suggestions(items)
+        // 基线：20（精确）+ 20（视觉可预选簇）+ 10（过期截图）+ 7（App 转存）
+        assertEquals(57L, reference.totalBytes)
+        repeat(SHUFFLE_ROUNDS) { round ->
+            val shuffled = suggestions(items.shuffled(Random(round.toLong())))
+            assertEquals(reference.rows, shuffled.rows)
+            assertEquals(reference.totalBytes, shuffled.totalBytes)
+        }
+    }
+
     private fun suggestions(items: List<OrganizeItem>): CleanupSuggestions =
         CleanupSuggestions.of(items, now = NOW)
 
+    @Suppress("LongParameterList") // 测试夹具工厂：与 OrganizeItem 构造参数一一对应（未用到的可选信号走默认值），非生产 API
     private fun item(
         name: String,
         size: Long = 10L,
@@ -212,5 +320,8 @@ class CleanupSuggestionsTest {
 
     companion object {
         private const val NOW = 1_764_000_000_000L
+
+        /** 乱序轮数：固定种子逐轮洗牌，保证可复现。 */
+        private const val SHUFFLE_ROUNDS = 20
     }
 }
