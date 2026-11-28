@@ -221,7 +221,7 @@ hub:
       subtitle: { font: bodySmall, color: secondary_text, max_lines: 1 }
     tiles:                              # 顺序固定（OrganizeHubProjections.organizeTilesOf）
       - quick_tidy: { title_key: org_quick_tidy, subtitle_key: org_tile_quick_tidy_sub, cover: "quickTidyCoverOf(board)：LOW_QUALITY_PHOTOS 首张预览 → LOW_QUALITY_PORTRAITS 首张预览；都没有则回退 newestPhotoUri(items)（最新一张非截图照片）；仍无 → surfaceVariant 占位", action: open_swipe_review }
-      - month_review: { show_when: "swipeMonths 非空", title_key: swipe_month_entry, subtitle_key: org_tile_month_sub, cover: "SwipeMonth.coverUri（最近可回顾月份的最新一张非截图照片；整月只有截图时为 null → 占位）", action: open_month_picker }
+      - month_review: { show_when: "swipeMonths 非空", title_key: swipe_month_entry, subtitle_key: org_tile_month_sub, cover: "SwipeMonth.coverUri：取 swipeMonths（新→旧）中第一个真正有封面的月份（= 该月最新一张非截图照片）——最新月份整月只有截图（coverUri 为 null）时跳过它取下一个有封面的月份，不占位；所有月份都无封面才 surfaceVariant 占位。show_when 不受封面是否有值影响（hasMonths = swipeMonths 非空）", action: open_month_picker }
       - category: "DUPLICATES / SCREEN_CONTENT / LARGE_FILES 各一格（TILE_CATEGORIES 声明序）；title = organizeCategoryLabelRes；READY：cover = previewUris[0]，subtitle = org_cat_meta(totalCount, totalBytes)"
         needs_scan: "灰底（surfaceVariant）+ 类目图标 28dp 封面，subtitle = org_needs_scan"
         tap_action: "DUPLICATES → open_dedup_sheet；其余 → open_category_detail(category)；needs_scan → switch_to_scan_tab"
@@ -699,7 +699,7 @@ colors:
   organizeDataPhoto: "#64B5F6"        # Ardot chart/blue
   organizeDataVideo: "#D0BCFF"        # Ardot color/lavender
   organizeDataScreenshot: "#FFB74D"   # Ardot chart/orange
-  note: "本期语义色直接用 colorScheme（primary/tertiary/error），未新增 design token（spec §6.4 token 化降级，见设计 spec 落地校准注记）；v3 数据色三值以本节为双端对齐值（代码常量 OrganizeDataColors；design-tokens.json 仅含 lavender，chart/blue、chart/orange 未导出）"
+  note: "本期语义色直接用 colorScheme（primary/tertiary/error），未新增 design token（spec §5.6 要求数据色并入 token，落点为建造者裁定项，见 spec §13）；v3 数据色三值以本节为双端对齐值（代码常量 OrganizeDataColors；design-tokens.json 仅含 lavender，chart/blue、chart/orange 未导出）"
 
 # ============================================================================
 # 8. 平台差异与已知残留口径差（iOS 实现前必读）

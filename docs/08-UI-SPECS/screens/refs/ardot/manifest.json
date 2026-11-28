@@ -7,7 +7,7 @@
     "permission": "readwrite",
     "url": "https://ardot.tencent.com/file/715061534788814?node_id=267%3A21"
   },
-  "note": "云端画布为编辑工作区；本目录快照由 export-ardot-snapshot.py 生成（多页聚合，2026-08-16 起），重跑覆盖。变量 SSOT=shared/src/commonMain/resources/design-tokens.json，不在本快照内。 2026-11-29 整理首页 v3：仅 Organize 页 organize/hub 与 organize/hub_full 两帧以单帧导出并入（全量导出对新帧返回 pending），其余页沿用上次快照。 2026-11-29：Organize 页 organize/hub、organize/hub_full 以单帧导出并入，其余页沿用上次快照。",
+  "note": "云端画布为编辑工作区；本目录快照由 export-ardot-snapshot.py 生成（多页聚合，2026-08-16 起），重跑覆盖。变量 SSOT=shared/src/commonMain/resources/design-tokens.json，不在本快照内。 2026-11-29 整理首页 v3：仅 Organize 页 organize/hub 与 organize/hub_full 两帧以单帧导出并入（全量导出对新帧返回 pending），其余页沿用上次快照。",
   "pages": [
     {
       "frames": [
