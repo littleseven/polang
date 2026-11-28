@@ -525,8 +525,9 @@
     <plurals name="org_suggest_sub_large">
         <item quantity="other">%1$d 张 · 仅列出，不预选</item>
     </plurals>
-    <string name="org_index_ready">索引就绪 %1$d%%</string>
-    <string name="org_index_running">索引中 %1$d%%</string>
+    <string name="org_index_ready">索引就绪</string>
+    <string name="org_index_percent">%1$d%%</string>
+    <string name="org_index_running">索引中</string>
     <string name="org_index_view">查看 ›</string>
     <string name="org_index_continue">继续扫描 ›</string>
     <string name="org_tools_title">自己整理</string>

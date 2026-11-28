@@ -509,7 +509,7 @@
     <string name="org_section_all_media">Tous les médias (%1$d)</string>
     <!-- 整理首页 v3（spec 2026-11-28-organize-home-redesign） -->
     <string name="org_cleanup_safe_label">À supprimer sans risque</string>
-    <string name="org_cleanup_trust">Doublons uniquement · restaurable pendant 30 jours</string>
+    <string name="org_cleanup_trust">Contenu redondant uniquement · restaurable pendant 30 jours</string>
     <string name="org_cleanup_empty">Rien à supprimer sans risque pour l\'instant</string>
     <string name="org_suggest_title">Suggestions de nettoyage</string>
     <string name="org_suggest_exact_dup">Doublons exacts</string>
@@ -533,8 +533,9 @@
         <item quantity="one">%1$d photo · listée, non sélectionnée</item>
         <item quantity="other">%1$d photos · listées, non sélectionnées</item>
     </plurals>
-    <string name="org_index_ready">%1$d%% indexé</string>
-    <string name="org_index_running">Indexation %1$d%%</string>
+    <string name="org_index_ready">Indexé</string>
+    <string name="org_index_percent">%1$d%%</string>
+    <string name="org_index_running">Indexation</string>
     <string name="org_index_view">Voir ›</string>
     <string name="org_index_continue">Reprendre l\'analyse ›</string>
     <string name="org_tools_title">Faire soi-même</string>

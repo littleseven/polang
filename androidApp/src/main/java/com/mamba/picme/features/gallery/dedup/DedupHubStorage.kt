@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
@@ -98,7 +99,7 @@ internal fun OrganizeStorageSection(
                 Text(
                     text = stringResource(R.string.org_sources_title),
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = organizeSecondaryText(),
                 )
                 story.sourceLedgers.forEach { ledger ->
                     SourceLedgerRow(ledger = ledger, onOpenSource = onOpenSource)
@@ -175,7 +176,7 @@ private fun LegendItem(color: Color, labelRes: Int, bytes: Long) {
         )
         Text(
             text = stringResource(labelRes) + " " + FormatBytes.format(bytes),
-            style = MaterialTheme.typography.bodySmall,
+            style = organizeCaptionStyle(),
         )
     }
 }
@@ -239,6 +240,7 @@ private fun SourceBarRow(ledger: SourceLedger, fraction: Float, onClick: () -> U
             style = organizeCaptionStyle(),
             color = organizeSecondaryText(),
             maxLines = 1,
+            textAlign = TextAlign.End,
             modifier = Modifier.width(SOURCE_VALUE_WIDTH),
         )
     }

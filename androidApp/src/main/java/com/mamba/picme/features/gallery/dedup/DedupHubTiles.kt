@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mamba.picme.R
-import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeTile
 import com.mamba.picme.domain.organize.OrganizeTileAction
@@ -119,10 +120,8 @@ private fun TileCover(tile: OrganizeTile) {
                 OrganizeCoverImage(uri = tile.card.previewUris.firstOrNull(), modifier = coverModifier)
             }
         }
-        OrganizeTile.More -> TileIconCover(
-            icon = organizeCategoryIcon(OrganizeCategory.DOCUMENTS),
-            modifier = coverModifier,
-        )
+        // 「更多类目」是泛指，不用某一具体类目（如文档）的图标，改用中性类目字形（spec §5.5）。
+        OrganizeTile.More -> TileIconCover(icon = Icons.Rounded.Category, modifier = coverModifier)
     }
 }
 
@@ -136,7 +135,7 @@ private fun TileIconCover(icon: ImageVector, modifier: Modifier = Modifier) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = organizeSecondaryText(),
             modifier = Modifier.size(TILE_ICON_SIZE),
         )
     }

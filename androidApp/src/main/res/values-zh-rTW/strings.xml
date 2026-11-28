@@ -503,7 +503,7 @@
     <string name="org_sources_title">來源</string>
     <string name="org_source_detail_title">%1$s 媒體</string>
     <string name="org_section_all_media">全部媒體（%1$d）</string>
-    <!-- 整理首页 v3（spec 2026-11-28-organize-home-redesign） -->
+    <!-- 整理首頁 v3（spec 2026-11-28-organize-home-redesign） -->
     <string name="org_cleanup_safe_label">可安全清理</string>
     <string name="org_cleanup_trust">僅冗餘內容 · 30 天內可恢復</string>
     <string name="org_cleanup_empty">沒有可安全清理的內容</string>
@@ -525,8 +525,9 @@
     <plurals name="org_suggest_sub_large">
         <item quantity="other">%1$d 張 · 僅列出，不預選</item>
     </plurals>
-    <string name="org_index_ready">索引就緒 %1$d%%</string>
-    <string name="org_index_running">索引中 %1$d%%</string>
+    <string name="org_index_ready">索引就緒</string>
+    <string name="org_index_percent">%1$d%%</string>
+    <string name="org_index_running">索引中</string>
     <string name="org_index_view">查看 ›</string>
     <string name="org_index_continue">繼續掃描 ›</string>
     <string name="org_tools_title">自己整理</string>

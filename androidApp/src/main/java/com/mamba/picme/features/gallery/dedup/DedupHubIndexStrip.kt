@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mamba.picme.PoLangApplication
@@ -40,6 +41,7 @@ private val STRIP_CORNER = 12.dp
 private val STRIP_PADDING_H = 14.dp
 private val STRIP_PADDING_V = 12.dp
 private val STRIP_PERCENT_SIZE = 13.sp
+private val STRIP_LABEL_GAP = 4.dp
 
 /**
  * 索引就绪度状态带（整理首页 v3）：与扫描 Tab 成果面板的环同一总进度。
@@ -95,18 +97,30 @@ internal fun IndexReadinessStrip(onOpenScan: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = stringResource(
-                if (readiness is IndexReadiness.Running) {
-                    R.string.org_index_running
-                } else {
-                    R.string.org_index_ready
-                },
-                readiness.percent,
-            ),
-            style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP),
+        ) {
+            Text(
+                text = stringResource(
+                    if (readiness is IndexReadiness.Running) {
+                        R.string.org_index_running
+                    } else {
+                        R.string.org_index_ready
+                    },
+                ),
+                style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // 百分比独立成段（spec §5.4：13sp SemiBold primary），不再烘进标签文案。
+            Text(
+                text = stringResource(R.string.org_index_percent, readiness.percent),
+                style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE, fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         OrganizeProgressBar(
             fraction = readiness.percent / OrganizeHubProjections.COMPLETE_PERCENT.toFloat(),
             modifier = Modifier.weight(1f),
@@ -117,6 +131,8 @@ internal fun IndexReadinessStrip(onOpenScan: () -> Unit) {
             ),
             style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE, fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

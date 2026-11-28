@@ -533,8 +533,9 @@
         <item quantity="one">%1$d foto · solo se muestra, no se selecciona</item>
         <item quantity="other">%1$d fotos · solo se muestran, no se seleccionan</item>
     </plurals>
-    <string name="org_index_ready">%1$d%% indexado</string>
-    <string name="org_index_running">Indexando %1$d%%</string>
+    <string name="org_index_ready">Indexado</string>
+    <string name="org_index_percent">%1$d%%</string>
+    <string name="org_index_running">Indexando</string>
     <string name="org_index_view">Ver ›</string>
     <string name="org_index_continue">Reanudar escaneo ›</string>
     <string name="org_tools_title">Hazlo tú mismo</string>

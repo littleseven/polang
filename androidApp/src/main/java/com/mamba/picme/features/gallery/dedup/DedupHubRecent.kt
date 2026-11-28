@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,9 +41,6 @@ import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 /** 状态圆点边长。 */
 private val STATUS_DOT_SIZE = 8.dp
 
-/** 已取消任务的状态圆点色（中性灰）。 */
-private val CANCELLED_DOT_COLOR = Color(0xFF7F7F7F)
-
 /**
  * 最近（整理首页 v3）：最多 3 行整理相关任务（进行中优先），点击进任务中心。
  * 无整理类任务时整个区块不渲染。M2 接入 CLEANUP_EXECUTE 任务后无需改本区块。
@@ -52,7 +50,7 @@ internal fun RecentOrganizeTasksSection(onOpenTaskCenter: () -> Unit, modifier: 
     val context = LocalContext.current
     val app = context.applicationContext as PoLangApplication
     val tasks by app.container.userTaskRegistry.tasks.collectAsState()
-    val recent = OrganizeHubProjections.recentOrganizeTasks(tasks)
+    val recent = remember(tasks) { OrganizeHubProjections.recentOrganizeTasks(tasks) }
     if (recent.isEmpty()) return
     val taskCenterLabel = stringResource(R.string.task_center_title)
     Column(
@@ -119,13 +117,14 @@ private fun RecentTaskRow(task: UserTask, onClick: () -> Unit) {
     }
 }
 
-/** 状态圆点色：进行中绿、暂停琥珀、失败红、完成蓝，取消灰。 */
+/** 状态圆点色：进行中绿、暂停琥珀、失败红、完成蓝；取消 = 中性（onSurface × CHEVRON_ALPHA，随主题走）。 */
+@Composable
 private fun taskDotColor(status: UserTaskStatus): Color = when (status) {
     UserTaskStatus.PENDING, UserTaskStatus.RUNNING -> StatusColor.success
     UserTaskStatus.PAUSED -> StatusColor.warningAmber
     UserTaskStatus.FAILED -> StatusColor.error
     UserTaskStatus.COMPLETED -> StatusColor.info
-    UserTaskStatus.CANCELLED -> CANCELLED_DOT_COLOR
+    UserTaskStatus.CANCELLED -> MaterialTheme.colorScheme.onSurface.copy(alpha = OrganizeHubTokens.CHEVRON_ALPHA)
 }
 
 @StringRes
