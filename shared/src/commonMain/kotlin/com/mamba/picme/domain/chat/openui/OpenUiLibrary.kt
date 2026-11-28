@@ -362,7 +362,7 @@ object OpenUiLibrary {
                 ),
             ),
         ),
-        // 任务卡 OpenUI 化（2026-11-02）：通用进度条——4dp 轨道 + primary 填充，
+        // 任务卡 OpenUI 化（2026-11-02）：通用进度条——6dp 圆角轨道（v14 卡精致化起，原 4dp）+ primary 填充，
         // value 0-100（渲染期 clamp）；LLM 卡与端侧合成卡共用
         OpenUiComponent(
             "Progress",
@@ -1483,8 +1483,9 @@ object OpenUiLibrary {
 
         // ── 经典组合版式批次（2026-10-31，spec《2026-10-31-openui-classic-layouts-design》）：
         // 原语之上的固化经典构图——LLM 一行调用即得正确版式，不再依赖原语拼装纪律 ──
-        // StatRow：经典统计行（stat tile 黄金构图组件化）——2~4 项等分，每项 DISPLAY 大数字
-        // + CAPTION 弱色标签居中（渲染期 take(6) 护栏）
+        // StatRow：经典统计行（stat tile 黄金构图组件化）——2~4 项等分，每项 28sp 粗体等宽数字
+        // + 格间细分隔线 + 13sp 次级色标签居中（v14 卡精致化起，原 DISPLAY 32sp 大数字 + CAPTION 弱色标签）；
+        // 渲染期 take(渲染侧 MAX_CONTENT_ITEMS) 护栏
         OpenUiComponent(
             "StatRow",
             listOf(
