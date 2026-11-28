@@ -1926,7 +1926,6 @@ import com.mamba.picme.domain.organize.IndexReadiness
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.tag.scan.LibraryCompletion
 import com.mamba.picme.domain.tag.scan.TagScanOrchestrator
-import com.mamba.picme.domain.tag.scan.percentRounded
 
 private const val TAG = "PoLang:OrganizeHub"
 
@@ -2061,6 +2060,69 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 ```
 
 ```kotlin
+package com.mamba.picme.domain.swipe
+
+import com.mamba.picme.domain.organize.OrganizeItem
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.util.Calendar
+
+class SwipeMonthsTest {
+
+    private fun msOf(year: Int, month: Int, day: Int): Long =
+        Calendar.getInstance().apply {
+            clear(); set(year, month - 1, day)
+        }.timeInMillis
+
+    /** [uri] 为短名，拼成真实 content uri（封面断言用）。 */
+    private fun item(uri: String, captureDate: Long, isVideo: Boolean = false) = OrganizeItem(
+        uri = "content://media/external/$uri",
+        isVideo = isVideo,
+        captureDate = captureDate,
+        sizeBytes = 1_000_000L,
+        relativePath = null,
+        ocrText = null,
+        pixelArea = null,
+        labels = null,
+        hasFace = false,
+        aestheticScore = null,
+        faceQualityScore = null,
+    )
+
+    @Test
+    fun `availableMonths groups by local month, photos only, newest first`() {
+        val items = listOf(
+            item("a", msOf(2026, 11, 3)),
+            item("b", msOf(2026, 11, 18)),
+            item("c", msOf(2026, 9, 1)),
+            item("d", msOf(2025, 12, 31)),
+            item("v", msOf(2026, 11, 5), isVideo = true), // 视频不计
+        )
+        val months = SwipeMonths.availableMonths(items)
+        assertEquals(
+            listOf(
+                SwipeMonth(2026, 11, 2, coverUri = "content://media/external/b"),
+                SwipeMonth(2026, 9, 1, coverUri = "content://media/external/c"),
+                SwipeMonth(2025, 12, 1, coverUri = "content://media/external/d"),
+            ),
+            months,
+        )
+    }
+
+    @Test
+    fun `rangeOf december rolls into january of next year`() {
+        val (start, end) = SwipeMonths.rangeOf(2025, 12)
+        assertEquals(msOf(2025, 12, 1), start)
+        assertEquals(msOf(2026, 1, 1), end)
+    }
+
+    @Test
+    fun `rangeContaining returns the month of the given instant`() {
+        val (start, end) = SwipeMonths.rangeContaining(msOf(2026, 11, 19))
+        assertEquals(msOf(2026, 11, 1), start)
+        assertEquals(msOf(2026, 12, 1), end)
+    }
+
     @Test
     fun `month cover is the newest photo of that month, videos never win`() {
         val items = listOf(
@@ -2070,6 +2132,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         )
         assertEquals("content://media/external/newer", SwipeMonths.availableMonths(items).single().coverUri)
     }
+}
 ```
 
 - [ ] **Step 2: 跑测试确认失败**
@@ -2095,6 +2158,24 @@ data class SwipeMonth(
 ```
 
 ```kotlin
+package com.mamba.picme.domain.swipe
+
+import com.mamba.picme.domain.organize.OrganizeItem
+import java.util.Calendar
+
+/**
+ * 月份桶（captureDate 本地时区聚合；month 取 1..12），供 hub「按月回顾」入口与建队过滤。
+ * [coverUri] = 该月最新一张照片，供整理首页瓷贴封面。
+ */
+data class SwipeMonth(
+    val year: Int,
+    val month: Int,
+    val count: Int,
+    val coverUri: String? = null,
+)
+
+object SwipeMonths {
+
     /** 可用月份（与建队同口径只统计非视频媒体），新→旧；封面 = 该月拍摄日期最新的一张（同日按 uri 定序）。 */
     fun availableMonths(items: List<OrganizeItem>): List<SwipeMonth> {
         val cal = Calendar.getInstance()
@@ -2117,6 +2198,26 @@ data class SwipeMonth(
             .sortedWith(compareByDescending<SwipeMonth> { month -> month.year }
                 .thenByDescending { month -> month.month })
     }
+
+    /** 月份起点毫秒（本地时区，含）。 */
+    fun startMsOf(year: Int, month: Int): Long =
+        Calendar.getInstance().apply {
+            clear(); set(year, month - 1, 1)
+        }.timeInMillis
+
+    /** 月份区间 [start, end)（本地时区，12 月跨年 rollover）。 */
+    fun rangeOf(year: Int, month: Int): Pair<Long, Long> {
+        val start = startMsOf(year, month)
+        val end = if (month == 12) startMsOf(year + 1, 1) else startMsOf(year, month + 1)
+        return start to end
+    }
+
+    /** 包含指定时刻的月份区间。 */
+    fun rangeContaining(ms: Long): Pair<Long, Long> {
+        val cal = Calendar.getInstance().apply { timeInMillis = ms }
+        return rangeOf(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+    }
+}
 ```
 
 - [ ] **Step 4: 跑测试确认通过**
@@ -2301,9 +2402,12 @@ private fun tileSubtitle(tile: OrganizeTile): String = when (tile) {
         )
     }
 
-    // 副文 = 其余类目名串联（类目名取既有资源，不新增文案）
+    // 副文 = 其余类目名串联（类目名取既有资源，不新增文案）。
+    // 类目名先在 map（inline lambda）里解析再 join：joinToString 的 transform 是 crossinline，
+    // 不是 @Composable 上下文，编译器拒绝在其中调用 stringResource
     OrganizeTile.More -> OrganizeHubProjections.MORE_TILE_CATEGORIES
-        .joinToString(" · ") { category -> stringResource(organizeCategoryLabelRes(category)) }
+        .map { category -> stringResource(organizeCategoryLabelRes(category)) }
+        .joinToString(" · ")
 }
 
 /**
