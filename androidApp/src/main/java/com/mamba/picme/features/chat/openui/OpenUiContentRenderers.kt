@@ -274,7 +274,7 @@ private fun contentActions(prop: OpenUiValue?): List<OpenUiAction> = openUiActio
  * LLM 按黄金示例常只传 actionLabel 不传 action，若原样渲染则按钮呈可点态却无动作。
  * actionLabel 在场且 action 缺省时，合成 @ToAssistant("actionLabel：title")——点击即以
  * 用户消息上行，让 LLM 展开完整分组；显式 action 永远优先（OpenUiLabeledActionTest 钉住）。
- * 适用 CardHeader 尾部动作 / ListBlock 行 / ListItem 行（2026-11-01 review Y6 扩展）。
+ * 适用 CardHeader 尾部动作 / ListBlock 行 / ListItem 行（2026-11-01 review Y6 扩展）/ FollowupBar 选项行（2026-11-28）。
  */
 internal fun labeledActionsOrDefault(
     actionLabel: String?,
@@ -1466,7 +1466,8 @@ private fun OpenUiContentButtons(
 /**
  * FollowupBar：追问选项条（2026-11-28 重设计，spec §2）——竖排全宽列表行，
  * 左标签（fill 单行 ellipsis）右 chevron（渲染层内置，LLM DSL 不写）；
- * surfaceVariant 底 r12；项数上限沿用 MAX_CONTENT_ITEMS（validator 已拦 >3）。
+ * surfaceVariant 底 r12；项数上限沿用 MAX_CONTENT_ITEMS（validator 常规路径拦 >3；
+ * items = $ref 语句引用路径区间内无内联子项、静态不可判，本 take 是该漏判路径的端侧唯一上界）。
  * 子 Button 只消费 label + action；action 缺省时合成 @ToAssistant(label)
  * （CardHeader/ListBlock/ListItem 同兜底，review Y6 口径），行恒可点。pressed 反馈用默认 ripple。
  */
@@ -1494,7 +1495,7 @@ private fun OpenUiContentFollowupBar(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { onAction(actions) }
+                    .clickable(role = Role.Button) { onAction(actions) }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
