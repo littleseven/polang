@@ -16,6 +16,12 @@ import com.mamba.picme.agent.core.platform.logging.Logger
  *   未转义半角引号，端侧严格词法在首个内引号处闭合字面量、回复只剩开头——按语法上下文
  *   恢复字面量边界后转义（[OpenUiStringRepair]，无损）；ensureValidProgram / ProgramGuard
  *   两条终结通路共用本漏斗，落库文本即矫正后文本。
+ * - N7 追问条出卡（2026-11-29 卡精致化 v14，spec §7）：Card 直接子级出现 FollowupBar →
+ *   根语句层机械上提：根自身是 Card → 整句包成 Column([Card([...其余子级]), FollowupBar([...])])；
+ *   根已是 Column → 追问条插到该 Card 闭括号之后（多卡各提各的、顺序不变）；根是其它
+ *   容器 → 整句值包一层 Column 再落追问条。只看根语句值的直接子级 Card，更深层的 Card 不动；
+ *   追问条原文逐字保留、只带走一个分隔逗号。排在 N1–N4 之后（N3 解包会把 Card 提升为根的
+ *   直接子级），上提改了树形后 N1–N4 再过一遍到不动点。
  * 自底向上重写（span 锚定原文，非调用区文本原样保留）；幂等。扫描失败/任何意外
  * 原文返回（runCatching 安全网：挂生产发射路径，宁可放过不可崩）。
  *
@@ -24,16 +30,27 @@ import com.mamba.picme.agent.core.platform.logging.Logger
  * 原文——唯一子自带命名实参的容器不解包（多一层壳无害），且裸判定只认命名实参，
  * 位置实参（如 spacing 枚举）随解包丢弃属规格内行为；行注释属死输入域——客户端
  * lexer 不支持注释，注释程序本就整卡致命降级、与矫正器无关（可忽略），其活变体
- * args 尾随逗号已由分离符归一吸收（见 appendNamedArg）。
+ * args 尾随逗号已由分离符归一吸收（见 appendNamedArg）。N7 两个保守口径：上提后卡内
+ * 不剩任何内容件（只剩追问条 / Spacer 等留白件）不动——空卡比追问条在卡内更糟，存量
+ * 渲染本就合法；追问条不是裸数组元素（命名实参值 / 对象字段）时所在 Card 整体不动。
  */
 object OpenUiLayoutNormalizer {
 
-    /** 规则开关（spec §2.3：误伤止血——把规则名（"N1"~"N6"）加进集合即关该条，不改代码）。 */
+    /** 规则开关（spec §2.3：误伤止血——把规则名（"N1"~"N7"）加进集合即关该条，不改代码）。 */
     internal val DISABLED_RULES: Set<String> = emptySet()
 
     private val UNWRAP_CONTAINERS = setOf("Row", "Column", "Grid", "Box", "Stack")
     private val VERTICAL_FLOW_PARENTS = setOf("Column", "Card")
     private val SPACER_RANK = mapOf("xs" to 0, "s" to 1, "m" to 2, "l" to 3, "xl" to 4, "2xl" to 5)
+
+    /** 留白件（同 OpenUiLayoutValidator.INERT_PIECES）——N7：上提后卡内只剩这些 = 没有内容，不动。 */
+    private val INERT_PIECES = setOf("Spacer", "Divider", "Separator")
+
+    /** N7 与 N1–N4 交替到不动点的轮数上限（实际 2 轮必静止；留余量防病态输入空转）。 */
+    private const val MAX_LIFT_PASSES = 3
+
+    /** N7 的源文本编辑：删除闭区间 [cut]，或在 [offset] 处（该下标字符之前）插入 [text]——二者互斥。 */
+    private data class Edit(val offset: Int, val cut: IntRange?, val text: String)
 
     /** 纵向流降档表（2026-11-01 间距词汇统一批次改为显式映射）：xs→s、xl/2xl→l。 */
     private val DOWNGRADE_VERTICAL = mapOf("xs" to "s", "xl" to "l", "2xl" to "l")
@@ -72,10 +89,134 @@ object OpenUiLayoutNormalizer {
     }
 
     private fun normalizeInternal(program: String): String {
+        var current = renderRoots(program)
+        if ("N7" in DISABLED_RULES) return current
+        // N7 排在 N1–N4 之后：N3 解包会把 Card 提升为根的直接子级（N7 的作用域），N7 须看改写后
+        // 的树形；上提改了树形后 N1–N4 再过一遍——追问条出卡会让卡内原本被它隔开的两个 Spacer
+        // 变连续（N2 合并条件），不补则二次 normalize 仍会改写（幂等反例）。二者交替到不动点：
+        // 单次 normalize 的输出即终态。无卡内追问条的程序首轮即不动，N1–N6 行为不变。
+        repeat(MAX_LIFT_PASSES) {
+            val lifted = liftFollowupBars(current)
+            if (lifted == current) return current
+            current = renderRoots(lifted)
+        }
+        return current
+    }
+
+    /** N1–N4：自底向上重写各根语句（span 锚定原文，非调用区文本原样保留）。 */
+    private fun renderRoots(program: String): String {
         val roots = OpenUiCallTree.parse(program) ?: return program
         var result = program
         roots.sortedByDescending { root -> root.spanStart }.forEach { root ->
             result = result.replaceRange(root.spanStart, root.spanEnd, renderNode(root, program, null))
+        }
+        return result
+    }
+
+    /**
+     * N7：Card 直接子级 FollowupBar 上提。作用域 = 每条根语句值（[OpenUiCallTree.parse]
+     * 顶层调用）的直接子级 Card：根自身是 Card，或根容器的直接子级里有 Card；更深层的
+     * Card 不动。按源文本 span 改写：每条追问条原文连同恰好一个分隔逗号从 Card 参数里
+     * 切出；根已是 Column → 插到该 Card 闭括号之后，否则整句值包一层 Column([...])。
+     * 只动受影响的语句，其余字符逐字保留；扫描失败 → 原文。
+     */
+    private fun liftFollowupBars(program: String): String {
+        val roots = OpenUiCallTree.parse(program) ?: return program
+        val cuts = mutableListOf<IntRange>()
+        val inserts = mutableListOf<Edit>()
+        roots.forEach { root ->
+            val cards = if (root.name == "Card") {
+                listOf(root)
+            } else {
+                OpenUiCallTree.componentChildren(root).filter { child -> child.name == "Card" }
+            }
+            val wrapBars = mutableListOf<String>()
+            cards.forEach { card ->
+                val bars = OpenUiCallTree.componentChildren(card).filter { child -> child.name == "FollowupBar" }
+                // 上提后卡内须剩内容件：只剩追问条 / 留白件的空卡比追问条在卡内更糟——不动
+                if (bars.isEmpty() || !keepsContentAfterLift(card)) return@forEach
+                val claimedCommas = mutableSetOf<Int>()
+                val spans = bars.map { bar -> followupBarCutSpan(bar, card, program, claimedCommas) }
+                if (spans.any { span -> span == null }) return@forEach
+                cuts += spans.filterNotNull()
+                val lifted = bars.joinToString(", ") { bar -> program.substring(bar.spanStart, bar.spanEnd) }
+                if (root.name == "Column") {
+                    inserts += Edit(card.spanEnd, null, ", $lifted")
+                } else {
+                    wrapBars += lifted
+                }
+            }
+            if (wrapBars.isNotEmpty()) {
+                inserts += Edit(root.spanStart, null, "Column([")
+                inserts += Edit(root.spanEnd, null, ", ${wrapBars.joinToString(", ")}])")
+            }
+        }
+        if (cuts.isEmpty()) return program
+        return applyEdits(program, cuts, inserts)
+    }
+
+    /** 上提后卡内是否仍有内容件（非追问条、非留白件的组件子项）。 */
+    private fun keepsContentAfterLift(card: OpenUiCallTree.CallNode): Boolean =
+        OpenUiCallTree.componentChildren(card).any { child ->
+            child.name != "FollowupBar" && child.name !in INERT_PIECES
+        }
+
+    /**
+     * 追问条连同恰好一个分隔逗号的删除区间（闭区间）；[claimedCommas] 记本卡已被吃掉的
+     * 逗号下标——居首的追问条吃其后逗号，紧邻的下一条本该吃前导逗号（同一个）便改吃其后
+     * 逗号，否则下一子级前会残留前导逗号。居中/居末吃前导逗号（卡内不留尾随分隔符）；
+     * 居首连同 `[` 后空白一起吃。吃其后逗号时连同其后**行内**空白（换行缩进留给下一子级，
+     * 多行卡保持原有行结构）。前后都不是裸数组元素的分隔形态（命名实参值 / 对象字段 /
+     * 残缺程序）→ null，所在 Card 整体不动。
+     */
+    private fun followupBarCutSpan(
+        bar: OpenUiCallTree.CallNode,
+        card: OpenUiCallTree.CallNode,
+        program: String,
+        claimedCommas: MutableSet<Int>,
+    ): IntRange? {
+        var prev = bar.spanStart - 1
+        while (prev >= card.argsStart && program[prev].isWhitespace()) prev--
+        if (prev < card.argsStart) return null
+        val afterComma = program[prev] == ','
+        if (!afterComma && program[prev] != '[') return null
+        if (afterComma && prev !in claimedCommas) {
+            claimedCommas += prev
+            return prev..(bar.spanEnd - 1)
+        }
+        var next = bar.spanEnd
+        while (next < card.argsEnd && program[next].isWhitespace()) next++
+        if (next >= card.argsEnd || program[next] != ',') return null
+        claimedCommas += next
+        var end = next + 1
+        while (end < card.argsEnd && (program[end] == ' ' || program[end] == '\t')) end++
+        return (prev + 1)..(end - 1)
+    }
+
+    /**
+     * 按区间改写原文：删除区间先合并（相邻追问条各自吃其后逗号时区间首尾相接甚至重叠），
+     * 再与插入点一起自后向前施加——偏移不位移；同一偏移先删后插（[Edit] 列表里删除项
+     * 排在前面，sortedByDescending 稳定排序保证这一序）。
+     */
+    private fun applyEdits(program: String, cuts: List<IntRange>, inserts: List<Edit>): String {
+        val merged = mutableListOf<IntRange>()
+        cuts.sortedBy { span -> span.first }.forEach { span ->
+            val last = merged.lastOrNull()
+            if (last != null && span.first <= last.last + 1) {
+                merged[merged.lastIndex] = last.first..maxOf(last.last, span.last)
+            } else {
+                merged += span
+            }
+        }
+        val edits = merged.map { span -> Edit(span.first, span, "") } + inserts
+        var result = program
+        edits.sortedByDescending { edit -> edit.offset }.forEach { edit ->
+            val cut = edit.cut
+            result = if (cut != null) {
+                result.replaceRange(cut.first, cut.last + 1, "")
+            } else {
+                result.replaceRange(edit.offset, edit.offset, edit.text)
+            }
         }
         return result
     }
