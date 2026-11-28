@@ -401,7 +401,7 @@ class CleanupSuggestionsTest {
             ),
             result.rows.map { row -> row.kind },
         )
-        assertEquals(20L + 30L + 10L + 7L, result.totalBytes)
+        assertEquals(20L + 20L + 10L + 7L, result.totalBytes)
     }
 
     @Test
