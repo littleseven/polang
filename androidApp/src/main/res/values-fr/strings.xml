@@ -507,6 +507,7 @@
     <string name="org_sources_title">Sources</string>
     <string name="org_source_detail_title">Médias de %1$s</string>
     <string name="org_section_all_media">Tous les médias (%1$d)</string>
+    <!-- 整理首页 v3（spec 2026-11-28-organize-home-redesign） -->
     <string name="org_cleanup_safe_label">À supprimer sans risque</string>
     <string name="org_cleanup_trust">Doublons uniquement · restaurable pendant 30 jours</string>
     <string name="org_cleanup_empty">Rien à supprimer sans risque pour l\'instant</string>
