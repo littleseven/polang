@@ -934,12 +934,13 @@ class OrganizeHubProjectionsTest {
         )
         val tiles = OrganizeHubProjections.organizeTilesOf(
             board = board,
+            quickTidyCover = "newest",
             monthReviewCover = "cover",
             hasMonths = true,
         )
         assertEquals(
             listOf(
-                OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "cover"),
+                OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "newest"),
                 OrganizeTile.Action(OrganizeTileAction.MONTH_REVIEW, "cover"),
                 OrganizeTile.Category(duplicates),
                 OrganizeTile.Category(screen),
@@ -961,6 +962,7 @@ class OrganizeHubProjectionsTest {
         )
         val tiles = OrganizeHubProjections.organizeTilesOf(
             board = board,
+            quickTidyCover = null,
             monthReviewCover = null,
             hasMonths = false,
         )
@@ -969,6 +971,44 @@ class OrganizeHubProjectionsTest {
             tiles,
         )
     }
+
+    @Test
+    fun `newest photo uri picks the latest capture date, ties by smallest uri, photos only`() {
+        val items = listOf(
+            item("older", captureDate = 100L),
+            item("tie-b", captureDate = 300L),
+            item("tie-a", captureDate = 300L),
+            // 视频即使最新也不当封面；未知时间不参与
+            item("video", captureDate = 400L, isVideo = true),
+            item("undated", captureDate = 0L),
+        )
+        assertEquals("content://media/external/tie-a", OrganizeHubProjections.newestPhotoUri(items))
+    }
+
+    @Test
+    fun `newest photo uri is null without photo candidates`() {
+        assertNull(OrganizeHubProjections.newestPhotoUri(emptyList()))
+        assertNull(OrganizeHubProjections.newestPhotoUri(listOf(item("video", captureDate = 10L, isVideo = true))))
+        assertNull(OrganizeHubProjections.newestPhotoUri(listOf(item("undated", captureDate = 0L))))
+    }
+
+    private fun item(
+        name: String,
+        captureDate: Long,
+        isVideo: Boolean = false,
+    ): OrganizeItem = OrganizeItem(
+        uri = "content://media/external/$name",
+        isVideo = isVideo,
+        captureDate = captureDate,
+        sizeBytes = 1_000L,
+        relativePath = null,
+        ocrText = null,
+        pixelArea = null,
+        labels = null,
+        hasFace = false,
+        aestheticScore = null,
+        faceQualityScore = null,
+    )
 
     private fun card(
         category: OrganizeCategory,
@@ -1099,17 +1139,31 @@ object OrganizeHubProjections {
     }
 
     /**
+     * 最新一张照片的 uri（「滑动整理」封面；真正的队列头需整套分类，P1 不做）。
+     * 只看照片且 [OrganizeItem.captureDate] > 0；拍摄时间相同按 uri 字典序最小者；无候选 → null。
+     */
+    fun newestPhotoUri(items: List<OrganizeItem>): String? = items
+        .asSequence()
+        .filter { item -> !item.isVideo && item.captureDate > 0L }
+        .minWithOrNull(
+            compareByDescending<OrganizeItem> { item -> item.captureDate }
+                .thenBy { item -> item.uri },
+        )
+        ?.uri
+
+    /**
      * 瓷贴清单：滑动整理 → 按月回顾（[hasMonths] 为真才有）→ 固定三类目 → 更多类目。
      * 类目零命中且信号 READY 不出格；NEEDS_SCAN 保留（引导去扫描）。
-     * [monthReviewCover] = 最近可回顾月份的封面 uri，同时充当「滑动整理」封面。
+     * [quickTidyCover] = 滑动整理封面（[newestPhotoUri]）；[monthReviewCover] = 最近可回顾月份的封面 uri。
      */
     fun organizeTilesOf(
         board: OrganizeBoard,
+        quickTidyCover: String?,
         monthReviewCover: String?,
         hasMonths: Boolean,
     ): List<OrganizeTile> {
         val tiles = mutableListOf<OrganizeTile>(
-            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, monthReviewCover),
+            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, quickTidyCover),
         )
         if (hasMonths) {
             tiles += OrganizeTile.Action(OrganizeTileAction.MONTH_REVIEW, monthReviewCover)
@@ -1202,6 +1256,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <string name="org_kind_photo">Photos</string>
     <string name="org_kind_video">Videos</string>
     <string name="org_recent_title">Recent</string>
+    <string name="org_recent_all">Recent ›</string>
 ```
 
 - [ ] **Step 2: 简体中文 `values-zh-rCN/strings.xml`**
@@ -1245,6 +1300,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <string name="org_kind_photo">照片</string>
     <string name="org_kind_video">视频</string>
     <string name="org_recent_title">最近</string>
+    <string name="org_recent_all">最近 ›</string>
 ```
 
 - [ ] **Step 3: 繁体中文 `values-zh-rTW/strings.xml`（同样的键，顺序一致）**
@@ -1287,6 +1343,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <string name="org_kind_photo">照片</string>
     <string name="org_kind_video">影片</string>
     <string name="org_recent_title">最近</string>
+    <string name="org_recent_all">最近 ›</string>
 ```
 
 - [ ] **Step 4: 西班牙语 `values-es/strings.xml`**
@@ -1333,6 +1390,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <string name="org_kind_photo">Fotos</string>
     <string name="org_kind_video">Vídeos</string>
     <string name="org_recent_title">Reciente</string>
+    <string name="org_recent_all">Reciente ›</string>
 ```
 
 - [ ] **Step 5: 法语 `values-fr/strings.xml`（撇号必须写成 `\'`）**
@@ -1379,6 +1437,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <string name="org_kind_photo">Photos</string>
     <string name="org_kind_video">Vidéos</string>
     <string name="org_recent_title">Récent</string>
+    <string name="org_recent_all">Récent ›</string>
 ```
 
 - [ ] **Step 6: 验证资源可编译、五文件键一致**
@@ -1449,6 +1508,9 @@ object OrganizeHubTokens {
 
     /** 卡片圆角。 */
     val cardCorner = 16.dp
+
+    /** 卡片内边距（Hero / 空间卡等自带内边距的卡；与 [cardCorner] 数值相同但语义独立，勿互相顶替）。 */
+    val cardPadding = 16.dp
 }
 
 /**
@@ -1514,12 +1576,21 @@ import com.mamba.picme.features.gallery.organize.organizeTrackColor
 internal fun organizeCaptionStyle(): TextStyle =
     MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp)
 
-/** 区块头：标题（17sp SemiBold）+ 可选右侧动作文字（13sp primary）。 */
+/** 列表项标题字阶（瓷贴标题、清理建议行标题）：titleMedium 15sp SemiBold。 */
+@Composable
+internal fun organizeItemTitleStyle(): TextStyle =
+    MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+
+/**
+ * 区块头：标题（17sp SemiBold）+ 可选 [trailing] 插槽（标题右侧、动作文字之前的非点击内容，
+ * 如空间卡「已用 X」说明）+ 可选右侧动作文字（13sp primary）。
+ */
 @Composable
 internal fun OrganizeHubSectionHeader(
     title: String,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1530,6 +1601,7 @@ internal fun OrganizeHubSectionHeader(
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.weight(1f),
         )
+        trailing?.invoke()
         if (actionLabel != null && onAction != null) {
             Text(
                 text = actionLabel,
@@ -1663,9 +1735,12 @@ private val HERO_NUMBER_SIZE = 36.sp
 /** 拼贴最多取几张建议代表图。 */
 private const val COLLAGE_SIZE = 3
 
-/** 拼贴画布尺寸（宽 × 高）与单图外框尺寸（外框 68 = 图 64 + 两侧各 2dp 描边）。 */
-private val COLLAGE_WIDTH = 104.dp
-private val COLLAGE_HEIGHT = 76.dp
+/**
+ * 拼贴画布尺寸（宽 × 高）与单图外框尺寸（外框 68 = 图 64 + 两侧各 2dp 描边）。
+ * 画布 = 最后槽位偏移 + 外框：宽 108 = 40 + 68，高 78 = 10 + 68——再小后帧就溢进卡内边距。
+ */
+private val COLLAGE_WIDTH = 108.dp
+private val COLLAGE_HEIGHT = 78.dp
 private val COLLAGE_FRAME_SIZE = 68.dp
 
 /** 拼贴各槽位相对画布左上角的偏移：后 / 中 / 前。 */
@@ -1677,7 +1752,7 @@ private val COLLAGE_OFFSETS = listOf(40.dp to 10.dp, 20.dp to 5.dp, 0.dp to 0.dp
  */
 @Composable
 internal fun OrganizeHubHero(suggestions: CleanupSuggestions) {
-    OrganizeHubCard(contentPadding = OrganizeHubTokens.cardCorner) {
+    OrganizeHubCard(contentPadding = OrganizeHubTokens.cardPadding) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1796,10 +1871,7 @@ private fun SuggestionRow(suggestion: CleanupSuggestion, onClick: () -> Unit) {
         ) {
             Text(
                 text = stringResource(suggestionTitleRes(suggestion.kind)),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = organizeItemTitleStyle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1898,12 +1970,15 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 ```kotlin
 package com.mamba.picme.features.gallery.dedup
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1922,7 +1997,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mamba.picme.PoLangApplication
 import com.mamba.picme.R
 import com.mamba.picme.core.common.Logger
@@ -1932,6 +2006,7 @@ import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.tag.scan.LibraryCompletion
 import com.mamba.picme.domain.tag.scan.TagScanOrchestrator
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
+import kotlinx.coroutines.CancellationException
 
 private const val TAG = "PoLang:OrganizeHub"
 
@@ -1939,100 +2014,134 @@ private const val TAG = "PoLang:OrganizeHub"
 private val STRIP_CORNER = 12.dp
 private val STRIP_PADDING_H = 14.dp
 private val STRIP_PADDING_V = 12.dp
-private val STRIP_PERCENT_SIZE = 13.sp
 private val STRIP_LABEL_GAP = 4.dp
 
+/** 标签行（标签 + 百分比）至多占状态带内容宽度的比例：长语言 + 大字号下进度轨不会被挤到 0。 */
+private const val LABEL_MAX_WIDTH_FRACTION = 0.5f
+
 /**
- * 索引就绪度状态带（整理首页 v3）：与扫描 Tab 成果面板的环同一总进度。
- * 进行中 →「索引中 X%」+「查看」；未完成且空闲 →「索引就绪 X%」+「继续扫描」；
- * 索引完成或库为空不渲染。点击切到扫描 Tab（[onOpenScan]）。
+ * 最近一次非空 Service 完成度的记忆容器。普通容器而非 State：只在 composition 内读写，写入不触发重组。
+ */
+private class ServiceCompletionMemory {
+    var last: LibraryCompletion? = null
+}
+
+/**
+ * 索引就绪度数据获取（与渲染分离）：
+ * - Service 流有值（扫描会话活跃）→ 直接用；无值 → 本地按同公式读库（同扫描页口径，仅传输不同），
+ *   只在进页与扫描起止时取一次，不轮询。Service 接管期间作废旧的本地读数（那是扫描前口径）。
+ * - 扫描结束 Service 流落回 null 的瞬间本地读数尚未到达：先顶上最近一次 Service 值——
+ *   状态带不闪没，也不闪回扫描前的旧百分比；本地读数到了再切换。
+ * - 读库的取消异常照常上抛（不吞），真实失败记日志并按「不渲染」降级。
  */
 @Composable
-internal fun IndexReadinessStrip(onOpenScan: () -> Unit) {
+private fun rememberIndexReadiness(): IndexReadiness? {
     val context = LocalContext.current
     val app = context.applicationContext as PoLangApplication
     val libraryCompletion by app.container.tagGenerationLibraryCompletion.collectAsState()
     val isScanning by app.container.tagGenerationIsScanning.collectAsState()
-    var localCompletion by remember { mutableStateOf<LibraryCompletion?>(null) }
     val hasServiceCompletion = libraryCompletion != null
-    // 无活跃会话时 Service 流为 null：本地同公式构造（同扫描页口径，仅传输不同）。
-    // 只在进页与扫描起止时取一次，不做轮询。
+    var localCompletion by remember { mutableStateOf<LibraryCompletion?>(null) }
     LaunchedEffect(hasServiceCompletion, isScanning) {
-        if (!hasServiceCompletion) {
-            localCompletion = runCatching {
-                TagScanOrchestrator.getDbStats(AppDatabase.getDatabase(context))
-            }.fold(
-                onSuccess = { stats ->
-                    LibraryCompletion(
-                        totalPhotos = stats.photoCount,
-                        remainingPass1 = stats.remainingForPass1,
-                        remainingPass3 = stats.remainingForPass3,
-                    )
-                },
-                onFailure = { error ->
-                    Logger.w(TAG, "index readiness stats failed", error)
-                    null
-                },
-            )
-        }
+        localCompletion = if (hasServiceCompletion) null else readLocalCompletion(context)
     }
-    val completion = libraryCompletion ?: localCompletion
-    val readiness = completion?.let { value ->
+    val serviceMemory = remember { ServiceCompletionMemory() }
+    if (libraryCompletion != null) {
+        serviceMemory.last = libraryCompletion
+    }
+    val completion = libraryCompletion ?: localCompletion ?: serviceMemory.last
+    return completion?.let { value ->
         OrganizeHubProjections.indexReadinessOf(
             percent = value.percentRounded(),
             scanning = isScanning,
             totalPhotos = value.totalPhotos,
         )
     }
-    if (readiness == null) return
+}
 
+/** 本地读库构造完成度；取消异常上抛，真实失败记日志返回 null。 */
+private suspend fun readLocalCompletion(context: Context): LibraryCompletion? = try {
+    val stats = TagScanOrchestrator.getDbStats(AppDatabase.getDatabase(context))
+    LibraryCompletion(
+        totalPhotos = stats.photoCount,
+        remainingPass1 = stats.remainingForPass1,
+        remainingPass3 = stats.remainingForPass3,
+    )
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Logger.w(TAG, "index readiness stats failed", e)
+    null
+}
+
+/** 标签行：标签（13sp 次级）+ 百分比（13sp SemiBold primary；spec §5.4 不烘进标签文案）。 */
+@Composable
+private fun IndexStripLabel(readiness: IndexReadiness, modifier: Modifier = Modifier) {
     Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP),
+    ) {
+        Text(
+            text = stringResource(
+                if (readiness is IndexReadiness.Running) {
+                    R.string.org_index_running
+                } else {
+                    R.string.org_index_ready
+                },
+            ),
+            style = organizeCaptionStyle(),
+            color = organizeSecondaryText(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = stringResource(R.string.org_index_percent, readiness.percent),
+            style = organizeCaptionStyle().copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/**
+ * 索引就绪度状态带（整理首页 v3）：进行中 →「索引中 X%」+「查看」；未完成且空闲 →「索引就绪 X%」+「继续扫描」；
+ * 索引完成或库为空不渲染。点击切到扫描 Tab（[onOpenScan]）。数据获取见 [rememberIndexReadiness]。
+ */
+@Composable
+internal fun IndexReadinessStrip(onOpenScan: () -> Unit) {
+    val readiness = rememberIndexReadiness()
+    if (readiness == null) return
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(STRIP_CORNER))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onOpenScan)
             .padding(horizontal = STRIP_PADDING_H, vertical = STRIP_PADDING_V),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // 标签行按需取宽、至多一半内容宽，进度轨吃掉剩余：不用 weight(fill = false)——
+        // 它把未用的份额空在行尾（fill 的轨道吃不到），默认设置下动作文字就不再贴右缘
+        val labelMaxWidth = maxWidth * LABEL_MAX_WIDTH_FRACTION
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            IndexStripLabel(readiness = readiness, modifier = Modifier.widthIn(max = labelMaxWidth))
+            OrganizeProgressBar(
+                fraction = readiness.percent / OrganizeHubProjections.COMPLETE_PERCENT.toFloat(),
+                modifier = Modifier.weight(1f),
+            )
             Text(
                 text = stringResource(
-                    if (readiness is IndexReadiness.Running) {
-                        R.string.org_index_running
-                    } else {
-                        R.string.org_index_ready
-                    },
+                    if (readiness is IndexReadiness.Running) R.string.org_index_view else R.string.org_index_continue,
                 ),
-                style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE),
-                color = organizeSecondaryText(),
+                style = organizeCaptionStyle().copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // 百分比独立成段（spec §5.4：13sp SemiBold primary），不再烘进标签文案。
-            Text(
-                text = stringResource(R.string.org_index_percent, readiness.percent),
-                style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE, fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
-            )
         }
-        OrganizeProgressBar(
-            fraction = readiness.percent / OrganizeHubProjections.COMPLETE_PERCENT.toFloat(),
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = stringResource(
-                if (readiness is IndexReadiness.Running) R.string.org_index_view else R.string.org_index_continue,
-            ),
-            style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE, fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 ```
@@ -2153,6 +2262,27 @@ class SwipeMonthsTest {
         )
         assertEquals("content://media/external/newer", SwipeMonths.availableMonths(items).single().coverUri)
     }
+
+    @Test
+    fun `cover tie on identical capture date resolves by uri`() {
+        val sameInstant = msOf(2026, 11, 18)
+        val items = listOf(
+            item("tie-b", sameInstant),
+            item("tie-a", sameInstant),
+            item("earlier", msOf(2026, 11, 3)),
+        )
+        // 拍摄时间戳（毫秒）完全相同 → uri 字典序最大者当封面；日期不同仍以日期优先
+        assertEquals("content://media/external/tie-b", SwipeMonths.availableMonths(items).single().coverUri)
+    }
+
+    @Test
+    fun `undated items and empty input yield no months`() {
+        assertEquals(emptyList<SwipeMonth>(), SwipeMonths.availableMonths(emptyList()))
+        assertEquals(
+            emptyList<SwipeMonth>(),
+            SwipeMonths.availableMonths(listOf(item("unknown", 0L), item("negative", -1L))),
+        )
+    }
 }
 ```
 
@@ -2197,7 +2327,10 @@ data class SwipeMonth(
 
 object SwipeMonths {
 
-    /** 可用月份（与建队同口径只统计非视频媒体），新→旧；封面 = 该月拍摄日期最新的一张（同日按 uri 定序）。 */
+    /**
+     * 可用月份（与建队同口径只统计非视频媒体），新→旧；封面 = 该月拍摄时间最新的一张——
+     * 拍摄时间戳（毫秒）完全相同时按 uri 定序（字典序最大者胜），不是按「日」粒度。
+     */
     fun availableMonths(items: List<OrganizeItem>): List<SwipeMonth> {
         val cal = Calendar.getInstance()
         return items
@@ -2279,10 +2412,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mamba.picme.R
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeTile
@@ -2339,10 +2470,7 @@ private fun OrganizeTileView(tile: OrganizeTile, onClick: () -> Unit, modifier: 
         ) {
             Text(
                 text = stringResource(tileTitleRes(tile)),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                style = organizeItemTitleStyle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -2532,7 +2660,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -2561,7 +2688,34 @@ private val STORAGE_BAR_CORNER = 5.dp
 private val LEGEND_DOT_SIZE = 6.dp
 
 /**
- * 空间去哪了（整理首页 v3）：堆叠条（照片 / 视频 / 截图）+ 图例 + 来源 Top3 行 +
+ * 空间卡三段互斥账目（字节非负）：照片（不含截图）/ 视频（不含录屏）/ 截图（含录屏），三段之和 = 已用。
+ * [StorageStory] 的 photoBytes / videoBytes / screenshotBytes 是各自的总账，截图 ⊂ 照片 ∪ 视频，
+ * 直接拿三者堆叠会把截图重复计入。
+ */
+private data class StorageParts(val photo: Long, val video: Long, val screenshot: Long)
+
+/** 堆叠条的一段 / 图例的一项：颜色 + 文案 + 字节。 */
+private data class StorageSegment(val color: Color, val labelRes: Int, val bytes: Long)
+
+/** 从 [StorageStory] 划出互斥三段，各段下限 0（数据异常时不出负权重）。 */
+private fun storagePartsOf(story: StorageStory): StorageParts {
+    val screenshotRecordingBytes = story.screenshotBytes - story.screenshotPhotoBytes
+    return StorageParts(
+        photo = (story.photoBytes - story.screenshotPhotoBytes).coerceAtLeast(0L),
+        video = (story.videoBytes - screenshotRecordingBytes).coerceAtLeast(0L),
+        screenshot = story.screenshotBytes.coerceAtLeast(0L),
+    )
+}
+
+/** 堆叠条与图例共用的三段清单；字节为 0 的段不出。 */
+private fun storageSegmentsOf(parts: StorageParts): List<StorageSegment> = listOf(
+    StorageSegment(OrganizeDataColors.photo, R.string.org_kind_photo, parts.photo),
+    StorageSegment(OrganizeDataColors.video, R.string.org_kind_video, parts.video),
+    StorageSegment(OrganizeDataColors.screenshot, R.string.org_source_screenshots, parts.screenshot),
+).filter { segment -> segment.bytes > 0L }
+
+/**
+ * 空间去哪了（整理首页 v3）：堆叠条（照片 / 视频 / 截图，互斥三段）+ 图例 + 来源 Top3 行 +
  * 「查看全部来源」展开完整来源列表 + 新鲜度脚注。视频只统计不出建议（口径见 StorageStory）。
  * [sourcesExpanded] 由调用方持有（清理建议「聊天转存」行与本卡开关共用同一展开态）。
  */
@@ -2575,28 +2729,28 @@ internal fun OrganizeStorageSection(
     onAnalyzeNow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val segments = storageSegmentsOf(storagePartsOf(story))
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.org_storage_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(R.string.org_storage_used, FormatBytes.format(story.totalBytes)),
-                style = organizeCaptionStyle(),
-                color = organizeSecondaryText(),
-            )
-        }
+        OrganizeHubSectionHeader(
+            title = stringResource(R.string.org_storage_title),
+            trailing = {
+                // 「已用 X」钉在 story 总账（含截图），不随三段互斥口径变
+                Text(
+                    text = stringResource(R.string.org_storage_used, FormatBytes.format(story.totalBytes)),
+                    style = organizeCaptionStyle(),
+                    color = organizeSecondaryText(),
+                )
+            },
+        )
         OrganizeHubCard(
-            contentPadding = OrganizeHubTokens.cardCorner,
+            contentPadding = OrganizeHubTokens.cardPadding,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StorageBar(story)
-            StorageLegend(story)
+            StorageBar(segments)
+            StorageLegend(segments)
             OrganizeHubHairline()
             StorageSources(story = story, onOpenSource = onOpenSource)
             SourcesToggle(story = story, sourcesExpanded = sourcesExpanded, onToggleSources = onToggleSources)
@@ -2616,22 +2770,17 @@ internal fun OrganizeStorageSection(
     }
 }
 
-/** 堆叠条：照片 / 视频 / 截图按字节占比分段（占比为 0 的段不出）。 */
+/** 堆叠条：互斥三段按字节占比分段（占比为 0 的段不在清单里，自然不出）。 */
 @Composable
-private fun StorageBar(story: StorageStory) {
-    val parts = listOf(
-        StorageSegment(OrganizeDataColors.photo, story.photoBytes),
-        StorageSegment(OrganizeDataColors.video, story.videoBytes),
-        StorageSegment(OrganizeDataColors.screenshot, story.screenshotBytes),
-    )
-    val shares = OrganizeHubProjections.sharesOf(parts.map { part -> part.bytes })
+private fun StorageBar(segments: List<StorageSegment>) {
+    val shares = OrganizeHubProjections.sharesOf(segments.map { segment -> segment.bytes })
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(STORAGE_BAR_HEIGHT),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        parts.forEachIndexed { index, part ->
+        segments.forEachIndexed { index, segment ->
             val share = shares.getOrNull(index) ?: 0f
             if (share > 0f) {
                 Box(
@@ -2639,31 +2788,24 @@ private fun StorageBar(story: StorageStory) {
                         .weight(share)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(STORAGE_BAR_CORNER))
-                        .background(part.color),
+                        .background(segment.color),
                 )
             }
         }
     }
 }
 
-/** 堆叠条的一段：颜色 + 字节。 */
-private data class StorageSegment(val color: Color, val bytes: Long)
-
-/** 图例：色点 + 「类别 大小」。 */
+/** 图例：色点 + 「类别 大小」，与堆叠条同一清单。 */
 @Composable
-private fun StorageLegend(story: StorageStory) {
+private fun StorageLegend(segments: List<StorageSegment>) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendItem(color = OrganizeDataColors.photo, labelRes = R.string.org_kind_photo, bytes = story.photoBytes)
-        LegendItem(color = OrganizeDataColors.video, labelRes = R.string.org_kind_video, bytes = story.videoBytes)
-        LegendItem(
-            color = OrganizeDataColors.screenshot,
-            labelRes = R.string.org_source_screenshots,
-            bytes = story.screenshotBytes,
-        )
+        segments.forEach { segment ->
+            LegendItem(color = segment.color, labelRes = segment.labelRes, bytes = segment.bytes)
+        }
     }
 }
 
@@ -2682,6 +2824,8 @@ private fun LegendItem(color: Color, labelRes: Int, bytes: Long) {
         Text(
             text = stringResource(labelRes) + " " + FormatBytes.format(bytes),
             style = organizeCaptionStyle(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -2726,7 +2870,7 @@ private fun SourcesToggle(
     )
 }
 
-/** 来源行：来源名 + 迷你进度条 + 数值（右对齐），整行可点进来源详情页。 */
+/** 来源行：来源名 + 迷你进度条 + 数值（右对齐，定宽单行），整行可点进来源详情页。 */
 @Composable
 private fun SourceBarRow(ledger: SourceLedger, fraction: Float, onClick: () -> Unit) {
     Row(
@@ -2745,6 +2889,9 @@ private fun SourceBarRow(ledger: SourceLedger, fraction: Float, onClick: () -> U
             style = organizeCaptionStyle(),
             color = organizeSecondaryText(),
             maxLines = 1,
+            // 定宽 76dp：超长数值省略号收尾，绝不换行把行撑高
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
             textAlign = TextAlign.End,
             modifier = Modifier.width(SOURCE_VALUE_WIDTH),
         )
@@ -2816,7 +2963,6 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 ```kotlin
 package com.mamba.picme.features.gallery.dedup
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -2849,8 +2995,9 @@ import com.mamba.picme.R
 import com.mamba.picme.core.designsystem.StatusColor
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.usertask.UserTask
-import com.mamba.picme.domain.usertask.UserTaskKind
 import com.mamba.picme.domain.usertask.UserTaskStatus
+import com.mamba.picme.features.chat.taskcenter.userTaskStatusRes
+import com.mamba.picme.features.chat.taskcenter.userTaskTitleRes
 import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 
@@ -2859,7 +3006,9 @@ private val STATUS_DOT_SIZE = 8.dp
 
 /**
  * 最近（整理首页 v3）：最多 3 行整理相关任务（进行中优先），点击进任务中心。
- * 无整理类任务时整个区块不渲染。M2 接入 CLEANUP_EXECUTE 任务后无需改本区块。
+ * 无整理类任务时整个区块不渲染。
+ * M2 接入 CLEANUP_EXECUTE 等新任务时：须扩展 `UserTaskLabels.kt` 的标题 / 状态映射，
+ * 整理相关的新 kind 还要进 [OrganizeHubProjections] 的 `ORGANIZE_TASK_KINDS`，本区块代码才无需改。
  */
 @Composable
 internal fun RecentOrganizeTasksSection(onOpenTaskCenter: () -> Unit, modifier: Modifier = Modifier) {
@@ -2868,14 +3017,13 @@ internal fun RecentOrganizeTasksSection(onOpenTaskCenter: () -> Unit, modifier: 
     val tasks by app.container.userTaskRegistry.tasks.collectAsState()
     val recent = remember(tasks) { OrganizeHubProjections.recentOrganizeTasks(tasks) }
     if (recent.isEmpty()) return
-    val taskCenterLabel = stringResource(R.string.task_center_title)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap),
     ) {
         OrganizeHubSectionHeader(
             title = stringResource(R.string.org_recent_title),
-            actionLabel = taskCenterLabel + " ›",
+            actionLabel = stringResource(R.string.org_recent_all),
             onAction = onOpenTaskCenter,
         )
         OrganizeHubCard {
@@ -2911,12 +3059,13 @@ private fun RecentTaskRow(task: UserTask, onClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = stringResource(taskTitleRes(task.kind)),
+                // 与任务中心卡片同契约：任务自带 displayName 时优先
+                text = task.displayName ?: stringResource(userTaskTitleRes(task.kind)),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val status = stringResource(taskStatusRes(task.status))
+            val status = stringResource(userTaskStatusRes(task.status))
             Text(
                 text = if (task.progressText.isNullOrBlank()) status else status + " · " + task.progressText,
                 style = MaterialTheme.typography.bodySmall,
@@ -2941,23 +3090,6 @@ private fun taskDotColor(status: UserTaskStatus): Color = when (status) {
     UserTaskStatus.FAILED -> StatusColor.error
     UserTaskStatus.COMPLETED -> StatusColor.info
     UserTaskStatus.CANCELLED -> MaterialTheme.colorScheme.onSurface.copy(alpha = OrganizeHubTokens.CHEVRON_ALPHA)
-}
-
-@StringRes
-private fun taskTitleRes(kind: UserTaskKind): Int = when (kind) {
-    UserTaskKind.TAG_SCAN -> R.string.user_task_title_tag_scan
-    UserTaskKind.MODEL_DOWNLOAD -> R.string.user_task_title_model_download
-    UserTaskKind.DEDUP_SCAN -> R.string.user_task_title_dedup_scan
-}
-
-@StringRes
-private fun taskStatusRes(status: UserTaskStatus): Int = when (status) {
-    UserTaskStatus.PENDING -> R.string.user_task_status_pending
-    UserTaskStatus.RUNNING -> R.string.user_task_status_running
-    UserTaskStatus.PAUSED -> R.string.user_task_status_paused
-    UserTaskStatus.COMPLETED -> R.string.user_task_status_completed
-    UserTaskStatus.FAILED -> R.string.user_task_status_failed
-    UserTaskStatus.CANCELLED -> R.string.user_task_status_cancelled
 }
 ```
 
@@ -3178,6 +3310,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 ---
 
 ### Task 11: 组装首页并接线
+
+> **修订（第二组评审修复 `0ee344071a` 之后，本节代码片段以此为准）**：`OrganizeHubProjections.organizeTilesOf` 的签名已改为 `(board, quickTidyCover, monthReviewCover, hasMonths)`——「滑动整理」瓷贴封面不再是月份封面的代位，而是最新一张照片。接线方式：`OrganizeBoardWithStory` 增字段 `quickTidyCover: String?`（= `OrganizeHubProjections.newestPhotoUri(items)`，与 board / story / suggestions 在同一次 `map` 内算出；`stateIn` 初值补 `null`）；`DedupViewModel` 按 `cleanupSuggestions` 同样的写法暴露 `val quickTidyCover: StateFlow<String?>`；`DedupHubContent` 增参数 `quickTidyCover: String?`（置于 `swipeMonths` 之后），调用 `organizeTilesOf(board = board, quickTidyCover = quickTidyCover, monthReviewCover = swipeMonths.firstOrNull()?.coverUri, hasMonths = swipeMonths.isNotEmpty())`；调用点按 `suggestions` 的同一路径（`collectAsState` → 具名实参）透传。下文片段里凡与此冲突处以本修订为准。
 
 重写 `DedupHubContent`，删掉被替代的旧区块；`DedupViewModel` 增 `cleanupSuggestions` 流；新出口经三层透传。
 
