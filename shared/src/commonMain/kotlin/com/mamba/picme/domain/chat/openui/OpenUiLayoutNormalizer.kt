@@ -12,6 +12,10 @@ import com.mamba.picme.agent.core.platform.logging.Logger
  * - N5 DSML 尾标剥离（2026-11-01 故宫卡事故）：模型（deepseek-v4-flash）偶发把其
  *   DSML 工具调用收尾标记（`</｜｜DSML｜｜ parameter>` 等，全角｜）吐在程序尾部——
  *   turn-native「响应即程序」语境下无工具可收、标记纯属污染——尾部标记行整体剥除。
+ * - N6 字符串字面量内裸双引号转义（2026-11-28 回复截断事故）：模型给文案里的词语加
+ *   未转义半角引号，端侧严格词法在首个内引号处闭合字面量、回复只剩开头——按语法上下文
+ *   恢复字面量边界后转义（[OpenUiStringRepair]，无损）；ensureValidProgram / ProgramGuard
+ *   两条终结通路共用本漏斗，落库文本即矫正后文本。
  * 自底向上重写（span 锚定原文，非调用区文本原样保留）；幂等。扫描失败/任何意外
  * 原文返回（runCatching 安全网：挂生产发射路径，宁可放过不可崩）。
  *
@@ -24,7 +28,7 @@ import com.mamba.picme.agent.core.platform.logging.Logger
  */
 object OpenUiLayoutNormalizer {
 
-    /** 规则开关（spec §2.3：误伤止血——把规则名（"N1"~"N5"）加进集合即关该条，不改代码）。 */
+    /** 规则开关（spec §2.3：误伤止血——把规则名（"N1"~"N6"）加进集合即关该条，不改代码）。 */
     internal val DISABLED_RULES: Set<String> = emptySet()
 
     private val UNWRAP_CONTAINERS = setOf("Row", "Column", "Grid", "Box", "Stack")
@@ -51,13 +55,20 @@ object OpenUiLayoutNormalizer {
     fun normalize(program: String): String {
         // N5 前置剥离（try 之前）：DSML 尾标会让 parse/矫正器在垃圾文本上空转
         val stripped = if ("N5" in DISABLED_RULES) program else program.replace(DSML_TAIL_TAGS, "")
-        return runCatching { normalizeInternal(stripped) }
+        // N6 前置矫正（try 之前）：字面量边界不恢复，parse / stripStrings 的奇偶配对会在
+        // 错位文本上空转（内引号奇数个时调用树扫不出，布局门禁静默放行）
+        val repaired = if ("N6" in DISABLED_RULES) {
+            stripped
+        } else {
+            runCatching { OpenUiStringRepair.repair(stripped) }.getOrDefault(stripped)
+        }
+        return runCatching { normalizeInternal(repaired) }
             // warn 而非 debug：runCatching 只兜矫正器自身 bug（残缺程序走 parse null 不到此）——
             // 稀有 + 高信号；生产 INFO 级下 debug 会让安全网成黑洞（Task 12+13 质量 I-1）
             .onFailure { e ->
                 Logger.w("picme-agent", "normalize 静默放行：$e | program 开头：${program.take(120)}")
             }
-            .getOrDefault(stripped)
+            .getOrDefault(repaired)
     }
 
     private fun normalizeInternal(program: String): String {

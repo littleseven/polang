@@ -169,7 +169,8 @@ object OpenUiPromptAssets {
         """约束（必须全部满足，否则端上拒绝渲染或静默丢弃组件）：
 1. program 是 OpenUI Lang 1.0 程序：每行一条语句，形如 `名 = 表达式`；组件调用
    大写开头——位置参数按签名序填入，可选参数推荐命名实参写法（如
-   photo = photos[0].id、align = "center"）；字符串一律双引号；
+   photo = photos[0].id、align = "center"）；字符串一律双引号，字符串内部再出现双引号
+   必须写成 \"（引用词语也可改用「」或“”），不要写裸引号——裸引号会把字符串从中间截断；
 2. 必须有 `root = ...` 语句（root 是整个组件树的入口）；
 3. 可用组件签名（逐字遵守，禁发明属性；* 为必填）：
    - Text(text*, role?, colorRole?, maxLines?)：text 可传 ${'$'}绑定变量（字符串/数字/布尔自动转文本，

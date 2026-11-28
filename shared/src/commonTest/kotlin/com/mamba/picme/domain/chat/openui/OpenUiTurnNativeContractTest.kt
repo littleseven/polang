@@ -60,6 +60,17 @@ class OpenUiTurnNativeContractTest {
     }
 
     @Test
+    fun ensureValidProgramStoresBareInnerQuotesEscaped() {
+        // 2026-11-28 回复截断事故：模型在字面量里写裸半角引号，端侧严格词法在首个内引号处
+        // 闭合字面量、回复只剩开头——终结兜底须以矫正后的文本落库（门禁与端侧词法同一批边界）
+        val defective = "root = Text(\"挑不出\"模糊\"的照片\")"
+        assertEquals(
+            """root = Text("挑不出\"模糊\"的照片")""",
+            OpenUiTurnNativeContract.ensureValidProgram(defective),
+        )
+    }
+
+    @Test
     fun variantSlotsSwapIdentityLineAndDropToolNote() {
         val prompt = OpenUiTurnNativeContract.buildSystemPrompt(
             identityLine = "你是 PoLang 相册 AI 助手。",

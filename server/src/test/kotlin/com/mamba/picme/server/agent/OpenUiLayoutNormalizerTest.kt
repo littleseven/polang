@@ -2,6 +2,8 @@ package com.mamba.picme.server.agent
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenUiLayoutNormalizerTest {
@@ -231,6 +233,38 @@ class OpenUiLayoutNormalizerTest {
                 "root = Card([Text(\"故宫一日游 · 行程规划\", \"HEADLINE\"), Text(\"中轴线 + 东西六宫 · 约 4–5 小时 · 全程步行 8–10 公里\", \"CAPTION\"), Spacer(\"s\"), Callout(\"故宫周一闭馆（法定节假日除外），且需提前 7 天实名预约，旺季当天基本无票——今晚先确认明天不是周一并查余票。\", \"出发前必确认\", \"WARNING\"), Spacer(\"s\"), CardHeader(\"推荐路线\", subtitle = \"午门进 · 神武门出 · 单向游览\"), Timeline([{title: \"午门安检排队\", subtitle: \"8:30 开门，旺季建议 7:40 到，带身份证原件\", time: \"08:00\"}, {title: \"午门 → 三大殿 → 乾清宫\", subtitle: \"太和门、太和殿、中和殿、保和殿，上午顺光适合拍照\", time: \"08:30–10:00\"}, {title: \"东六宫 · 钟表馆珍宝馆\", subtitle: \"两馆各需另购 10 元门票，馆内禁闪光灯\", time: \"10:00–11:30\"}, {title: \"御花园休息 · 午餐\", subtitle: \"冰窖餐厅或自带简餐，园内餐饮偏贵且排队\", time: \"11:30–12:30\"}, {title: \"西六宫 · 慈宁宫雕塑馆\", subtitle: \"储秀宫、翊坤宫，人相对少，适合细看\", time: \"12:30–14:00\"}, {title: \"神武门出 · 登景山\", subtitle: \"对面景山万春亭俯瞰故宫全景，门票 2 元，日落最佳\", time: \"14:00–15:00\"}])])",
             cleaned,
         )
+    }
+
+    // N6：字符串字面量内裸双引号转义（2026-11-28 回复截断事故）——模型给词语加裸半角引号，
+    // 端侧严格词法在首个内引号处闭合字面量、回复只剩开头；ensureValidProgram / ProgramGuard
+    // 两条通路共用本漏斗，落库前把内引号转义（矫正本体 OpenUiStringRepair 的用例在 shared）
+    @Test
+    fun `n6 escapes bare inner quotes before validation`() {
+        val program = "root = Column([Markdown(\"先说结论：**现在还挑不出\"模糊\"或\"重复\"的照片**，没有\"截图\"\"文档\"这类标签可筛。\"), " +
+            "FollowupBar([Button(\"怎么启动扫描\", @ToAssistant(\"怎么启动相册扫描\"))])])"
+        assertEquals(
+            "root = Column([Markdown(\"先说结论：**现在还挑不出\\\"模糊\\\"或\\\"重复\\\"的照片**，没有\\\"截图\\\"\\\"文档\\\"这类标签可筛。\"), " +
+                "FollowupBar([Button(\"怎么启动扫描\", @ToAssistant(\"怎么启动相册扫描\"))])])",
+            OpenUiLayoutNormalizer.normalize(program),
+        )
+    }
+
+    @Test
+    fun `n6 leaves escaped literals byte-identical and is idempotent`() {
+        val clean = "root = Text(\"say \\\"x\\\" and “y”\")"
+        assertEquals(clean, OpenUiLayoutNormalizer.normalize(clean))
+        val once = OpenUiLayoutNormalizer.normalize("root = Text(\"a \"b\" c\")")
+        assertEquals("root = Text(\"a \\\"b\\\" c\")", once)
+        assertEquals(once, OpenUiLayoutNormalizer.normalize(once))
+    }
+
+    @Test
+    fun `n6 lets the layout gate see the real structure behind odd inner quotes`() {
+        // 内引号为奇数个时奇偶扫描错位、调用树扫不出（门禁静默放行）；矫正先行后 R2 照常命中
+        val program = "root = Card([Text(\"a \"b\"), StatRow([{value: \"1\"}]), StatRow([{value: \"2\"}])])"
+        val error = RenderOpenUiValidator.validateProgramToError(program)
+        assertNotNull("奇偶错位曾让布局门禁静默放行", error)
+        assertTrue(error!!.contains("StatRow"))
     }
 
     @Test

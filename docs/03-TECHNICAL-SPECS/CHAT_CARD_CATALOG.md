@@ -1255,6 +1255,18 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   实例 + A/B/C mockup 三帧清理。K/N 适配：`removeSpans` 改 common stdlib `deleteRange`
   （`StringBuilder.delete` 是 JVM 专有）。server /agent 线零代码改动（校验栈与 prompt 资产
   已收口 shared）。
+- **字面量边界矫正（2026-11-28，回复截断事故修复，shared + prompt，零协议变更）**：
+  模型在 Markdown 字面量里给词语加**未转义半角引号**（真机实录：`"模糊"`/`"截图"` 10
+  处），端侧严格词法在首个内引号处闭合字面量——整段文案被切成多个位置实参、组件只读
+  第 1 个，回复只剩「先说结论：**现在还挑不出」；门禁全用奇偶翻转扫描，内引号偶数个时
+  恰好自洽而放行（奇数个时调用树扫不出、布局门禁静默放行）。修复 =
+  `OpenUiStringRepair`（语法上下文 + 由近到远候选 + 全文回溯，内引号无损转义为 `\"`）
+  接两处：`OpenUiParser.prepareSource`（渲染时矫正，存量缺陷程序一并治愈）与
+  `OpenUiLayoutNormalizer` N6（落库前矫正，ProgramGuard / ensureValidProgram 共用）；
+  DSL_RULES 规则 1 同步明示内引号转义写法。LANG_VERSION 不 bump（纯文本修复）。真机
+  原文夹具 `OpenUiBareQuoteFixtures`（另含「Button 少右括号 + 尾部多闭括号」结构缺陷——
+  端侧 autoClose/容错解析本就照常渲染，矫正器括号口径与之对齐）；机制详见
+  `shared/AGENTS.md` §2。
 - **端到端例子（turn-native 时序，2026-11-01 起）**：「统计我今年的照片」→ 云端回合
   search_media 取数（display=false）命中注册 handle → LLM 终结回复直接输出整颗
   BarChart 程序（buckets = Query("local_handle", {handle: "local://scan/<id>"})；流式

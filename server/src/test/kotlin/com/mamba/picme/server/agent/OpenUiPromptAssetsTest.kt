@@ -58,6 +58,17 @@ class OpenUiPromptAssetsTest {
     }
 
     @Test
+    fun `dsl rules tell the model to escape inner double quotes`() {
+        // 2026-11-28 回复截断事故：模型给文案里的词语加裸半角引号——端侧有字面量边界矫正
+        // 兜底（OpenUiStringRepair），源头仍要明示转义写法（LLM 唯一可见的字符串规则）
+        assertTrue(
+            "规则 1 应明示字符串内引号转义",
+            OpenUiPromptAssets.DSL_RULES.contains("必须写成 \\\"（引用词语也可改用「」"),
+        )
+        assertTrue(OpenUiPromptAssets.DSL_RULES.contains("不要写裸引号——裸引号会把字符串从中间截断"))
+    }
+
+    @Test
     fun `dsl rules pin unified spacing scale and rhythm rules`() {
         // 2026-11-01 间距词汇统一批次：spacing/Spacer/Stack gap 同一官方七档刻度，
         // 各档 dp 语义与节奏规则（7.6）是 LLM 唯一可见的间距文档

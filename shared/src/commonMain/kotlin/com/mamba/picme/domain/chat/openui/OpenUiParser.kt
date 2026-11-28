@@ -112,8 +112,16 @@ internal object OpenUiParser {
 
     // ── §1.2 预处理 ─────────────────────────────────────────────────
 
-    /** fence 抽取 → 注释剥离 → trim（顺序规范固定）。 */
-    internal fun prepareSource(text: String): String = stripComments(extractFences(text)).trim()
+    /**
+     * fence 抽取 → 字面量边界矫正 → 注释剥离 → trim（顺序规范固定）。
+     *
+     * 字面量边界矫正（[OpenUiStringRepair]，2026-11-28 回复截断事故修复）必须先于注释剥离：
+     * 剥离与 [autoClose] 都靠「见引号翻转」配对字符串，字面量内有裸引号时奇偶错位会把
+     * 其后的换行/括号误判成字符串内部。严格自洽的程序该步原样返回，现网存量解析零变化；
+     * 落库时未矫正的历史缺陷程序在此一并治愈。
+     */
+    internal fun prepareSource(text: String): String =
+        stripComments(OpenUiStringRepair.repair(extractFences(text))).trim()
 
     /**
      * fence 抽取（§1.2）：fence 仅由行首三个反引号开启/关闭（可带语言标记）。
