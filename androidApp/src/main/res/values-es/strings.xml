@@ -507,6 +507,46 @@
     <string name="org_sources_title">Fuentes</string>
     <string name="org_source_detail_title">Medios de %1$s</string>
     <string name="org_section_all_media">Todos los medios (%1$d)</string>
+    <string name="org_cleanup_safe_label">Seguro para limpiar</string>
+    <string name="org_cleanup_trust">Solo redundancias · recuperable durante 30 días</string>
+    <string name="org_cleanup_empty">Aún no hay nada seguro para limpiar</string>
+    <string name="org_suggest_title">Sugerencias de limpieza</string>
+    <string name="org_suggest_exact_dup">Duplicados exactos</string>
+    <string name="org_suggest_visual_dup">Fotos casi iguales</string>
+    <string name="org_suggest_stale">Capturas antiguas</string>
+    <string name="org_suggest_app_noise">Guardados de chats</string>
+    <string name="org_suggest_large_photo">Fotos pesadas</string>
+    <plurals name="org_suggest_sub_groups">
+        <item quantity="one">%1$d grupo · se conserva una por grupo</item>
+        <item quantity="other">%1$d grupos · se conserva una por grupo</item>
+    </plurals>
+    <plurals name="org_suggest_sub_years">
+        <item quantity="one">%1$d captura · de hace más de un año</item>
+        <item quantity="other">%1$d capturas · de hace más de un año</item>
+    </plurals>
+    <plurals name="org_suggest_sub_source">
+        <item quantity="one">%1$d foto · de %2$s</item>
+        <item quantity="other">%1$d fotos · de %2$s</item>
+    </plurals>
+    <plurals name="org_suggest_sub_large">
+        <item quantity="one">%1$d foto · solo se muestra, no se selecciona</item>
+        <item quantity="other">%1$d fotos · solo se muestran, no se seleccionan</item>
+    </plurals>
+    <string name="org_index_ready">%1$d%% indexado</string>
+    <string name="org_index_running">Indexando %1$d%%</string>
+    <string name="org_index_view">Ver ›</string>
+    <string name="org_index_continue">Reanudar escaneo ›</string>
+    <string name="org_tools_title">Hazlo tú mismo</string>
+    <string name="org_tools_all">Todas las categorías ›</string>
+    <string name="org_all_categories_title">Todas las categorías</string>
+    <string name="org_tile_quick_tidy_sub">Desliza entre fotos descartables</string>
+    <string name="org_tile_month_sub">Mes a mes</string>
+    <string name="org_tile_more">Más categorías</string>
+    <string name="org_storage_title">Dónde va el espacio</string>
+    <string name="org_storage_used">%1$s usados</string>
+    <string name="org_kind_photo">Fotos</string>
+    <string name="org_kind_video">Vídeos</string>
+    <string name="org_recent_title">Reciente</string>
 
     <!-- Swipe review（F2 página de organización rápida por gestos） -->
     <string name="swipe_title">Limpieza rápida</string>

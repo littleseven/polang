@@ -507,6 +507,46 @@
     <string name="org_sources_title">Sources</string>
     <string name="org_source_detail_title">Médias de %1$s</string>
     <string name="org_section_all_media">Tous les médias (%1$d)</string>
+    <string name="org_cleanup_safe_label">À supprimer sans risque</string>
+    <string name="org_cleanup_trust">Doublons uniquement · restaurable pendant 30 jours</string>
+    <string name="org_cleanup_empty">Rien à supprimer sans risque pour l\'instant</string>
+    <string name="org_suggest_title">Suggestions de nettoyage</string>
+    <string name="org_suggest_exact_dup">Doublons exacts</string>
+    <string name="org_suggest_visual_dup">Photos quasi identiques</string>
+    <string name="org_suggest_stale">Captures obsolètes</string>
+    <string name="org_suggest_app_noise">Images de messagerie</string>
+    <string name="org_suggest_large_photo">Photos volumineuses</string>
+    <plurals name="org_suggest_sub_groups">
+        <item quantity="one">%1$d groupe · une photo conservée par groupe</item>
+        <item quantity="other">%1$d groupes · une photo conservée par groupe</item>
+    </plurals>
+    <plurals name="org_suggest_sub_years">
+        <item quantity="one">%1$d capture · de plus d\'un an</item>
+        <item quantity="other">%1$d captures · de plus d\'un an</item>
+    </plurals>
+    <plurals name="org_suggest_sub_source">
+        <item quantity="one">%1$d photo · depuis %2$s</item>
+        <item quantity="other">%1$d photos · depuis %2$s</item>
+    </plurals>
+    <plurals name="org_suggest_sub_large">
+        <item quantity="one">%1$d photo · listée, non sélectionnée</item>
+        <item quantity="other">%1$d photos · listées, non sélectionnées</item>
+    </plurals>
+    <string name="org_index_ready">%1$d%% indexé</string>
+    <string name="org_index_running">Indexation %1$d%%</string>
+    <string name="org_index_view">Voir ›</string>
+    <string name="org_index_continue">Reprendre l\'analyse ›</string>
+    <string name="org_tools_title">Faire soi-même</string>
+    <string name="org_tools_all">Toutes les catégories ›</string>
+    <string name="org_all_categories_title">Toutes les catégories</string>
+    <string name="org_tile_quick_tidy_sub">Balaye les photos à éliminer</string>
+    <string name="org_tile_month_sub">Mois par mois</string>
+    <string name="org_tile_more">Autres catégories</string>
+    <string name="org_storage_title">Où passe l\'espace</string>
+    <string name="org_storage_used">%1$s utilisés</string>
+    <string name="org_kind_photo">Photos</string>
+    <string name="org_kind_video">Vidéos</string>
+    <string name="org_recent_title">Récent</string>
 
     <!-- Swipe review（F2 page de tri rapide par gestes） -->
     <string name="swipe_title">Tri rapide</string>
