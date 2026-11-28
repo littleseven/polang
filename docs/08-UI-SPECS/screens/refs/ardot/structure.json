@@ -2,7 +2,7 @@
   "file": {
     "id": "715061534788814",
     "name": "polang-ui-spec",
-    "url": "cocraft://localhost/file/715061534788814?node_id=553%3A1"
+    "url": "https://ardot.tencent.com/file/715061534788814?node_id=267%3A21"
   },
   "pages": [
     {
@@ -11813,6 +11813,84 @@
                                 "width": "hug_contents",
                                 "x": "auto",
                                 "y": "auto"
+                              },
+                              {
+                                "componentProperties": {},
+                                "cornerRadius": 12,
+                                "fills": [
+                                  "$2:150"
+                                ],
+                                "gap": 8,
+                                "height": "hug_contents",
+                                "id": "564:7",
+                                "layout": "horizontal",
+                                "mainComponent": {
+                                  "componentPropertyDefinitions": {},
+                                  "id": "564:4"
+                                },
+                                "name": "FollowupRow1",
+                                "padding": {
+                                  "bottom": 12,
+                                  "left": 14,
+                                  "right": 14,
+                                  "top": 12
+                                },
+                                "type": "INSTANCE",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "componentProperties": {},
+                                "cornerRadius": 12,
+                                "fills": [
+                                  "$2:150"
+                                ],
+                                "gap": 8,
+                                "height": "hug_contents",
+                                "id": "564:8",
+                                "layout": "horizontal",
+                                "mainComponent": {
+                                  "componentPropertyDefinitions": {},
+                                  "id": "564:4"
+                                },
+                                "name": "FollowupRow2",
+                                "padding": {
+                                  "bottom": 12,
+                                  "left": 14,
+                                  "right": 14,
+                                  "top": 12
+                                },
+                                "type": "INSTANCE",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "componentProperties": {},
+                                "cornerRadius": 12,
+                                "fills": [
+                                  "$2:150"
+                                ],
+                                "gap": 8,
+                                "height": "hug_contents",
+                                "id": "564:9",
+                                "layout": "horizontal",
+                                "mainComponent": {
+                                  "componentPropertyDefinitions": {},
+                                  "id": "564:4"
+                                },
+                                "name": "FollowupRow3",
+                                "padding": {
+                                  "bottom": 12,
+                                  "left": 14,
+                                  "right": 14,
+                                  "top": 12
+                                },
+                                "type": "INSTANCE",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
                               }
                             ],
                             "clipsContent": true,
@@ -14479,13 +14557,13 @@
         "108:363": {
           "name": "settings/local_models",
           "tree": {
-            "_raw": "Read 1 node(s) (22KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-108_363-79qn-20261031_235449570.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 108:363 settings/local_models (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (22KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-108_363-0gb3-20261128_134057960.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 108:363 settings/local_models (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "108:94": {
           "name": "settings/main_list",
           "tree": {
-            "_raw": "Read 1 node(s) (30KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-108_94-71n3-20261031_235449059.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 108:94 settings/main_list (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (30KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-108_94-c0za-20261128_134057482.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 108:94 settings/main_list (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "111:1": {
@@ -15402,7 +15480,7 @@
         "111:129": {
           "name": "settings/developer",
           "tree": {
-            "_raw": "Read 1 node(s) (21KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-111_129-7mow-20261031_235450718.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 111:129 settings/developer (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (21KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-111_129-sflg-20261128_134059032.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 111:129 settings/developer (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "111:276": {
@@ -16743,7 +16821,7 @@
         "111:50": {
           "name": "settings/sandbox",
           "tree": {
-            "_raw": "Read 1 node(s) (16KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-111_50-s7vo-20261031_235450206.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 111:50 settings/sandbox (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (16KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-111_50-luf9-20261128_134058568.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 111:50 settings/sandbox (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "166:3": {
@@ -23623,7 +23701,7 @@
         "132:4": {
           "name": "icon/spec_sheet",
           "tree": {
-            "_raw": "Read 1 node(s) (54KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-132_4-kenf-20261031_235454360.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 132:4 icon/spec_sheet (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (54KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-132_4-c174-20261128_134102447.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 132:4 icon/spec_sheet (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         }
       },
@@ -24527,7 +24605,7 @@
         "171:87": {
           "name": "people/detail",
           "tree": {
-            "_raw": "Read 1 node(s) (18KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-171_87-0a1y-20261031_235454952.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 171:87 people/detail (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (18KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-171_87-rpnc-20261128_134103008.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 171:87 people/detail (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         }
       },
@@ -28578,13 +28656,13 @@
         "189:90": {
           "name": "dedup/results",
           "tree": {
-            "_raw": "Read 1 node(s) (26KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-189_90-g378-20261031_235456548.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 189:90 dedup/results (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (26KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-189_90-ff1b-20261128_134104740.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 189:90 dedup/results (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "267:150": {
           "name": "organize/category_grid",
           "tree": {
-            "_raw": "Read 1 node(s) (16KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-267_150-j3pp-20261031_235455425.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 267:150 organize/category_grid (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (16KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-267_150-iotd-20261128_134103498.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 267:150 organize/category_grid (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "267:24": {
@@ -31024,19 +31102,19 @@
         "478:10": {
           "name": "organize/tag_control",
           "tree": {
-            "_raw": "Read 1 node(s) (26KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-478_10-l368-20261031_235457573.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 478:10 organize/tag_control (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (26KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-478_10-1v0i-20261128_134105857.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 478:10 organize/tag_control (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "478:89": {
           "name": "organize/tag_control_running",
           "tree": {
-            "_raw": "Read 1 node(s) (26KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-478_89-t631-20261031_235458079.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 478:89 organize/tag_control_running (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (26KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-478_89-i1j5-20261128_134106343.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 478:89 organize/tag_control_running (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "479:5": {
           "name": "organize/tag_control_paused",
           "tree": {
-            "_raw": "Read 1 node(s) (26KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-479_5-vkb7-20261031_235458588.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 479:5 organize/tag_control_paused (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (26KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-479_5-vmzp-20261128_134106860.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 479:5 organize/tag_control_paused (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         }
       },
@@ -34841,7 +34919,7 @@
                         "id": "510:25",
                         "layout": "none",
                         "name": "Photo Portrait",
-                        "rotation": -8.000000953674316,
+                        "rotation": -8,
                         "type": "FRAME",
                         "width": "fill_container",
                         "x": "auto",
@@ -34894,7 +34972,7 @@
                       "right": 6,
                       "top": 6
                     },
-                    "rotation": -8.000000953674316,
+                    "rotation": -8,
                     "type": "FRAME",
                     "width": 130,
                     "x": 640,
@@ -40669,7 +40747,7 @@
                         "id": "510:44",
                         "layout": "none",
                         "name": "Photo Portrait",
-                        "rotation": -8.000000953674316,
+                        "rotation": -8,
                         "type": "FRAME",
                         "width": "fill_container",
                         "x": "auto",
@@ -40722,7 +40800,7 @@
                       "right": 6,
                       "top": 6
                     },
-                    "rotation": -8.000000953674316,
+                    "rotation": -8,
                     "type": "FRAME",
                     "width": 130,
                     "x": 640,
@@ -41889,7 +41967,7 @@
                         "id": "510:79",
                         "layout": "none",
                         "name": "Photo Portrait",
-                        "rotation": -8.000000953674316,
+                        "rotation": -8,
                         "type": "FRAME",
                         "width": "fill_container",
                         "x": "auto",
@@ -41942,7 +42020,7 @@
                       "right": 6,
                       "top": 6
                     },
-                    "rotation": -8.000000953674316,
+                    "rotation": -8,
                     "type": "FRAME",
                     "width": 130,
                     "x": 640,
@@ -42660,7 +42738,7 @@
         "300:215": {
           "name": "people/grid-store01",
           "tree": {
-            "_raw": "Read 1 node(s) (27KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-300_215-5yb2-20261031_235503427.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 300:215 people/grid-store01 (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (27KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-300_215-i6kj-20261128_134111924.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 300:215 people/grid-store01 (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "300:29": {
@@ -46279,19 +46357,19 @@
         "300:723": {
           "name": "people/detail-store01",
           "tree": {
-            "_raw": "Read 1 node(s) (18KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-300_723-kdqw-20261031_235503755.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 300:723 people/detail-store01 (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (18KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-300_723-wazj-20261128_134112236.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 300:723 people/detail-store01 (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "301:13": {
           "name": "chat/store01-conversation",
           "tree": {
-            "_raw": "Read 1 node(s) (19KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-301_13-c5k8-20261031_235502470.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 301:13 chat/store01-conversation (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (19KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-301_13-cm0e-20261128_134111135.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 301:13 chat/store01-conversation (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "301:96": {
           "name": "chat/store01-insight",
           "tree": {
-            "_raw": "Read 1 node(s) (18KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-301_96-v7qm-20261031_235502873.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 301:96 chat/store01-insight (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (18KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-301_96-ui06-20261128_134111466.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 301:96 chat/store01-insight (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "306:197": {
@@ -47558,19 +47636,19 @@
         "395:1": {
           "name": "settings/localmodels-store01-zh",
           "tree": {
-            "_raw": "Read 1 node(s) (22KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-395_1-ot2t-20261031_235504270.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 395:1 settings/localmodels-store01-zh (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (22KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-395_1-afsd-20261128_134112652.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 395:1 settings/localmodels-store01-zh (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "395:106": {
           "name": "settings/localmodels-store01-en",
           "tree": {
-            "_raw": "Read 1 node(s) (22KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-395_106-d7wf-20261031_235504772.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 395:106 settings/localmodels-store01-en (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (22KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-395_106-yqlr-20261128_134113079.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 395:106 settings/localmodels-store01-en (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         },
         "395:211": {
           "name": "settings/localmodels-store01-tw",
           "tree": {
-            "_raw": "Read 1 node(s) (22KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-395_211-ytvd-20261031_235505347.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 395:211 settings/localmodels-store01-tw (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
+            "_raw": "Read 1 node(s) (22KB) — full data written to:\n  /var/folders/qy/sn5fq48s5892tz5wq7_v0ddw0000gn/T/.ardot/reads/batch_read-395_211-ebcy-20261128_134113509.jsonl\n\nJSONL, one JSON object per line: line 1 is metadata, then one line per requested node, then `_resolvedComponent` lines, then `_propertyMap` lines. Grep this file by node id for a single node, or read it with an offset/limit window.\n\nTop-level: 395:211 settings/localmodels-store01-tw (FRAME)\nIssues:\n  - Some nodes do not have the specified properties will be omitted in the result"
           }
         }
       },
@@ -63540,7 +63618,7 @@
                     "children": [
                       {
                         "componentProperties": {},
-                        "height": "$2:15",
+                        "height": 18,
                         "id": "553:51",
                         "layout": "none",
                         "mainComponent": {
@@ -63549,7 +63627,7 @@
                         },
                         "name": "ic/check",
                         "type": "INSTANCE",
-                        "width": "$2:15",
+                        "width": 18,
                         "x": "auto",
                         "y": "auto"
                       },
