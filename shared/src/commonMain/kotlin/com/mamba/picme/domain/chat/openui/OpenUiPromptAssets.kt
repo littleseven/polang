@@ -150,7 +150,8 @@ object OpenUiPromptAssets {
     /**
      * 相册统计/概览卡黄金示例（2026-11-29 卡精致化 v14，spec《2026-11-29-openui-card-refinement-design》
      * §6 构图范式的 P1 版——只用现有组件）：标题行（HEADLINE + 右侧 CAPTION，weights = [1, 0] +
-     * baseline 对齐）+ StatRow 关键数字 + 索引就绪度分区（Row 标签行 + Progress）+ Callout
+     * baseline 对齐）+ StatRow 关键数字 + 索引就绪度分区（Text SUBHEAD 小节标题 + Row 标签行 +
+     * Progress；不用 CardHeader——它不被端侧当作分区起点、吃不到分区间距，spec §6 同款）+ Callout
      * 结论/下一步 + 单系列柱图；追问条一律放卡外（root = Column([Card([...]), FollowupBar([...])])，
      * 选项仅 @ToAssistant）。数字只在组件里出现、同一组数字只说一遍（2,717 = 7,888 − 5,171；
      * Progress 取 5,171 / 7,888 ≈ 66、1,137 / 7,888 ≈ 14）。BarChart.buckets 元素形状是
@@ -164,7 +165,7 @@ object OpenUiPromptAssets {
             "weights = [1, 0], align = \"baseline\"),\n" +
             "StatRow([{value: \"7,888\", label: \"照片\"}, {value: \"260\", label: \"视频\"}, " +
             "{value: \"564\", label: \"人物\"}]),\n" +
-            "CardHeader(\"索引就绪度\"),\n" +
+            "Text(\"索引就绪度\", \"SUBHEAD\"),\n" +
             "Row([Text(\"内容标签\", \"BODY\"), Text(\"5,171 / 7,888\", \"CAPTION\")], weights = [1, 0]), Progress(66),\n" +
             "Row([Text(\"人脸索引\", \"BODY\"), Text(\"1,137 / 7,888\", \"CAPTION\")], weights = [1, 0]), Progress(14),\n" +
             "Callout(\"还有 2,717 张没打标签——跑一次内容标签扫描后，搜索和分类会更准。\", \"索引未完成\", \"WARNING\"),\n" +
@@ -485,7 +486,8 @@ object OpenUiPromptAssets {
    - 统计报告（月度/年度回顾）→ Banner 题图 + StatRow 关键数字 + 图表（单图直排 / 双图
      ChartGrid）+ Callout 结论；
    - 相册统计/概览（统计我的相册、相册盘点、空间去哪了、索引就绪度）→ 标题行（HEADLINE + 右侧 CAPTION）+ StatRow 关键数字 +
-     Callout 结论/下一步 +（有月度/年度分布时）单系列柱图；数字只在组件里出现、同一组数字只说一遍
+     Callout 结论/下一步 +（有月度/年度分布**数据**时——数据取自 `#histogram` 等查询句柄，
+     没有该数据就不放柱图，禁止编造分布数字）单系列柱图；数字只在组件里出现、同一组数字只说一遍
      （总量 = 明细之和），卡内正文至多一句；FollowupBar 放卡外。黄金示例：
 """ + GOLDEN_ALBUM_STATS + """
    - 相册分组浏览 / 看照片（「看看」「最近拍了什么」「找些照片」等一切浏览语义——

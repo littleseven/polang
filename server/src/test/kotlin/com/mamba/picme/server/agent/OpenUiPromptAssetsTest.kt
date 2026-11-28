@@ -124,6 +124,21 @@ class OpenUiPromptAssetsTest {
         assertTrue(!rules.contains("Card 内末尾"))
     }
 
+    // Task 8b（2026-11-29）：范式条目的柱图口径须写明数据来源——真机实证模型会照黄金示例的
+    // 字面 buckets 编造一组「按月新增」分布数字；柱图只许绑定 #histogram 等查询句柄的真实数据
+    @Test
+    fun `album stats paradigm ties the bar chart to real histogram data`() {
+        val rules = OpenUiPromptAssets.DSL_RULES
+        val statsIndex = rules.indexOf("- 相册统计/概览（")
+        val bulletEnd = rules.indexOf("黄金示例：", statsIndex)
+        assertTrue("DSL_RULES 缺相册统计/概览范式条目", statsIndex >= 0 && bulletEnd > statsIndex)
+        val bullet = rules.substring(statsIndex, bulletEnd)
+        assertTrue("范式条目应注明柱图数据取自 #histogram 查询句柄", bullet.contains("#histogram"))
+        assertTrue("范式条目应禁止编造分布数字", bullet.contains("禁止编造分布数字"))
+        assertTrue("范式条目应写明没有数据就不放柱图", bullet.contains("没有该数据就不放柱图"))
+        assertTrue("旧口径「有月度/年度分布时」不得残留", !bullet.contains("（有月度/年度分布时）"))
+    }
+
     @Test
     fun `album stats golden program passes protocol and layout gates`() {
         val golden = OpenUiPromptAssets.GOLDEN_ALBUM_STATS
@@ -159,11 +174,14 @@ class OpenUiPromptAssetsTest {
         assertEquals("Card", card?.type)
         val cardChildren = (card?.props?.get("children") as? OpenUiValue.Arr)?.v.orEmpty()
             .filterIsInstance<OpenUiValue.ComponentVal>()
-        // 卡内顺序：标题行 → StatRow → 分区标题 → 标签行/进度 ×2 → Callout → 柱图（追问条不在卡内）
+        // 卡内顺序：标题行 → StatRow → 分区标题 → 标签行/进度 ×2 → Callout → 柱图（追问条不在卡内）。
+        // 分区标题是 Text SUBHEAD 而非 CardHeader（spec §6 pattern）：CardHeader 不被端侧当作分区起点，
+        // 吃不到 Android/iOS 的分区间距（Task 8b 修正）
         assertEquals(
-            listOf("Row", "StatRow", "CardHeader", "Row", "Progress", "Row", "Progress", "Callout", "BarChart"),
+            listOf("Row", "StatRow", "Text", "Row", "Progress", "Row", "Progress", "Callout", "BarChart"),
             cardChildren.map { component -> component.type },
         )
+        assertEquals("分区标题应为 SUBHEAD 字阶", "SUBHEAD", (cardChildren[2].props["role"] as? OpenUiValue.Str)?.v)
         val statItems = (cardChildren.single { component -> component.type == "StatRow" }
             .props["items"] as? OpenUiValue.Arr)?.v.orEmpty()
         assertEquals(3, statItems.size)
