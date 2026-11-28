@@ -54,6 +54,8 @@ internal data class OpenUiDemoGroup(val title: String, val demos: List<OpenUiCom
 private val D = '$'
 
 internal val openUiDemoGroups: List<OpenUiDemoGroup> = listOf(
+    // 卡精致化 v14（2026-11-29）：皮肤样例置顶（真机验收免滚动即可见），数据见 OpenUiComponentGalleryV14.kt
+    OpenUiDemoGroup("v14 皮肤样例", openUiComponentDemosV14),
     OpenUiDemoGroup(
         "Layout 布局容器",
         listOf(
