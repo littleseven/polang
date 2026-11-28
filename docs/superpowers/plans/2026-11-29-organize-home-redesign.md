@@ -1931,6 +1931,7 @@ import com.mamba.picme.domain.organize.IndexReadiness
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.tag.scan.LibraryCompletion
 import com.mamba.picme.domain.tag.scan.TagScanOrchestrator
+import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 
 private const val TAG = "PoLang:OrganizeHub"
 
