@@ -1186,8 +1186,9 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         <item quantity="one">%1$d photo · listed only, not selected</item>
         <item quantity="other">%1$d photos · listed only, not selected</item>
     </plurals>
-    <string name="org_index_ready">%1$d%% indexed</string>
-    <string name="org_index_running">Indexing %1$d%%</string>
+    <string name="org_index_ready">Indexed</string>
+    <string name="org_index_percent">%1$d%</string>
+    <string name="org_index_running">Indexing</string>
     <string name="org_index_view">View ›</string>
     <string name="org_index_continue">Resume scan ›</string>
     <string name="org_tools_title">Do it yourself</string>
@@ -1228,8 +1229,9 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <plurals name="org_suggest_sub_large">
         <item quantity="other">%1$d 张 · 仅列出，不预选</item>
     </plurals>
-    <string name="org_index_ready">索引就绪 %1$d%%</string>
-    <string name="org_index_running">索引中 %1$d%%</string>
+    <string name="org_index_ready">索引就绪</string>
+    <string name="org_index_percent">%1$d%</string>
+    <string name="org_index_running">索引中</string>
     <string name="org_index_view">查看 ›</string>
     <string name="org_index_continue">继续扫描 ›</string>
     <string name="org_tools_title">自己整理</string>
@@ -1269,8 +1271,9 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
     <plurals name="org_suggest_sub_large">
         <item quantity="other">%1$d 張 · 僅列出，不預選</item>
     </plurals>
-    <string name="org_index_ready">索引就緒 %1$d%%</string>
-    <string name="org_index_running">索引中 %1$d%%</string>
+    <string name="org_index_ready">索引就緒</string>
+    <string name="org_index_percent">%1$d%</string>
+    <string name="org_index_running">索引中</string>
     <string name="org_index_view">查看 ›</string>
     <string name="org_index_continue">繼續掃描 ›</string>
     <string name="org_tools_title">自己整理</string>
@@ -1314,8 +1317,9 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         <item quantity="one">%1$d foto · solo se muestra, no se selecciona</item>
         <item quantity="other">%1$d fotos · solo se muestran, no se seleccionan</item>
     </plurals>
-    <string name="org_index_ready">%1$d%% indexado</string>
-    <string name="org_index_running">Indexando %1$d%%</string>
+    <string name="org_index_ready">Indexado</string>
+    <string name="org_index_percent">%1$d%</string>
+    <string name="org_index_running">Indexando</string>
     <string name="org_index_view">Ver ›</string>
     <string name="org_index_continue">Reanudar escaneo ›</string>
     <string name="org_tools_title">Hazlo tú mismo</string>
@@ -1335,7 +1339,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 ```xml
     <string name="org_cleanup_safe_label">À supprimer sans risque</string>
-    <string name="org_cleanup_trust">Doublons uniquement · restaurable pendant 30 jours</string>
+    <string name="org_cleanup_trust">Contenu redondant uniquement · restaurable pendant 30 jours</string>
     <string name="org_cleanup_empty">Rien à supprimer sans risque pour l\'instant</string>
     <string name="org_suggest_title">Suggestions de nettoyage</string>
     <string name="org_suggest_exact_dup">Doublons exacts</string>
@@ -1359,8 +1363,9 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         <item quantity="one">%1$d photo · listée, non sélectionnée</item>
         <item quantity="other">%1$d photos · listées, non sélectionnées</item>
     </plurals>
-    <string name="org_index_ready">%1$d%% indexé</string>
-    <string name="org_index_running">Indexation %1$d%%</string>
+    <string name="org_index_ready">Indexé</string>
+    <string name="org_index_percent">%1$d%</string>
+    <string name="org_index_running">Indexation</string>
     <string name="org_index_view">Voir ›</string>
     <string name="org_index_continue">Reprendre l\'analyse ›</string>
     <string name="org_tools_title">Faire soi-même</string>
@@ -1915,6 +1920,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mamba.picme.PoLangApplication
@@ -1933,6 +1939,7 @@ private val STRIP_CORNER = 12.dp
 private val STRIP_PADDING_H = 14.dp
 private val STRIP_PADDING_V = 12.dp
 private val STRIP_PERCENT_SIZE = 13.sp
+private val STRIP_LABEL_GAP = 4.dp
 
 /**
  * 索引就绪度状态带（整理首页 v3）：与扫描 Tab 成果面板的环同一总进度。
@@ -1988,18 +1995,30 @@ internal fun IndexReadinessStrip(onOpenScan: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = stringResource(
-                if (readiness is IndexReadiness.Running) {
-                    R.string.org_index_running
-                } else {
-                    R.string.org_index_ready
-                },
-                readiness.percent,
-            ),
-            style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP),
+        ) {
+            Text(
+                text = stringResource(
+                    if (readiness is IndexReadiness.Running) {
+                        R.string.org_index_running
+                    } else {
+                        R.string.org_index_ready
+                    },
+                ),
+                style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // 百分比独立成段（spec §5.4：13sp SemiBold primary），不再烘进标签文案。
+            Text(
+                text = stringResource(R.string.org_index_percent, readiness.percent),
+                style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE, fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         OrganizeProgressBar(
             fraction = readiness.percent / OrganizeHubProjections.COMPLETE_PERCENT.toFloat(),
             modifier = Modifier.weight(1f),
@@ -2010,6 +2029,8 @@ internal fun IndexReadinessStrip(onOpenScan: () -> Unit) {
             ),
             style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE, fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -2243,6 +2264,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -2260,7 +2283,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mamba.picme.R
-import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeTile
 import com.mamba.picme.domain.organize.OrganizeTileAction
@@ -2348,10 +2370,8 @@ private fun TileCover(tile: OrganizeTile) {
                 OrganizeCoverImage(uri = tile.card.previewUris.firstOrNull(), modifier = coverModifier)
             }
         }
-        OrganizeTile.More -> TileIconCover(
-            icon = organizeCategoryIcon(OrganizeCategory.DOCUMENTS),
-            modifier = coverModifier,
-        )
+        // 「更多类目」是泛指，不用某一具体类目（如文档）的图标，改用中性类目字形（spec §5.5）。
+        OrganizeTile.More -> TileIconCover(icon = Icons.Rounded.Category, modifier = coverModifier)
     }
 }
 
@@ -2365,7 +2385,7 @@ private fun TileIconCover(icon: ImageVector, modifier: Modifier = Modifier) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = organizeSecondaryText(),
             modifier = Modifier.size(TILE_ICON_SIZE),
         )
     }
@@ -2512,6 +2532,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
@@ -2582,7 +2603,7 @@ internal fun OrganizeStorageSection(
                 Text(
                     text = stringResource(R.string.org_sources_title),
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = organizeSecondaryText(),
                 )
                 story.sourceLedgers.forEach { ledger ->
                     SourceLedgerRow(ledger = ledger, onOpenSource = onOpenSource)
@@ -2659,7 +2680,7 @@ private fun LegendItem(color: Color, labelRes: Int, bytes: Long) {
         )
         Text(
             text = stringResource(labelRes) + " " + FormatBytes.format(bytes),
-            style = MaterialTheme.typography.bodySmall,
+            style = organizeCaptionStyle(),
         )
     }
 }
@@ -2723,6 +2744,7 @@ private fun SourceBarRow(ledger: SourceLedger, fraction: Float, onClick: () -> U
             style = organizeCaptionStyle(),
             color = organizeSecondaryText(),
             maxLines = 1,
+            textAlign = TextAlign.End,
             modifier = Modifier.width(SOURCE_VALUE_WIDTH),
         )
     }
@@ -2812,6 +2834,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -2833,9 +2856,6 @@ import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 /** 状态圆点边长。 */
 private val STATUS_DOT_SIZE = 8.dp
 
-/** 已取消任务的状态圆点色（中性灰）。 */
-private val CANCELLED_DOT_COLOR = Color(0xFF7F7F7F)
-
 /**
  * 最近（整理首页 v3）：最多 3 行整理相关任务（进行中优先），点击进任务中心。
  * 无整理类任务时整个区块不渲染。M2 接入 CLEANUP_EXECUTE 任务后无需改本区块。
@@ -2845,7 +2865,7 @@ internal fun RecentOrganizeTasksSection(onOpenTaskCenter: () -> Unit, modifier: 
     val context = LocalContext.current
     val app = context.applicationContext as PoLangApplication
     val tasks by app.container.userTaskRegistry.tasks.collectAsState()
-    val recent = OrganizeHubProjections.recentOrganizeTasks(tasks)
+    val recent = remember(tasks) { OrganizeHubProjections.recentOrganizeTasks(tasks) }
     if (recent.isEmpty()) return
     val taskCenterLabel = stringResource(R.string.task_center_title)
     Column(
@@ -2912,13 +2932,14 @@ private fun RecentTaskRow(task: UserTask, onClick: () -> Unit) {
     }
 }
 
-/** 状态圆点色：进行中绿、暂停琥珀、失败红、完成蓝，取消灰。 */
+/** 状态圆点色：进行中绿、暂停琥珀、失败红、完成蓝；取消 = 中性（onSurface × CHEVRON_ALPHA，随主题走）。 */
+@Composable
 private fun taskDotColor(status: UserTaskStatus): Color = when (status) {
     UserTaskStatus.PENDING, UserTaskStatus.RUNNING -> StatusColor.success
     UserTaskStatus.PAUSED -> StatusColor.warningAmber
     UserTaskStatus.FAILED -> StatusColor.error
     UserTaskStatus.COMPLETED -> StatusColor.info
-    UserTaskStatus.CANCELLED -> CANCELLED_DOT_COLOR
+    UserTaskStatus.CANCELLED -> MaterialTheme.colorScheme.onSurface.copy(alpha = OrganizeHubTokens.CHEVRON_ALPHA)
 }
 
 @StringRes
