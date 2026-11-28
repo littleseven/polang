@@ -70,6 +70,7 @@ import com.mamba.picme.features.editor.PhotoEditorViewModel
 import com.mamba.picme.features.idphoto.IDPhotoScreen
 import com.mamba.picme.features.idphoto.IDPhotoViewModel
 import com.mamba.picme.features.gallery.GalleryViewRequest
+import com.mamba.picme.features.gallery.organize.OrganizeCategoriesScreen
 import com.mamba.picme.features.gallery.organize.OrganizeCategoryScreen
 import com.mamba.picme.features.gallery.organize.OrganizeCategoryViewModel
 import com.mamba.picme.features.gallery.organize.OrganizeSourceScreen
@@ -533,6 +534,26 @@ class MainActivity : ComponentActivity() {
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
+                            }
+                            // 全部类目页（整理首页 v3）：承接自首页下移的六张完整类目卡；与 hub 共用 Activity 级
+                            // dedupViewModel——「开始扫描」后弹回首页，hub 已切 Scanning 态展示进度
+                            composable(Screen.OrganizeCategories.route) {
+                                OrganizeCategoriesScreen(
+                                    viewModel = dedupViewModel,
+                                    onNavigateBack = { navController.popBackStack() },
+                                    onOpenCategory = { category ->
+                                        navController.navigate(
+                                            Screen.OrganizeCategory.createRoute(category.name)
+                                        ) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    // 「需先扫描」：回首页并预选扫描 Tab
+                                    onOpenScan = {
+                                        navController.popBackStack()
+                                        organizeTabRequest = OrganizeTab.SCAN
+                                    },
+                                )
                             }
                             composable(
                                 route = Screen.SwipeReview.route,

@@ -42,6 +42,9 @@ sealed class Screen(val route: String) {
         fun createRoute(source: String): String = "organize_source/$source"
     }
 
+    /** 全部类目页（整理首页 v3，2026-11-29）：承接从首页下移的六张完整类目卡（含可展开去重卡）。 */
+    data object OrganizeCategories : Screen("organize_categories")
+
     /** 手势快速整理（F2）：全屏滑动决策页；monthStart≠-1 为「按月回顾」建队月份起点（本地时区，负值合法——东八区 1970-01 起点为负），-1 = 全量 */
     data object SwipeReview : Screen("swipe_review?monthStart={monthStart}") {
         fun createRoute(monthStart: Long = -1L): String = "swipe_review?monthStart=$monthStart"

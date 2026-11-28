@@ -615,7 +615,7 @@ internal fun shouldShowSourceListEntry(ledgers: List<SourceLedger>): Boolean =
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DedupCategoryCard(
+internal fun DedupCategoryCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     board: CategoryBoard?,
@@ -684,7 +684,7 @@ private fun DedupCategoryCard(
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun OrganizeCategoryCard(
+internal fun OrganizeCategoryCard(
     card: CategoryBoard,
     onClick: () -> Unit,
 ) {
@@ -890,7 +890,7 @@ private fun OrgPreviewThumb(uri: String) {
 
 /** 原 DedupConfigContent 去 Hero/隐私 caption 后的扫描配置区，功能与文案零回归。 */
 @Composable
-private fun DedupScanOptions(
+internal fun DedupScanOptions(
     config: DedupScanConfig,
     policy: KeepPolicy,
     onStartScan: (DedupScanConfig) -> Unit,
