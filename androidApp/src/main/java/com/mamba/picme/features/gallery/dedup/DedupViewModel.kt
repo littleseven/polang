@@ -14,8 +14,10 @@ import com.mamba.picme.domain.dedup.DedupScanState
 import com.mamba.picme.domain.dedup.DedupTrashManager
 import com.mamba.picme.domain.dedup.KeepPolicy
 import com.mamba.picme.domain.dedup.KeepPolicyEngine
+import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeBoard
 import com.mamba.picme.domain.organize.OrganizeCategorizer
+import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.StorageStory
 import com.mamba.picme.domain.repository.UserSettingsRepository
 import com.mamba.picme.domain.swipe.SwipeMonth
@@ -76,10 +78,16 @@ data class PendingTrash(
     val groupId: String? = null,
 )
 
-/** board() 单次计算的双产出：hub 看板与存储叙事共享同一次 O(n²) 聚类（Task 7 合并派生）。 */
+/**
+ * board() 单次计算的四产出：hub 看板、存储叙事、清理建议与滑动整理封面共享同一份 items 快照
+ * （不二次聚类；Task 7 合并派生，整理首页 v3 增后两项）。
+ */
 private data class OrganizeBoardWithStory(
     val board: OrganizeBoard,
     val story: StorageStory?,
+    val suggestions: CleanupSuggestions?,
+    /** 「滑动整理」瓷贴封面 = 最新一张照片（[OrganizeHubProjections.newestPhotoUri]）。 */
+    val quickTidyCover: String?,
 )
 
 class DedupViewModel(
@@ -102,14 +110,17 @@ class DedupViewModel(
     private val _uiState = MutableStateFlow<DedupUiState>(DedupUiState.Config())
     val uiState: StateFlow<DedupUiState> = _uiState.asStateFlow()
 
-    /** board() 单次计算双流源（hub 看板 + 存储叙事共享一次 O(n²) 聚类，Task 7 合并派生）。 */
+    /** board() 单次计算多流源（hub 看板 + 存储叙事 + 清理建议 + 滑动整理封面共享一次 O(n²) 聚类，Task 7 合并派生）。 */
     private val organizeBoardStory: StateFlow<OrganizeBoardWithStory> =
         organizeRepository.observeItems()
             .map { items ->
-                val board = OrganizeCategorizer.board(items, now = System.currentTimeMillis())
+                val now = System.currentTimeMillis()
+                val board = OrganizeCategorizer.board(items, now)
                 OrganizeBoardWithStory(
                     board = board,
-                    story = StorageStory.of(items, board, now = System.currentTimeMillis()),
+                    story = StorageStory.of(items, board, now),
+                    suggestions = CleanupSuggestions.of(items, now),
+                    quickTidyCover = OrganizeHubProjections.newestPhotoUri(items),
                 )
             }
             // 媒体库任何写都会触发 observeItems 重算，相同结果不下发（防抖重组）
@@ -118,7 +129,7 @@ class DedupViewModel(
             .stateIn(
                 scope,
                 SharingStarted.WhileSubscribed(5000),
-                OrganizeBoardWithStory(OrganizeBoard(emptyList(), 0L, 0), null),
+                OrganizeBoardWithStory(OrganizeBoard(emptyList(), 0L, 0), null, null, null),
             )
 
     /** 整理中心 hub 看板（Config 态由 UI 订阅）：类目卡聚合 + Hero 口径，管线单一事实来源。 */
@@ -129,6 +140,16 @@ class DedupViewModel(
     /** 存储空间叙事（Agent 清理 M1）：总账/来源账/过期截图/Agent 面可释放口径；null = 未加载（hub 不渲染叙事区）。 */
     val storageStory: StateFlow<StorageStory?> = organizeBoardStory
         .map { pair -> pair.story }
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** 清理建议（整理首页 v3）：Hero 主数字与建议列表同源；null = 未加载（UI 回退 CleanupSuggestions.EMPTY）。 */
+    val cleanupSuggestions: StateFlow<CleanupSuggestions?> = organizeBoardStory
+        .map { result -> result.suggestions }
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** 「滑动整理」瓷贴封面 = 最新一张照片（整理首页 v3）；null = 未加载或库内无照片（瓷贴出灰底占位）。 */
+    val quickTidyCover: StateFlow<String?> = organizeBoardStory
+        .map { result -> result.quickTidyCover }
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
 
     /** 上次后台预分析落点（0 = 从未），hub 新鲜度行数据源。 */

@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,11 +42,15 @@ import com.mamba.picme.domain.organize.SourceLedger
 import com.mamba.picme.domain.organize.StorageStory
 import com.mamba.picme.features.gallery.organize.OrganizeDataColors
 import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
+import com.mamba.picme.features.gallery.organize.appSourceIcon
 import com.mamba.picme.features.gallery.organize.appSourceLabelRes
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 import com.mamba.picme.service.dedup.DedupScanService
 
-/** 空间卡里来源行的展示条数（来源账 Top3，不含 OTHER）。 */
+/**
+ * 空间卡来源账 Top3 规则的唯一常量：来源行展示条数（bytes 降序截断，不含 OTHER）
+ * 与「查看全部来源」入口阈值（来源总数 > N 才出，见 [shouldShowSourceListEntry]）共用。
+ */
 private const val SOURCE_TOP_N = 3
 
 /** 来源行数值列宽（固定宽，防长数值挤压进度条）。 */
@@ -248,6 +255,58 @@ private fun SourceBarRow(ledger: SourceLedger, fraction: Float, onClick: () -> U
         )
     }
 }
+
+/** 来源列表行（「查看全部来源」展开态）：图标 + 来源名 + N items · X + chevron，点击进来源详情页。 */
+@Composable
+private fun SourceLedgerRow(ledger: SourceLedger, onOpenSource: (AppSource) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onOpenSource(ledger.source) }
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = appSourceIcon(ledger.source),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = stringResource(appSourceLabelRes(ledger.source)),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(
+                R.string.org_cat_meta,
+                ledger.count,
+                FormatBytes.format(ledger.bytes),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * 「查看全部来源」入口判定（fix round 1 收口为纯函数可测）：非零来源总数（含 OTHER）>
+ * [SOURCE_TOP_N] 即出现。计数含 OTHER——完整列表是 OTHER 的唯一入口，
+ * 命名来源 ≤3 且无 IM（LOW_VALUE 行不渲染）时不能让 OTHER 不可达。
+ */
+internal fun shouldShowSourceListEntry(ledgers: List<SourceLedger>): Boolean =
+    ledgers.size > SOURCE_TOP_N
 
 /** 新鲜度脚注：上次分析相对时间 + 「立即分析」（去重扫描活性时禁用，口径不变）。 */
 @Composable

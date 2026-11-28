@@ -77,6 +77,7 @@ import com.mamba.picme.domain.dedup.DedupGroup
 import com.mamba.picme.domain.dedup.DedupLevel
 import com.mamba.picme.domain.dedup.VersionRole
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeCategory
 
 private val KeepGreen = Color(0xFF4CAF50)
@@ -100,6 +101,10 @@ fun DedupHomeRoute(
     onOpenScan: () -> Unit = {},
     /** hub 存储叙事区「立即分析」手动入口（Agent 清理 M1：MainActivity 注入 preAnalysisScheduler.runNow）。 */
     onAnalyzeNow: () -> Unit = {},
+    /** 整理首页「全部类目 / 更多类目」出口（organize_categories 路由）。 */
+    onOpenAllCategories: () -> Unit = {},
+    /** 整理首页「最近」区块出口（task_center 路由）。 */
+    onOpenTaskCenter: () -> Unit = {},
     /** 嵌入整理+扫描合并页（OrganizeHomeRoute）时为 true：顶栏不再内置状态栏避让（外层胶囊条统一避让）。 */
     embedded: Boolean = false,
 ) {
@@ -112,6 +117,11 @@ fun DedupHomeRoute(
     var showKeepRules by remember { mutableStateOf(false) }
     var detailGroupId by remember { mutableStateOf<String?>(null) }
     var previewIndex by remember { mutableStateOf<Int?>(null) }
+    var showDedupSheet by remember { mutableStateOf(false) }
+    // 扫描一开始（离开 Config 态）自动收起去重配置弹层：hub 已切到 Scanning 态
+    LaunchedEffect(uiState is DedupUiState.Config) {
+        if (uiState !is DedupUiState.Config) showDedupSheet = false
+    }
 
     // 部分拒绝一次性提示（B5）：VM 置位 → 消费 → 弹 snackbar
     val partialTrashMessage = stringResource(R.string.dedup_partial_trash_notice)
@@ -205,11 +215,13 @@ fun DedupHomeRoute(
                     val swipeMonths by viewModel.swipeMonths.collectAsState()
                     val storageStory by viewModel.storageStory.collectAsState()
                     val preAnalysisRanAt by viewModel.preAnalysisRanAt.collectAsState()
+                    val suggestions by viewModel.cleanupSuggestions.collectAsState()
+                    val quickTidyCover by viewModel.quickTidyCover.collectAsState()
                     DedupHubContent(
-                        config = state.config,
-                        policy = policy,
                         board = board,
+                        suggestions = suggestions ?: CleanupSuggestions.EMPTY,
                         swipeMonths = swipeMonths,
+                        quickTidyCover = quickTidyCover,
                         storageStory = storageStory,
                         preAnalysisRanAt = preAnalysisRanAt,
                         onQuickTidy = onQuickTidy,
@@ -217,8 +229,9 @@ fun DedupHomeRoute(
                         onOpenCategory = onOpenCategory,
                         onOpenSource = onOpenSource,
                         onOpenScan = onOpenScan,
-                        onStartScan = { config -> viewModel.startScan(config) },
-                        onOpenKeepRules = { showKeepRules = true },
+                        onOpenAllCategories = onOpenAllCategories,
+                        onOpenTaskCenter = onOpenTaskCenter,
+                        onOpenDedupSheet = { showDedupSheet = true },
                         onAnalyzeNow = onAnalyzeNow,
                     )
                 }
@@ -240,6 +253,17 @@ fun DedupHomeRoute(
         }
     }
 
+    // 去重配置底部弹层（瓷贴 / 清理建议重复行出口）：只在 Config 态且有配置时渲染
+    val config = (uiState as? DedupUiState.Config)?.config
+    if (showDedupSheet && config != null) {
+        DedupOptionsSheet(
+            config = config,
+            policy = policy,
+            onStartScan = { scanConfig -> viewModel.startScan(scanConfig) },
+            onOpenKeepRules = { showKeepRules = true },
+            onDismiss = { showDedupSheet = false },
+        )
+    }
     if (showKeepRules) {
         KeepRulesSheet(
             viewModel = viewModel,

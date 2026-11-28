@@ -191,6 +191,14 @@ fun MainPagerHost(
                 onOpenCategory = onOpenCategory,
                 onOpenSource = onOpenSource,
                 onAnalyzeNow = onAnalyzeNow,
+                // 整理首页 v3 新出口（本页自持 navController，不再往 MainActivity 加参数）：
+                // 「全部类目 / 更多类目」→ 全部类目页；「最近」→ 任务中心（与 ChatScreen 同路由同选项）
+                onOpenAllCategories = {
+                    navController.navigate(Screen.OrganizeCategories.route, navOptions { launchSingleTop = true })
+                },
+                onOpenTaskCenter = {
+                    navController.navigate(Screen.TaskCenter.route, navOptions { launchSingleTop = true })
+                },
                 onNavigateToTagViewer = onNavigateToTagViewer,
                 onRequestGalleryView = onRequestGalleryView,
                 onSwitchMainPage = onBarSwitchPage
