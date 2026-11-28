@@ -275,6 +275,8 @@ python3 scripts/check_doc_sync.py > /tmp/openui-v14-docsync.log 2>&1; echo "exit
 ## Ardot 与收尾（控制器）
 
 ### Task 19: Ardot 正典化
+
+> **落地记录（2026-11-29，`216de15db`）**：`proposal-openui-stats-refined`（`567:1`）已改名 `pattern-album-stats` 并移到提案列首位（x=453,y=0），比选用的四个方向帧与说明文字（`565:1` / `565:45` / `565:74` / `565:105` / `565:129`–`132` / `567:76`）已在画布删除；`pattern-album-stats.png`（393×718）与结构已并入快照。**未做**：`comp-statrow` / `comp-callout` / `comp-progressrow` 三张规格帧——P1 的真机验收直接以 `pattern-album-stats` 整帧比对（已通过），单组件规格帧留到 P2 新增 `ProgressRow` 时一并补（届时 Callout 带动作、进度行都是新组件，一起画更省）。该帧展示的是 P2 完整形态（小节标题右侧百分比、Callout「去扫描 ›」动作、柱图右侧「近 12 个月」），P1 实现缺少这三项属预期。
 - [ ] OpenUILayouts 页（`553:1`）：`proposal-openui-stats-refined`（`567:1`）改名 `pattern-album-stats` 并放回范式列；删被取代的提案 `565:45` / `565:1` / `565:74` / `565:105`；补规格帧 `comp-statrow`、`comp-callout`（三 tone）、`comp-progressrow`。单会话串行，按 `ardot-design-ops` S1/S3；健康检查 literal 0 / dup 0。
 - [ ] 快照：全量 `export-ardot-snapshot.py` 对新帧会漏图——新帧逐个单帧 `export_nodes` 后手工并入（做法见整理首页 v3 的 Task 13）。提交 `feat(design): OpenUI v14 Ardot 正典化`。
 
