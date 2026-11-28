@@ -249,11 +249,11 @@ Hero 数字与清理建议列表的唯一数据源。五类行按把握度降序
 ```kotlin
 package com.mamba.picme.domain.organize
 
-import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 class CleanupSuggestionsTest {
 
