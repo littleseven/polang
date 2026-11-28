@@ -110,7 +110,7 @@ internal fun IndexReadinessStrip(onOpenScan: () -> Unit) {
                     },
                 ),
                 style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = organizeSecondaryText(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

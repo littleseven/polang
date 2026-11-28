@@ -1146,7 +1146,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 
 ### Task 4: 五语字符串
 
-五个语言文件各插入同一组键（24 个 string + 4 个 plurals），位置都在 `<string name="org_section_all_media">` 那一行之后。
+五个语言文件各插入同一组键（25 个 string + 4 个 plurals），位置都在 `<string name="org_section_all_media">` 那一行之后。
 
 **Files:**
 - Modify: `androidApp/src/main/res/values/strings.xml`
@@ -1187,7 +1187,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         <item quantity="other">%1$d photos · listed only, not selected</item>
     </plurals>
     <string name="org_index_ready">Indexed</string>
-    <string name="org_index_percent">%1$d%</string>
+    <string name="org_index_percent">%1$d%%</string>
     <string name="org_index_running">Indexing</string>
     <string name="org_index_view">View ›</string>
     <string name="org_index_continue">Resume scan ›</string>
@@ -1230,7 +1230,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         <item quantity="other">%1$d 张 · 仅列出，不预选</item>
     </plurals>
     <string name="org_index_ready">索引就绪</string>
-    <string name="org_index_percent">%1$d%</string>
+    <string name="org_index_percent">%1$d%%</string>
     <string name="org_index_running">索引中</string>
     <string name="org_index_view">查看 ›</string>
     <string name="org_index_continue">继续扫描 ›</string>
@@ -1272,7 +1272,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         <item quantity="other">%1$d 張 · 僅列出，不預選</item>
     </plurals>
     <string name="org_index_ready">索引就緒</string>
-    <string name="org_index_percent">%1$d%</string>
+    <string name="org_index_percent">%1$d%%</string>
     <string name="org_index_running">索引中</string>
     <string name="org_index_view">查看 ›</string>
     <string name="org_index_continue">繼續掃描 ›</string>
@@ -1318,7 +1318,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         <item quantity="other">%1$d fotos · solo se muestran, no se seleccionan</item>
     </plurals>
     <string name="org_index_ready">Indexado</string>
-    <string name="org_index_percent">%1$d%</string>
+    <string name="org_index_percent">%1$d%%</string>
     <string name="org_index_running">Indexando</string>
     <string name="org_index_view">Ver ›</string>
     <string name="org_index_continue">Reanudar escaneo ›</string>
@@ -1364,7 +1364,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
         <item quantity="other">%1$d photos · listées, non sélectionnées</item>
     </plurals>
     <string name="org_index_ready">Indexé</string>
-    <string name="org_index_percent">%1$d%</string>
+    <string name="org_index_percent">%1$d%%</string>
     <string name="org_index_running">Indexation</string>
     <string name="org_index_view">Voir ›</string>
     <string name="org_index_continue">Reprendre l\'analyse ›</string>
@@ -1388,7 +1388,7 @@ Run:
 ./gradlew :androidApp:compileDebugKotlin > /tmp/compile.log 2>&1; echo "exit=$?"; grep -E "^e: |BUILD" /tmp/compile.log
 for d in values values-zh-rCN values-zh-rTW values-es values-fr; do printf "%-16s new-keys=%s\n" "$d" "$(grep -cE 'name="org_(cleanup|suggest|index|tools|all_categories|tile|storage|kind|recent)' androidApp/src/main/res/$d/strings.xml)"; done
 ```
-Expected: `exit=0`；五个文件都是 `new-keys=28`
+Expected: `exit=0`；五个文件都是 `new-keys=29`
 
 - [ ] **Step 7: 提交**
 
@@ -2008,7 +2008,7 @@ internal fun IndexReadinessStrip(onOpenScan: () -> Unit) {
                     },
                 ),
                 style = organizeCaptionStyle().copy(fontSize = STRIP_PERCENT_SIZE),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = organizeSecondaryText(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

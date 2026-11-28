@@ -101,7 +101,7 @@
 
 ### 5.4 索引就绪度状态带
 
-- 形态：圆角 12 卡，内边距 12/14，一行：标签 13sp + 百分比 13sp SemiBold `primary` + 进度轨（4dp 高，轨道 `onSurface × 0.12`，填充 `primary`）+ 动作文字 13sp `primary`。
+- 形态：圆角 12 卡，内边距 12/14，一行：标签 13sp 次级 + 百分比 13sp SemiBold `primary` + 进度轨（4dp 高，轨道 `onSurface × 0.12`，填充 `primary`）+ 动作文字 13sp `primary`。
 - 数据：与扫描 Tab 成果面板的环同一个总进度（`ScanProgressCalculator` 口径），不在 hub 另起计算。
 - 状态：
   - 进行中：标签「索引中」+ 实时进度，动作「查看 ›」。
