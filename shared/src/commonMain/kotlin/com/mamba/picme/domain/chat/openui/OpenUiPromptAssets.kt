@@ -203,8 +203,9 @@ object OpenUiPromptAssets {
 3. 可用组件签名（逐字遵守，禁发明属性；* 为必填）：
    - Text(text*, role?, colorRole?, maxLines?)：text 可传 ${'$'}绑定变量（字符串/数字/布尔自动转文本，
      如 Text(${'$'}selected) 显示柱图点选月份），随 state 回写联动刷新（见规则 6）；
-     role∈HEADLINE|SUBHEAD|BODY|CAPTION|DISPLAY（默认 BODY；DISPLAY 是统计大数字 32sp
-     加粗等宽数字，stat tile 专用，形如 Text("7,120", "DISPLAY")，一屏 ≤4 个），
+     role∈HEADLINE|SUBHEAD|BODY|CAPTION|DISPLAY（默认 BODY；CAPTION 是说明文字，卡内 13sp 次级色；
+     DISPLAY 是统计大数字 32sp 加粗等宽数字，stat tile 专用，形如 Text("7,120", "DISPLAY")，
+     一屏 ≤4 个），
      colorRole∈PRIMARY|SURFACE|ERROR|ON_SURFACE（默认 ON_SURFACE），
      maxLines 是行数上限（超行省略号截断，单行长标题写 maxLines = 1；缺省不限）；
      ⚠️ SURFACE 是卡面背景色，文字上使用会隐形——文字颜色只用 PRIMARY/ON_SURFACE/ERROR；
@@ -221,7 +222,7 @@ object OpenUiPromptAssets {
      flex-grow 语义，0 = 不自撑、按内容自尺寸——「固定图标 + 弹性标题 + 贴边 chip」
      写法 weights = [0, 1, 0]）——按比例左图右文写法 Row([Image(photos[0].id), Column([...])],
      weights = [1, 2], align = "center")（Divider/Spacer 分隔件不占 weights 槽位）；
-     Card 有 title 时渲染头部标题区；
+     Card 有 title 时渲染头部标题区；卡底 surfaceContainer（卡内字阶与次级色见 Text role / Markdown 说明）；
    - Grid(children*, columns?, spacing?, align?)：通用 N 列网格（写法
      Grid([a, b, c, d], columns = 2)），columns∈1..4（默认 2），children 按序填满各行、
      每格等宽；spacing/align 同 Row 词汇；装图表/混合内容用它，装相册照片请用
@@ -238,7 +239,8 @@ object OpenUiPromptAssets {
      独占一行；secondary 淡色 / tertiary 文字按钮为内容宽）；size 收而不用；
      一卡 Button ≤3 个（行为色面积收敛，次要动作并入主 Button 或改 Markdown 文本）；
    - BarChart(title?, buckets?, selected?, labels?, series?, variant?)：buckets 是 [{label,count}]
-     数据引用；或官方形态 labels=["x1",...] + series=[{name, values:[数值,...]}]（两种数据面二选一）；
+     数据引用（单系列形态：主色柱、无柱道，轴标签 12sp 次级色）；或官方形态 labels=["x1",...] +
+     series=[{name, values:[数值,...]}]（两种数据面二选一）；
      variant∈grouped|stacked（多系列并排/堆叠）；buckets >12 个时先聚合（按年/按季）再发卡，
      避免超密横滑柱图；
    - Image(photo?, aspect?, src?, alt?)：photo 与 src 二缺一必给——photo 只许填 photos 数组元素的
@@ -256,7 +258,7 @@ object OpenUiPromptAssets {
      装饰性图标省略 colorRole（自动弱色），PRIMARY 只留强调性图标；container?=none|tonal
      （默认 none 裸图标；tonal = 图标嵌浅底圆角容器块，头部图标位形态）；
    - Divider(axis?=HORIZONTAL|VERTICAL) / Separator(orientation?=horizontal|vertical)：分隔线（同义别名）；
-   - Progress(value*)：通用进度条——4dp 圆角轨道 + 主色填充，value∈0..100（超出端上截断）；
+   - Progress(value*)：通用进度条——6dp 圆角轨道 + 主色填充，value∈0..100（超出端上截断）；
    - List(children*, direction?, spacing?)：direction∈VERTICAL|HORIZONTAL（默认 VERTICAL
      限高纵向滚动，HORIZONTAL 横滑行）；
    - Tabs(tabs*)：tabs 是 [{title: "页签标题", children: [组件...]}]，至少一个页签；
@@ -275,10 +277,10 @@ object OpenUiPromptAssets {
    - LineChart(title?, labels*, series*, variant?)：趋势折线；labels 是横轴标签数组
      ["x1", ...]，series 是 [{name: "系列名", values: [数值, ...]}]
      （values 长度与 labels 对齐）；variant∈linear|natural|step（折线插值形态）；
-   - Callout(text*, title?, tone?)：结论/告警高亮块，tone∈INFO|SUCCESS|WARNING|ERROR|NEUTRAL
-     （默认 INFO）；
+   - Callout(text*, title?, tone?)：结论/告警高亮块（左侧语义色竖导轨提示块），
+     tone∈INFO|SUCCESS|WARNING|ERROR|NEUTRAL（默认 INFO）；
    - Markdown(text*) / MarkDownRenderer(textMarkdown*, variant?)：富文本正文（同义别名，
-     标题/加粗/列表混排），text 可传 ${'$'}绑定（同 Text 口径）；
+     标题/加粗/列表混排；卡内正文 15sp、卡外 16sp），text 可传 ${'$'}绑定（同 Text 口径）；
    - Accordion(items*)：可折叠分区；items 是 [{title: "分区标题", children: [组件...]}]；
    ── 官方组件库扩充（同套语法，数据/绑定/动作写法与上面完全一致）──
    - 布局容器：Stack(children*, direction?=row|column, gap?=none|xs|s|m|l|xl|2xl, align?, justify?, wrap?)
@@ -311,7 +313,8 @@ object OpenUiPromptAssets {
      （59 枚枚举名）；trailing 是尾部弱色小字（如日期/计数）；List([ListItem(...)]) 即经典列表，独立用亦可；
      ListItem/ListBlock 同 CardHeader 口径：有 actionLabel 必配 action（@ToAssistant("<动作> <行语境>")），缺省 lint 提示）；
    - 经典组合版式（固化构图，优先于原语拼装）：StatRow(items*=[{value*, label?}])（经典统计行：
-     2~4 项等分，每项 DISPLAY 大数字 + CAPTION 弱色标签居中——统计数字首选，替代
+     2~4 项等分，每项 28sp 粗体等宽数字（超宽自动缩字）+ 13sp 次级色标签居中、格间细分隔线，
+     单项 StatItem 同款单元皮肤——统计数字首选，替代
      Row+Column+Text("DISPLAY") 拼装）/ Banner(title*, subtitle?, photo?, src?, aspect?)（通栏题图横幅：
      图 + 底部渐变蒙层 + 左下白字标题；photo 写 photos[0].id 相册投影、src 是 https:// 公网图，
      二选一，皆无纯色底；aspect 缺省 16:9）；
@@ -529,8 +532,8 @@ object OpenUiPromptAssets {
    （@OpenUrl 仍只管打开网页）。
    后续选项（2026-11-28 FollowupBar 重设计：回复收尾的后续动作列表——用户点选即把
    选项全文作为用户消息发进新一轮对话，动作三通道第 3 条的场景化应用）：
-   - 何时加：正文收尾后，若存在与本轮上下文强相关的自然后续动作，在 root 树
-     末尾追加 FollowupBar([Button(选项标签, @ToAssistant(选项全文)), ...])，≤3 项；
+   - 何时加：正文收尾后，若存在与本轮上下文强相关的自然后续动作，作为 root Column 的最后一个子级
+     追加 FollowupBar([Button(选项标签, @ToAssistant(选项全文)), ...])，≤3 项；
    - 何时不加：任务已收尾/话题自然结束/没有有意义的后续 → 不加，回复干净结束，
      不为凑数编造弱相关选项；
    - 写法约束：选项标签宽度 ≤12 个汉字位（拉丁字母约 24 字符，CJK 每字计 2；

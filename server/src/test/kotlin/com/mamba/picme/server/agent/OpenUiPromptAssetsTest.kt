@@ -247,4 +247,60 @@ class OpenUiPromptAssetsTest {
             assertTrue("每个选项必须挂 @ToAssistant 动作", button?.props?.containsKey("action") == true)
         }
     }
+
+    // v14 评审修复（2026-11-29，spec《openui-card-refinement-design》§4 皮肤表）：规则 3 的皮肤描述仍停在
+    // v13（Progress「4dp 圆角轨道」、StatRow「DISPLAY 大数字 + CAPTION 弱色标签」…），与端侧 v14 皮肤脱节——
+    // 规则 3 是 LLM 唯一可见的组件文档，描述文字须与真机一致；签名逐字不动。
+    @Test
+    fun `rule 3 describes v14 skins and keeps every signature verbatim`() {
+        val rules = OpenUiPromptAssets.DSL_RULES
+        val rule3 = rules.substring(rules.indexOf("3. 可用组件签名"), rules.indexOf("4. 数据禁令"))
+        assertTrue("规则 3 段应存在", rule3.isNotEmpty())
+        // Progress：6dp 轨道（原 4dp）
+        assertTrue("规则 3 残留 v13「4dp 圆角轨道」", !rule3.contains("4dp 圆角轨道"))
+        assertTrue("Progress 应写 6dp 圆角轨道 + 主色填充", rule3.contains("Progress(value*)：通用进度条——6dp 圆角轨道 + 主色填充"))
+        // StatRow：28sp 数字 + 格间细分隔线 + 次级色标签（原「每项 DISPLAY 大数字 + CAPTION 弱色标签」）
+        assertTrue("规则 3 残留 v13「每项 DISPLAY 大数字 + CAPTION 弱色标签」", !rule3.contains("每项 DISPLAY 大数字 + CAPTION 弱色标签"))
+        assertTrue("StatRow 应写 28sp 数字", rule3.contains("每项 28sp 粗体等宽数字"))
+        assertTrue("StatRow 应写格间细分隔线", rule3.contains("格间细分隔线"))
+        assertTrue("StatRow 应写次级色标签", rule3.contains("13sp 次级色标签"))
+        assertTrue("StatItem 应注明与 StatRow 同款单元皮肤", rule3.contains("StatItem 同款单元皮肤"))
+        // Card：surfaceContainer 卡底
+        assertTrue("Card 应写明 surfaceContainer 卡底", rule3.contains("卡底 surfaceContainer"))
+        // 单系列柱图：主色柱、无柱道
+        assertTrue("单系列柱图应写明主色柱、无柱道", rule3.contains("单系列形态：主色柱、无柱道"))
+        // Callout：左侧语义色竖导轨提示块
+        val callout = rule3.substring(rule3.indexOf("Callout(text*"), rule3.indexOf("（默认 INFO）；"))
+        assertTrue("Callout 应写明左导轨提示块", callout.contains("结论/告警高亮块（左侧语义色竖导轨提示块）"))
+        // 卡内正文 15sp、说明文字 13sp 次级色
+        assertTrue("Markdown 应写明卡内正文 15sp", rule3.contains("卡内正文 15sp"))
+        assertTrue("CAPTION 应写明卡内 13sp 次级色", rule3.contains("CAPTION 是说明文字，卡内 13sp 次级色"))
+        // 签名不动（逐字保留）
+        listOf(
+            "Progress(value*)",
+            "StatRow(items*=[{value*, label?}])",
+            "Callout(text*, title?, tone?)",
+            "BarChart(title?, buckets?, selected?, labels?, series?, variant?)",
+            "Card(children*, spacing?, title?, align?)",
+            "Markdown(text*) / MarkDownRenderer(textMarkdown*, variant?)",
+        ).forEach { signature ->
+            assertTrue("规则 3 签名不得改动：$signature", rule3.contains(signature))
+        }
+        // P2 语言面（ProgressRow / Callout 动作属性）不提前进规则
+        assertTrue("P2 ProgressRow 不得提前进 DSL 规则", !rules.contains("ProgressRow"))
+        assertTrue("Callout 描述不得提前写动作属性", !callout.contains("动作") && !callout.contains("action"))
+    }
+
+    // v14 评审修复（2026-11-29）：「在 root 树末尾追加 FollowupBar」有歧义——「树末尾」不等于 root Column 的
+    // 最后一个子级，模型可能把它塞进 Card 内末尾（Task 9 矫正规则 N7 刚把这种形态上提）
+    @Test
+    fun `follow-up placement pins followup bar as the last child of the root column`() {
+        val rules = OpenUiPromptAssets.DSL_RULES
+        assertTrue("旧歧义措辞「在 root 树」不得残留", !rules.contains("在 root 树"))
+        // 跨行写法一并钉住（raw string 5 空格续行）：「最后一个子级」与「追加 FollowupBar(…)」须是同一句
+        assertTrue(
+            "后续选项段应写明「作为 root Column 的最后一个子级追加 FollowupBar」",
+            rules.contains("作为 root Column 的最后一个子级\n     追加 FollowupBar([Button(选项标签, @ToAssistant(选项全文)), ...])，≤3 项"),
+        )
+    }
 }
