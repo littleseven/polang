@@ -549,7 +549,7 @@
     <string name="org_kind_photo">Photos</string>
     <string name="org_kind_video">Vidéos</string>
     <string name="org_recent_title">Récent</string>
-    <string name="org_recent_all">Centre des tâches \'</string>
+    <string name="org_recent_all">Centre des tâches ›</string>
 
     <!-- Swipe review（F2 page de tri rapide par gestes） -->
     <string name="swipe_title">Tri rapide</string>
