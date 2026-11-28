@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -177,26 +178,30 @@ fun OpenUiNodeRenderer(
         // 2026-10-31 对帧校准（OpenUILayouts 七帧）：卡壳 16dp 圆角=画布 chat 卡惯例
         // （AppShapes.card=8 无此档，BrowserLiveCard 12 硬编码先例同款注记）
         "Card" -> Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-            // 2026-10-30 align 治理（官方语义）：内容列恒 fillMaxWidth 使 align 相对卡宽
-            // 生效；缺省 stretch（官方 CSS 缺省）= 子组件撑满整宽
-            val alignRaw = node.alignRaw()
-            Column(
-                modifier = Modifier.padding(Spacing.lg).fillMaxWidth(),
-                horizontalAlignment = openUiColumnAlign(alignRaw),
-            ) {
-                // M5：可选 title（官方 fixtures 形态）→ 头部 SUBHEAD 标题行
-                (node.props["title"] as? OpenUiValue.Str)?.v?.let { cardTitle ->
-                    Text(
-                        text = cardTitle,
-                        style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD),
-                        color = MaterialTheme.colorScheme.onSurface,
+            // v14（2026-11-29）：卡内上下文标记——子级据此切卡内字阶 / 次级色（LocalOpenUiInCard）；
+            // Card 自身在外，卡外恒 false
+            CompositionLocalProvider(LocalOpenUiInCard provides true) {
+                // 2026-10-30 align 治理（官方语义）：内容列恒 fillMaxWidth 使 align 相对卡宽
+                // 生效；缺省 stretch（官方 CSS 缺省）= 子组件撑满整宽
+                val alignRaw = node.alignRaw()
+                Column(
+                    modifier = Modifier.padding(Spacing.lg).fillMaxWidth(),
+                    horizontalAlignment = openUiColumnAlign(alignRaw),
+                ) {
+                    // M5：可选 title（官方 fixtures 形态）→ 头部 SUBHEAD 标题行
+                    (node.props["title"] as? OpenUiValue.Str)?.v?.let { cardTitle ->
+                        Text(
+                            text = cardTitle,
+                            style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(OpenUiCardTokens.sectionGap))
+                    }
+                    OpenUiGappedChildren(
+                        node, state, photoResolver, onAction,
+                        childModifier = if (alignRaw == "stretch") Modifier.fillMaxWidth() else Modifier,
                     )
-                    Spacer(modifier = Modifier.height(OpenUiCardTokens.sectionGap))
                 }
-                OpenUiGappedChildren(
-                    node, state, photoResolver, onAction,
-                    childModifier = if (alignRaw == "stretch") Modifier.fillMaxWidth() else Modifier,
-                )
             }
         }
         "Row" -> run {

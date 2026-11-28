@@ -2,10 +2,13 @@ package com.mamba.picme.features.chat.openui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mamba.picme.core.designsystem.Spacing
@@ -16,6 +19,9 @@ import com.mamba.picme.domain.chat.openui.OpenUiTextRole
  *
  * A2UI 线是对比实验对照组、样式冻结——本组 token 是 OpenUI 渲染器专属样式面，
  * 与 OpenUiStyleMapper/A2uiCardTokens 零样式共享（后者仅只读复用几何尺寸与枚举解析）。
+ *
+ * v14（2026-11-29，spec《openui-card-refinement-design》）：文末「v14 卡精致化」分节 + 文件级
+ * [LocalOpenUiInCard] 上下文标记——卡内字阶 / 次级色 token，数值由 OpenUiCardTokensTest 钉住。
  */
 object OpenUiCardTokens {
 
@@ -115,4 +121,96 @@ object OpenUiCardTokens {
         Color(0xFF4DD0E1), // 青 Cyan 300
     )
     val chartSingleSeries: Color get() = chartPalette.first()
+
+    // ── v14 卡精致化（2026-11-29，spec《openui-card-refinement-design》§3 字阶 / §4 皮肤表） ──
+
+    /** 卡内次级文字 alpha：onSurface × 0.62（[secondaryText]），取代写死的 onSurfaceVariant——卡底 surfaceContainer 上 Dark / Light 对比度均 ≥ 4.5:1。 */
+    const val secondaryTextAlpha: Float = 0.62f
+
+    /** Callout 正文 alpha（onSurface × 0.8）。 */
+    const val calloutBodyAlpha: Float = 0.8f
+
+    /** Progress 轨道 alpha（onSurface × 0.12，取代 surfaceVariant 轨道）。 */
+    const val progressTrackAlpha: Float = 0.12f
+
+    /**
+     * 卡内次级文字颜色 = onSurface × [secondaryTextAlpha]：CAPTION 标签、轴标签、StatRow 标签、
+     * Callout NEUTRAL 语义色共用，随卡底取色，不再用 onSurfaceVariant。
+     */
+    @Composable
+    fun secondaryText(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = secondaryTextAlpha)
+
+    /**
+     * StatRow / StatItem 数字字阶：与 [displayStyle] 同源（Bold / 字距 0 / tnum 等宽数字），
+     * 28sp / 行高 34（原 32sp）。纯值可单测；[displayStyle]（独立 Text DISPLAY）不在本批变更面。
+     */
+    val statValueStyle: TextStyle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum",
+    )
+
+    /** Stat 数字自动缩放下限（TextAutoSize.StepBased：长数字超宽时 28sp 逐级缩到 20sp，仍单行）。 */
+    val statAutoSizeMin: TextUnit = 20.sp
+
+    /** Stat 数字自动缩放步长。 */
+    val statAutoSizeStep: TextUnit = 2.sp
+
+    /** StatRow 格间细分隔线高（垂直居中，outlineVariant）。 */
+    val statDividerHeight: Dp = 36.dp
+
+    /** StatRow 格间细分隔线厚度。 */
+    val statDividerThickness: Dp = 1.dp
+
+    /** StatRow 每格左右内边距（分隔线两侧留白）。 */
+    val statCellPadding: Dp = 8.dp
+
+    /** Callout 左缘语义色竖导轨宽（Callout / TextCallout 共用表面）。 */
+    val calloutRailWidth: Dp = 3.dp
+
+    /** Progress 轨道高（原 4dp）。 */
+    val progressHeight: Dp = 6.dp
+
+    /** 单系列柱图画布高（柱最大高度，原 100dp）；柱顶数值标签带不变。 */
+    val barPlotHeight: Dp = 72.dp
+
+    /** 卡外 CAPTION 字阶 12sp / 行高 16（= [textStyle] CAPTION 的字号 / 行高）。 */
+    private val outOfCardCaptionStyle: TextStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+
+    /**
+     * 卡内 CAPTION 字阶 13sp / 行高 17（原 12/16，卡内读不清统一提一档）。只含字号 / 行高，
+     * 字体族 / 字重 / 字距随主题 labelSmall（用法见 [captionStyle]）。
+     */
+    val inCardCaptionStyle: TextStyle = TextStyle(fontSize = 13.sp, lineHeight = 17.sp)
+
+    /** 卡外 Markdown 正文字阶 16sp / 行高 24（与对话气泡同字号，现状维持）。 */
+    private val outOfCardMarkdownStyle: TextStyle = TextStyle(fontSize = 16.sp, lineHeight = 24.sp)
+
+    /** 卡内 Markdown 正文字阶 15sp / 行高 22（卡内正文不再是视觉主体）。 */
+    private val inCardMarkdownStyle: TextStyle = TextStyle(fontSize = 15.sp, lineHeight = 22.sp)
+
+    /**
+     * CAPTION 字阶切换（纯函数，入参 = [LocalOpenUiInCard].current）：`false` → 卡外 12sp / 行高 16
+     * （现有 CAPTION 字阶，与 [textStyle] 同值），`true` → [inCardCaptionStyle]。只含字号 / 行高，
+     * 调用方叠加到主题 labelSmall（`MaterialTheme.typography.labelSmall.merge(...)`，等价
+     * `labelSmall.copy(fontSize, lineHeight)`），保留其字重 / 字距。
+     */
+    fun captionStyle(inCard: Boolean): TextStyle = if (inCard) inCardCaptionStyle else outOfCardCaptionStyle
+
+    /**
+     * Markdown 正文字阶切换（纯函数，入参 = [LocalOpenUiInCard].current）：`false` → 卡外 16sp / 行高 24，
+     * `true` → 卡内 15sp / 行高 22。只含字号 / 行高，供 `AgentMarkdown` 的 `fontSize` / `lineHeight`
+     * 形参取值。
+     */
+    fun markdownTypography(inCard: Boolean): TextStyle = if (inCard) inCardMarkdownStyle else outOfCardMarkdownStyle
 }
+
+/**
+ * 「当前是否渲染在 Card 内」上下文标记：由 [OpenUiNodeRenderer] 的 Card 分支在卡内容上 provide `true`
+ * （Card 自身在外），卡外恒为缺省 `false`——卡内组件据此切换字阶（[OpenUiCardTokens.captionStyle] /
+ * [OpenUiCardTokens.markdownTypography]）与颜色（[OpenUiCardTokens.secondaryText]），无需新增父级参数。
+ */
+val LocalOpenUiInCard = staticCompositionLocalOf { false }
