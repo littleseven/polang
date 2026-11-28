@@ -50,6 +50,7 @@ class OpenUiCardTokensTest {
     fun `callout rail progress and bar plot sizes are pinned`() {
         assertEquals(3.dp, OpenUiCardTokens.calloutRailWidth)
         assertEquals(6.dp, OpenUiCardTokens.progressHeight)
+        assertEquals(3.dp, OpenUiCardTokens.progressCornerRadius)
         assertEquals(72.dp, OpenUiCardTokens.barPlotHeight)
     }
 

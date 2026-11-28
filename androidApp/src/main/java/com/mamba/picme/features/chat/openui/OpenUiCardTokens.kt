@@ -174,6 +174,9 @@ object OpenUiCardTokens {
     /** Progress 轨道高（原 4dp）。 */
     val progressHeight: Dp = 6.dp
 
+    /** Progress 轨道 / 填充圆角（原 2dp）。 */
+    val progressCornerRadius: Dp = 3.dp
+
     /** 单系列柱图画布高（柱最大高度，原 100dp）；柱顶数值标签带不变。 */
     val barPlotHeight: Dp = 72.dp
 

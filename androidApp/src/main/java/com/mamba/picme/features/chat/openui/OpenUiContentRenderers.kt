@@ -910,8 +910,10 @@ private fun OpenUiSolidTagChip(text: String, tone: String, modifier: Modifier = 
 }
 
 /**
- * Progress：通用进度条（任务卡 OpenUI 化 2026-11-02）——4dp 圆角轨道（surfaceVariant）
- * + primary 填充；value 渲染期 clamp [0,100]（schema 只保证数字）。
+ * Progress：通用进度条（任务卡 OpenUI 化 2026-11-02）——圆角轨道 + primary 填充；value 渲染期 clamp [0,100]
+ * （schema 只保证数字）。v14（2026-11-29，spec《openui-card-refinement-design》§4）：轨道
+ * [OpenUiCardTokens.progressHeight] 6dp / 圆角 [OpenUiCardTokens.progressCornerRadius] 3dp、底色
+ * onSurface × [OpenUiCardTokens.progressTrackAlpha]（原 4dp / 2dp / surfaceVariant）。
  */
 @Composable
 private fun OpenUiContentProgress(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
@@ -920,15 +922,15 @@ private fun OpenUiContentProgress(node: OpenUiValue.ComponentVal, modifier: Modi
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(4.dp)
-            .clip(RoundedCornerShape(2.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .height(OpenUiCardTokens.progressHeight)
+            .clip(RoundedCornerShape(OpenUiCardTokens.progressCornerRadius))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = OpenUiCardTokens.progressTrackAlpha)),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(RoundedCornerShape(OpenUiCardTokens.progressCornerRadius))
                 .background(MaterialTheme.colorScheme.primary),
         )
     }
