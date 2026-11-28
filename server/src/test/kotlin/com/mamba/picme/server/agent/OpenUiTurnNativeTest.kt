@@ -72,10 +72,11 @@ class OpenUiTurnNativeTest {
     @Test
     fun `system prompt pins follow-up options guidance`() {
         val prompt = OpenUiTurnNative.SYSTEM_PROMPT
-        // 钉合同文本独有的整句（DSL_RULES 里「root 升级为」与 Column(…) 不在同一行），
+        // 钉合同文本本身：剥离 DSL_RULES 等共享资产后断言（不依赖其恰好折行），
         // 防仅靠 DSL_RULES 同源内嵌蒙混过绿、回复形态段仍教旧形态
-        assertTrue(prompt.contains("root 升级为 Column([Markdown(正文), FollowupBar([...])])"))
-        assertTrue(prompt.contains("后续选项段补 FollowupBar 选项条"))
+        val contractOnly = prompt.replace(OpenUiPromptAssets.DSL_RULES, "")
+        assertTrue(contractOnly.contains("root 升级为 Column([Markdown(正文), FollowupBar([...])])"))
+        assertTrue(contractOnly.contains("后续选项段补 FollowupBar 选项条"))
         assertTrue(prompt.contains("没有自然后续就保持裸 Markdown 干净收尾"))
         // 旧形态不再出现在系统提示词任何段落
         assertTrue(!prompt.contains("Buttons([...])"))

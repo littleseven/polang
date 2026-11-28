@@ -91,8 +91,10 @@ class OpenUiPromptAssetsTest {
         assertTrue(OpenUiPromptAssets.DSL_RULES.contains("FollowupBar([Button(选项标签, @ToAssistant(选项全文))"))
         assertTrue(OpenUiPromptAssets.DSL_RULES.contains("≤3 项"))
         assertTrue(OpenUiPromptAssets.DSL_RULES.contains("≤12 字"))
-        // 旧形态不再被引导
+        // 旧形态不再被引导（标签 ≤8 字 / Buttons([...]) 防回潮——旧约束曾致规则段与合同段矛盾）
         assertTrue(!OpenUiPromptAssets.DSL_RULES.contains("variant = \"tertiary\""))
+        assertTrue(!OpenUiPromptAssets.DSL_RULES.contains("标签 ≤8 字"))
+        assertTrue(!OpenUiPromptAssets.DSL_RULES.contains("Buttons([...])"))
         // 黄金示例内嵌进规则正文（同源钉住）
         assertTrue(OpenUiPromptAssets.DSL_RULES.contains(OpenUiPromptAssets.GOLDEN_FOLLOWUP_PROGRAM))
         // 签名清单含 FollowupBar

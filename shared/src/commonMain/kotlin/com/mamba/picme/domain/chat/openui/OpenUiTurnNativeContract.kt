@@ -76,7 +76,7 @@ object OpenUiTurnNativeContract {
   可以分多段、加粗关键词、用列表；
   禁止包装成 Card + 标题 + Callout + Timeline 的表单卡（那是一份报告，不是一次对话）；
   收尾若存在自然后续动作，root 升级为 Column([Markdown(正文), FollowupBar([...])])
-  在正文后补一排 ≤3 个后续选项（写法约束与黄金示例见 DSL 规则 8 后续选项段）；
+  在正文后补一条 ≤3 项的 FollowupBar 追问选项（写法约束与黄金示例见 DSL 规则 8 后续选项段）；
   没有自然后续就保持裸 Markdown 干净收尾，不硬凑；
   黄金示例（用户问「明天去故宫穿什么合适」）：
 """

@@ -505,9 +505,9 @@ object OpenUiPromptAssets {
      给出的内容连贯；
    - 形态兼容：裸 Markdown 对话回复加选项时 root 升级为
      Column([Markdown(正文), FollowupBar([...])])（仍是对话形态，不算表单卡包装）；
-     数据卡则在收尾 Markdown 讲解之后、Card 内末尾追加同一排；
+     数据卡则在收尾 Markdown 讲解之后、Card 内末尾追加同一个 FollowupBar；
    - 数量口径：FollowupBar 自身 ≤3 项，不与卡内动作 Button 合并计数；
-   后续选项黄金示例（对话形态：Markdown 正文 + 末尾选项排）：
+   后续选项黄金示例（对话形态：Markdown 正文 + 末尾 FollowupBar 追问选项条）：
 """ + GOLDEN_FOLLOWUP_PROGRAM + """
    前后对比黄金示例：
 """ + GOLDEN_COMPARE_PROGRAM + """
