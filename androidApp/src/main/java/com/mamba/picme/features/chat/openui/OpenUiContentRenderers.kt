@@ -263,6 +263,17 @@ private fun contentToneIcon(variant: String?): String = when (variant) {
     else -> "info"
 }
 
+/**
+ * TextCallout 语义色（v14）：与 Callout 的 tone 同一组颜色——info/success/warning/danger 走 [contentToneColor]
+ * （StatusColor），neutral / 缺省 / 未知 → 卡内次级色 [OpenUiCardTokens.secondaryText]（= Callout NEUTRAL）。
+ * 不直接改 [contentToneColor] 的弱色分支：它还服务 Tag 胶囊，皮肤不在本批变更面。
+ */
+@Composable
+private fun contentCalloutToneColor(variant: String?): Color = when (variant) {
+    "info", "success", "warning", "danger" -> contentToneColor(variant)
+    else -> OpenUiCardTokens.secondaryText()
+}
+
 /** ACTION prop → 动作列表（单 ActionVal 或数组形态都打平，主文件 openUiActionsOf 同径）。 */
 private fun contentActions(prop: OpenUiValue?): List<OpenUiAction> = openUiActionsOf(prop)
 
@@ -726,45 +737,24 @@ private fun OpenUiContentTextContent(
     }
 }
 
-/** TextCallout：variant 小写映射 tone（danger→ERROR 红、neutral→弱色），渲染镜像 OpenUiCallout 模式。 */
+/**
+ * TextCallout：variant 小写映射 tone（danger→ERROR 红、neutral→弱色），v14（2026-11-29，spec
+ * 《openui-card-refinement-design》§4）起与 OpenUiCallout 共用 [OpenUiCalloutSurface] 左导轨表面
+ * （原独立色块 8dp 圆角 + 22dp 图标已删），颜色取 [contentCalloutToneColor]、图标沿用 [contentToneIcon]。
+ * 参数解析不变：title 必填（缺 → 丢组件），description 可选。
+ */
 @Composable
 private fun OpenUiContentTextCallout(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
     val title = (node.props["title"] as? OpenUiValue.Str)?.v ?: return
     val description = (node.props["description"] as? OpenUiValue.Str)?.v
     val variant = (node.props["variant"] as? OpenUiValue.Str)?.v
-    val toneColor = contentToneColor(variant)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(AppShapes.card)
-            .background(toneColor.copy(alpha = BadgeTokens.tagBackgroundAlpha))
-            .padding(Spacing.md),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        openUiIcon(contentToneIcon(variant))?.let { image ->
-            Icon(
-                imageVector = image,
-                contentDescription = null,
-                tint = toneColor,
-                modifier = Modifier.size(IconSize.md),
-            )
-        }
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = toneColor,
-            )
-            description?.let { text ->
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-    }
+    OpenUiCalloutSurface(
+        toneColor = contentCalloutToneColor(variant),
+        icon = openUiIcon(contentToneIcon(variant)),
+        title = title,
+        text = description,
+        modifier = modifier,
+    )
 }
 
 /** CodeBlock：等宽字体 surfaceVariant 块 + 横滑；language 作弱色小字标注（LLM 内容串，零新增文案）。 */

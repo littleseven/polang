@@ -55,6 +55,16 @@ class OpenUiCardTokensTest {
     }
 
     @Test
+    fun `callout surface geometry and action label style are pinned`() {
+        assertEquals(12.dp, OpenUiCardTokens.calloutCornerRadius)
+        assertEquals(6.dp, OpenUiCardTokens.calloutIconTitleGap)
+        val style = OpenUiCardTokens.calloutActionStyle
+        assertEquals(13.sp, style.fontSize)
+        assertEquals(18.sp, style.lineHeight)
+        assertEquals(FontWeight.SemiBold, style.fontWeight)
+    }
+
+    @Test
     fun `in card caption style is 13sp with 17sp line height`() {
         val style = OpenUiCardTokens.inCardCaptionStyle
         assertEquals(13.sp, style.fontSize)

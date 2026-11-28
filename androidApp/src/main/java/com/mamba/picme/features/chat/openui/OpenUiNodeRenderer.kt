@@ -29,8 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -81,8 +81,6 @@ import com.mamba.picme.core.common.Logger
 import com.mamba.picme.core.designsystem.A2uiCardTokens
 import com.mamba.picme.core.designsystem.AppShapes
 import com.mamba.picme.core.designsystem.AppSliderTokens
-import com.mamba.picme.core.designsystem.BadgeTokens
-import com.mamba.picme.core.designsystem.IconSize
 import com.mamba.picme.core.designsystem.Spacing
 import com.mamba.picme.core.designsystem.StatusColor
 import com.mamba.picme.core.designsystem.components.AppSlider
@@ -168,7 +166,8 @@ import com.mamba.picme.features.common.chat.AgentMarkdown
  *
  * v14（2026-11-29，spec《openui-card-refinement-design》卡精致化，协议不变）：Card 容器色
  * surfaceContainer；卡内（[LocalOpenUiInCard]）CAPTION 13/17 次级色、Markdown 正文 15/22——
- * 卡外与显式 colorRole 一律维持现状（判定见 [OpenUiCardTokens.isSecondaryCaption]）。
+ * 卡外与显式 colorRole 一律维持现状（判定见 [OpenUiCardTokens.isSecondaryCaption]）；Callout 改画
+ * [OpenUiCalloutSurface] 左导轨表面（与 TextCallout 同源，NEUTRAL 语义色改 secondaryText）。
  */
 @Composable
 fun OpenUiNodeRenderer(
@@ -1834,8 +1833,12 @@ private fun OpenUiLineChart(node: OpenUiValue.ComponentVal, modifier: Modifier =
 }
 
 /**
- * Callout：tone → StatusColor 色块容器 + Icon 映射（INFO=info/SUCCESS=check/WARNING=warning/
- * ERROR=error）+ 可选 title 加粗行。
+ * Callout：tone → 语义色 + Icon 映射（INFO=info/SUCCESS=check/WARNING=warning/ERROR=error）+ 可选 title，
+ * v14（2026-11-29，spec《openui-card-refinement-design》§4）起画在 [OpenUiCalloutSurface] 左导轨表面上
+ * （与 TextCallout 同源：底 surfaceVariant + 左缘 3dp 语义色竖条，正文通栏不再缩进在图标右侧）。
+ * tone 颜色映射维持现状，仅 NEUTRAL（M5 官方五档对齐）的弱色由 onSurfaceVariant 改
+ * [OpenUiCardTokens.secondaryText]（与 TextCallout(variant=neutral) 同口径）。
+ * 协议尚无 actionLabel / action（P2 接入），动作参数恒传 null。
  */
 @Composable
 private fun OpenUiCallout(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
@@ -1847,7 +1850,7 @@ private fun OpenUiCallout(node: OpenUiValue.ComponentVal, modifier: Modifier = M
         "WARNING" -> StatusColor.warning
         "ERROR" -> StatusColor.error
         // M5：NEUTRAL（官方五档对齐）→ 弱色，与 TextCallout(variant=neutral) 同口径
-        "NEUTRAL" -> MaterialTheme.colorScheme.onSurfaceVariant
+        "NEUTRAL" -> OpenUiCardTokens.secondaryText()
         else -> StatusColor.info
     }
     val iconName = when (tone) {
@@ -1856,41 +1859,13 @@ private fun OpenUiCallout(node: OpenUiValue.ComponentVal, modifier: Modifier = M
         "ERROR" -> "error"
         else -> "info"
     }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            // 2026-10-31 对帧校准（OpenUILayouts pattern-stats-report）：12dp 圆角
-            // （AppShapes.card=8 无此档，硬编码同 BrowserLiveCard 先例）
-            .clip(RoundedCornerShape(12.dp))
-            .background(toneColor.copy(alpha = BadgeTokens.tagBackgroundAlpha))
-            .padding(Spacing.md),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        openUiIcon(iconName)?.let { image ->
-            Icon(
-                imageVector = image,
-                contentDescription = null,
-                tint = toneColor,
-                // 2026-10-31 对帧校准：tone 图标 18dp（IconSize.sm）
-                modifier = Modifier.size(IconSize.sm),
-            )
-        }
-        Column {
-            title?.let { heading ->
-                Text(
-                    text = heading,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = toneColor,
-                )
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-    }
+    OpenUiCalloutSurface(
+        toneColor = toneColor,
+        icon = openUiIcon(iconName),
+        title = title,
+        text = text,
+        modifier = modifier,
+    )
 }
 
 /**
@@ -1972,7 +1947,8 @@ private fun OpenUiAccordion(
                     imageVector = if (isExpanded) {
                         Icons.Filled.KeyboardArrowDown
                     } else {
-                        Icons.Filled.KeyboardArrowRight
+                        // AutoMirrored：RTL 下箭头随布局方向翻转（Filled 版已弃用，OpenUiContentRenderers 同口径）
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight
                     },
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),

@@ -168,8 +168,21 @@ object OpenUiCardTokens {
     /** StatRow 每格左右内边距（分隔线两侧留白）。 */
     val statCellPadding: Dp = 8.dp
 
-    /** Callout 左缘语义色竖导轨宽（Callout / TextCallout 共用表面）。 */
+    /** Callout 左缘语义色竖导轨宽（Callout / TextCallout 共用表面 [OpenUiCalloutSurface]）。 */
     val calloutRailWidth: Dp = 3.dp
+
+    /** Callout 共用表面圆角（原 Callout 硬编码 12dp、TextCallout AppShapes.card 8dp；AppShapes 无 12dp 整角档）。 */
+    val calloutCornerRadius: Dp = 12.dp
+
+    /** Callout 标题行：18dp 语义色图标与标题文字的间距。 */
+    val calloutIconTitleGap: Dp = 6.dp
+
+    /** Callout 动作行文字字阶：13sp / 行高 18 SemiBold（颜色 primary；P1 恒无动作，P2 接 actionLabel / action）。 */
+    val calloutActionStyle: TextStyle = TextStyle(
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
 
     /** Progress 轨道高（原 4dp）。 */
     val progressHeight: Dp = 6.dp
