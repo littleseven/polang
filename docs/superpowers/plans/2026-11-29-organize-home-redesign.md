@@ -1030,6 +1030,17 @@ class OrganizeHubProjectionsTest {
     }
 
     @Test
+    fun `more tile short labels list exactly the categories without a home tile`() {
+        // 「更多类目」副文 org_tile_more_sub（文档 · 人像 · 模糊）= 六大类目中不在首页瓷贴里的那几个：
+        // TILE_CATEGORIES 的补集。TILE_CATEGORIES 增删时五语文案须同步，此测试钉死两端一致。
+        assertEquals(6, OrganizeCategory.entries.size)
+        assertEquals(
+            listOf(OrganizeCategory.DOCUMENTS, OrganizeCategory.LOW_QUALITY_PORTRAITS, OrganizeCategory.LOW_QUALITY_PHOTOS),
+            OrganizeCategory.entries - OrganizeHubProjections.TILE_CATEGORIES,
+        )
+    }
+
+    @Test
     fun `newest photo uri picks the latest capture date, ties by smallest uri, photos only`() {
         val items = listOf(
             item("older", captureDate = 100L),
@@ -1306,9 +1317,12 @@ object OrganizeHubProjections {
         ?.uri
 
     /**
-     * 「滑动整理」瓷贴封面：滑动队列的「废片」桶——低质量照片（模糊）卡、其次低质量人像卡——
-     * 的首张预览 uri；两类都没有预览 → null（调用方回退 [newestPhotoUri]）。
-     * 真正的队列头需整套分类，P1 不做；取「废片」桶的预览已比「最新一张照片」更贴近滑动整理的实际内容。
+     * 「滑动整理」瓷贴封面：低质量照片（模糊）卡、其次低质量人像卡的首张预览 uri；两类都没有预览 → null
+     * （调用方回退 [newestPhotoUri]）。
+     * 这是滑动队列内容的**近似**，不是队列头：真实队列（`SwipeQueueBuilder`）按桶顺序出队——截图桶排最前，
+     * 其次才是模糊 / 低质人像桶，且废片桶只收 HIGH/MEDIUM 且非 protected 项；而类目卡的 [CategoryBoard.previewUris]
+     * 是该类目按 uri 排序的前 4 张，可能含受保护 / 低置信项。取低质量类目预览只为比「最新一张照片」
+     * 更贴近滑动整理的实际内容，真正的队列头需整套建队，不在本投影内做。
      */
     fun quickTidyCoverOf(board: OrganizeBoard): String? =
         QUICK_TIDY_COVER_CATEGORIES.firstNotNullOfOrNull { category ->
@@ -1656,8 +1670,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * 整理首页 v3 页面级 token（spec《2026-11-28-organize-home-redesign-design》§5）。
- * 颜色一律取 Material colorScheme 语义色 + 透明度；圆角 / 间距对齐 Ardot 帧
- * `proposal-organize-hybrid`。
+ * 颜色一律取 Material colorScheme 语义色 + 透明度；圆角 / 间距对齐 Ardot 正典帧
+ * `organize/hub`（首屏）/ `organize/hub_full`（长页）。
  */
 object OrganizeHubTokens {
 
@@ -1678,6 +1692,12 @@ object OrganizeHubTokens {
 
     /** 区块头与区块内容的间距。 */
     val headerGap = 12.dp
+
+    /** 空间卡图例的项间距（项 = 色点 + 「类别 大小」）；一行放不下的项整体换到下一行，行距见 [legendLineGap]。 */
+    val legendItemGap = 14.dp
+
+    /** 空间卡图例换行后的行间距：中文三项单行不出，EN / ES / FR 等长文案语言第二行与第一行的距离（Ardot 英文帧）。 */
+    val legendLineGap = 6.dp
 
     /** 卡片圆角。 */
     val cardCorner = 16.dp
@@ -2212,7 +2232,7 @@ private class ServiceCompletionMemory {
  *   只在进页与扫描起止时取一次，不轮询。Service 接管期间作废旧的本地读数（那是扫描前口径）。
  * - 扫描结束 Service 流落回 null 的瞬间本地读数尚未到达：先顶上最近一次 Service 值——
  *   状态带不闪没，也不闪回扫描前的旧百分比；本地读数到了再切换。
- * - 读库的取消异常照常上抛（不吞），真实失败记日志并按「不渲染」降级。
+ * - 读库的取消异常与 Error 照常上抛（不吞），真实失败记日志并按「不渲染」降级。
  */
 @Composable
 private fun rememberIndexReadiness(): IndexReadiness? {
@@ -2239,11 +2259,11 @@ private fun rememberIndexReadiness(): IndexReadiness? {
     }
 }
 
-/** 本地读库构造完成度；取消异常上抛，真实失败记日志返回 null。 */
+/** 本地读库构造完成度；取消异常与 Error（OOM / 栈溢出等不该被降级吞掉的严重错误）上抛，真实失败记日志返回 null。 */
 private suspend fun readLocalCompletion(context: Context): LibraryCompletion? =
     runCatching { TagScanOrchestrator.getDbStats(AppDatabase.getDatabase(context)) }
         .onFailure { error ->
-            if (error is CancellationException) throw error
+            if (error is CancellationException || error is Error) throw error
             Logger.w(TAG, "index readiness stats failed", error)
         }
         .getOrNull()
@@ -2527,7 +2547,7 @@ import java.util.Calendar
 
 /**
  * 月份桶（captureDate 本地时区聚合；month 取 1..12），供 hub「按月回顾」入口与建队过滤。
- * [coverUri] = 该月最新一张照片，供整理首页瓷贴封面。
+ * [coverUri] = 该月最新一张**非截图**照片，供整理首页「按月回顾」瓷贴封面（整月只有截图时为 null，见 [SwipeMonths.availableMonths]）。
  */
 data class SwipeMonth(
     val year: Int,
@@ -2600,7 +2620,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -2641,20 +2663,28 @@ private val TILE_COVER_HEIGHT = 76.dp
 private const val TILE_COLUMNS = 2
 private val TILE_ICON_SIZE = 28.dp
 
-/** 自己整理：2 列封面瓷贴；末行单格通栏（「更多类目」补位成偶数）。 */
+/**
+ * 自己整理：2 列封面瓷贴；末行单格通栏（「更多类目」补位成偶数）。
+ * 同行两格等高：行高取本行最高瓷贴的 min intrinsic，矮的一格 fillMaxHeight 拉齐（底色 / 圆角随之外框铺满，
+ * 文字块仍紧贴封面顶对齐，下方留空——同 Ardot 英文帧）；中文标题都单行、各行本就同高，版式零变化。
+ */
 @Composable
 internal fun OrganizeTileGrid(tiles: List<OrganizeTile>, onOpenTile: (OrganizeTile) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tiles.chunked(TILE_COLUMNS).forEach { rowTiles ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 rowTiles.forEach { tile ->
                     OrganizeTileView(
                         tile = tile,
                         onClick = { onOpenTile(tile) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                     )
                 }
             }
@@ -2662,6 +2692,7 @@ internal fun OrganizeTileGrid(tiles: List<OrganizeTile>, onOpenTile: (OrganizeTi
     }
 }
 
+/** 单格瓷贴：封面 + 文字块（标题最多两行——长文案语言如 EN「Screenshots & recordings」才放得下；副文恒单行）。 */
 @Composable
 private fun OrganizeTileView(tile: OrganizeTile, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(
@@ -2680,7 +2711,8 @@ private fun OrganizeTileView(tile: OrganizeTile, onClick: () -> Unit, modifier: 
             Text(
                 text = stringResource(tileTitleRes(tile)),
                 style = organizeItemTitleStyle(),
-                maxLines = 1,
+                // 两行封顶（长文案语言），仍超出省略号；中文标题全部单行不受影响
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -2760,7 +2792,10 @@ private fun tileSubtitle(tile: OrganizeTile): String = when (tile) {
     }
 
     // 副文 = 其余类目的短名串联（专用文案 org_tile_more_sub）：真机上完整类目名串联
-    // 「文档与票据 · 低质量人像 · …」单行截断，改用可整行放下的短标签
+    // 「文档与票据 · 低质量人像 · …」单行截断，改用可整行放下的短标签。
+    // 短标签清单 = 六大类目中不在首页瓷贴里的那几个，即 OrganizeHubProjections.TILE_CATEGORIES
+    // 在 OrganizeCategory 全集里的补集（现为 文档 · 人像 · 模糊，由 OrganizeHubProjectionsTest 钉死）；
+    // TILE_CATEGORIES 增删时本键的五语文案必须同步改
     OrganizeTile.More -> stringResource(R.string.org_tile_more_sub)
 }
 
@@ -2845,6 +2880,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -2853,6 +2889,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -2862,6 +2900,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -2885,6 +2924,9 @@ import com.mamba.picme.features.gallery.organize.appSourceIcon
 import com.mamba.picme.features.gallery.organize.appSourceLabelRes
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 import com.mamba.picme.service.dedup.DedupScanService
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 空间卡来源账 Top3 规则的唯一常量：来源行展示条数（bytes 降序截断，不含 OTHER）
@@ -2900,6 +2942,42 @@ private val STORAGE_BAR_HEIGHT = 10.dp
 private val STORAGE_BAR_CORNER = 5.dp
 private val LEGEND_DOT_SIZE = 6.dp
 
+/** 来源列表块「滚入视口」等待挂载的上限（毫秒）：正常下一帧重组即挂上；超时 = 空间卡已不在组合中。 */
+private const val SOURCES_REVEAL_TIMEOUT_MS = 1_000L
+
+/**
+ * 来源列表块的滚动请求：清理建议「聊天转存」行 → 展开来源列表并把该块滚入视口。
+ * [BringIntoViewRequester] 只在来源列表块组合期间挂在布局节点上（[attach] 由列表块内的
+ * DisposableEffect 调用，离开组合自动复位）。[bringIntoView] 先等挂载再滚：展开态刚写入时列表块要到
+ * 下一帧重组才出现，此时直接滚会抛 IllegalStateException（requester 未挂载）；空间卡不渲染（hub 未加载 /
+ * 投影降级）时等不到挂载，超时后静默放弃。requester 不对外暴露，滚动必经 [bringIntoView]，守卫不可绕过。
+ */
+internal class SourcesListScroll {
+    private val requester = BringIntoViewRequester()
+    private val attached = MutableStateFlow(false)
+
+    /** 来源列表块的 Modifier：requester 挂在列表块而非区块根——用户落到 IM 来源行，不是卡片脚注。 */
+    val listModifier: Modifier = Modifier.bringIntoViewRequester(requester)
+
+    /** 由来源列表块内的 DisposableEffect 调用：列表块进入组合 = requester 已挂到布局节点。 */
+    fun attach() {
+        attached.value = true
+    }
+
+    /** 同一 DisposableEffect 的 onDispose 调用：列表块离开组合，requester 随之卸载，复位。 */
+    fun detach() {
+        attached.value = false
+    }
+
+    /** 把来源列表块滚入视口；调用方先写展开态。等不到挂载（见类注释）则超时静默放弃。 */
+    suspend fun bringIntoView() {
+        val attachedInTime = withTimeoutOrNull(SOURCES_REVEAL_TIMEOUT_MS) {
+            attached.first { isAttached -> isAttached }
+        }
+        if (attachedInTime == true) requester.bringIntoView()
+    }
+}
+
 /** 堆叠条的一段 / 图例的一项：颜色 + 文案 + 字节。 */
 private data class StorageSegment(val color: Color, val labelRes: Int, val bytes: Long)
 
@@ -2914,6 +2992,8 @@ private fun storageSegmentsOf(story: StorageStory): List<StorageSegment> = listO
  * 空间去哪了（整理首页 v3）：堆叠条（照片 / 视频 / 截图，互斥三段）+ 图例 + 来源 Top3 行 +
  * 「查看全部来源」展开完整来源列表 + 新鲜度脚注。视频只统计不出建议（口径见 StorageStory）。
  * [sourcesExpanded] 由调用方持有（清理建议「聊天转存」行与本卡开关共用同一展开态）。
+ * [sourcesScroll] 只作用于展开后的来源列表块（小标题 + 全部来源行）：清理建议「聊天转存」行经它把
+ * 列表块滚入视口，用户落到 IM 来源行而不是卡片脚注；区块根不收 modifier。
  */
 @Composable
 internal fun OrganizeStorageSection(
@@ -2923,13 +3003,10 @@ internal fun OrganizeStorageSection(
     onToggleSources: () -> Unit,
     onOpenSource: (AppSource) -> Unit,
     onAnalyzeNow: () -> Unit,
-    modifier: Modifier = Modifier,
+    sourcesScroll: SourcesListScroll,
 ) {
     val segments = storageSegmentsOf(story)
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap)) {
         OrganizeHubSectionHeader(
             title = stringResource(R.string.org_storage_title),
             trailing = {
@@ -2954,13 +3031,24 @@ internal fun OrganizeStorageSection(
             StorageSources(story = story, onOpenSource = onOpenSource)
             SourcesToggle(story = story, sourcesExpanded = sourcesExpanded, onToggleSources = onToggleSources)
             if (sourcesExpanded) {
-                Text(
-                    text = stringResource(R.string.org_sources_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = organizeSecondaryText(),
-                )
-                story.sourceLedgers.forEach { ledger ->
-                    SourceLedgerRow(ledger = ledger, onOpenSource = onOpenSource)
+                // 列表块进入组合 = requester 已挂到布局节点（展开请求的滚动等的就是这一刻），离开组合复位。
+                // 列表块独立成 Column 以承接 modifier；行距沿用卡内 12dp，视觉与拆出前零差异
+                DisposableEffect(sourcesScroll) {
+                    sourcesScroll.attach()
+                    onDispose { sourcesScroll.detach() }
+                }
+                Column(
+                    modifier = sourcesScroll.listModifier,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.org_sources_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = organizeSecondaryText(),
+                    )
+                    story.sourceLedgers.forEach { ledger ->
+                        SourceLedgerRow(ledger = ledger, onOpenSource = onOpenSource)
+                    }
                 }
             }
             OrganizeHubHairline()
@@ -2992,13 +3080,17 @@ private fun StorageBar(segments: List<StorageSegment>) {
     }
 }
 
-/** 图例：色点 + 「类别 大小」，与堆叠条同一清单。 */
+/**
+ * 图例：色点 + 「类别 大小」，与堆叠条同一清单。FlowRow 按项折行（项间距 / 行距取 OrganizeHubTokens）：
+ * EN / ES / FR 等长文案语言三项一行放不下时，放不下的项整体换到下一行（Ardot 英文正典帧即两行），中文仍单行；
+ * 每项 maxLines 1 + 省略号只作兜底（单项本身比整行宽时才触发）。
+ */
 @Composable
 private fun StorageLegend(segments: List<StorageSegment>) {
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(OrganizeHubTokens.legendItemGap),
+        verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.legendLineGap),
     ) {
         segments.forEach { segment ->
             LegendItem(color = segment.color, labelRes = segment.labelRes, bytes = segment.bytes)
@@ -3572,6 +3664,15 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 > **修订（第二组评审修复 `0ee344071a` 之后，本节代码片段以此为准）**：`OrganizeHubProjections.organizeTilesOf` 的签名已改为 `(board, quickTidyCover, monthReviewCover, hasMonths)`——「滑动整理」瓷贴封面不再是月份封面的代位，而是最新一张照片。接线方式：`OrganizeBoardWithStory` 增字段 `quickTidyCover: String?`（= `OrganizeHubProjections.newestPhotoUri(items)`，与 board / story / suggestions 在同一次 `map` 内算出；`stateIn` 初值补 `null`）；`DedupViewModel` 按 `cleanupSuggestions` 同样的写法暴露 `val quickTidyCover: StateFlow<String?>`；`DedupHubContent` 增参数 `quickTidyCover: String?`（置于 `swipeMonths` 之后），调用 `organizeTilesOf(board = board, quickTidyCover = quickTidyCover, monthReviewCover = swipeMonths.firstOrNull()?.coverUri, hasMonths = swipeMonths.isNotEmpty())`；调用点按 `suggestions` 的同一路径（`collectAsState` → 具名实参）透传。下文片段里凡与此冲突处以本修订为准。
 
 > **落地记录（`5c06fea83`）**：Task 10/11 已按上文实现，与片段的偏差——(1)「来源 Top-3」规则只留一个常量 `DedupHubStorage.SOURCE_TOP_N`，`SourceLedgerRow` 与 `shouldShowSourceListEntry` 从 `DedupHomeHub.kt` 迁入该文件，旧的 `STORY_SOURCE_TOP_N` 删除；(2) `DedupHubContent` 为守住 detekt `LongMethod`（80 行）把隐私脚注抽成 `OrganizePrivacyNote()`；(3) 任务中心入口复用 `MainPagerHost` 里聊天页已有的 `Screen.TaskCenter` 导航（`launchSingleTop`），没有新增 `MainActivity` 参数；(4) 旧 `OrgHeroCard` / `StorageStorySection` / `StorageStorySourcesArea` / `SwipeMonthReviewEntry` / `orgBrandGradient` 已删；七个旧文案键（`org_hero_label`、`org_hero_across`、`org_hero_review`、`org_categories`、`org_story_ledger`、`org_story_stale_screenshots`、`org_story_app_noise`）已无代码引用，留待文档任务决定去留。全模块单测 1997 条 / 0 失败。
+
+> **收口记录（评审与真机之后，以本段为准）**：
+> - **数据流**：ViewModel 只剩一条 `organizeHub: StateFlow<OrganizeHubData>`（`board / story / suggestions / quickTidyCover / swipeMonths` 在同一次 `map` 内算出，`distinctUntilChanged` + `.catch` 降级为 `EMPTY`，单次 `stateIn`）；`swipeMonths` 不再单独订阅 Room（后台标签扫描每隔几秒写库，旧结构每次写入都重算两遍）。仅保留切片 `organizeBoard`（全部类目页在用）。
+> - **点击路由**抽成 `DedupHubRouting.kt`（`internal`，`DedupHubRoutingTest` 用记录型 lambda 钉住每个去向）；「聊天转存」行展开来源后的滚动用 `SourcesListScroll`，只在列表块已挂载时才 `bringIntoView`（挂载信号来自列表块自身，避免未挂载调用崩溃）。
+> - **建议行数值** = `displayBytes`（预选行显示计入 Hero 的部分，仅列出显示 `potentialBytes`），恢复「Hero = 预选行之和」的对账；**瓷贴封面**：滑动整理取低质量类目首张预览（`quickTidyCoverOf`），否则最新一张非截图照片（`newestPhotoUri` 排除截图，按月回顾封面同口径）；**「更多类目」副文** = `org_tile_more_sub`。
+> - **长文案版式**（Ardot 英文模式暴露）：空间卡图例 `FlowRow` 可换行；同一行瓷贴等高（`IntrinsicSize.Min` + `fillMaxHeight`），标题 `maxLines = 2`；来源迷你条用照片数据色（`OrganizeProgressBar` 增 `color` 参数）；来源列表展开后总能收起；去重弹层点「开始扫描」即关。
+> - **Ardot**：两帧文字绑 `UI Language` 变量（英文默认），快照 PNG 为英文；进度条弹性宽度、图例可换行、瓷贴等高。
+> - **文案**：新增 31 键（含 `org_index_percent`、`org_recent_all`、`org_tile_more_sub`），删除 7 个无引用旧键。全模块单测 2015 条 / 0 失败；detekt 63 条（main 67），无新增。
+> - **有意未做**：区块标题入口 / 来源行的点击区域（< 48dp，单列无障碍一轮）；`DedupHomeHub.kt` 拆分；索引带在后台扫描进行中不自动刷新。
 
 重写 `DedupHubContent`，删掉被替代的旧区块；`DedupViewModel` 增 `cleanupSuggestions` 流；新出口经三层透传。
 
