@@ -107,13 +107,13 @@ hub:
   caption_font: "bodySmall 改 13sp（organizeCaptionStyle：区块头动作 / 状态带 / 图例 / 来源行数值）"
   item_title_font: "titleMedium 改 15sp SemiBold（organizeItemTitleStyle：瓷贴标题 / 清理建议行标题）"
   board_contract:
-    not_loaded: "board.categories 为空 = stateIn 初值未加载（同一初值下 suggestions / story / quickTidyCover 为 null）→ Hero / 清理建议 / 瓷贴 / 空间卡均不渲染（防 0 假数据）；索引带与最近不依赖看板，恒渲染"
+    not_loaded: "board.categories 为空 = stateIn 初值 OrganizeHubData.EMPTY 未加载（投影抛错时 .catch 同样降级到它；该值下 suggestions / story / quickTidyCover 为 null）→ Hero / 清理建议 / 瓷贴 / 空间卡均不渲染（防 0 假数据）；索引带与最近不依赖看板，恒渲染"
     zero_hit_ready: "totalCount == 0 且 coverage == READY → 瓷贴不出格（完整类目卡见 §2b）"
     needs_scan: "coverage == NEEDS_SCAN → 瓷贴保留：灰底图标封面 +「需先扫描」，点击切「扫描」Tab（onOpenScan）"
   data_sources:
-    hero_and_suggestions: CleanupSuggestions   # domain/organize/CleanupSuggestions.of(items, now)：与 board / StorageStory 在 DedupViewModel.organizeBoardStory 同一次 map 内算出，同一份 items 快照
+    hero_and_suggestions: CleanupSuggestions   # domain/organize/CleanupSuggestions.of(items, now)：与 board / StorageStory / quickTidyCover / swipeMonths 在 DedupViewModel.organizeHub（StateFlow<OrganizeHubData>：observeItems() 经一次 map 产出、.catch 降级 EMPTY）同一次 map 内算出，同一份 items 快照；organizeBoard 是仅剩的派生切片（全部类目页用）
     index_readiness: LibraryCompletion          # 与扫描 Tab 成果面板的环同一总进度（AppContainer.tagGenerationLibraryCompletion；Service 流无值时 TagScanOrchestrator.getDbStats 本地同公式构造）
-    tiles: "OrganizeBoard + swipeMonths + quickTidyCover（OrganizeHubProjections.newestPhotoUri(items)，滑动整理封面兜底；SwipeMonth.coverUri 作按月回顾封面）"
+    tiles: "organizeHub 的 board / swipeMonths / quickTidyCover 三项（OrganizeHubProjections.newestPhotoUri(items) 作滑动整理封面兜底；SwipeMonth.coverUri 作按月回顾封面）"
     storage: StorageStory
     recent: "AppContainer.userTaskRegistry.tasks（TAG_SCAN / DEDUP_SCAN）"
 
@@ -213,11 +213,11 @@ hub:
     header:
       title_key: org_tools_title
       action: { text_key: org_tools_all, font: caption, color: primary, action: open_all_categories_page }
-    grid: { columns: 2, spacing: 12, corner_radius: 16, background: surfaceContainer, last_row_single_tile: "通栏（weight 1；「更多类目」恒末位，瓷贴总数为奇数时它独占末行补满）" }
+    grid: { columns: 2, spacing: 12, corner_radius: 16, background: surfaceContainer, last_row_single_tile: "通栏（weight 1；「更多类目」恒末位，瓷贴总数为奇数时它独占末行补满）", equal_height: "同行两格等高：行 height(IntrinsicSize.Min) + 瓷贴 fillMaxHeight，长文案语言下标题两行的瓷贴撑高本行、另一格拉齐（文字块顶对齐，下方留空）；中文各行本就同高" }
     tile:
       cover: { height: 76, scale: crop, placeholder: surfaceVariant, coil: { size_px: 360, crossfade: false } }
       text_block: { padding: { horizontal: 12, top: 10, bottom: 12 }, spacing: 2 }
-      title: { font: item_title_font, max_lines: 1 }
+      title: { font: item_title_font, max_lines: 2, wrap: "长文案语言可两行（EN「Screenshots & recordings」），超出省略号；中文单行" }
       subtitle: { font: bodySmall, color: secondary_text, max_lines: 1 }
     tiles:                              # 顺序固定（OrganizeHubProjections.organizeTilesOf）
       - quick_tidy: { title_key: org_quick_tidy, subtitle_key: org_tile_quick_tidy_sub, cover: "quickTidyCoverOf(board)：LOW_QUALITY_PHOTOS 首张预览 → LOW_QUALITY_PORTRAITS 首张预览；都没有则回退 newestPhotoUri(items)（最新一张非截图照片）；仍无 → surfaceVariant 占位", action: open_swipe_review }
@@ -237,7 +237,7 @@ hub:
 
   # ---- 5. 空间去哪了（OrganizeStorageSection） ----
   storage:
-    show_when: "storageStory != null"
+    show_when: "storageStory != null（= organizeHub.story；OrganizeHubData.EMPTY 下为 null）"
     header:
       title_key: org_storage_title
       trailing: { text_key: org_storage_used, args: "FormatBytes.format(totalBytes)（钉在 story 总账，含截图，不随三段互斥口径变）", font: caption, color: secondary_text }
@@ -250,8 +250,9 @@ hub:
       segments: [ photo, video, screenshot ]     # 互斥三段：photoPartBytes（照片不含截图）/ videoPartBytes（视频不含录屏）/ screenshotPartBytes（截图含录屏），口径归领域层 StorageStory；占比 = sharesOf(各段字节)，字节为 0 的段不出
       colors: { photo: "#64B5F6", video: "#D0BCFF", screenshot: "#FFB74D" }   # OrganizeDataColors，镜像 Ardot chart/blue · color/lavender · chart/orange（§7）
     legend:
-      layout: "row，间距 14；项内色点 ↔ 文案间距 6"
-      item: "色点 6dp + 「类别 大小」caption；与堆叠条同一清单（0 字节段不出）"
+      layout: "FlowRow 按项折行：项间距 14（OrganizeHubTokens.legendItemGap）、换行后行距 6（legendLineGap）；项内色点 ↔ 文案间距 6"
+      wrap: "EN / ES / FR 一行放不下的项整体换到下一行（Ardot 英文帧：「Photos 5.9 GB · Videos 6.6 GB」/「Screenshots 215 MB」两行）；中文三项单行"
+      item: "色点 6dp + 「类别 大小」caption；与堆叠条同一清单（0 字节段不出）；项文案 max_lines 1 省略号仅兜底（单项比整行宽才触发）"
       labels: { photo: org_kind_photo, video: org_kind_video, screenshot: org_source_screenshots }
     divider: "1dp outlineVariant"
     source_rows:
@@ -311,7 +312,7 @@ all_categories_page:
   layout: column_scrollable            # Scaffold + TopAppBar；Column verticalScroll
   padding: 16
   item_spacing: 12
-  view_model: "复用 Activity 级 DedupViewModel（看板 organizeBoard / 保留策略 policy / Config 态 config），不另建 VM"
+  view_model: "复用 Activity 级 DedupViewModel（看板 organizeBoard——由 organizeHub 派生的仅存切片 / 保留策略 policy / Config 态 config），不另建 VM"
   dedup_scan_options:                  # 重复卡展开态：DedupScanOptions 三件套（尺度勾选 / 保留规则行 / 开始扫描），内容同 v2 hub 展开卡
     show_when: "重复卡展开且 uiState 为 Config"
     keep_rules: "保留规则行 → KeepRulesSheet"

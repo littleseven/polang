@@ -30,6 +30,12 @@ object OrganizeHubTokens {
     /** 区块头与区块内容的间距。 */
     val headerGap = 12.dp
 
+    /** 空间卡图例的项间距（项 = 色点 + 「类别 大小」）；一行放不下的项整体换到下一行，行距见 [legendLineGap]。 */
+    val legendItemGap = 14.dp
+
+    /** 空间卡图例换行后的行间距：中文三项单行不出，EN / ES / FR 等长文案语言第二行与第一行的距离（Ardot 英文帧）。 */
+    val legendLineGap = 6.dp
+
     /** 卡片圆角。 */
     val cardCorner = 16.dp
 

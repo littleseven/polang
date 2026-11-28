@@ -479,7 +479,7 @@
     <string name="org_protect_user_engaged">Vue ou mise en favori</string>
     <string name="org_protect_sensitive_screenshot">Capture d\'écran sensible</string>
 
-    <!-- Storage story (section récit de stockage, Agent cleanup M1) -->
+    <!-- Carte « Où passe l'espace » (organisation de l'accueil v3 ; avant section récit de stockage) -->
     <string name="org_story_last_analysis">Dernière analyse : %1$s</string>
     <string name="org_story_analyze_now">Analyser</string>
     <string name="org_source_camera">Appareil photo</string>

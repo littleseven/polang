@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -205,13 +206,17 @@ private fun StorageBar(segments: List<StorageSegment>) {
     }
 }
 
-/** 图例：色点 + 「类别 大小」，与堆叠条同一清单。 */
+/**
+ * 图例：色点 + 「类别 大小」，与堆叠条同一清单。FlowRow 按项折行（项间距 / 行距取 OrganizeHubTokens）：
+ * EN / ES / FR 等长文案语言三项一行放不下时，放不下的项整体换到下一行（Ardot 英文正典帧即两行），中文仍单行；
+ * 每项 maxLines 1 + 省略号只作兜底（单项本身比整行宽时才触发）。
+ */
 @Composable
 private fun StorageLegend(segments: List<StorageSegment>) {
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(OrganizeHubTokens.legendItemGap),
+        verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.legendLineGap),
     ) {
         segments.forEach { segment ->
             LegendItem(color = segment.color, labelRes = segment.labelRes, bytes = segment.bytes)

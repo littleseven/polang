@@ -6,7 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -47,20 +49,28 @@ private val TILE_COVER_HEIGHT = 76.dp
 private const val TILE_COLUMNS = 2
 private val TILE_ICON_SIZE = 28.dp
 
-/** 自己整理：2 列封面瓷贴；末行单格通栏（「更多类目」补位成偶数）。 */
+/**
+ * 自己整理：2 列封面瓷贴；末行单格通栏（「更多类目」补位成偶数）。
+ * 同行两格等高：行高取本行最高瓷贴的 min intrinsic，矮的一格 fillMaxHeight 拉齐（底色 / 圆角随之外框铺满，
+ * 文字块仍紧贴封面顶对齐，下方留空——同 Ardot 英文帧）；中文标题都单行、各行本就同高，版式零变化。
+ */
 @Composable
 internal fun OrganizeTileGrid(tiles: List<OrganizeTile>, onOpenTile: (OrganizeTile) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tiles.chunked(TILE_COLUMNS).forEach { rowTiles ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 rowTiles.forEach { tile ->
                     OrganizeTileView(
                         tile = tile,
                         onClick = { onOpenTile(tile) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                     )
                 }
             }
@@ -68,6 +78,7 @@ internal fun OrganizeTileGrid(tiles: List<OrganizeTile>, onOpenTile: (OrganizeTi
     }
 }
 
+/** 单格瓷贴：封面 + 文字块（标题最多两行——长文案语言如 EN「Screenshots & recordings」才放得下；副文恒单行）。 */
 @Composable
 private fun OrganizeTileView(tile: OrganizeTile, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(
@@ -86,7 +97,8 @@ private fun OrganizeTileView(tile: OrganizeTile, onClick: () -> Unit, modifier: 
             Text(
                 text = stringResource(tileTitleRes(tile)),
                 style = organizeItemTitleStyle(),
-                maxLines = 1,
+                // 两行封顶（长文案语言），仍超出省略号；中文标题全部单行不受影响
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(

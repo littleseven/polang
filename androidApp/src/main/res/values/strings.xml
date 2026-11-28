@@ -492,7 +492,7 @@
     <string name="org_protect_user_engaged">Opened or favorited</string>
     <string name="org_protect_sensitive_screenshot">Sensitive screenshot</string>
 
-    <!-- Storage story（存储叙事区，Agent 清理 M1） -->
+    <!-- 空间去哪了卡（整理首页 v3；原存储叙事区） -->
     <string name="org_story_last_analysis">Last analysis: %1$s</string>
     <string name="org_story_analyze_now">Analyze now</string>
     <string name="org_source_camera">Camera</string>

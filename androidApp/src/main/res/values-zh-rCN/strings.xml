@@ -476,7 +476,7 @@
     <string name="org_protect_user_engaged">查看或收藏过</string>
     <string name="org_protect_sensitive_screenshot">敏感截图</string>
 
-    <!-- Storage story（存储叙事区，Agent 清理 M1） -->
+    <!-- 空间去哪了卡（整理首页 v3；原存储叙事区） -->
     <string name="org_story_last_analysis">上次分析：%1$s</string>
     <string name="org_story_analyze_now">立即分析</string>
     <string name="org_source_camera">相机</string>
