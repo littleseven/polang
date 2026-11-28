@@ -182,6 +182,8 @@ class OpenUiLayoutNormalizerTest {
             // 布局可控性批次两黄金（Task 14 I-1 补钉）
             OpenUiPromptAssets.GOLDEN_COMPARE_PROGRAM,
             OpenUiPromptAssets.GOLDEN_TIMELINE_PROGRAM,
+            // 卡精致化 v14 相册统计卡（2026-11-29：标题行 weights=[1,0] 两行 + 卡外 FollowupBar 均为不动点）
+            OpenUiPromptAssets.GOLDEN_ALBUM_STATS,
         ).forEach { golden ->
             assertEquals(golden, golden, OpenUiLayoutNormalizer.normalize(golden))
         }

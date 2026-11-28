@@ -148,6 +148,33 @@ object OpenUiPromptAssets {
             "Button(\"找出废片\", @ToAssistant(\"找出上周照片里可以删掉的废片\"))])])"
 
     /**
+     * 相册统计/概览卡黄金示例（2026-11-29 卡精致化 v14，spec《2026-11-29-openui-card-refinement-design》
+     * §6 构图范式的 P1 版——只用现有组件）：标题行（HEADLINE + 右侧 CAPTION，weights = [1, 0] +
+     * baseline 对齐）+ StatRow 关键数字 + 索引就绪度分区（Row 标签行 + Progress）+ Callout
+     * 结论/下一步 + 单系列柱图；追问条一律放卡外（root = Column([Card([...]), FollowupBar([...])])，
+     * 选项仅 @ToAssistant）。数字只在组件里出现、同一组数字只说一遍（2,717 = 7,888 − 5,171；
+     * Progress 取 5,171 / 7,888 ≈ 66、1,137 / 7,888 ≈ 14）。BarChart.buckets 元素形状是
+     * {label, count}（PieChart.slices 才是 {label, value}——写错会被引擎整桶剔除、柱图空白）。
+     * P2（ProgressRow / Callout 动作属性）落地后再升级为 spec §6 的完整版。
+     */
+    const val GOLDEN_ALBUM_STATS =
+        "// summary: 相册盘点：7,888 张照片，内容标签索引 66%\n" +
+            "root = Column([Card([\n" +
+            "Row([Text(\"相册盘点\", \"HEADLINE\"), Text(\"共 12.7 GB\", \"CAPTION\")], " +
+            "weights = [1, 0], align = \"baseline\"),\n" +
+            "StatRow([{value: \"7,888\", label: \"照片\"}, {value: \"260\", label: \"视频\"}, " +
+            "{value: \"564\", label: \"人物\"}]),\n" +
+            "CardHeader(\"索引就绪度\"),\n" +
+            "Row([Text(\"内容标签\", \"BODY\"), Text(\"5,171 / 7,888\", \"CAPTION\")], weights = [1, 0]), Progress(66),\n" +
+            "Row([Text(\"人脸索引\", \"BODY\"), Text(\"1,137 / 7,888\", \"CAPTION\")], weights = [1, 0]), Progress(14),\n" +
+            "Callout(\"还有 2,717 张没打标签——跑一次内容标签扫描后，搜索和分类会更准。\", \"索引未完成\", \"WARNING\"),\n" +
+            "BarChart(\"按月新增\", buckets = [{label: \"1月\", count: 120}, {label: \"2月\", count: 96}, " +
+            "{label: \"3月\", count: 210}, {label: \"4月\", count: 154}, {label: \"5月\", count: 388}, {label: \"6月\", count: 601}])]),\n" +
+            "FollowupBar([Button(\"去扫描\", @ToAssistant(\"开始内容标签扫描\")), " +
+            "Button(\"看看空间占用\", @ToAssistant(\"看看我的相册空间都被什么占用了\")), " +
+            "Button(\"看看人物\", @ToAssistant(\"带我看相册里的人物\"))])])"
+
+    /**
      * Icon 预定义图标名清单（描述内嵌用）——真引用 shared [OpenUiLibrary.iconNames]
      * （分层 runtime M1.5，原字面量副本已收口，与 [RenderOpenUiValidator.ICON_NAMES]
      * 同源；非 const 因运行期派生，无 annotation 消费方）。
@@ -457,6 +484,10 @@ object OpenUiPromptAssets {
    版式范式菜单（2026-10-31 布局可控性批次；标准骨架——结构照此组合）：
    - 统计报告（月度/年度回顾）→ Banner 题图 + StatRow 关键数字 + 图表（单图直排 / 双图
      ChartGrid）+ Callout 结论；
+   - 相册统计/概览（统计我的相册、相册盘点、空间去哪了、索引就绪度）→ 标题行（HEADLINE + 右侧 CAPTION）+ StatRow 关键数字 +
+     Callout 结论/下一步 +（有月度/年度分布时）单系列柱图；数字只在组件里出现、同一组数字只说一遍
+     （总量 = 明细之和），卡内正文至多一句；FollowupBar 放卡外。黄金示例：
+""" + GOLDEN_ALBUM_STATS + """
    - 相册分组浏览 / 看照片（「看看」「最近拍了什么」「找些照片」等一切浏览语义——
      首选此范式；原生横滑图集卡已退役，浏览展示一律自己出卡）→ CardHeader(标题,
      subtitle = "128 张", actionLabel = "查看全部") + PhotoGrid，多分组拆多卡；
@@ -507,7 +538,7 @@ object OpenUiPromptAssets {
      给出的内容连贯；
    - 形态兼容：裸 Markdown 对话回复加选项时 root 升级为
      Column([Markdown(正文), FollowupBar([...])])（仍是对话形态，不算表单卡包装）；
-     数据卡则在收尾 Markdown 讲解之后、Card 内末尾追加同一个 FollowupBar；
+     数据卡同样放卡外：root = Column([Card([...]), FollowupBar([...])])，FollowupBar 不进 Card；
    - 数量口径：FollowupBar 自身 ≤3 项，不与卡内动作 Button 合并计数；
    后续选项黄金示例（对话形态：Markdown 正文 + 末尾 FollowupBar 追问选项条）：
 """ + GOLDEN_FOLLOWUP_PROGRAM + """

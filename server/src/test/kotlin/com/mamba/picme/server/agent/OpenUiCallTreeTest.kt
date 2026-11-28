@@ -91,6 +91,7 @@ class OpenUiCallTreeTest {
             OpenUiPromptAssets.GOLDEN_PHOTO_PROGRAM,
             OpenUiPromptAssets.GOLDEN_COMPARE_PROGRAM,
             OpenUiPromptAssets.GOLDEN_TIMELINE_PROGRAM,
+            OpenUiPromptAssets.GOLDEN_ALBUM_STATS,
         ).forEach { golden ->
             assertTrue(golden, OpenUiCallTree.parse(golden) != null)
         }

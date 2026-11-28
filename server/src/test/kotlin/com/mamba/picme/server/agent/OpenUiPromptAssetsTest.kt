@@ -88,10 +88,97 @@ class OpenUiPromptAssetsTest {
             OpenUiPromptAssets.GOLDEN_COMPARE_PROGRAM,
             OpenUiPromptAssets.GOLDEN_TIMELINE_PROGRAM,
             OpenUiPromptAssets.GOLDEN_FOLLOWUP_PROGRAM,
+            OpenUiPromptAssets.GOLDEN_ALBUM_STATS,
         ).forEach { golden ->
             assertNull("协议校验应过：$golden", RenderOpenUiValidator.validateToError(golden))
             assertTrue("布局门禁应过：$golden", OpenUiLayoutValidator.validate(golden).isEmpty())
             assertTrue("黄金程序不应被矫正改写", OpenUiLayoutNormalizer.normalize(golden) == golden)
+        }
+    }
+
+    // 2026-11-29 卡精致化 v14（spec《2026-11-29-openui-card-refinement-design》§6/§7）：
+    // 真机实证相册盘点卡被教成「文字报告」——数字重复、正文成主体、追问条挤在卡底。
+    // 版式范式菜单须有相册统计/概览范式（标题行 + StatRow + Callout + 柱图，数字只说一遍）
+    // 并同源内嵌黄金示例；后续选项段不再教「Card 内末尾」追问条，数据卡同样放卡外
+    @Test
+    fun `dsl rules teach album stats paradigm with followup bar outside the card`() {
+        val rules = OpenUiPromptAssets.DSL_RULES
+        // 范式条目紧跟「统计报告」之后（菜单顺序钉住，浏览/对比/时间轴范式不被挤前）
+        val reportIndex = rules.indexOf("- 统计报告（月度/年度回顾）")
+        val statsIndex = rules.indexOf("- 相册统计/概览（统计我的相册、相册盘点、空间去哪了、索引就绪度）")
+        assertTrue("DSL_RULES 缺相册统计/概览范式条目", reportIndex >= 0 && statsIndex > reportIndex)
+        assertTrue(statsIndex < rules.indexOf("- 相册分组浏览 / 看照片"))
+        assertTrue("范式条目缺标题行写法", rules.contains("标题行（HEADLINE + 右侧 CAPTION）+ StatRow 关键数字"))
+        assertTrue("范式条目缺数字只说一遍", rules.contains("数字只在组件里出现、同一组数字只说一遍"))
+        assertTrue("范式条目缺追问条卡外", rules.contains("卡内正文至多一句；FollowupBar 放卡外。黄金示例："))
+        // 黄金示例同源内嵌（改示例测试必红，防范式描述与示例脱节）
+        assertTrue(
+            "相册统计黄金示例应紧随范式条目内嵌",
+            rules.contains("卡内正文至多一句；FollowupBar 放卡外。黄金示例：\n" + OpenUiPromptAssets.GOLDEN_ALBUM_STATS),
+        )
+        // 追问条位置：数据卡同样放卡外；旧「Card 内末尾」口径不得残留
+        assertTrue(
+            "后续选项段应教数据卡追问条放卡外",
+            rules.contains("数据卡同样放卡外：root = Column([Card([...]), FollowupBar([...])])，FollowupBar 不进 Card"),
+        )
+        assertTrue(!rules.contains("Card 内末尾"))
+    }
+
+    @Test
+    fun `album stats golden program passes protocol and layout gates`() {
+        val golden = OpenUiPromptAssets.GOLDEN_ALBUM_STATS
+        assertNull("协议校验应过：$golden", RenderOpenUiValidator.validateToError(golden))
+        assertTrue("布局门禁应过：$golden", OpenUiLayoutValidator.validate(golden).isEmpty())
+        assertTrue("黄金程序不应被矫正改写", OpenUiLayoutNormalizer.normalize(golden) == golden)
+        // 终结链路同口径（ensureValidProgram / ProgramGuard）+ 构图 lint（DISPLAY/Button 计数、
+        // CardHeader actionLabel 配对）零警告
+        assertNull(RenderOpenUiValidator.validateProgramToError(golden))
+        assertTrue("构图 lint 应无警告：${RenderOpenUiValidator.lintComposition(golden)}", RenderOpenUiValidator.lintComposition(golden).isEmpty())
+    }
+
+    @Test
+    fun `album stats golden program evaluates in shared engine`() {
+        // 端上真实渲染走 shared OpenUiSession 求值——黄金示例须被引擎解析成
+        // Column([Card(…), FollowupBar(3×Button)]) 且零求值错误。BarChart.buckets 元素形状是
+        // {label, count}：写成 {label, value} 会被 OBJECT_ARRAY 校验整桶剔除（柱图空白），而
+        // 服务端正则级校验不拦——只有真解析器拦得住，故在此钉住
+        val result = runBlocking {
+            OpenUiSession(
+                OpenUiPromptAssets.GOLDEN_ALBUM_STATS,
+                tools = { _, _ -> OpenUiValue.Null },
+            ).prepare()
+        }
+        assertTrue("引擎求值应成功：$result", result is OpenUiResult.Rendered)
+        val rendered = result as OpenUiResult.Rendered
+        assertTrue("黄金示例不应有求值错误：${rendered.errors}", rendered.errors.isEmpty())
+        val root = rendered.root
+        assertEquals("Column", root.type)
+        val children = (root.props["children"] as? OpenUiValue.Arr)?.v.orEmpty()
+        assertEquals(2, children.size)
+        val card = children[0] as? OpenUiValue.ComponentVal
+        assertEquals("Card", card?.type)
+        val cardChildren = (card?.props?.get("children") as? OpenUiValue.Arr)?.v.orEmpty()
+            .filterIsInstance<OpenUiValue.ComponentVal>()
+        // 卡内顺序：标题行 → StatRow → 分区标题 → 标签行/进度 ×2 → Callout → 柱图（追问条不在卡内）
+        assertEquals(
+            listOf("Row", "StatRow", "CardHeader", "Row", "Progress", "Row", "Progress", "Callout", "BarChart"),
+            cardChildren.map { component -> component.type },
+        )
+        val statItems = (cardChildren.single { component -> component.type == "StatRow" }
+            .props["items"] as? OpenUiValue.Arr)?.v.orEmpty()
+        assertEquals(3, statItems.size)
+        val buckets = (cardChildren.single { component -> component.type == "BarChart" }
+            .props["buckets"] as? OpenUiValue.Arr)?.v.orEmpty()
+        assertEquals("柱图 6 桶应全部存活（元素形状 {label, count}）", 6, buckets.size)
+        // FollowupBar 在 Card 外（root Column 第二子级），每项挂 @ToAssistant
+        val followupBar = children[1] as? OpenUiValue.ComponentVal
+        assertEquals("FollowupBar", followupBar?.type)
+        val items = (followupBar?.props?.get("items") as? OpenUiValue.Arr)?.v.orEmpty()
+        assertEquals(3, items.size)
+        items.forEach { item ->
+            val button = item as? OpenUiValue.ComponentVal
+            assertEquals("Button", button?.type)
+            assertTrue("每个选项必须挂 @ToAssistant 动作", button?.props?.containsKey("action") == true)
         }
     }
 

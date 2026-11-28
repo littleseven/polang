@@ -25,6 +25,7 @@ class OpenUiLayoutValidatorTest {
             OpenUiPromptAssets.GOLDEN_COMPARE_PROGRAM,
             OpenUiPromptAssets.GOLDEN_TIMELINE_PROGRAM,
             OpenUiPromptAssets.GOLDEN_FOLLOWUP_PROGRAM,
+            OpenUiPromptAssets.GOLDEN_ALBUM_STATS,
         ).forEach { golden ->
             assertEquals(golden, emptyList<String>(), OpenUiLayoutValidator.validate(golden))
         }
