@@ -30386,7 +30386,7 @@
                       {
                         "children": [
                           {
-                            "characters": "整理",
+                            "characters": "$343:11",
                             "fills": [
                               "$2:131"
                             ],
@@ -30433,7 +30433,7 @@
                       {
                         "children": [
                           {
-                            "characters": "扫描",
+                            "characters": "$343:12",
                             "fills": [
                               "$2:151"
                             ],
@@ -30501,7 +30501,7 @@
                       {
                         "children": [
                           {
-                            "characters": "整理",
+                            "characters": "$343:11",
                             "fills": [
                               "$2:149"
                             ],
@@ -30565,7 +30565,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "可安全清理",
+                                        "characters": "$570:3",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -30611,7 +30611,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "仅冗余内容 · 30 天内可恢复",
+                                        "characters": "$570:4",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -30848,7 +30848,7 @@
                           {
                             "children": [
                               {
-                                "characters": "清理建议",
+                                "characters": "$570:35",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -30941,7 +30941,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "完全重复",
+                                        "characters": "$570:27",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -30964,7 +30964,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "128 组 · 每组多出 1–3 张",
+                                        "characters": "$570:31",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -31111,7 +31111,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "视觉重复",
+                                        "characters": "$570:36",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -31134,7 +31134,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "384 组 · 每组保留最好的一张",
+                                        "characters": "$570:34",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -31281,7 +31281,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "过期截图",
+                                        "characters": "$570:29",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -31304,7 +31304,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "248 张 · 一年以上",
+                                        "characters": "$570:33",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -31451,7 +31451,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "聊天转存",
+                                        "characters": "$570:26",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -31474,7 +31474,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "86 张 · 来自微信等",
+                                        "characters": "$570:30",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -31621,7 +31621,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "大文件照片",
+                                        "characters": "$570:28",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -31644,7 +31644,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "2 张 · 仅列出，不预选",
+                                        "characters": "$570:32",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -31750,7 +31750,7 @@
                           {
                             "children": [
                               {
-                                "characters": "索引就绪",
+                                "characters": "$570:6",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -31800,80 +31800,55 @@
                                   {
                                     "children": [],
                                     "clipsContent": true,
+                                    "cornerRadius": 2,
+                                    "fills": [
+                                      "$2:130"
+                                    ],
+                                    "height": "fill_container",
+                                    "id": "566:417",
+                                    "layout": "none",
+                                    "name": "bar",
+                                    "type": "FRAME",
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  },
+                                  {
+                                    "children": [],
+                                    "clipsContent": true,
                                     "fills": [
                                       "$2:149"
                                     ],
-                                    "height": 4,
-                                    "id": "566:415",
+                                    "height": "fill_container",
+                                    "id": "566:418",
                                     "layout": "none",
-                                    "name": "trackBg",
+                                    "name": "rest",
                                     "type": "FRAME",
-                                    "width": 180,
-                                    "x": 0,
-                                    "y": 0
-                                  },
-                                  {
-                                    "children": [
-                                      {
-                                        "children": [],
-                                        "clipsContent": true,
-                                        "cornerRadius": 2,
-                                        "fills": [
-                                          "$2:130"
-                                        ],
-                                        "height": "fill_container",
-                                        "id": "566:417",
-                                        "layout": "none",
-                                        "name": "bar",
-                                        "type": "FRAME",
-                                        "width": "fill_container",
-                                        "x": "auto",
-                                        "y": "auto"
-                                      },
-                                      {
-                                        "children": [],
-                                        "clipsContent": true,
-                                        "height": "fill_container",
-                                        "id": "566:418",
-                                        "layout": "none",
-                                        "name": "rest",
-                                        "type": "FRAME",
-                                        "width": "fill_container",
-                                        "x": "auto",
-                                        "y": "auto"
-                                      }
-                                    ],
-                                    "clipsContent": true,
-                                    "gap": 0,
-                                    "height": 4,
-                                    "id": "566:416",
-                                    "layout": "horizontal",
-                                    "name": "barRow",
-                                    "padding": {
-                                      "bottom": 0,
-                                      "left": 0,
-                                      "right": 0,
-                                      "top": 0
-                                    },
-                                    "type": "FRAME",
-                                    "width": 180,
-                                    "x": 0,
-                                    "y": 0
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
                                   }
                                 ],
                                 "clipsContent": true,
                                 "cornerRadius": 2,
+                                "gap": 0,
                                 "height": 4,
-                                "id": "566:413",
-                                "layout": "none",
-                                "name": "track",
+                                "id": "566:416",
+                                "layout": "horizontal",
+                                "name": "barRow",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
                                 "type": "FRAME",
-                                "width": 180,
+                                "width": "fill_container",
                                 "x": "auto",
                                 "y": "auto"
                               },
                               {
-                                "characters": "继续 ›",
+                                "characters": "$570:5",
                                 "fills": [
                                   "$2:130"
                                 ],
@@ -31920,7 +31895,7 @@
                           {
                             "children": [
                               {
-                                "characters": "自己整理",
+                                "characters": "$570:45",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -31943,7 +31918,7 @@
                                 "y": "auto"
                               },
                               {
-                                "characters": "全部类目 ›",
+                                "characters": "$570:44",
                                 "fills": [
                                   "$2:130"
                                 ],
@@ -32035,7 +32010,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "滑动整理",
+                                        "characters": "$343:15",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32058,7 +32033,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "快速过一遍废片",
+                                        "characters": "$570:43",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32105,7 +32080,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "566:423",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -32170,7 +32145,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "按月回顾",
+                                        "characters": "$570:46",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32193,7 +32168,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "一个月一个月清",
+                                        "characters": "$570:40",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32240,7 +32215,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "566:424",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -32258,7 +32233,7 @@
                             ],
                             "clipsContent": true,
                             "gap": 12,
-                            "height": "hug_contents",
+                            "height": 148,
                             "id": "566:422",
                             "layout": "horizontal",
                             "name": "gridRow",
@@ -32325,7 +32300,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "重复与相似",
+                                        "characters": "$343:17",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32348,7 +32323,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "512 项 · 297 MB",
+                                        "characters": "$570:37",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32395,7 +32370,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "566:434",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -32460,7 +32435,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "截图与录屏",
+                                        "characters": "$570:2",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32483,7 +32458,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "272 项 · 4.1 GB",
+                                        "characters": "$570:39",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32530,7 +32505,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "566:435",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -32548,7 +32523,7 @@
                             ],
                             "clipsContent": true,
                             "gap": 12,
-                            "height": "hug_contents",
+                            "height": 151,
                             "id": "566:433",
                             "layout": "horizontal",
                             "name": "gridRow",
@@ -32615,7 +32590,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "大文件",
+                                        "characters": "$570:1",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32638,7 +32613,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "2 项 · 537 MB",
+                                        "characters": "$570:38",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32685,7 +32660,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "566:445",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -32750,7 +32725,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "更多类目",
+                                        "characters": "$570:41",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32773,7 +32748,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "文档 · 人像 · 模糊",
+                                        "characters": "$570:42",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -32820,7 +32795,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "566:446",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -32838,7 +32813,7 @@
                             ],
                             "clipsContent": true,
                             "gap": 12,
-                            "height": "hug_contents",
+                            "height": 133,
                             "id": "566:444",
                             "layout": "horizontal",
                             "name": "gridRow",
@@ -32856,7 +32831,7 @@
                           {
                             "children": [
                               {
-                                "characters": "空间去哪了",
+                                "characters": "$570:23",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -32879,7 +32854,7 @@
                                 "y": "auto"
                               },
                               {
-                                "characters": "已用 12.7 GB",
+                                "characters": "$570:24",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -33010,7 +32985,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "照片 5.9 GB",
+                                        "characters": "$570:20",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -33069,7 +33044,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "视频 6.6 GB",
+                                        "characters": "$570:22",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -33128,7 +33103,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "截图 215 MB",
+                                        "characters": "$570:21",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -33170,10 +33145,10 @@
                                   }
                                 ],
                                 "clipsContent": true,
-                                "gap": 14,
+                                "gap": 10,
                                 "height": "hug_contents",
                                 "id": "566:460",
-                                "layout": "horizontal",
+                                "layout": "wrap",
                                 "name": "legend",
                                 "padding": {
                                   "bottom": 0,
@@ -33204,7 +33179,7 @@
                               {
                                 "children": [
                                   {
-                                    "characters": "相机",
+                                    "characters": "$570:15",
                                     "fills": [
                                       "$2:149"
                                     ],
@@ -33222,7 +33197,7 @@
                                     "textAlignHorizontal": "LEFT",
                                     "textAlignVertical": "TOP",
                                     "type": "TEXT",
-                                    "width": 54,
+                                    "width": "hug_contents",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -33231,75 +33206,50 @@
                                       {
                                         "children": [],
                                         "clipsContent": true,
+                                        "cornerRadius": 2,
+                                        "fills": [
+                                          "$553:2"
+                                        ],
+                                        "height": "fill_container",
+                                        "id": "566:496",
+                                        "layout": "none",
+                                        "name": "bar",
+                                        "type": "FRAME",
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      },
+                                      {
+                                        "children": [],
+                                        "clipsContent": true,
                                         "fills": [
                                           "$2:149"
                                         ],
-                                        "height": 4,
-                                        "id": "566:490",
+                                        "height": "fill_container",
+                                        "id": "566:497",
                                         "layout": "none",
-                                        "name": "trackBg",
+                                        "name": "rest",
                                         "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
-                                      },
-                                      {
-                                        "children": [
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "cornerRadius": 2,
-                                            "fills": [
-                                              "$553:2"
-                                            ],
-                                            "height": "fill_container",
-                                            "id": "566:496",
-                                            "layout": "none",
-                                            "name": "bar",
-                                            "type": "FRAME",
-                                            "width": "fill_container",
-                                            "x": "auto",
-                                            "y": "auto"
-                                          },
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "height": "fill_container",
-                                            "id": "566:497",
-                                            "layout": "none",
-                                            "name": "rest",
-                                            "type": "FRAME",
-                                            "width": 1.7821781635284424,
-                                            "x": "auto",
-                                            "y": "auto"
-                                          }
-                                        ],
-                                        "clipsContent": true,
-                                        "gap": 0,
-                                        "height": 4,
-                                        "id": "566:491",
-                                        "layout": "horizontal",
-                                        "name": "barRow",
-                                        "padding": {
-                                          "bottom": 0,
-                                          "left": 0,
-                                          "right": 0,
-                                          "top": 0
-                                        },
-                                        "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
+                                        "width": 1.7821781635284424,
+                                        "x": "auto",
+                                        "y": "auto"
                                       }
                                     ],
                                     "clipsContent": true,
                                     "cornerRadius": 2,
+                                    "gap": 0,
                                     "height": 4,
-                                    "id": "566:473",
-                                    "layout": "none",
-                                    "name": "track",
+                                    "id": "566:491",
+                                    "layout": "horizontal",
+                                    "name": "barRow",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
                                     "type": "FRAME",
-                                    "width": 180,
+                                    "width": "fill_container",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -33347,7 +33297,7 @@
                               {
                                 "children": [
                                   {
-                                    "characters": "截图",
+                                    "characters": "$570:16",
                                     "fills": [
                                       "$2:149"
                                     ],
@@ -33365,7 +33315,7 @@
                                     "textAlignHorizontal": "LEFT",
                                     "textAlignVertical": "TOP",
                                     "type": "TEXT",
-                                    "width": 54,
+                                    "width": "hug_contents",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -33374,75 +33324,50 @@
                                       {
                                         "children": [],
                                         "clipsContent": true,
+                                        "cornerRadius": 2,
+                                        "fills": [
+                                          "$553:2"
+                                        ],
+                                        "height": "fill_container",
+                                        "id": "566:498",
+                                        "layout": "none",
+                                        "name": "bar",
+                                        "type": "FRAME",
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      },
+                                      {
+                                        "children": [],
+                                        "clipsContent": true,
                                         "fills": [
                                           "$2:149"
                                         ],
-                                        "height": 4,
-                                        "id": "566:492",
+                                        "height": "fill_container",
+                                        "id": "566:499",
                                         "layout": "none",
-                                        "name": "trackBg",
+                                        "name": "rest",
                                         "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
-                                      },
-                                      {
-                                        "children": [
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "cornerRadius": 2,
-                                            "fills": [
-                                              "$553:2"
-                                            ],
-                                            "height": "fill_container",
-                                            "id": "566:498",
-                                            "layout": "none",
-                                            "name": "bar",
-                                            "type": "FRAME",
-                                            "width": "fill_container",
-                                            "x": "auto",
-                                            "y": "auto"
-                                          },
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "height": "fill_container",
-                                            "id": "566:499",
-                                            "layout": "none",
-                                            "name": "rest",
-                                            "type": "FRAME",
-                                            "width": "fill_container",
-                                            "x": "auto",
-                                            "y": "auto"
-                                          }
-                                        ],
-                                        "clipsContent": true,
-                                        "gap": 0,
-                                        "height": 4,
-                                        "id": "566:493",
-                                        "layout": "horizontal",
-                                        "name": "barRow",
-                                        "padding": {
-                                          "bottom": 0,
-                                          "left": 0,
-                                          "right": 0,
-                                          "top": 0
-                                        },
-                                        "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
                                       }
                                     ],
                                     "clipsContent": true,
                                     "cornerRadius": 2,
+                                    "gap": 0,
                                     "height": 4,
-                                    "id": "566:476",
-                                    "layout": "none",
-                                    "name": "track",
+                                    "id": "566:493",
+                                    "layout": "horizontal",
+                                    "name": "barRow",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
                                     "type": "FRAME",
-                                    "width": 180,
+                                    "width": "fill_container",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -33490,7 +33415,7 @@
                               {
                                 "children": [
                                   {
-                                    "characters": "微信",
+                                    "characters": "$570:17",
                                     "fills": [
                                       "$2:149"
                                     ],
@@ -33508,7 +33433,7 @@
                                     "textAlignHorizontal": "LEFT",
                                     "textAlignVertical": "TOP",
                                     "type": "TEXT",
-                                    "width": 54,
+                                    "width": "hug_contents",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -33517,75 +33442,50 @@
                                       {
                                         "children": [],
                                         "clipsContent": true,
+                                        "cornerRadius": 2,
+                                        "fills": [
+                                          "$553:2"
+                                        ],
+                                        "height": "fill_container",
+                                        "id": "566:500",
+                                        "layout": "none",
+                                        "name": "bar",
+                                        "type": "FRAME",
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      },
+                                      {
+                                        "children": [],
+                                        "clipsContent": true,
                                         "fills": [
                                           "$2:149"
                                         ],
-                                        "height": 4,
-                                        "id": "566:494",
+                                        "height": "fill_container",
+                                        "id": "566:501",
                                         "layout": "none",
-                                        "name": "trackBg",
+                                        "name": "rest",
                                         "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
-                                      },
-                                      {
-                                        "children": [
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "cornerRadius": 2,
-                                            "fills": [
-                                              "$553:2"
-                                            ],
-                                            "height": "fill_container",
-                                            "id": "566:500",
-                                            "layout": "none",
-                                            "name": "bar",
-                                            "type": "FRAME",
-                                            "width": "fill_container",
-                                            "x": "auto",
-                                            "y": "auto"
-                                          },
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "height": "fill_container",
-                                            "id": "566:501",
-                                            "layout": "none",
-                                            "name": "rest",
-                                            "type": "FRAME",
-                                            "width": "fill_container",
-                                            "x": "auto",
-                                            "y": "auto"
-                                          }
-                                        ],
-                                        "clipsContent": true,
-                                        "gap": 0,
-                                        "height": 4,
-                                        "id": "566:495",
-                                        "layout": "horizontal",
-                                        "name": "barRow",
-                                        "padding": {
-                                          "bottom": 0,
-                                          "left": 0,
-                                          "right": 0,
-                                          "top": 0
-                                        },
-                                        "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
                                       }
                                     ],
                                     "clipsContent": true,
                                     "cornerRadius": 2,
+                                    "gap": 0,
                                     "height": 4,
-                                    "id": "566:479",
-                                    "layout": "none",
-                                    "name": "track",
+                                    "id": "566:495",
+                                    "layout": "horizontal",
+                                    "name": "barRow",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
                                     "type": "FRAME",
-                                    "width": 180,
+                                    "width": "fill_container",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -33633,7 +33533,7 @@
                               {
                                 "children": [
                                   {
-                                    "characters": "查看全部来源",
+                                    "characters": "$570:18",
                                     "fills": [
                                       "$2:130"
                                     ],
@@ -33656,7 +33556,7 @@
                                     "y": "auto"
                                   },
                                   {
-                                    "characters": "上次分析 6 天前",
+                                    "characters": "$570:19",
                                     "fills": [
                                       "$2:149"
                                     ],
@@ -33679,7 +33579,7 @@
                                     "y": "auto"
                                   },
                                   {
-                                    "characters": "立即分析",
+                                    "characters": "$570:25",
                                     "fills": [
                                       "$2:130"
                                     ],
@@ -33744,7 +33644,7 @@
                           {
                             "children": [
                               {
-                                "characters": "最近",
+                                "characters": "$570:14",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -33767,7 +33667,7 @@
                                 "y": "auto"
                               },
                               {
-                                "characters": "任务中心 ›",
+                                "characters": "$570:7",
                                 "fills": [
                                   "$2:130"
                                 ],
@@ -33830,7 +33730,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "清理完成 · 11-23",
+                                        "characters": "$570:9",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -33853,7 +33753,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "释放 320 MB，移入回收站 86 项",
+                                        "characters": "$570:8",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -33970,7 +33870,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "去重扫描完成 · 11-22",
+                                        "characters": "$570:11",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -33993,7 +33893,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "发现 512 组重复与相似",
+                                        "characters": "$570:10",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -34110,7 +34010,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "索引扫描进行中",
+                                        "characters": "$570:13",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -34133,7 +34033,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "内容标签 5,171 / 7,888",
+                                        "characters": "$570:12",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -34237,7 +34137,7 @@
                             "y": "auto"
                           },
                           {
-                            "characters": "所有分析均在设备端完成 · 照片不会离开此手机",
+                            "characters": "$343:29",
                             "fills": [
                               "$2:149"
                             ],
@@ -34348,7 +34248,7 @@
                       {
                         "children": [
                           {
-                            "characters": "整理",
+                            "characters": "$343:11",
                             "fills": [
                               "$2:131"
                             ],
@@ -34395,7 +34295,7 @@
                       {
                         "children": [
                           {
-                            "characters": "扫描",
+                            "characters": "$343:12",
                             "fills": [
                               "$2:151"
                             ],
@@ -34463,7 +34363,7 @@
                       {
                         "children": [
                           {
-                            "characters": "整理",
+                            "characters": "$343:11",
                             "fills": [
                               "$2:149"
                             ],
@@ -34527,7 +34427,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "可安全清理",
+                                        "characters": "$570:3",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -34573,7 +34473,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "仅冗余内容 · 30 天内可恢复",
+                                        "characters": "$570:4",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -34810,7 +34710,7 @@
                           {
                             "children": [
                               {
-                                "characters": "清理建议",
+                                "characters": "$570:35",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -34903,7 +34803,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "完全重复",
+                                        "characters": "$570:27",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -34926,7 +34826,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "128 组 · 每组多出 1–3 张",
+                                        "characters": "$570:31",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -35073,7 +34973,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "视觉重复",
+                                        "characters": "$570:36",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -35096,7 +34996,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "384 组 · 每组保留最好的一张",
+                                        "characters": "$570:34",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -35243,7 +35143,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "过期截图",
+                                        "characters": "$570:29",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -35266,7 +35166,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "248 张 · 一年以上",
+                                        "characters": "$570:33",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -35413,7 +35313,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "聊天转存",
+                                        "characters": "$570:26",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -35436,7 +35336,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "86 张 · 来自微信等",
+                                        "characters": "$570:30",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -35583,7 +35483,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "大文件照片",
+                                        "characters": "$570:28",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -35606,7 +35506,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "2 张 · 仅列出，不预选",
+                                        "characters": "$570:32",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -35712,7 +35612,7 @@
                           {
                             "children": [
                               {
-                                "characters": "索引就绪",
+                                "characters": "$570:6",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -35762,80 +35662,55 @@
                                   {
                                     "children": [],
                                     "clipsContent": true,
+                                    "cornerRadius": 2,
+                                    "fills": [
+                                      "$2:130"
+                                    ],
+                                    "height": "fill_container",
+                                    "id": "567:218",
+                                    "layout": "none",
+                                    "name": "bar",
+                                    "type": "FRAME",
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  },
+                                  {
+                                    "children": [],
+                                    "clipsContent": true,
                                     "fills": [
                                       "$2:149"
                                     ],
-                                    "height": 4,
-                                    "id": "567:161",
+                                    "height": "fill_container",
+                                    "id": "567:219",
                                     "layout": "none",
-                                    "name": "trackBg",
+                                    "name": "rest",
                                     "type": "FRAME",
-                                    "width": 180,
-                                    "x": 0,
-                                    "y": 0
-                                  },
-                                  {
-                                    "children": [
-                                      {
-                                        "children": [],
-                                        "clipsContent": true,
-                                        "cornerRadius": 2,
-                                        "fills": [
-                                          "$2:130"
-                                        ],
-                                        "height": "fill_container",
-                                        "id": "567:218",
-                                        "layout": "none",
-                                        "name": "bar",
-                                        "type": "FRAME",
-                                        "width": "fill_container",
-                                        "x": "auto",
-                                        "y": "auto"
-                                      },
-                                      {
-                                        "children": [],
-                                        "clipsContent": true,
-                                        "height": "fill_container",
-                                        "id": "567:219",
-                                        "layout": "none",
-                                        "name": "rest",
-                                        "type": "FRAME",
-                                        "width": "fill_container",
-                                        "x": "auto",
-                                        "y": "auto"
-                                      }
-                                    ],
-                                    "clipsContent": true,
-                                    "gap": 0,
-                                    "height": 4,
-                                    "id": "567:162",
-                                    "layout": "horizontal",
-                                    "name": "barRow",
-                                    "padding": {
-                                      "bottom": 0,
-                                      "left": 0,
-                                      "right": 0,
-                                      "top": 0
-                                    },
-                                    "type": "FRAME",
-                                    "width": 180,
-                                    "x": 0,
-                                    "y": 0
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
                                   }
                                 ],
                                 "clipsContent": true,
                                 "cornerRadius": 2,
+                                "gap": 0,
                                 "height": 4,
-                                "id": "567:117",
-                                "layout": "none",
-                                "name": "track",
+                                "id": "567:162",
+                                "layout": "horizontal",
+                                "name": "barRow",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
                                 "type": "FRAME",
-                                "width": 180,
+                                "width": "fill_container",
                                 "x": "auto",
                                 "y": "auto"
                               },
                               {
-                                "characters": "继续 ›",
+                                "characters": "$570:5",
                                 "fills": [
                                   "$2:130"
                                 ],
@@ -35882,7 +35757,7 @@
                           {
                             "children": [
                               {
-                                "characters": "自己整理",
+                                "characters": "$570:45",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -35905,7 +35780,7 @@
                                 "y": "auto"
                               },
                               {
-                                "characters": "全部类目 ›",
+                                "characters": "$570:44",
                                 "fills": [
                                   "$2:130"
                                 ],
@@ -35997,7 +35872,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "滑动整理",
+                                        "characters": "$343:15",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36020,7 +35895,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "快速过一遍废片",
+                                        "characters": "$570:43",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36067,7 +35942,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "567:121",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -36132,7 +36007,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "按月回顾",
+                                        "characters": "$570:46",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36155,7 +36030,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "一个月一个月清",
+                                        "characters": "$570:40",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36202,7 +36077,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "567:122",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -36220,7 +36095,7 @@
                             ],
                             "clipsContent": true,
                             "gap": 12,
-                            "height": "hug_contents",
+                            "height": 148,
                             "id": "567:94",
                             "layout": "horizontal",
                             "name": "gridRow",
@@ -36287,7 +36162,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "重复与相似",
+                                        "characters": "$343:17",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36310,7 +36185,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "512 项 · 297 MB",
+                                        "characters": "$570:37",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36357,7 +36232,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "567:123",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -36422,7 +36297,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "截图与录屏",
+                                        "characters": "$570:2",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36445,7 +36320,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "272 项 · 4.1 GB",
+                                        "characters": "$570:39",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36492,7 +36367,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "567:124",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -36510,7 +36385,7 @@
                             ],
                             "clipsContent": true,
                             "gap": 12,
-                            "height": "hug_contents",
+                            "height": 151,
                             "id": "567:95",
                             "layout": "horizontal",
                             "name": "gridRow",
@@ -36577,7 +36452,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "大文件",
+                                        "characters": "$570:1",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36600,7 +36475,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "2 项 · 537 MB",
+                                        "characters": "$570:38",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36647,7 +36522,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "567:125",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -36712,7 +36587,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "更多类目",
+                                        "characters": "$570:41",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36735,7 +36610,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "文档 · 人像 · 模糊",
+                                        "characters": "$570:42",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -36782,7 +36657,7 @@
                                   "$2:156"
                                 ],
                                 "gap": 0,
-                                "height": "hug_contents",
+                                "height": "fill_container",
                                 "id": "567:126",
                                 "layout": "vertical",
                                 "name": "tile",
@@ -36800,7 +36675,7 @@
                             ],
                             "clipsContent": true,
                             "gap": 12,
-                            "height": "hug_contents",
+                            "height": 133,
                             "id": "567:96",
                             "layout": "horizontal",
                             "name": "gridRow",
@@ -36818,7 +36693,7 @@
                           {
                             "children": [
                               {
-                                "characters": "空间去哪了",
+                                "characters": "$570:23",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -36841,7 +36716,7 @@
                                 "y": "auto"
                               },
                               {
-                                "characters": "已用 12.7 GB",
+                                "characters": "$570:24",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -36972,7 +36847,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "照片 5.9 GB",
+                                        "characters": "$570:20",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -37031,7 +36906,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "视频 6.6 GB",
+                                        "characters": "$570:22",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -37090,7 +36965,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "截图 215 MB",
+                                        "characters": "$570:21",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -37132,10 +37007,10 @@
                                   }
                                 ],
                                 "clipsContent": true,
-                                "gap": 14,
+                                "gap": 10,
                                 "height": "hug_contents",
                                 "id": "567:130",
-                                "layout": "horizontal",
+                                "layout": "wrap",
                                 "name": "legend",
                                 "padding": {
                                   "bottom": 0,
@@ -37166,7 +37041,7 @@
                               {
                                 "children": [
                                   {
-                                    "characters": "相机",
+                                    "characters": "$570:15",
                                     "fills": [
                                       "$2:149"
                                     ],
@@ -37184,7 +37059,7 @@
                                     "textAlignHorizontal": "LEFT",
                                     "textAlignVertical": "TOP",
                                     "type": "TEXT",
-                                    "width": 54,
+                                    "width": "hug_contents",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -37193,75 +37068,50 @@
                                       {
                                         "children": [],
                                         "clipsContent": true,
+                                        "cornerRadius": 2,
+                                        "fills": [
+                                          "$553:2"
+                                        ],
+                                        "height": "fill_container",
+                                        "id": "567:250",
+                                        "layout": "none",
+                                        "name": "bar",
+                                        "type": "FRAME",
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      },
+                                      {
+                                        "children": [],
+                                        "clipsContent": true,
                                         "fills": [
                                           "$2:149"
                                         ],
-                                        "height": 4,
-                                        "id": "567:238",
+                                        "height": "fill_container",
+                                        "id": "567:251",
                                         "layout": "none",
-                                        "name": "trackBg",
+                                        "name": "rest",
                                         "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
-                                      },
-                                      {
-                                        "children": [
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "cornerRadius": 2,
-                                            "fills": [
-                                              "$553:2"
-                                            ],
-                                            "height": "fill_container",
-                                            "id": "567:250",
-                                            "layout": "none",
-                                            "name": "bar",
-                                            "type": "FRAME",
-                                            "width": "fill_container",
-                                            "x": "auto",
-                                            "y": "auto"
-                                          },
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "height": "fill_container",
-                                            "id": "567:251",
-                                            "layout": "none",
-                                            "name": "rest",
-                                            "type": "FRAME",
-                                            "width": 1.7821781635284424,
-                                            "x": "auto",
-                                            "y": "auto"
-                                          }
-                                        ],
-                                        "clipsContent": true,
-                                        "gap": 0,
-                                        "height": 4,
-                                        "id": "567:239",
-                                        "layout": "horizontal",
-                                        "name": "barRow",
-                                        "padding": {
-                                          "bottom": 0,
-                                          "left": 0,
-                                          "right": 0,
-                                          "top": 0
-                                        },
-                                        "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
+                                        "width": 1.7821781635284424,
+                                        "x": "auto",
+                                        "y": "auto"
                                       }
                                     ],
                                     "clipsContent": true,
                                     "cornerRadius": 2,
+                                    "gap": 0,
                                     "height": 4,
-                                    "id": "567:182",
-                                    "layout": "none",
-                                    "name": "track",
+                                    "id": "567:239",
+                                    "layout": "horizontal",
+                                    "name": "barRow",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
                                     "type": "FRAME",
-                                    "width": 180,
+                                    "width": "fill_container",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -37309,7 +37159,7 @@
                               {
                                 "children": [
                                   {
-                                    "characters": "截图",
+                                    "characters": "$570:16",
                                     "fills": [
                                       "$2:149"
                                     ],
@@ -37327,7 +37177,7 @@
                                     "textAlignHorizontal": "LEFT",
                                     "textAlignVertical": "TOP",
                                     "type": "TEXT",
-                                    "width": 54,
+                                    "width": "hug_contents",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -37336,75 +37186,50 @@
                                       {
                                         "children": [],
                                         "clipsContent": true,
+                                        "cornerRadius": 2,
+                                        "fills": [
+                                          "$553:2"
+                                        ],
+                                        "height": "fill_container",
+                                        "id": "567:252",
+                                        "layout": "none",
+                                        "name": "bar",
+                                        "type": "FRAME",
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      },
+                                      {
+                                        "children": [],
+                                        "clipsContent": true,
                                         "fills": [
                                           "$2:149"
                                         ],
-                                        "height": 4,
-                                        "id": "567:240",
+                                        "height": "fill_container",
+                                        "id": "567:253",
                                         "layout": "none",
-                                        "name": "trackBg",
+                                        "name": "rest",
                                         "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
-                                      },
-                                      {
-                                        "children": [
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "cornerRadius": 2,
-                                            "fills": [
-                                              "$553:2"
-                                            ],
-                                            "height": "fill_container",
-                                            "id": "567:252",
-                                            "layout": "none",
-                                            "name": "bar",
-                                            "type": "FRAME",
-                                            "width": "fill_container",
-                                            "x": "auto",
-                                            "y": "auto"
-                                          },
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "height": "fill_container",
-                                            "id": "567:253",
-                                            "layout": "none",
-                                            "name": "rest",
-                                            "type": "FRAME",
-                                            "width": "fill_container",
-                                            "x": "auto",
-                                            "y": "auto"
-                                          }
-                                        ],
-                                        "clipsContent": true,
-                                        "gap": 0,
-                                        "height": 4,
-                                        "id": "567:241",
-                                        "layout": "horizontal",
-                                        "name": "barRow",
-                                        "padding": {
-                                          "bottom": 0,
-                                          "left": 0,
-                                          "right": 0,
-                                          "top": 0
-                                        },
-                                        "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
                                       }
                                     ],
                                     "clipsContent": true,
                                     "cornerRadius": 2,
+                                    "gap": 0,
                                     "height": 4,
-                                    "id": "567:185",
-                                    "layout": "none",
-                                    "name": "track",
+                                    "id": "567:241",
+                                    "layout": "horizontal",
+                                    "name": "barRow",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
                                     "type": "FRAME",
-                                    "width": 180,
+                                    "width": "fill_container",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -37452,7 +37277,7 @@
                               {
                                 "children": [
                                   {
-                                    "characters": "微信",
+                                    "characters": "$570:17",
                                     "fills": [
                                       "$2:149"
                                     ],
@@ -37470,7 +37295,7 @@
                                     "textAlignHorizontal": "LEFT",
                                     "textAlignVertical": "TOP",
                                     "type": "TEXT",
-                                    "width": 54,
+                                    "width": "hug_contents",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -37479,75 +37304,50 @@
                                       {
                                         "children": [],
                                         "clipsContent": true,
+                                        "cornerRadius": 2,
+                                        "fills": [
+                                          "$553:2"
+                                        ],
+                                        "height": "fill_container",
+                                        "id": "567:254",
+                                        "layout": "none",
+                                        "name": "bar",
+                                        "type": "FRAME",
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      },
+                                      {
+                                        "children": [],
+                                        "clipsContent": true,
                                         "fills": [
                                           "$2:149"
                                         ],
-                                        "height": 4,
-                                        "id": "567:242",
+                                        "height": "fill_container",
+                                        "id": "567:255",
                                         "layout": "none",
-                                        "name": "trackBg",
+                                        "name": "rest",
                                         "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
-                                      },
-                                      {
-                                        "children": [
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "cornerRadius": 2,
-                                            "fills": [
-                                              "$553:2"
-                                            ],
-                                            "height": "fill_container",
-                                            "id": "567:254",
-                                            "layout": "none",
-                                            "name": "bar",
-                                            "type": "FRAME",
-                                            "width": "fill_container",
-                                            "x": "auto",
-                                            "y": "auto"
-                                          },
-                                          {
-                                            "children": [],
-                                            "clipsContent": true,
-                                            "height": "fill_container",
-                                            "id": "567:255",
-                                            "layout": "none",
-                                            "name": "rest",
-                                            "type": "FRAME",
-                                            "width": "fill_container",
-                                            "x": "auto",
-                                            "y": "auto"
-                                          }
-                                        ],
-                                        "clipsContent": true,
-                                        "gap": 0,
-                                        "height": 4,
-                                        "id": "567:243",
-                                        "layout": "horizontal",
-                                        "name": "barRow",
-                                        "padding": {
-                                          "bottom": 0,
-                                          "left": 0,
-                                          "right": 0,
-                                          "top": 0
-                                        },
-                                        "type": "FRAME",
-                                        "width": 180,
-                                        "x": 0,
-                                        "y": 0
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
                                       }
                                     ],
                                     "clipsContent": true,
                                     "cornerRadius": 2,
+                                    "gap": 0,
                                     "height": 4,
-                                    "id": "567:188",
-                                    "layout": "none",
-                                    "name": "track",
+                                    "id": "567:243",
+                                    "layout": "horizontal",
+                                    "name": "barRow",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
                                     "type": "FRAME",
-                                    "width": 180,
+                                    "width": "fill_container",
                                     "x": "auto",
                                     "y": "auto"
                                   },
@@ -37595,7 +37395,7 @@
                               {
                                 "children": [
                                   {
-                                    "characters": "查看全部来源",
+                                    "characters": "$570:18",
                                     "fills": [
                                       "$2:130"
                                     ],
@@ -37618,7 +37418,7 @@
                                     "y": "auto"
                                   },
                                   {
-                                    "characters": "上次分析 6 天前",
+                                    "characters": "$570:19",
                                     "fills": [
                                       "$2:149"
                                     ],
@@ -37641,7 +37441,7 @@
                                     "y": "auto"
                                   },
                                   {
-                                    "characters": "立即分析",
+                                    "characters": "$570:25",
                                     "fills": [
                                       "$2:130"
                                     ],
@@ -37706,7 +37506,7 @@
                           {
                             "children": [
                               {
-                                "characters": "最近",
+                                "characters": "$570:14",
                                 "fills": [
                                   "$2:149"
                                 ],
@@ -37729,7 +37529,7 @@
                                 "y": "auto"
                               },
                               {
-                                "characters": "任务中心 ›",
+                                "characters": "$570:7",
                                 "fills": [
                                   "$2:130"
                                 ],
@@ -37792,7 +37592,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "清理完成 · 11-23",
+                                        "characters": "$570:9",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -37815,7 +37615,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "释放 320 MB，移入回收站 86 项",
+                                        "characters": "$570:8",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -37932,7 +37732,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "去重扫描完成 · 11-22",
+                                        "characters": "$570:11",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -37955,7 +37755,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "发现 512 组重复与相似",
+                                        "characters": "$570:10",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -38072,7 +37872,7 @@
                                   {
                                     "children": [
                                       {
-                                        "characters": "索引扫描进行中",
+                                        "characters": "$570:13",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -38095,7 +37895,7 @@
                                         "y": "auto"
                                       },
                                       {
-                                        "characters": "内容标签 5,171 / 7,888",
+                                        "characters": "$570:12",
                                         "fills": [
                                           "$2:149"
                                         ],
@@ -38199,7 +37999,7 @@
                             "y": "auto"
                           },
                           {
-                            "characters": "所有分析均在设备端完成 · 照片不会离开此手机",
+                            "characters": "$343:29",
                             "fills": [
                               "$2:149"
                             ],

@@ -3023,6 +3023,309 @@
    "en": "62%",
    "status": "created",
    "ardotId": "479:4"
+  },
+  "org.cleanup.safe.label": {
+   "zh": "可安全清理",
+   "en": "Safe to clean up",
+   "status": "created",
+   "ardotId": "570:3",
+   "key": "org_cleanup_safe_label"
+  },
+  "org.cleanup.trust": {
+   "zh": "仅冗余内容 · 30 天内可恢复",
+   "en": "Redundant items only · Restorable within 30 days",
+   "status": "created",
+   "ardotId": "570:4",
+   "key": "org_cleanup_trust"
+  },
+  "org.suggest.title": {
+   "zh": "清理建议",
+   "en": "Cleanup suggestions",
+   "status": "created",
+   "ardotId": "570:35",
+   "key": "org_suggest_title"
+  },
+  "org.suggest.exact.dup": {
+   "zh": "完全重复",
+   "en": "Exact duplicates",
+   "status": "created",
+   "ardotId": "570:27",
+   "key": "org_suggest_exact_dup"
+  },
+  "org.suggest.sub.exact.sample": {
+   "zh": "128 组 · 每组保留一张",
+   "en": "128 groups · one kept per group",
+   "status": "created",
+   "ardotId": "570:31"
+  },
+  "org.suggest.visual.dup": {
+   "zh": "视觉重复",
+   "en": "Look-alike shots",
+   "status": "created",
+   "ardotId": "570:36",
+   "key": "org_suggest_visual_dup"
+  },
+  "org.suggest.sub.visual.sample": {
+   "zh": "384 组 · 每组保留最好的一张",
+   "en": "384 groups · best one kept",
+   "status": "created",
+   "ardotId": "570:34"
+  },
+  "org.suggest.stale": {
+   "zh": "过期截图",
+   "en": "Old screenshots",
+   "status": "created",
+   "ardotId": "570:29",
+   "key": "org_suggest_stale"
+  },
+  "org.suggest.sub.stale.sample": {
+   "zh": "248 张 · 一年以上",
+   "en": "248 photos · over a year old",
+   "status": "created",
+   "ardotId": "570:33"
+  },
+  "org.suggest.app.noise": {
+   "zh": "聊天转存",
+   "en": "Chat app saves",
+   "status": "created",
+   "ardotId": "570:26",
+   "key": "org_suggest_app_noise"
+  },
+  "org.suggest.sub.app.sample": {
+   "zh": "86 张 · 来自微信等",
+   "en": "86 photos · from WeChat etc.",
+   "status": "created",
+   "ardotId": "570:30"
+  },
+  "org.suggest.large.photo": {
+   "zh": "大文件照片",
+   "en": "Large photos",
+   "status": "created",
+   "ardotId": "570:28",
+   "key": "org_suggest_large_photo"
+  },
+  "org.suggest.sub.large.sample": {
+   "zh": "2 张 · 仅列出，不预选",
+   "en": "2 photos · listed only",
+   "status": "created",
+   "ardotId": "570:32"
+  },
+  "org.index.ready": {
+   "zh": "索引就绪",
+   "en": "Indexed",
+   "status": "created",
+   "ardotId": "570:6",
+   "key": "org_index_ready"
+  },
+  "org.index.continue": {
+   "zh": "继续扫描 ›",
+   "en": "Resume scan ›",
+   "status": "created",
+   "ardotId": "570:5",
+   "key": "org_index_continue"
+  },
+  "org.tools.title": {
+   "zh": "自己整理",
+   "en": "Do it yourself",
+   "status": "created",
+   "ardotId": "570:45",
+   "key": "org_tools_title"
+  },
+  "org.tools.all": {
+   "zh": "全部类目 ›",
+   "en": "All categories ›",
+   "status": "created",
+   "ardotId": "570:44",
+   "key": "org_tools_all"
+  },
+  "org.tile.quick.tidy.sub": {
+   "zh": "快速过一遍废片",
+   "en": "Swipe through likely rejects",
+   "status": "created",
+   "ardotId": "570:43",
+   "key": "org_tile_quick_tidy_sub"
+  },
+  "swipe.month.entry": {
+   "zh": "按月回顾",
+   "en": "Review by month",
+   "status": "created",
+   "ardotId": "570:46",
+   "key": "swipe_month_entry"
+  },
+  "org.tile.month.sub": {
+   "zh": "一个月一个月清",
+   "en": "One month at a time",
+   "status": "created",
+   "ardotId": "570:40",
+   "key": "org_tile_month_sub"
+  },
+  "org.tile.metric.duplicates.sample": {
+   "zh": "512 个项目 · 297 MB",
+   "en": "512 items · 297 MB",
+   "status": "created",
+   "ardotId": "570:37"
+  },
+  "org.cat.screen.content": {
+   "zh": "截图与录屏",
+   "en": "Screenshots & recordings",
+   "status": "created",
+   "ardotId": "570:2",
+   "key": "org_cat_screen_content"
+  },
+  "org.tile.metric.screen.sample": {
+   "zh": "272 个项目 · 4.1 GB",
+   "en": "272 items · 4.1 GB",
+   "status": "created",
+   "ardotId": "570:39"
+  },
+  "org.cat.large.files": {
+   "zh": "大文件",
+   "en": "Large files",
+   "status": "created",
+   "ardotId": "570:1",
+   "key": "org_cat_large_files"
+  },
+  "org.tile.metric.large.sample": {
+   "zh": "2 个项目 · 537 MB",
+   "en": "2 items · 537 MB",
+   "status": "created",
+   "ardotId": "570:38"
+  },
+  "org.tile.more": {
+   "zh": "更多类目",
+   "en": "More categories",
+   "status": "created",
+   "ardotId": "570:41",
+   "key": "org_tile_more"
+  },
+  "org.tile.more.sub": {
+   "zh": "文档 · 人像 · 模糊",
+   "en": "Docs · Portraits · Blur",
+   "status": "created",
+   "ardotId": "570:42",
+   "key": "org_tile_more_sub"
+  },
+  "org.storage.title": {
+   "zh": "空间去哪了",
+   "en": "Where space went",
+   "status": "created",
+   "ardotId": "570:23",
+   "key": "org_storage_title"
+  },
+  "org.storage.used.sample": {
+   "zh": "已用 12.7 GB",
+   "en": "12.7 GB used",
+   "status": "created",
+   "ardotId": "570:24"
+  },
+  "org.storage.legend.photo.sample": {
+   "zh": "照片 5.9 GB",
+   "en": "Photos 5.9 GB",
+   "status": "created",
+   "ardotId": "570:20"
+  },
+  "org.storage.legend.video.sample": {
+   "zh": "视频 6.6 GB",
+   "en": "Videos 6.6 GB",
+   "status": "created",
+   "ardotId": "570:22"
+  },
+  "org.storage.legend.screenshot.sample": {
+   "zh": "截图 215 MB",
+   "en": "Screenshots 215 MB",
+   "status": "created",
+   "ardotId": "570:21"
+  },
+  "org.source.camera": {
+   "zh": "相机",
+   "en": "Camera",
+   "status": "created",
+   "ardotId": "570:15",
+   "key": "org_source_camera"
+  },
+  "org.source.screenshots": {
+   "zh": "截图",
+   "en": "Screenshots",
+   "status": "created",
+   "ardotId": "570:16",
+   "key": "org_source_screenshots"
+  },
+  "org.source.wechat": {
+   "zh": "微信",
+   "en": "WeChat",
+   "status": "created",
+   "ardotId": "570:17",
+   "key": "org_source_wechat"
+  },
+  "org.sources.view.all": {
+   "zh": "查看全部",
+   "en": "View all",
+   "status": "created",
+   "ardotId": "570:18",
+   "key": "org_sources_view_all"
+  },
+  "org.storage.fresh.sample": {
+   "zh": "上次分析 6 天前",
+   "en": "Analyzed 6 days ago",
+   "status": "created",
+   "ardotId": "570:19"
+  },
+  "org.story.analyze.now": {
+   "zh": "立即分析",
+   "en": "Analyze now",
+   "status": "created",
+   "ardotId": "570:25",
+   "key": "org_story_analyze_now"
+  },
+  "org.recent.title": {
+   "zh": "最近",
+   "en": "Recent",
+   "status": "created",
+   "ardotId": "570:14",
+   "key": "org_recent_title"
+  },
+  "org.recent.all": {
+   "zh": "任务中心 ›",
+   "en": "Task center ›",
+   "status": "created",
+   "ardotId": "570:7",
+   "key": "org_recent_all"
+  },
+  "org.recent.cleanup.title.sample": {
+   "zh": "清理完成 · 11-23",
+   "en": "Cleanup done · Nov 23",
+   "status": "created",
+   "ardotId": "570:9"
+  },
+  "org.recent.cleanup.sub.sample": {
+   "zh": "释放 320 MB，移入回收站 86 项",
+   "en": "320 MB freed, 86 items to trash",
+   "status": "created",
+   "ardotId": "570:8"
+  },
+  "org.recent.dupscan.title.sample": {
+   "zh": "去重扫描完成 · 11-22",
+   "en": "Duplicate scan done · Nov 22",
+   "status": "created",
+   "ardotId": "570:11"
+  },
+  "org.recent.dupscan.sub.sample": {
+   "zh": "发现 512 组重复与相似",
+   "en": "512 duplicate groups found",
+   "status": "created",
+   "ardotId": "570:10"
+  },
+  "org.recent.index.title.sample": {
+   "zh": "索引扫描进行中",
+   "en": "Index scan in progress",
+   "status": "created",
+   "ardotId": "570:13"
+  },
+  "org.recent.index.sub.sample": {
+   "zh": "内容标签 5,171 / 7,888",
+   "en": "Content tags 5,171 / 7,888",
+   "status": "created",
+   "ardotId": "570:12"
   }
  }
 }
