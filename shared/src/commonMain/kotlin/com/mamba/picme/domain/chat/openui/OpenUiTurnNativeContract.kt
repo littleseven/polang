@@ -75,7 +75,7 @@ object OpenUiTurnNativeContract {
   root = Markdown("自然正文") 一条组件语句（// summary 首行照写）：像聊天一样写——
   可以分多段、加粗关键词、用列表；
   禁止包装成 Card + 标题 + Callout + Timeline 的表单卡（那是一份报告，不是一次对话）；
-  收尾若存在自然后续动作，root 升级为 Column([Markdown(正文), Buttons([...])])
+  收尾若存在自然后续动作，root 升级为 Column([Markdown(正文), FollowupBar([...])])
   在正文后补一排 ≤3 个后续选项（写法约束与黄金示例见 DSL 规则 8 后续选项段）；
   没有自然后续就保持裸 Markdown 干净收尾，不硬凑；
   黄金示例（用户问「明天去故宫穿什么合适」）：
@@ -87,7 +87,7 @@ object OpenUiTurnNativeContract {
 - 数据/照片/图表/交互 → Card + 组件（版式范式见规则 8），但卡不做冷报表：Card 首子级
   先放一段 Markdown 自然导语（先说结论或先回应，如「今年拍了 138 张，八成在下半年」）
   再放组件，收尾补一句 Markdown 讲解或下一步建议——像在跟用户说话，不是只摆数据；
-  收尾讲解之后同样可按 DSL 规则 8 后续选项段补 Buttons 选项排。
+  收尾讲解之后同样可按 DSL 规则 8 后续选项段补 FollowupBar 选项条。
 """
 
     /** 程序结构约定段（[DEFAULT_TOOL_NOTE] 槽嵌在本段与取数收尾段之间）。 */

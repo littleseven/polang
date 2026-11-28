@@ -796,8 +796,9 @@ root = Card([Image(photos[0].id, 1.5, "http://insecure.example.com/a.png")])""",
 
     @Test
     fun `follow-up golden example passes validation and lint`() {
-        // 对话形态收尾选项排：Column([Markdown, Buttons(3×tertiary@ToAssistant)])——
-        // 恰 3 个 Button 在「一卡 ≤3」lint 阈值上（不警告），同源钉住防规则与校验器脱节
+        // 对话形态收尾追问选项条：Column([Markdown, FollowupBar(3×@ToAssistant Button)])——
+        // 3 项过 2b 区间硬校验（≤3 项/仅 @ToAssistant/标签 ≤12 字）；FollowupBar 区间不计入
+        // 「一卡 Button ≤3」lint（解耦后卡内 0 个 Button，不警告），同源钉住防规则与校验器脱节
         assertNull(RenderOpenUiValidator.validateToError(OpenUiPromptAssets.GOLDEN_FOLLOWUP_PROGRAM))
         assertTrue(
             RenderOpenUiValidator.lintComposition(OpenUiPromptAssets.GOLDEN_FOLLOWUP_PROGRAM).isEmpty(),
