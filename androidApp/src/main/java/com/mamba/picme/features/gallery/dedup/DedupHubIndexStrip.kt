@@ -50,7 +50,7 @@ private val STRIP_LABEL_GAP = 4.dp
 private const val LABEL_MAX_WIDTH_FRACTION = 0.5f
 
 /**
- * 最近一次非空 Service 完成度的记忆容器。普通容器而非 State：只在 composition 内读写，写入不触发重组。
+ * 最近一次非空 Service 完成度的记忆容器。普通容器而非 State：组合期只读，写入只在 LaunchedEffect 内，不触发重组。
  */
 private class ServiceCompletionMemory {
     var last: LibraryCompletion? = null
@@ -61,7 +61,8 @@ private class ServiceCompletionMemory {
  * - Service 流有值（扫描会话活跃）→ 直接用；无值 → 本地按同公式读库（同扫描页口径，仅传输不同），
  *   只在进页与扫描起止时取一次，不轮询。Service 接管期间作废旧的本地读数（那是扫描前口径）。
  * - 扫描结束 Service 流落回 null 的瞬间本地读数尚未到达：先顶上最近一次 Service 值——
- *   状态带不闪没，也不闪回扫描前的旧百分比；本地读数到了再切换。
+ *   状态带不闪没，也不闪回扫描前的旧百分比；本地读数到了再切换。该记忆的写入放在
+ *   LaunchedEffect 内，组合体只读不写（组合可被放弃 / 重跑，不在组合期产生副作用）。
  * - 读库的取消异常与 Error 照常上抛（不吞），真实失败记日志并按「不渲染」降级。
  */
 @Composable
@@ -76,8 +77,9 @@ private fun rememberIndexReadiness(): IndexReadiness? {
         localCompletion = if (hasServiceCompletion) null else readLocalCompletion(context)
     }
     val serviceMemory = remember { ServiceCompletionMemory() }
-    if (libraryCompletion != null) {
-        serviceMemory.last = libraryCompletion
+    // 键取 libraryCompletion 本身：每次非空发射都刷新记忆；落回 null 时新协程空跑，记忆仍是最近一次非空值
+    LaunchedEffect(libraryCompletion) {
+        libraryCompletion?.let { serviceCompletion -> serviceMemory.last = serviceCompletion }
     }
     val completion = libraryCompletion ?: localCompletion ?: serviceMemory.last
     return completion?.let { value ->

@@ -45,7 +45,8 @@ data class CleanupSuggestion(
 /**
  * 整理首页 v3 的清理建议（spec《2026-11-28-organize-home-redesign-design》§6.1）：
  * Hero 主数字与清理建议列表的唯一数据源。只收冗余、只收照片（在 [of] 入口单点过滤）——
- * 低质量两类与一切视频（含录屏）不进建议；一个媒体最多进一行（按把握度先到先得）。
+ * 低质量两类与一切视频（含录屏）不进建议；同一 uri 的重复行同样在 [of] 入口去重；
+ * 一个媒体最多进一行（按把握度先到先得）。
  * 纯函数，`now` 注入保证测试确定性。
  */
 data class CleanupSuggestions(
@@ -65,9 +66,15 @@ data class CleanupSuggestions(
         /**
          * 「只收照片」契约在入口单点成立：一切视频（含录屏）在此过滤，
          * 对五行（含重复两行）一律生效，各行函数不再各自判 `isVideo`。
+         *
+         * 「同一媒体只算一次」同样在入口单点成立：hub 查询（`observeOrganizeRows`）无 DISTINCT 且
+         * `media_assets.uri` 非唯一索引，同一 uri 可出现两行——不去重则每行函数双计、Hero 翻倍。
+         * 保留首次出现，与 OrganizeSourceViewModel / OrganizeCategoryViewModel 的 `distinctBy` 同规则。
          */
         fun of(items: List<OrganizeItem>, now: Long): CleanupSuggestions {
-            val photos = items.filter { item -> !item.isVideo }
+            val photos = items
+                .distinctBy { item -> item.uri }
+                .filter { item -> !item.isVideo }
             val consumed = HashSet<String>()
             val rows = listOf(
                 exactDuplicatesRow(photos, consumed),

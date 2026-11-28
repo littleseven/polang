@@ -338,6 +338,38 @@ class CleanupSuggestionsTest {
         }
     }
 
+    @Test
+    fun `same uri appearing twice counts once and keeps the first occurrence`() {
+        val old = NOW - 400L * 24 * 3600 * 1000
+        val items = listOf(
+            item("x", size = 30, exactGroupKey = "m1"),
+            item("y", size = 20, exactGroupKey = "m1"),
+            item("v-a", size = 30, similarGroupKey = "k"),
+            item("v-b", size = 20, similarGroupKey = "k"),
+            item("old", size = 10, path = "Pictures/Screenshots/old.png", captureDate = old),
+            item("im", size = 7, path = "Pictures/WeChat/im.jpg"),
+            item("big", size = 30_000_000L, pixelArea = 60_000_000L),
+        )
+        val single = suggestions(items)
+        assertEquals(listOf(1, 1, 1, 1, 1), single.rows.map { row -> row.count })
+        // media_assets.uri 非唯一索引且查询无 DISTINCT：同一 uri 的第二行（size 不同）会混进列表
+        val duplicated = suggestions(
+            items + listOf(
+                item("x", size = 5, exactGroupKey = "m1"),
+                item("v-a", size = 5, similarGroupKey = "k"),
+                item("old", size = 5, path = "Pictures/Screenshots/old.png", captureDate = old),
+                item("im", size = 5, path = "Pictures/WeChat/im.jpg"),
+                item("big", size = 25_000_000L, pixelArea = 60_000_000L),
+            )
+        )
+        // 行集与 Hero 总量同无重复时逐项相等：count 不翻倍、字节不双计；保留首次出现（非末次）的 size
+        assertEquals(single.rows, duplicated.rows)
+        assertEquals(single.totalBytes, duplicated.totalBytes)
+        assertEquals(listOf(1, 1, 1, 1, 1), duplicated.rows.map { row -> row.count })
+        // 基线自证：Hero = 精确 20 + 视觉 20 + 过期截图 10 + App 转存 7（大文件仅列出不计入）
+        assertEquals(57L, duplicated.totalBytes)
+    }
+
     private fun suggestions(items: List<OrganizeItem>): CleanupSuggestions =
         CleanupSuggestions.of(items, now = NOW)
 
