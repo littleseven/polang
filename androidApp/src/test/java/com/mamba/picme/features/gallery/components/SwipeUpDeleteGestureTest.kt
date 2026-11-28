@@ -8,7 +8,7 @@ import org.junit.Test
 class SwipeUpDeleteGestureTest {
 
     private val pageHeight = 800f
-    private val threshold = pageHeight * SwipeUpDeleteGesture.THRESHOLD_FRACTION // 200f
+    private val threshold = pageHeight * SwipeUpDeleteGesture.THRESHOLD_FRACTION // 144f
 
     @Test
     fun `vertical dominant only when abs dy exceeds abs dx`() {

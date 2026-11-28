@@ -377,7 +377,7 @@ fun MediaPager(
                 }
             }
 
-            // 上滑删除提示浮层：跟手浮现，超阈值（页高 25%）高亮为删除色
+            // 上滑删除提示浮层：跟手浮现，超阈值（页高 18%）高亮为删除色
             if (onSwipeUpDelete != null) {
                 val swipeUpHint by remember {
                     derivedStateOf {
@@ -577,7 +577,7 @@ fun MediaPager(
 private enum class SwipeUpDeleteHint { HIDDEN, VISIBLE, ARMED }
 
 /**
- * 上滑删除松手结算：超阈值（页高 25%）向上飞出 + 淡出（220ms）后回调 [onCommit]；
+ * 上滑删除松手结算：超阈值（页高 18%）向上飞出 + 淡出（220ms）后回调 [onCommit]；
  * 未超阈值弹回。回调后无论授权结果如何先弹回原位——宿主只在回收站授权成功
  * （Trashed outcome）后才收缩列表，授权取消/失败用户仍停在原图。
  */

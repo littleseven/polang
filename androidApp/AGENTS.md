@@ -152,7 +152,7 @@ di/                       ← AppContainer 手动 DI（无 Hilt/Dagger）
 | `memory/` | `MemoryRepository` | 通用事实记忆仓库（"帮我记住…"收口，remember/update/forget/唯一匹配删/observeAll） |
 | `preview/` | `BeautyPreviewProvider` | 美颜预览提供者接口 |
 
-> **2026-09-08 相册删除链路**：① 预览页（MediaPager）全局上滑删除手势——纯判定逻辑收口 `features/gallery/components/SwipeUpDeleteGesture.kt`（竖直位移主导 + 页高 25% 阈值），默认移入回收站，API<30 降级永久删除；② 「删除不再询问」MANAGE_MEDIA 静默删除开关（删除不再弹系统授权框，`UserSettingsRepository.mediaManageSilentTrashFlow`，默认 false），开启且持权时直写 IS_TRASHED 静默回收。实现细节见 `features/gallery/AGENTS.md`。
+> **2026-09-08 相册删除链路**：① 预览页（MediaPager）全局上滑删除手势——纯判定逻辑收口 `features/gallery/components/SwipeUpDeleteGesture.kt`（竖直位移主导 + 页高 18% 阈值），默认移入回收站，API<30 降级永久删除；② 「删除不再询问」MANAGE_MEDIA 静默删除开关（删除不再弹系统授权框，`UserSettingsRepository.mediaManageSilentTrashFlow`，默认 false），开启且持权时直写 IS_TRASHED 静默回收。实现细节见 `features/gallery/AGENTS.md`。
 
 ### 2.3 数据层 (`data/`)
 

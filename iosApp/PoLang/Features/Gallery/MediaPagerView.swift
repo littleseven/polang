@@ -373,8 +373,8 @@ struct MediaPagerView: View {
             && ocrState == .idle
     }
 
-    /// 松手结算阈值 = 页高 25%（§16b threshold，同 SwipeReview SWIPE_THRESHOLD_FRACTION）
-    private var swipeThreshold: CGFloat { max(pagerHeight, 1) * 0.25 }
+    /// 松手结算阈值 = 页高 18%（§16b threshold；2026-11-28 自 25% 下调，与 Android SwipeUpDeleteGesture 同步）
+    private var swipeThreshold: CGFloat { max(pagerHeight, 1) * 0.18 }
 
     /// 真实顶部安全区（刘海/灵动岛）。🔴 不能读 `GeometryProxy.safeAreaInsets`：本页根链
     /// `Color.black.ignoresSafeArea()` 已扩张 ZStack 至全屏、安全区被消费，proxy 恒报 0

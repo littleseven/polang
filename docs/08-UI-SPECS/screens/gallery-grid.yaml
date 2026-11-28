@@ -581,7 +581,7 @@ media_pager:
       - not_zoomed                         # 放大态（scale > 1.02）不响应
       - is_photo                           # 仅照片页（与底栏删除按钮可见条件一致；视频不响应）
       - vertical_dominant                  # 竖直位移主导（abs(dy) > abs(dx)）才 consume，不抢横向翻页
-    threshold: page_height * 0.25          # 松手结算阈值 = 页高 25%（同 SwipeReview SWIPE_THRESHOLD_FRACTION）
+    threshold: page_height * 0.18          # 松手结算阈值 = 页高 18%（2026-11-28 自 25% 下调：操作更省力；SwipeReview 卡片仍宽 25%）
     feedback:
       hint_overlay:                        # 拖动中图片上方浮现胶囊提示
         icon: delete
