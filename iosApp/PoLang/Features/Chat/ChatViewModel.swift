@@ -440,13 +440,8 @@ final class ChatViewModel: ObservableObject {
     }
 
     /// 单趟云端回合产物（SSE 期累积、收尾统一消费）。
-    private struct CloudTurnOutcome {
-        var answer = ""
-        /// (卡前已累积文本, 卡事件) 快照序列（onEvent 非挂起，SSE 结束后按序落库）
-        var cardQueue: [(pendingText: String, program: String, fallbackSummary: String)] = []
-        var donePerformance: LlmPerformance? = nil
-        var doneLangVersion: Int? = nil
-        var serverError: String? = nil
+    private final class CloudTurnOutcome {
+        let reducer = CloudTurnReducerFactory.make()
         var failure: Error? = nil
     }
 
@@ -494,7 +489,7 @@ final class ChatViewModel: ObservableObject {
         let consumer = Task { @MainActor [weak self] in
             while let frame = await pipe.next() {
                 self?.handleCloudFrame(frame, translator: translator, sessionId: sessionId, token: token,
-                                       outcome: &outcome, placeholderId: placeholderId)
+                                       outcome: outcome, placeholderId: placeholderId)
             }
         }
         do {
@@ -520,36 +515,29 @@ final class ChatViewModel: ObservableObject {
         translator: AgUiCloudTurnTranslator,
         sessionId: String,
         token: String,
-        outcome: inout CloudTurnOutcome,
+        outcome: CloudTurnOutcome,
         placeholderId: String
     ) {
         translator.onFrame(
-            frame,
-            onEvent: { [weak self] event in
+            frame: frame,
+            onEvent: { [weak self] (event: CloudTurnEvent) in
                 guard let self else { return }
-                switch event {
-                case .assistantText(let text):
-                    outcome.answer += outcome.answer.isEmpty ? text : "\n\n\(text)"
-                    updateStreamingPlaceholder(placeholderId, content: outcome.answer)
-                case .openUiCard(let program, let fallbackSummary):
-                    // 卡前文本同款快照：SSE 结束后按序落库
-                    outcome.cardQueue.append((outcome.answer, program, fallbackSummary))
-                    outcome.answer = ""
-                case .openUiCardDelta(let program):
-                    openUiStreamProgram = program // 瞬态内存轨；正式卡落库后让位
-                case .htmlCard(let html, let summary):
-                    emitCloudHtmlCard(html: html, summary: summary)
-                case .error(let message):
-                    outcome.serverError = message
-                case .done(let promptTokens, let completionTokens, let elapsedMs, let langVersion):
-                    outcome.donePerformance = AgUiCloudTurnTranslator.performance(
-                        promptTokens: promptTokens, completionTokens: completionTokens, elapsedMs: elapsedMs)
-                    outcome.doneLangVersion = langVersion
+                outcome.reducer.onEvent(event: event)
+                if event is CloudTurnEventAssistantText {
+                    updateStreamingPlaceholder(placeholderId, content: outcome.reducer.state.answer)
+                } else if event is CloudTurnEventOpenUiCardDelta {
+                    openUiStreamProgram = outcome.reducer.openUiPreviewOrNull // 瞬态内存轨；正式卡落库后让位
+                } else if let e = event as? CloudTurnEventHtmlCard {
+                    emitCloudHtmlCard(html: e.html, summary: e.summary)
                 }
             },
-            onToolRequest: { [weak self] requestId, tool, args in
-                self?.executeCloudTool(requestId: requestId, tool: tool, args: args,
-                                       sessionId: sessionId, token: token)
+            onToolRequest: { [weak self] (request: CloudDeviceToolRequest) in
+                self?.executeCloudTool(
+                    requestId: request.requestId,
+                    tool: request.tool,
+                    args: CloudDeviceToolArgs.decode(request.argsJson),
+                    sessionId: sessionId,
+                    token: token)
             }
         )
     }
@@ -611,32 +599,26 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    /// SSE 收尾统一落库：先 flush 卡队列（卡前文本 + OpenUI 卡，携带 done 性能与 langVersion），
-    /// 再终态收尾（失败/服务端错误/正文三态）。
+    /// SSE 收尾：shared Reducer 产出有序最终消息，原生只负责数组更新与文件持久化。
     private func finishCloudTurn(outcome: CloudTurnOutcome, placeholderId: String) {
         removeStreamingPlaceholder(placeholderId, keepIfHasContent: false)
-        var performance = outcome.donePerformance
-        for (pendingText, program, fallbackSummary) in outcome.cardQueue {
-            if !pendingText.isEmpty {
-                appendAssistantText(pendingText, modelUsed: "cloud_agent", performance: performance)
-                performance = nil // 性能指标只挂首条（卡前文本或首卡），对齐 Android 逐条装配口径
-            }
-            appendOpenUiCardMessage(program: program, fallbackSummary: fallbackSummary,
-                                    langVersion: outcome.doneLangVersion, performance: performance)
-            performance = nil
-            openUiStreamProgram = nil // 正式卡落库后流式预览让位（无双显）
+        let state = outcome.reducer.state
+        let includeTrailingText = outcome.failure == nil && state.serverError == nil
+        for final in state.persistedMessages(includeTrailingText: includeTrailingText) {
+            messages.append(final.toChatMessage(
+                id: UUID().uuidString,
+                timestamp: Int64(Date().timeIntervalSince1970 * 1000)))
+            touchThread(preview: final.preview)
         }
+        openUiStreamProgram = nil
         if let failure = outcome.failure, isCloudRoundInFlight(failure) {
             appendAgentError(String(localized: "cloud.round_in_flight"))
         } else if let failure = outcome.failure {
             appendAgentError(cloudErrorText(
                 (failure as? CloudAgentClientError)?.errorDescription ?? failure.localizedDescription))
-        } else if let serverError = outcome.serverError {
+        } else if let serverError = state.serverError {
             appendAgentError(serverError)
-        } else if !outcome.answer.isEmpty {
-            appendAssistantText(outcome.answer, modelUsed: "cloud_agent", performance: performance)
         }
-        // else：Done 但无文本（纯工具回合且服务端无总结）——静默收场
         persist()
     }
 
@@ -681,35 +663,13 @@ final class ChatViewModel: ObservableObject {
         return String(format: String(localized: "cloud.inference_error"), detail)
     }
 
-    /// OpenUI 卡落库（parts-first：OpenUiCard part 直建；content 承载整颗 part JSON——
-    /// codec rebuild 直通口径，对齐 Android insertOpenUiCardMessage 投影）。
-    private func appendOpenUiCardMessage(
-        program: String, fallbackSummary: String, langVersion: Int?, performance: LlmPerformance?
-    ) {
-        let part = MessagePartOpenUiCard(
-            partId: "p0", program: program, fallbackSummary: fallbackSummary,
-            viewState: nil, langVersion: langVersion.map { KotlinInt(int: Int32($0)) })
-        let partJson = MessagePartsCodec.shared.encodePart(part: part)
-        messages.append(ChatMessage.make(
-            type: .openuiCard, content: partJson, role: .assistant,
-            modelUsed: "cloud_agent", performance: performance, parts: [part]))
-        touchThread(preview: fallbackSummary)
-    }
-
-    /// OpenUI 卡交互态持久化（US-7 对偶）：同消息覆写 part.viewState，重建时作初始 state。
+    /// OpenUI 卡交互态持久化：shared 纯函数同步更新 Parts 与 content 投影。
     func persistOpenUiViewState(messageId: String, viewState: String) {
         guard let idx = messages.firstIndex(where: { $0.id == messageId }),
               let part = messages[idx].parts.first(where: { $0 is MessagePartOpenUiCard })
                 as? MessagePartOpenUiCard
         else { return }
-        let updated = part.doCopy(
-            partId: part.partId, program: part.program, fallbackSummary: part.fallbackSummary,
-            viewState: viewState, langVersion: part.langVersion)
-        let old = messages[idx]
-        messages[idx] = ChatMessage.make(
-            id: old.id, type: old.type, content: old.content, role: old.role,
-            modelUsed: old.modelUsed, timestamp: old.timestamp,
-            performance: old.performance, parts: old.parts.map { $0 === part ? updated : $0 })
+        messages[idx] = messages[idx].withOpenUiViewState(partId: part.partId, viewState: viewState)
         persist()
     }
 
