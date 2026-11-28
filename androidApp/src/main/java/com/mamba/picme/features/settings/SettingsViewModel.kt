@@ -92,7 +92,7 @@ class SettingsViewModel(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = AppLanguage.SYSTEM
+            initialValue = repository.getAppLanguageBlocking()
         )
 
 
