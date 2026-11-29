@@ -30,6 +30,11 @@ final class MainNavigationRouter: ObservableObject {
         } else {
             currentPage = 0
         }
+        #if DEBUG
+        if let index = args.firstIndex(of: "-appLanguage"), args.indices.contains(index + 1) {
+            AppSettings.shared.appLanguage = args[index + 1]
+        }
+        #endif
         // UI 自动化直进相机通路（2026-09-16 相机路由化后 Pager 无相机入口）：
         // launch arg `-openCamera` → 启动即弹相机 fullScreenCover（供 UI 测试进相机）
         if args.contains("-openCamera") {
@@ -77,8 +82,10 @@ struct MainTabView: View {
                     .environmentObject(container)
                     .tag(0)
                 // 整理+扫描合并页（spec organize.yaml §0 container: organize_home_route），
-                // 相册页左滑即达（对标 Android gallery_left_swipe 入口）
-                OrganizeHomeView(scanLandingRequested: $organizeScanLanding)
+                // 相册页左滑即达（对标 Android gallery_left_swipe 入口）；「最近」区块任务中心入口走 router cover
+                OrganizeHomeView(
+                    scanLandingRequested: $organizeScanLanding,
+                    onOpenTaskCenter: { router.showTaskCenter = true })
                     .environmentObject(container)
                     .tag(1)
                 ChatView(
@@ -105,6 +112,11 @@ struct MainTabView: View {
         // 翻页同步 SceneManager（chat 工具按场景路由，不同步会被入队不执行）。
         // 页序契约与 shared IosAgentComposition.onMainPageChanged 1:1（2026-09-16 统一后直传，不再翻译）。
         .onAppear {
+            let args = ProcessInfo.processInfo.arguments
+            if let index = args.firstIndex(of: "-startPage"), args.indices.contains(index + 1),
+               let page = Int(args[index + 1]), (0...4).contains(page) {
+                DispatchQueue.main.async { switchPage(page) }
+            }
             IosAgentComposition.shared.onMainPageChanged(page: Int64(router.currentPage))
             // -openCamera 启动即弹相机 cover 的场景同步（onChange 不触发初值，需在 onAppear 补）
             if router.showCamera {

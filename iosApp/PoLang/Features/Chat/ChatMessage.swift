@@ -76,11 +76,13 @@ extension ChatMessage {
         chartSvg: String? = nil,
         htmlContent: String? = nil,
         optimizeCandidates: OptimizeCandidateGroup? = nil,
-        parts: [MessagePart]? = nil
+        parts: [MessagePart]? = nil,
+        agentSteps: [AgentStepUi]? = nil,
+        performance: LlmPerformance? = nil
     ) -> ChatMessage {
         doCopy(
             id: id, type: type, content: content ?? self.content, role: role,
-            modelUsed: modelUsed, timestamp: timestamp, performance: performance,
+            modelUsed: modelUsed, timestamp: timestamp, performance: performance ?? self.performance,
             imageUri: imageUri,
             chartSvg: chartSvg ?? self.chartSvg,
             htmlContent: htmlContent ?? self.htmlContent,
@@ -88,7 +90,7 @@ extension ChatMessage {
             isStreaming: isStreaming ?? self.isStreaming,
             showCursor: showCursor ?? self.showCursor,
             isThinking: isThinking ?? self.isThinking,
-            agentSteps: agentSteps,
+            agentSteps: agentSteps ?? self.agentSteps,
             claudeAgent: claudeAgent, claudeDeliver: claudeDeliver,
             optimizeCandidates: optimizeCandidates ?? self.optimizeCandidates,
             engineerTask: engineerTask,

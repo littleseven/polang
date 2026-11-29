@@ -29,7 +29,7 @@ import kotlinx.serialization.Serializable
  * 工具实现直接委托 [ChatToolService] 的 suspend 方法（同一 dispatchCommand →
  * CapabilityRegistry(scene=CHAT) + uiActions 通路，Android/iOS 行为同源）。
  *
- * 未纳入的 @Tool（JS/修图/记忆/设置/导航等）见 plan §1「不进第一版」——iOS prompt
+ * 未纳入的 @Tool（JS/修图/记忆/其余设置/导航等）见 plan §1「不进第一版」——iOS prompt
  * （IosChatPrompt）不引用这些能力，LLM 无从幻觉调用。
  */
 @OptIn(ExperimentalSerializationApi::class)
@@ -89,6 +89,11 @@ object ChatToolManifest {
     @Serializable
     class LoadSkillArgs(
         @property:LLMDescription(AgentSkillContract.DESC_PARAM_SKILL_NAME) val name: String,
+    )
+
+    @Serializable
+    class DownloadModelArgs(
+        @property:LLMDescription("模型 id") val modelId: String,
     )
 
     // ── 工具实现（委托 ChatToolService 同名 suspend 方法）─────────────────────────
@@ -219,7 +224,16 @@ object ChatToolManifest {
             ChatToolService.getInstance().loadSkill(args.name)
     }
 
-    /** 10 个工具实例（stateless，共享一份即可；registry 与 descriptors 同源派生）。 */
+    private class DownloadModelTool : SimpleTool<DownloadModelArgs>(
+        argsType = typeToken<DownloadModelArgs>(),
+        name = "download_model",
+        description = "下载模型。modelId 为模型标识。",
+    ) {
+        override suspend fun execute(args: DownloadModelArgs): String =
+            ChatToolService.getInstance().downloadModel(args.modelId)
+    }
+
+    /** 11 个工具实例（stateless，共享一份即可；registry 与 descriptors 同源派生）。 */
     val tools: List<ToolBase<*, *>> by lazy {
         listOf(
             GetGallerySummaryTool(),
@@ -232,6 +246,7 @@ object ChatToolManifest {
             AiOptimizeTool(),
             RenderHtmlTool(),
             LoadSkillTool(),
+            DownloadModelTool(),
         )
     }
 

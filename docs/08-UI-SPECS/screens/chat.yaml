@@ -189,8 +189,8 @@ parts_rendering:
   ios_todo:                          # M5 批次（b99c1e2fd）五项 + OpenUI GenUI 卡（2026-11-12）均已清零；2026-11-29 新增 OpenUI v14 卡内皮肤跟随缺口与 AI 清理两卡（末两条）；剩余 iOS 缺口登记在 §16 capability matrix、§18 BrowserLive 与下行残余清单
     - "（已清偿）parts 模型 / turn 聚合 / AST 正文 / HTML 卡双形态 / type 值域——envelope v6 门禁 + ChatView.swift 渲染分支（含 reasoning/source chips/tombstone 三新件）+ HtmlCardView.swift（INLINE/FULLPAGE 双形态 + 全屏查看器 + 链接落地页）均已落地进 main"
     - "（已清偿 2026-11-12）OpenUI GenUI 卡：SSE 帧全解析（openui_delta/done 载荷）+ 主聊天云端回合接线（程序嗅探/OpenUI 卡落库 envelope v6/流式预览/性能行）+ OpenUiCardView 原生渲染（103 组件全集、UnknownComponent 占位、langVersion 提示行、降级卡、viewState 持久化、favorite Mutation）；残余登记 PARITY 台账：Navigate 自定义动作路由、Html 叶网络关死、照片多页翻页预览、faceFocus/aspectRatio 元数据"
-    - "（待跟随 2026-11-29）OpenUI v14 卡内皮肤（spec《2026-11-29-openui-card-refinement-design》P3：P1 仅改 Android，iOS 现状逐项缺口；证据 = iosApp/PoLang/Features/Chat/OpenUI/ 下 file:line）：① Card 容器 secondarySystemBackground + 12pt 内边距（OpenUiNodeRenderer.swift:462-464）vs Android surfaceContainer + 16dp；② CAPTION 恒 12pt、调用点一律 secondaryLabel、无卡内上下文（OpenUiTokens.swift:16/:26，OpenUI 目录无 inCard 判定）vs Android 卡内 13/17 次级色（OpenUiSecondaryCaptionText / LocalOpenUiInCard）；③ Markdown 卡内外同一 MarkdownText → .polangChat 主题（body 16pt，OpenUiNodeRenderer.swift:620-630）vs Android 卡内 15/22；④ StatRow / StatItem 数字 DISPLAY 32 + 标签 CAPTION 12、无格间分隔线、items.prefix(6)（OpenUiNodeRenderer.swift:991-1037）vs Android 28sp + 1dp×36dp 分隔线；⑤ Callout / TextCallout = tone 着色文字铺 tone.bg、12pt、无图标无导轨（OpenUiNodeRenderer.swift:713-759）vs Android OpenUiCalloutSurface 左导轨表面；⑥ Progress 高 4pt、轨道 label×0.08（OpenUiMiscComponents.swift:14-21）vs Android 6dp / onSurface×0.12；⑦ 单系列 BarChart = 横向胶囊 + 柱道 + chartSingleSeries 蓝（OpenUiCharts.swift:37-77）vs Android 竖向 primary 柱、无柱道、72dp 绘图区；⑧ 分区起头无 ≥16pt 升档（OpenUiChildren 均匀 spacing，OpenUiNodeRenderer.swift:193-198）vs Android isSectionStart 升 sectionGap——v14 prompt 的 Text(…, SUBHEAD) 分区标题依赖此升档；ProgressRow / Callout 动作属 P2 尚未落地，P2 后另登"
-    - "（待跟随 2026-11-29）AI 清理方案摘要卡 / 战报卡（data_cleanup_plan / data_cleanup_report）：ChatView.swift partBody（:810）switch 无 cleanup_report / cleanup_plan 分支，走 default: EmptyView()——历史文件里有则解码为 part 不丢、只是不显示；ChatHistoryStoreCodec 判型防御性落文本；ChatToolManifest 不含三个清理工具（prepare_cleanup_plan / execute_cleanup_plan / get_storage_story）。卡契约 = CHAT_CARD_CATALOG §4.11 / §4.12，卡内视觉与整理首页同源；整线跟随见 IOS_TASK_STATUS.md #19"
+    - "（已清偿 2026-11-29）OpenUI v14 卡内皮肤 ①–⑧：Card surfaceContainer+16、卡内 CAPTION 13/17 次级色、Markdown 15/22、StatRow 28+细分隔线、Callout 左导轨、Progress 6/onSurface×0.12、单系列柱图 primary 竖柱无柱道、分区起头 ≥16；实现 = OpenUiCardSkin.swift / OpenUiNodeRenderer.swift / OpenUiCharts.swift / OpenUiMediaComponents.swift，25 项渲染测试覆盖。残余：柱图横滑模式未提供；ProgressRow / Callout 动作属 P2 尚未落地"
+    - "（待跟随 2026-11-29）AI 清理方案摘要卡 / 战报卡（data_cleanup_plan / data_cleanup_report）：ChatView.swift partBody（:845）switch 无 cleanup_report / cleanup_plan 分支，走 default: EmptyView()——历史文件里有则解码为 part 不丢、只是不显示；ChatHistoryStoreCodec 判型防御性落文本；ChatToolManifest 不含三个清理工具（prepare_cleanup_plan / execute_cleanup_plan / get_storage_story）。卡契约 = CHAT_CARD_CATALOG §4.11 / §4.12，卡内视觉与整理首页同源；整线跟随见 IOS_TASK_STATUS.md #19"
 
 # ============================================================================
 # 4. 空状态（ChatEmptyState）
@@ -427,6 +427,11 @@ message_bubble:
 # 6. 流式指示器
 # ============================================================================
 streaming:
+  cloud_agent_steps:
+    spec: "docs/08-UI-SPECS/CLOUD_AGENT_STEPS_TIMELINE.md（布局、三态、工具文案、瞬态生命周期唯一契约）"
+    event_source: "shared CloudTurnEvent.StepStarted / StepFinished → CloudTurnReducer.state.steps"
+    host: "主聊天流式占位气泡内、正文上方；首个已知 StepStarted 到达即取代 thinking_indicator"
+    persistence: "纯内存瞬态，不写 ChatHistoryStore；回合正常结束、失败或取消时随占位气泡消失"
   # 思考态（首 token 到达前）
   thinking_indicator:
     layout: row
@@ -674,7 +679,6 @@ allowed_differences:
   - "语音输入（sherpa-onnx Android vs iOS 未实现；2026-08-19 起双端默认隐藏语音按钮，Android 由语音模式开关门控，iOS 占位按钮已移除）"
   - "代码块折叠/复制 UI 细节"
   - "表格渲染（Android Compose Grid vs iOS LazyVGrid）"
-  - "性能指标行（Android LlmPerformance 展示，iOS v1 省略）"
   - "侧栏溢出菜单图标（Android MoreVert vs iOS mat_more_horiz）"
   - "侧栏会话列表无 feishu 远程控制会话行（iOS 无飞书通道）"
 # ⚠️ 仍属实现差异但**不再豁免**（需对齐，规格见下文 §12-§15）：
@@ -853,7 +857,9 @@ platform_differences:
       - { feature: "draw_chart 图表", android: supported, ios: "supported(ChartSvgCard WKWebView 渲染 SVG)" }
       - { feature: "render_html HTML 卡片", android: "supported(2026-09；2026-09-26 双形态 H1：inline/fullpage 分流+预览卡+全屏查看器)", ios: "supported(M5 批次：WKWebView + 同款沙盒/双形态/链接落地页)" }
       - { feature: "parts 拍平 + Turn 聚合渲染", android: "supported(2026-09-27 M4 定稿：ChatListFlattener 拍平 + §3.1/§3.2 契约)", ios: "supported(值域终态批次 envelope v6 + M5：parts 解码/拍平渲染分支/turn 聚合)" }
-      - { feature: "OpenUI GenUI 卡（云端回合）", android: "supported(turn-native + 2026-11-11 lang_version 协商/未知组件降级)", ios: "supported(2026-11-12：SSE 帧全解析 + 主聊天云端回合接线 + OpenUiCardView 103 组件渲染 + 流式预览；残余平台差异见 §3.2 ios_todo 清单)" }
+      - { feature: "OpenUI GenUI 卡（云端回合）", android: "supported(turn-native + 2026-11-11 lang_version 协商/未知组件降级)", ios: "supported(AG-UI v2 + OpenUiCardView + 流式预览 + v14 皮肤 + 全集预览/scan_photos)" }
+      - { feature: "OpenUI GenUI 卡（本地回合）", android: "supported(turn-native + local_turn_openui_enabled)", ios: "supported(shared KoogChatAgent + Swift 终结嗅探落卡/流式预览 + 同名回滚闸，见 §20)" }
+      - { feature: "云端步骤时间线", android: supported, ios: "supported(shared CloudTurnReducer + CloudAgentStepsTimeline；瞬态不落库，见 CLOUD_AGENT_STEPS_TIMELINE.md)" }
       - { feature: "AI 工程师(claude)", android: supported, ios: "TODO(B3) SSE 客户端+渲染" }
       - { feature: "AI 优化抽卡",     android: supported, ios: "supported(2026-08-16 §17 追齐；多轮编辑态 ChatEditStateHolder 缺失见 §17 confirm 注)" }
       - { feature: "记忆/人物关系",    android: supported, ios: "未纳入本轮（留技术债）" }
@@ -1072,7 +1078,7 @@ browser_live:
 # 缩略图点击（polang-media-view:// 导航拦截 → onOpenMedia）。iOS 只需实现一个
 # 预览浮层吃全链路，且应与相册查看器同构（同一组件复用语义）。
 image_preview_overlay:
-  status: "Android 已落地（2026-11-27 统一 MediaPager）；iOS 跟随 TODO 见 ios_todo"
+  status: "双端已落地（2026-11-29 iOS 复用 MediaPagerView，支持 PHAsset 与 chat 文件源）"
   container:
     type: fullscreen_overlay
     background: "black"                   # 纯黑底（不看主题）
@@ -1112,9 +1118,25 @@ image_preview_overlay:
   placeholder_asset:                       # chat 私有图（用户发送/AI 生成，file 路径未入册）桥接口径
     rule: "uri→MediaAsset 反查未命中 → 合成占位 asset（id=0、type=PHOTO、uri 归一 file://、日期取文件 mtime）；依赖 Room 行的回调（删除/证件照/summary）按 id=0 守卫——图库媒体主键为负数合成 id（-(mediaStoreId*10+类型盐)），守卫须为 id != 0，禁用 id > 0（2026-11-28 修复：id>0 误杀全部图库媒体致 OpenUI 进预览删除/证件照/summary 静默空操作）"
     page_tracking: "当前页经 MediaPager onPageViewed(uri) 回传按列表序反定位（assets 与 pages 1:1 同序）；切页同步 touchEditImage LRU 续期"
-  ios_todo:
-    - "预览浮层与相册查看器同构：黑底 + 横滑翻页 + 双指缩放 + 上滑删除 + 顶栏（返回/日期/Info/More）+ 底栏四件套"
-    - "删除：iOS 走 Photos framework 删除授权（平台原生，登记 allowed_differences），成功后同样收缩集合删空关闭"
-    - "分享：UIActivityViewController（平台原生）；chat 私有图直接共享文件 URL；编辑：跳 iOS 编辑器路由"
-    - "保存到相册按钮：仅 AI 生成/编辑结果页，叠于底栏上方居中"
-    - "uri→asset 反查：shared 侧图库索引（Android 经 Room observeByUris 按需查询流），iOS 用同源数据"
+  ios_impl:
+    - "MediaPagerView 统一承载聊天气泡、OpenUI 卡、抽卡候选与 scan_photos 查看全部；OpenPhoto 保留全量自然顺序并携 clickedUri"
+    - "iOS 删除走 Photos framework 系统确认；私有文件禁用删除/证件照/库信息，分享用 UIActivityViewController，编辑复用 PhotoEditorScreen 文件源"
+    - "AI 生成/编辑结果经 editableResultUris 显示保存到相册按钮；已保存禁用、失败走 chat_edit_save_expired_failed"
+    - "ChatMediaHandle / ChatMediaPreviewResolver 负责句柄解析、损坏载荷防御、id→PHAsset 有序还原；测试见 ChatMediaHandleTests 与 IosOpenUiCardControllerTest"
+    - "HTML 卡 media:// 图片与视频海报经 LocalMediaSchemeHandler 加载本地缩略图（禁 iCloud 网络）；polang-media-view:// 点击回统一预览；RenderHtmlBridge 先落卡再恢复 Agent，保证卡片先于终结总结"
+
+# ============================================================================
+# 20. 本地回合 turn-native OpenUI（U3）— 2026-11-24 定稿，iOS 跟随契约
+# ============================================================================
+local_turn_openui:
+  contract: "docs/03-TECHNICAL-SPECS/CHAT_PROTOCOL_TECH_SPEC.md §2.10 + shared OpenUiTurnNativeContract"
+  default_enabled: true
+  rollback_key: local_turn_openui_enabled
+  prompt_and_validation: "prompt / streaming 策略 / ProgramGuard 纠正 / ensureValidProgram 全由 shared KoogChatAgent 提供，Swift 不复制规则"
+  streaming_preview: "终结轮内容命中 OpenUI 程序前缀后经 IosOpenUiPreviewFactory 原位渐进预览；工具轮之间的普通叙述仍走现有文本气泡与 pacing"
+  final_sniff: "终结答复先经 shared 嗅探；程序形态落 MessagePart.OpenUiCard（data_genui_program），非程序形态保留文本；程序源码不得直接糊上屏"
+  persistence: "沿用 envelope v6 parts-first；langVersion=OpenUiContract.LANG_VERSION，性能行与既有终结消息装配一致"
+  disabled_behavior: "local_turn_openui_enabled=false 时 prompt、流式预览、终结落库均回退既有纯文本路径；下一条消息生效"
+  cancellation: "中途取消的半截程序只清瞬态预览，不落正式卡"
+  health_report_layout: "健康/评分报告使用现有组件：标题行 → 评分值 + Progress(评分) → 关键统计/分项 → Callout 风险建议；不得只罗列统计和警告。评分来自真实工具数据或明确标注估算，禁止编造；无现成评分时用文字健康状态作主值，Progress 只表示真实索引就绪度"
+  parity: "与云端回合共用 OpenUiCardView、viewState、动作路由和图片预览；data part 不回灌 LLM"

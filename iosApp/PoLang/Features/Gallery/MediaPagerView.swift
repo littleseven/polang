@@ -18,6 +18,11 @@ private struct ShareText: Identifiable {
     let text: String
 }
 
+private struct ShareFile: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
 /// 上滑删除手势状态机（spec gallery-grid.yaml §16b swipe_up_delete）：
 /// idle → dragging(offset ≤ 0：跟手上移，向下钳 0 不跟手；|offset| ≥ 页高 25% 即 armed)
 /// → flyingOut（220ms 向上飞出屏外 + 淡出）→ 落待删标记并乐观收缩列表 / 未超阈值弹回 idle。
@@ -40,12 +45,16 @@ private enum SwipeDeletePhase: Equatable {
 /// 系统栏（§1.3 登记）：状态栏显、黑底 → preferredColorScheme(.dark) 白内容色。
 struct MediaPagerView: View {
     let items: [MediaAsset]
+    let editableResultUris: Set<String>
     @State private var index: Int
     @State private var barsVisible = true
     /// 当前是否有页处于缩放态：缩放时隐藏顶/底栏（对齐 Android showBarsVisible 语义）
     @State private var isZoomed = false
     @State private var showInfo = false
     @State private var sharePayload: SharePayload? = nil
+    @State private var shareFile: ShareFile?
+    @State private var savedResultUris: Set<String> = []
+    @State private var saveResultFailed = false
     /// 编辑器 fullScreenCover 载体（Edit 按钮 → PhotoEditorScreen）
     @State private var editTarget: EditorTarget?
     /// 证照入口 fullScreenCover 载体（ID 按钮 → IDPhotoScreen，对齐 Android 证照路由）
@@ -72,14 +81,20 @@ struct MediaPagerView: View {
     /// 分页全屏高（§16b：结算阈值 = 页高 25%、飞出距离基准）
     @State private var pagerHeight: CGFloat = 0
 
-    init(items: [MediaAsset], initial: String) {
+    init(items: [MediaAsset], initial: String, editableResultUris: Set<String> = []) {
         self.items = items
+        self.editableResultUris = editableResultUris
         _liveItems = State(initialValue: items)
         _index = State(initialValue: max(0, items.firstIndex(where: { $0.uri == initial }) ?? 0))
     }
 
     private var currentAsset: MediaAsset? {
         liveItems.indices.contains(index) ? liveItems[index] : nil
+    }
+
+    private var currentIsPrivateFile: Bool {
+        guard let uri = currentAsset?.uri else { return false }
+        return ChatMediaPath.path(from: uri) != nil
     }
 
     var body: some View {
@@ -139,6 +154,9 @@ struct MediaPagerView: View {
         .sheet(item: $sharePayload) { payload in
             ActivityView(activityItems: payload.images)
         }
+        .sheet(item: $shareFile) { payload in
+            ActivityView(activityItems: [payload.url])
+        }
         .sheet(item: $shareTextPayload) { st in
             ActivityView(activityItems: [st.text])
         }
@@ -165,6 +183,24 @@ struct MediaPagerView: View {
             // 按需分析结果卡（图像理解 / OCR；同时只一条活跃）
             analysisOverlay
         }
+        .overlay(alignment: .bottom) {
+            if barsVisible, !isZoomed, let asset = currentAsset,
+               editableResultUris.contains(asset.uri) {
+                let saved = savedResultUris.contains(asset.uri)
+                Button(action: saveCurrentEditable) {
+                    Text(L(saved ? "chat_edit_saved_to_gallery" : "chat_edit_save_to_gallery"))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(AppColors.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(appScheme(colorScheme).primary)
+                        .clipShape(Capsule())
+                }
+                .disabled(saved)
+                .accessibilityIdentifier("chat_edit_save")
+                .padding(.bottom, 88)
+            }
+        }
         .overlay(alignment: .top) {
             // §16b 上滑删除提示胶囊：拖动中浮现于图片上方；armed（超阈值）转 error 色高亮。
             // 顶边 = 安全区 + 68pt 顶栏（顶栏起始于安全区下沿，胶囊须同基准避让）
@@ -174,6 +210,9 @@ struct MediaPagerView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: showCopiedToast)
+        .alert(L("chat_edit_save_expired_failed"), isPresented: $saveResultFailed) {
+            Button(L("OK"), role: .cancel) {}
+        }
         .onChange(of: showCopiedToast) { onset in
             guard onset else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { showCopiedToast = false }
@@ -232,6 +271,7 @@ struct MediaPagerView: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("pager_info")
+                .disabled(currentIsPrivateFile)
                 Menu {
                     Button { runVision() } label: {
                         Label {
@@ -266,6 +306,7 @@ struct MediaPagerView: View {
                 .frame(width: 48, height: 48)
                 .menuIndicator(.hidden)
                 .accessibilityIdentifier("pager_more")
+                .disabled(currentIsPrivateFile)
             }
         }
         .padding(.horizontal, 16)
@@ -295,13 +336,14 @@ struct MediaPagerView: View {
             bottomBarItem(icon: "mat_badge",
                           title: String(localized: "ID Photo"),
                           accessibilityID: "pager_id_photo",
-                          isEnabled: true) {
+                          isEnabled: !currentIsPrivateFile) {
                 if let uri = currentAsset?.uri { idPhotoTarget = EditorTarget(localIdentifier: uri) }
             }
             Spacer()
             bottomBarItem(icon: "mat_delete",
                           title: String(localized: "Delete"),
-                          accessibilityID: "pager_delete") { deleteCurrent() }
+                          accessibilityID: "pager_delete",
+                          isEnabled: !currentIsPrivateFile) { deleteCurrent() }
             Spacer()
         }
         .padding(.horizontal, 8)
@@ -333,7 +375,7 @@ struct MediaPagerView: View {
     }
 
     private func formattedDate(_ captureDate: Int64?) -> String {
-        guard let captureDate else { return "" }
+        guard let captureDate, captureDate > 0 else { return "" }
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd"
         return fmt.string(from: Date(timeIntervalSince1970: TimeInterval(captureDate) / 1000))
@@ -341,10 +383,36 @@ struct MediaPagerView: View {
 
     private func shareCurrent() {
         guard let asset = currentAsset else { return }
+        if let path = ChatMediaPath.path(from: asset.uri) {
+            shareFile = ShareFile(url: URL(fileURLWithPath: path))
+            return
+        }
         Task {
             if let image = await ThumbnailLoader.shared.thumbnail(
                 for: asset.uri, size: CGSize(width: 2000, height: 2000), highQuality: true) {
                 sharePayload = SharePayload(images: [image])
+            }
+        }
+    }
+
+    private func saveCurrentEditable() {
+        guard let asset = currentAsset,
+              editableResultUris.contains(asset.uri),
+              !savedResultUris.contains(asset.uri),
+              let path = ChatMediaPath.path(from: asset.uri)
+        else { return }
+        Task {
+            do {
+                guard let image = await Task.detached(priority: .userInitiated, operation: {
+                    UIImage(contentsOfFile: path)
+                }).value else {
+                    saveResultFailed = true
+                    return
+                }
+                try await PhotoSaver.saveToLibrary(image)
+                savedResultUris.insert(asset.uri)
+            } catch {
+                saveResultFailed = true
             }
         }
     }
@@ -368,6 +436,7 @@ struct MediaPagerView: View {
     /// 视频页（与底栏删除按钮可见条件一致）、OCR/Vision 浮层可见时均不响应。
     private var swipeUpAvailable: Bool {
         !isZoomed
+            && !currentIsPrivateFile
             && currentAsset?.type != MediaType.video
             && visionState == .idle
             && ocrState == .idle
@@ -671,10 +740,16 @@ private struct ZoomablePagerPage: View {
         }
         .task(id: localIdentifier) {
             faceState = .idle  // 切页重置：新图重新走 idle→loading→...
-            image = await ThumbnailLoader.shared.thumbnail(
-                for: localIdentifier,
-                size: CGSize(width: 1600, height: 1600),
-                highQuality: true)
+            if let path = ChatMediaPath.path(from: localIdentifier) {
+                image = await Task.detached(priority: .userInitiated) {
+                    UIImage(contentsOfFile: path)
+                }.value
+            } else {
+                image = await ThumbnailLoader.shared.thumbnail(
+                    for: localIdentifier,
+                    size: CGSize(width: 1600, height: 1600),
+                    highQuality: true)
+            }
             detectIfNeeded()  // 图就绪后，若仍「激活+开关开」则触发检测
         }
     }
@@ -879,6 +954,7 @@ private struct PhotoInfoSheet: View {
     }
 
     private var formattedDateTime: String {
+        guard asset.captureDate > 0 else { return "" }
         let fmt = DateFormatter()
         fmt.dateFormat = "yyyy-MM-dd HH:mm"
         return fmt.string(from: Date(timeIntervalSince1970: TimeInterval(asset.captureDate) / 1000))

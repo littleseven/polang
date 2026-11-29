@@ -226,4 +226,28 @@ final class CloudTurnRunnerTests: XCTestCase {
             promptTokens: 0, completionTokens: 0, elapsedMs: 1200, langVersion: nil))
         XCTAssertNil(empty.state.persistedMessages(includeTrailingText: true).first?.performance)
     }
+
+    func testCloudStepsUseLocalizedProductLabels() {
+        let reducer = CloudTurnReducerFactory.make()
+        reducer.onEvent(event: CloudTurnEventStepStarted(stepId: 1, tool: "search_media"))
+        reducer.onEvent(event: CloudTurnEventStepStarted(stepId: 2, tool: "run_gallery_script"))
+        reducer.onEvent(event: CloudTurnEventStepStarted(stepId: 3, tool: "server_time"))
+        reducer.onEvent(event: CloudTurnEventStepStarted(stepId: 4, tool: "unknown_future_tool"))
+
+        XCTAssertEqual(reducer.state.steps.map(\.label), [
+            L("cloud_agent_step_search_media"),
+            L("cloud_agent_step_run_script"),
+        ])
+    }
+
+    func testCloudStepFinishesWithoutLeakingRawToolError() {
+        let reducer = CloudTurnReducerFactory.make()
+        reducer.onEvent(event: CloudTurnEventStepStarted(stepId: 11, tool: "search_media"))
+        reducer.onEvent(event: CloudTurnEventStepFinished(stepId: 11, ok: false))
+
+        let step = reducer.state.steps.first
+        XCTAssertEqual(step?.status, .failed)
+        XCTAssertEqual(step?.label, L("cloud_agent_step_search_media"))
+        XCTAssertFalse(step?.label.contains("error:") ?? true)
+    }
 }

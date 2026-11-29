@@ -86,13 +86,27 @@ final class SwipeReviewViewModel: ObservableObject {
     private let repository: OrganizeRepository
     private let trash: IosTrashService
     private let keepStore: SwipeKeepHistoryStore
+    /// 按月回顾建队月份起点（spec §5 admission.month_filter：仅建该月 [start, end) 拍摄的队列）；-1 = 全量。
+    private let monthStart: Int64
 
     init(repository: OrganizeRepository = .shared,
          trash: IosTrashService = IosTrashService(),
-         keepStore: SwipeKeepHistoryStore = SwipeKeepHistoryStore()) {
+         keepStore: SwipeKeepHistoryStore = SwipeKeepHistoryStore(),
+         monthStart: Int64 = -1) {
         self.repository = repository
         self.trash = trash
         self.keepStore = keepStore
+        self.monthStart = monthStart
+    }
+
+    /// 按月回顾时非 Reviewing 态标题显示月份标签（swipe_month_title 模板 + 应用语言环境月名）。
+    var monthTitle: String? {
+        guard monthStart >= 0 else { return nil }
+        let comps = Calendar.current.dateComponents([.year, .month], from: Date(timeIntervalSince1970: TimeInterval(monthStart) / 1000))
+        guard let year = comps.year, let month = comps.month else { return nil }
+        return String(format: L("swipe_month_title"),
+                      SwipeMonths.label(year: year, month: month),
+                      String(localized: "swipe_title"))
     }
 
     // MARK: - 统计（Done 卡 / 顶栏副行）
@@ -142,8 +156,12 @@ final class SwipeReviewViewModel: ObservableObject {
         let now = Self.nowMs()
         let suppressed = SwipeKeepHistory.activeUris(
             SwipeKeepHistory.activeEntries(keepStore.load(), nowMs: now))
+        // 按月回顾：本地时区整月区间 [start, end)（SwipeMonths.rangeContaining），主线程算好传纯函数
+        let range: Range<Int64>? = monthStart >= 0
+            ? { let r = SwipeMonths.rangeContaining(startMs: monthStart); return r.startMs ..< r.endMs }()
+            : nil
         let next = await Task.detached(priority: .utility) {
-            SwipeQueueBuilder.build(items, now: now).filter { !suppressed.contains($0.uri) }
+            SwipeQueueBuilder.build(items, now: now, captureRange: range).filter { !suppressed.contains($0.uri) }
         }.value
         queue = next
         index = 0
@@ -252,12 +270,20 @@ final class SwipeReviewViewModel: ObservableObject {
 // MARK: - 屏幕（对外契约：T4 引用 SwipeReviewScreen()，自包含自建 ViewModel）
 
 struct SwipeReviewScreen: View {
-    @StateObject private var vm = SwipeReviewViewModel()
+    @StateObject private var vm: SwipeReviewViewModel
     @Environment(\.colorScheme) private var cs
     @Environment(\.dismiss) private var dismiss
 
     /// 由父视图注入的返回回调（NavigationStack push 场景）；缺省走 dismiss。
     var onBack: (() -> Void)? = nil
+    /// 按月回顾建队月份起点（spec §5 路由 swipe_review?monthStart=…）；-1 = 全量建队。
+    var monthStart: Int64 = -1
+
+    init(monthStart: Int64 = -1, onBack: (() -> Void)? = nil) {
+        self.monthStart = monthStart
+        self.onBack = onBack
+        _vm = StateObject(wrappedValue: SwipeReviewViewModel(monthStart: monthStart))
+    }
 
     var body: some View {
         let s = appScheme(cs)
@@ -313,10 +339,11 @@ struct SwipeReviewScreen: View {
                             .foregroundStyle(s.onSurfaceVariant)
                     }
                 } else {
-                    Text(String(localized: "swipe_title"))
+                    Text(vm.monthTitle ?? String(localized: "swipe_title"))
                         .font(.system(size: TopBarTokens.titleFontSize,
                                       weight: TopBarTokens.titleFontWeight))
                         .foregroundStyle(s.onSurface)
+                        .lineLimit(1)
                 }
             }
         }

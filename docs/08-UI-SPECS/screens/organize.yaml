@@ -932,25 +932,32 @@ platform_differences:
     - "字体回退（Roboto vs SF Pro）"
     - "回收站机制（Android MediaStore createTrashRequest 30 天 vs iOS PHAsset ChangeRequest 最近删除）"
     - "Coil 缩略图管线参数（size 360 crossfade false）为 Android 工程约束，iOS 用等效缩略图加载"
+    - "月份选择器容器（Android AlertDialog vs iOS sheet）；月份项、建队范围与返回语义一致"
   capability_matrix:
-    - { feature: "六类目互斥管线",  android: supported, ios: "TODO（iOS 整理页零实现，本 spec 即翻译 SSOT）" }
-    - { feature: "hub + 详情页 + cleaned", android: supported, ios: "TODO" }
+    - { feature: "六类目互斥管线",  android: supported, ios: "supported（DUPLICATES 数据面例外见 known_residuals.ios_duplicates_card_downgrade）" }
+    - { feature: "hub v2 + 详情页 + cleaned", android: supported, ios: "supported（v3 重排见下行独立条目）" }
     - { feature: "来源详情页 + hub 来源列表（Task 7.5，2026-11-22）", android: "supported（organize_source/{source} 路由 + hub 内展开来源列表；AI 预选保守化：来源页 selected 默认空集）", ios: "TODO" }
-    - { feature: "swipe_review",   android: supported, ios: "TODO" }
-    - { feature: "按月回顾入口（v3：「按月回顾」瓷贴 + 月份选择器 + 按月建队）", android: "supported（2026-11-19，SwipeMonths 本地月份分桶 + captureRange 建队过滤；2026-11-29 v3 起入口由 OutlinedButton 改为瓷贴，弹窗与建队零改动）", ios: "TODO" }
+    - { feature: "swipe_review",   android: supported, ios: "supported（SwipeReviewScreen + 按月建队；平台删除确认差异见下行）" }
+    - { feature: "按月回顾入口（v3：「按月回顾」瓷贴 + 月份选择器 + 按月建队）", android: "supported（2026-11-19，SwipeMonths 本地月份分桶 + captureRange 建队过滤；2026-11-29 v3 起入口由 OutlinedButton 改为瓷贴，弹窗与建队零改动）", ios: "supported（SwiftUI sheet 承载月份选择；captureRange 建队同口径）" }
     - { feature: "清理战报分享卡（Done 态 PNG + FileProvider 分享）", android: "supported（2026-11-19，CleanupReportCard Canvas 1080×1350；deleted>0 才显示）", ios: "TODO" }
     - { feature: "dedup Config 展开卡", android: "supported（v3：首页去重配置底部弹层 DedupOptionsSheet + 全部类目页可展开重复卡，内容零改动）", ios: "TODO（依赖去重 2.0 扫描器移植）" }
     - { feature: "删除通路", android: "TrashSessionController（createTrashRequest / MANAGE_MEDIA 静默直写 IS_TRASHED）", ios: "PHAssetChangeRequest.deleteAssets（最近删除 30 天；系统强制确认框，无静默等价——台账裁剪项）" }
     - { feature: "信号存储（blur/exposure/lastViewedAt/dedup_hash）", android: "Room v22/v23 信号列", ios: "TODO（iOS 移植时需定存储方案，登记技术债：纯 Kotlin 管线下沉 shared commonMain 候选）" }
-    - { feature: "整理首页 v3（Hero / 清理建议 / 索引带 / 瓷贴 / 空间卡 / 最近）+ 全部类目页", android: supported, ios: "TODO（/ios-follow 批次：OrganizeHubView.swift 重写；CleanupSuggestions 需同口径实现——similarDupGroupKey 依赖 Android 侧 DuplicateGrouper，iOS 去重数据面 T8 落地后再对齐）" }
+    - { feature: "整理首页 v3（Hero / 清理建议 / 索引带 / 瓷贴 / 空间卡 / 最近）+ 全部类目页", android: supported, ios: "supported（CleanupSuggestions / StorageStory / 首页投影同口径；去重、来源与保护档的剩余数据面见 known_residuals）" }
     - { feature: "AI 清理闭环 M2（2026-11-29）：hub 主按钮「让 AI 整理」+「方案详情 ›」+ 建议行单类方案 + cleanup_plan_page + CLEANUP_EXECUTE 任务 + 聊天方案卡 / 战报卡", android: "supported（页面路径 + 对话路径 + D5；执行段仅单测，未在真机驱动）", ios: "TODO（iOS 未实现：整理首页无 AI 入口；两张新卡在 ChatView.partBody 走 default 分支不显示；CLEANUP_EXECUTE 任务卡显示沿用旧 kind 二分；见 docs/01-PRODUCT/IOS_TASK_STATUS.md）" }
 known_residuals:                                 # 已登记的口径差/裁剪项（非 bug，勿「修复」对齐）
   - id: ios_screen_recording_undetectable
     desc: "iOS 公开 SDK（≤18.5）无 PHAssetMediaSubtype.videoScreenRecording 亦无录屏智能相册公开 subtype——SCREEN_CONTENT 类目在 iOS 仅覆盖截图（photoScreenshot），录屏不命中；Android 靠路径关键词覆盖录屏。明示裁剪，待 Apple 开放判定 API"
   - id: ios_duplicates_card_downgrade
-    desc: "iOS 本批（ios-follow-batch-20260915）DUPLICATES 类目裁剪（T8 dedup_hash 扫描器独立后续阶段）：hub 去重卡由 UI 层 override 为 NEEDS_SCAN 引导卡（OrganizeHubView.swift:178），不渲染 summary/Config 展开；T8 落地后删 override 恢复 board 原生渲染；dedup_never_scanned/org_undo 等键已预置 xcstrings"
+    desc: "iOS 本批（ios-follow-batch-20260915）DUPLICATES 类目裁剪（T8 dedup_hash 扫描器独立后续阶段）：hub 去重卡由投影层 override 为 NEEDS_SCAN 引导卡（OrganizeHubProjections.swift / OrganizeCategoryCard.swift），不渲染 summary/Config 展开；T8 落地后删 override 恢复 board 原生渲染；dedup_never_scanned/org_undo 等键已预置 xcstrings"
   - id: ios_cleaned_undo_cut
     desc: "iOS 无 API 从「最近删除」程序化恢复——cleaned 屏 Undo 按钮与回收站预览卡整段裁剪不显示；swipe Done 态「整批恢复」同理裁剪。待用户裁决是否改「打开系统相册最近删除」引导"
+  - id: ios_app_source_signals_unavailable
+    desc: "iOS 公开 PHAsset 不提供 Android relativePath / 来源包名，OrganizeItem.relativePath 当前恒 nil；APP_NOISE、来源 Top3 与展开列表无数据时不渲染，绝不伪造来源。来源详情页仍按 capability_matrix TODO 跟踪"
+  - id: ios_sensitive_screenshot_pending
+    desc: "Task 7.6 的 SENSITIVE_SCREENSHOT 保护档尚未移植到 iOS；STALE_SCREENSHOT 只按现有截图/日期/重复占用信号计算，后续随保护档管线补齐"
+  - id: ios_preanalysis_scheduler_unavailable
+    desc: "iOS 无 Android preAnalysisScheduler；空间卡不渲染「上次分析 / 立即分析」脚注，避免提供无后端动作"
   - id: exact_group_divergence
     desc: "EXACT 成组条件分叉：hub/整理侧 = 纯 MD5（dedup_hash 缓存聚类）；去重结果页 = (sizeBytes, mime) 分桶内 MD5——理论上同字节异扩展名文件 hub 成组而去重页不成组，实践影响忽略"
   - id: spec_6_1_preselect_scan_item

@@ -99,7 +99,7 @@ sealed interface IosOpenUiCardSnapshot {
 /** 引擎外副作用（dispatch 顺序执行中收集，Swift 落地）。 */
 sealed interface IosOpenUiSideEffect {
     class OpenUrl(val url: String) : IosOpenUiSideEffect
-    class OpenPhoto(val uris: List<String>) : IosOpenUiSideEffect
+    class OpenPhoto(val uris: List<String>, val clickedUri: String? = null) : IosOpenUiSideEffect
     class ToAssistant(val text: String) : IosOpenUiSideEffect
     class Custom(val name: String, val args: List<IosOpenUiVal>) : IosOpenUiSideEffect
     /** @Run Mutation 失败（官方语义：中断链；宿主 toast 兜底）。 */
@@ -215,12 +215,15 @@ class IosOpenUiCardController(
                 Route.OPEN_PHOTO -> {
                     val clicked = (action.args.firstOrNull() as? OpenUiValue.Str)?.v
                     val all = sessionPhotoUris(current)
-                    val uris = if (clicked != null && all.contains(clicked)) {
-                        listOf(clicked) + (all - clicked)
+                    val actionUris = action.args.mapNotNull { arg -> (arg as? OpenUiValue.Str)?.v }
+                    val uris = if (all.isEmpty() || (clicked != null && !all.contains(clicked))) {
+                        actionUris
                     } else {
-                        action.args.mapNotNull { arg -> (arg as? OpenUiValue.Str)?.v }
+                        all
                     }
-                    if (uris.isNotEmpty()) effects += IosOpenUiSideEffect.OpenPhoto(uris)
+                    if (uris.isNotEmpty()) {
+                        effects += IosOpenUiSideEffect.OpenPhoto(uris, clickedUri = clicked)
+                    }
                 }
                 Route.TO_ASSISTANT -> {
                     val text = (action.args.firstOrNull() as? OpenUiValue.Str)?.v.orEmpty()
@@ -373,7 +376,7 @@ class IosOpenUiCardController(
 
     private companion object {
         const val TAG = "OpenUI"
-        val HANDLE_ID_REGEX = Regex("local://scan/([0-9a-f]+)#photos")
+        val HANDLE_ID_REGEX = Regex("local://scan/([0-9a-f]+)#(?:photos|videos)")
         val hostJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     }
 }
