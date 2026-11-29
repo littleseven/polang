@@ -317,7 +317,7 @@ import com.mamba.picme.domain.chat.CleanupPlanNotice
 import com.mamba.picme.domain.chat.MessagePart
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
-import com.mamba.picme.features.gallery.cleanup.cleanupCategoryLabelRes
+import com.mamba.picme.features.gallery.dedup.cleanupCategoryLabelRes
 import com.mamba.picme.features.gallery.dedup.formatBytes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
