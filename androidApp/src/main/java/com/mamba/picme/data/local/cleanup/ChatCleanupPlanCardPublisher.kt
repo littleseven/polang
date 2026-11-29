@@ -23,6 +23,15 @@ class ChatCleanupPlanCardPublisher(
         insert(sessionId, MessagePart.CleanupPlan(partId = "p0", planId = "", notice = notice), MODEL_NOTICE)
     }
 
+    /** 「分析完成，方案已更新」卡：带 planId，卡片按它实时读方案；modelUsed 记作方案卡。 */
+    override suspend fun publishUpdated(sessionId: String, planId: String) {
+        insert(
+            sessionId,
+            MessagePart.CleanupPlan(partId = "p0", planId = planId, notice = CleanupPlanNotice.ANALYSIS_DONE),
+            MODEL_PLAN,
+        )
+    }
+
     /** 会话不存在就不写（不凭空建会话）；写入后刷新会话时间。 */
     private suspend fun insert(sessionId: String, part: MessagePart, modelUsed: String) {
         if (chatSessionDao.getSession(sessionId) == null) return

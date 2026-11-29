@@ -181,7 +181,7 @@ class RoomCleanupPlanRepositoryTest {
     }
 
     @Test
-    fun `saving over an existing draft row updates only the payload`() = runTest {
+    fun `saving over an existing draft row updates the payload and leaves status and executed uris alone`() = runTest {
         val repository = repository()
         db.cleanupPlanDao().upsert(
             CleanupPlanEntity(
@@ -200,6 +200,24 @@ class RoomCleanupPlanRepositoryTest {
         assertEquals(emptySet<String>(), reloaded?.selectedUris)
         assertEquals(CleanupPlanStatus.DRAFT, reloaded?.status)
         assertEquals(listOf("content://x/1"), reloaded?.executedUris)
+        assertEquals(5L, db.cleanupPlanDao().getById("p1")?.updatedAt)
+    }
+
+    @Test
+    fun `saving a rebuilt draft persists its refreshed createdAt`() = runTest {
+        val repository = repository()
+        repository.save(plan("p1"))
+        assertEquals(1L, repository.getPlan("p1")?.createdAt)
+
+        // D5：去重分析完成后原地重建草稿（同一个 id），createdAt 取现在——必须落库。
+        // 方案页按行里的 createdAt 判断「分析是否在方案之后出了新结果」，不刷新就会一直提示可更新。
+        now = 5L
+        repository.save(plan("p1").copy(createdAt = 5L, selectedUris = emptySet()))
+
+        val reloaded = repository.getPlan("p1")
+        assertEquals(5L, reloaded?.createdAt)
+        assertEquals(emptySet<String>(), reloaded?.selectedUris)
+        assertEquals(CleanupPlanStatus.DRAFT, reloaded?.status)
         assertEquals(5L, db.cleanupPlanDao().getById("p1")?.updatedAt)
     }
 

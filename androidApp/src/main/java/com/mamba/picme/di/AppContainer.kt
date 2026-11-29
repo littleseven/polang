@@ -144,6 +144,8 @@ import com.mamba.picme.domain.memories.MemoryHiddenStore
 import com.mamba.picme.domain.swipe.SwipeKeepHistoryStore
 import com.mamba.picme.domain.cleanup.ChatCleanupGateway
 import com.mamba.picme.domain.cleanup.ChatCleanupTools
+import com.mamba.picme.domain.cleanup.CleanupDedupHook
+import com.mamba.picme.domain.cleanup.CleanupDedupRefresher
 import com.mamba.picme.domain.cleanup.CleanupPlanCardPublisher
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
 import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
@@ -154,6 +156,7 @@ import com.mamba.picme.domain.cleanup.publishIfCompleted
 import com.mamba.picme.data.local.cleanup.ChatCleanupPlanCardPublisher
 import com.mamba.picme.data.local.cleanup.ChatCleanupReportPublisher
 import com.mamba.picme.data.local.cleanup.DataCleanupProtectionSource
+import com.mamba.picme.data.local.cleanup.DataDedupSignalsSource
 import com.mamba.picme.data.local.cleanup.RoomCleanupPlanRepository
 import com.mamba.picme.data.local.cleanup.PersonDaoNamedOrSelfUris
 import com.mamba.picme.domain.trash.DedupTrashBackend
@@ -182,6 +185,7 @@ import com.mamba.picme.domain.tag.TagGenerationScheduler
 import com.mamba.picme.domain.tag.TagScanProgress
 import com.mamba.picme.domain.tag.scan.TagScanSessionProgress
 import com.mamba.picme.data.indexing.MediaChangeEvent
+import com.mamba.picme.service.dedup.DedupScanService
 import com.mamba.picme.service.dedup.ServiceBackedDedupScanSession
 import com.mamba.picme.service.organize.PreAnalysisScheduler
 import com.mamba.picme.service.tag.TagGenerationService
@@ -520,6 +524,11 @@ interface AppContainer {
     val cleanupReportPublisher: CleanupReportPublisher
     /** 对话路径「插卡」口（Agent 清理 M2 对话路径 C1）：方案摘要卡 / 通知卡写进发起请求的会话。 */
     val cleanupPlanCardPublisher: CleanupPlanCardPublisher
+    /**
+     * D5 无快照冷启动（Agent 清理 M2 对话路径 C4）：去重分析信号 + 生成草稿前的钩子（协调器持有）
+     * + 分析完成后的草稿更新 / 回联观察者（`PoLangApplication` 启动）。与 [cleanupPlanCoordinator] 互相引用。
+     */
+    val cleanupDedupRefresher: CleanupDedupRefresher
 
     /** 后台预分析调度器（Agent 清理 M1）：hub「立即分析」手动入口接缝；与 Receiver/闲时闹钟链共享同实例。 */
     val preAnalysisScheduler: PreAnalysisScheduler
@@ -1363,6 +1372,22 @@ class AppContainerImpl(
             silentTrash = { cleanupSilentBackend.canSilentTrash() },
             supported = { TrashPlatform.current.supportsTrashRequest },
             ioDispatcher = Dispatchers.IO,
+            // 钩子延迟解析：cleanupDedupRefresher 构造时要拿本协调器，这里直接传它会在同一个 lazy 的初始化里递归成环
+            dedupHook = CleanupDedupHook { cleanupDedupRefresher.ensureAnalysis() },
+        )
+    }
+
+    /**
+     * D5 无快照冷启动（Agent 清理 M2 对话路径 C4）：去重结果缺失 / 过旧且没在跑时，经协调器的钩子起后台分析；
+     * 分析完成后由 [CleanupDedupRefresher.start] 起的观察者原地更新保鲜期内的草稿并回联。
+     * 信号 = 任务注册表里的 DEDUP_SCAN 行 + 去重服务的进程级会话流，构造期只取两个流的引用，不做 IO。
+     */
+    override val cleanupDedupRefresher: CleanupDedupRefresher by lazy {
+        CleanupDedupRefresher(
+            coordinator = cleanupPlanCoordinator,
+            plans = cleanupPlanRepository,
+            signals = DataDedupSignalsSource(userTaskRegistry.tasks, DedupScanService.sessionProgress),
+            startAnalysis = { preAnalysisScheduler.runNowAsync(PreAnalysisScheduler.TRIGGER_CLEANUP_PLAN) },
         )
     }
 

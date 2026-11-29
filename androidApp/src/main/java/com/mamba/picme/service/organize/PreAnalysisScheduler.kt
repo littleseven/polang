@@ -36,14 +36,15 @@ import java.util.Calendar
  *
  * ## 触发链
  * - [PreAnalysisReceiver]（插电 `ACTION_POWER_CONNECTED` / 每日 03:00 闲时闹钟）→ [runNow]；
- * - 手动入口接缝 = [TRIGGER_MANUAL]（hub「立即分析」，Task 7 接线）。
+ * - 手动入口接缝 = [TRIGGER_MANUAL]（hub「立即分析」，Task 7 接线）/ [TRIGGER_CLEANUP_PLAN]
+ *   （AI 清理方案生成前，去重结果缺失或过旧时，Agent 清理 M2 D5）。
  *
  * ## 条件守卫
  * 全部采集进 [PreAnalysisInputs] 交 [PreAnalysisConditions.decide] 纯函数裁决：
  * 充电 = sticky `ACTION_BATTERY_CHANGED`；亮屏 = `PowerManager.isInteractive`；
  * TAG 活跃 = [TagGenerationService.isScanning]；去重活跃 = [DedupScanService.sessionProgress]；
  * 上次去重完成 = DEDUP_SCAN 用户任务行（COMPLETED 终态的 completedAt，Room 持久化）。
- * [TRIGGER_MANUAL]（hub「立即分析」）豁免充电/亮屏守卫（Task 7 评审 R-1），
+ * [TRIGGER_MANUAL] / [TRIGGER_CLEANUP_PLAN]（用户在场的手动入口）豁免充电/亮屏守卫（Task 7 评审 R-1），
  * 仅保留 TAG 扫描互斥与去重会话互斥。
  *
  * ## 结束记录
@@ -90,7 +91,8 @@ class PreAnalysisScheduler(
         // manual（hub「立即分析」）豁免充电/亮屏自动守卫；TRIGGER_MANUAL 收口在本类伴生常量
         val decision = PreAnalysisConditions.decide(
             inputs,
-            manual = trigger == TRIGGER_MANUAL,
+            // manual（hub「立即分析」/ AI 清理方案生成前）豁免充电/亮屏自动守卫；TRIGGER_* 收口在本类伴生常量
+            manual = trigger == TRIGGER_MANUAL || trigger == TRIGGER_CLEANUP_PLAN,
         )
         Logger.i(
             TAG,
@@ -264,5 +266,12 @@ class PreAnalysisScheduler(
         const val TRIGGER_POWER_CONNECTED = "power_connected"
         const val TRIGGER_DAILY_ALARM = "daily_alarm"
         const val TRIGGER_MANUAL = "manual"
+
+        /**
+         * AI 清理方案生成前触发（Agent 清理 spec §15 D5 无快照冷启动，`CleanupDedupRefresher` 的钩子）：
+         * 去重结果缺失 / 过旧时先把后台分析跑起来，方案照常即时出。同属用户在场的手动入口——
+         * 与 [TRIGGER_MANUAL] 同样豁免充电 / 亮屏守卫，只保留 TAG 扫描互斥与去重会话互斥。
+         */
+        const val TRIGGER_CLEANUP_PLAN = "cleanup_plan"
     }
 }

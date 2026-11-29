@@ -126,6 +126,8 @@ private fun CleanupPlanCard(
 private fun noticeText(notice: CleanupPlanNotice): String = when (notice) {
     CleanupPlanNotice.FAILED -> stringResource(R.string.cleanup_chat_prepare_failed)
     CleanupPlanNotice.NOTHING_TO_CLEAN -> stringResource(R.string.cleanup_chat_nothing_to_clean)
+    // D5：去重分析完成、方案已更新（卡片的完整「更新态」呈现随 D5 界面任务落地）
+    CleanupPlanNotice.ANALYSIS_DONE -> stringResource(R.string.cleanup_chat_dedup_updated)
 }
 
 /** 状态头条：草稿（预计释放大数字 + 勾选数）/ 执行中（进度 + 预计释放）/ 完成（实际释放）/ 已结束。 */

@@ -111,6 +111,20 @@ object CleanupPlanOps {
     fun isResumable(plan: CleanupPlan): Boolean =
         plan.approvedAt != null && plan.status != CleanupPlanStatus.DRAFT
 
+    /**
+     * 用新快照更新草稿时带上用户改过的勾选：取消的仍取消、加选的仍选中，新出现的候选按新默认。
+     * 结果恒 ⊆ 新方案的可勾选集（keeper / mustKeep 带不进来）。
+     */
+    fun carryOverSelection(old: CleanupPlan, fresh: CleanupPlan): CleanupPlan {
+        val freshSelectable = fresh.groups.flatMapTo(mutableSetOf()) { group -> group.selectableUris }
+        val cancelled = old.groups
+            .flatMap { group -> group.selectableUris }
+            .filter { uri -> uri !in old.selectedUris }
+            .toSet()
+        val kept = old.selectedUris intersect freshSelectable
+        return fresh.copy(selectedUris = (fresh.selectedUris + kept) - cancelled)
+    }
+
     private fun members(plan: CleanupPlan) = plan.groups.flatMap { group -> group.members }
 }
 

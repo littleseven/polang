@@ -18,6 +18,9 @@ private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 private const val AGE_DAYS = 30L
 private const val BYTES_PER_INDEX = 10L
 private const val EXACT_GROUP_SIZE = 2
+private const val MEBIBYTE = 1024L * 1024L
+private const val LARGE_PHOTO_BYTES = 30L * MEBIBYTE
+private const val LARGE_PHOTO_PIXEL_AREA = 60_000_000L
 
 /**
  * 单组方案（STALE_SCREENSHOT 类目），勾选集 = 全体成员；字节 = 10 × (序号 + 1)。
@@ -60,14 +63,18 @@ internal fun dup(name: String, size: Long): OrganizeItem = item(name, size, path
 /** App 转存（微信）照片：默认进「App 转存」组且预选。 */
 internal fun wx(name: String): OrganizeItem = item(name, size = 7, path = "Pictures/WeChat/$name.jpg")
 
-private fun item(name: String, size: Long, path: String, exact: String? = null): OrganizeItem = OrganizeItem(
+/** 大文件照片：只列出不预选（可手动勾选）——「加选」的候选从这里来。 */
+internal fun big(name: String): OrganizeItem =
+    item(name, size = LARGE_PHOTO_BYTES, path = "DCIM/Camera", pixelArea = LARGE_PHOTO_PIXEL_AREA)
+
+private fun item(name: String, size: Long, path: String, exact: String? = null, pixelArea: Long? = null): OrganizeItem = OrganizeItem(
     uri = name,
     isVideo = false,
     captureDate = NOW - AGE_DAYS * DAY_MILLIS,
     sizeBytes = size,
     relativePath = path,
     ocrText = null,
-    pixelArea = null,
+    pixelArea = pixelArea,
     labels = null,
     hasFace = false,
     aestheticScore = null,

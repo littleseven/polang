@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
  * 对话路径插进的是「发起请求的会话」而非「当前会话」）。
  * 覆盖：方案卡写进指定会话（assistant 消息 + parts[0] = CleanupPlan，行 type = data_cleanup_plan）；
  * 会话不存在时不写也不建会话；通知卡带 notice 且 planId 为空串；同一方案出两次卡是两行（id 不重复）；
- * 写入后刷新会话 updatedAt。
+ * 写入后刷新会话 updatedAt；「方案已更新」卡带 planId 与 ANALYSIS_DONE（D5 分析完成后的回联）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -92,6 +92,26 @@ class ChatCleanupPlanCardPublisherTest {
             MessagePart.CleanupPlan(partId = "p0", planId = "", notice = CleanupPlanNotice.FAILED),
             row.decodeParts().single(),
         )
+    }
+
+    @Test
+    fun `方案已更新卡带 planId 与 ANALYSIS_DONE 写进指定会话`() = runTest {
+        sessionDao.insertSession(ChatSessionEntity(sessionId = SESSION_ID, title = "整理"))
+
+        // D5：去重分析完成后回联的「分析完成，方案已更新」卡——卡片照常按 planId 读方案
+        publisher().publishUpdated(sessionId = SESSION_ID, planId = PLAN_ID)
+
+        val row = messageDao.getRecentMessages(SESSION_ID, 10).single()
+        assertEquals("agent", row.role)
+        assertEquals("data_cleanup_plan", row.type)
+        assertEquals(
+            MessagePart.CleanupPlan(partId = "p0", planId = PLAN_ID, notice = CleanupPlanNotice.ANALYSIS_DONE),
+            row.decodeParts().single(),
+        )
+        // 当前会话已删：与其它卡一样不写也不建会话
+        publisher().publishUpdated(sessionId = MISSING_SESSION_ID, planId = PLAN_ID)
+        assertNull(sessionDao.getSession(MISSING_SESSION_ID))
+        assertEquals(1, messageDao.getMessageCount(SESSION_ID))
     }
 
     @Test

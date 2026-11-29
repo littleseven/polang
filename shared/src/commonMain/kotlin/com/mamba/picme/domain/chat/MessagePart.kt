@@ -184,7 +184,7 @@ sealed interface MessagePart {
     /**
      * AI 清理方案摘要卡（Agent 清理 spec §10）：`prepare_cleanup_plan` 执行后由端侧插入。
      * 只存 [planId]——数字由卡片实时读方案（勾选 / 状态变化同步），不经 LLM；
-     * [notice] 非空 = 通知卡（后台生成方案的结局），此时 [planId] 为空串。
+     * [notice] 非空 = 通知卡：后台生成方案的结局（此时 [planId] 为空串），或去重分析完成、方案已更新（planId 非空）。
      */
     @Serializable
     @SerialName("data_cleanup_plan")
@@ -328,9 +328,12 @@ data class BrowserActionEntry(
 /** 正文段流式状态（spec §3）。 */
 enum class PartState { STREAMING, DONE }
 
-/** 方案摘要卡的通知态（后台慢路径的结局；此时 part 的 planId 为空串）。 */
+/**
+ * 方案摘要卡的通知态。`FAILED` / `NOTHING_TO_CLEAN` = 后台慢路径的结局，此时 part 的 planId 为空串；
+ * [ANALYSIS_DONE] = 去重分析完成、方案已更新（Agent 清理 spec §15 D5），此时 planId 非空——卡片照常按 planId 渲染方案。
+ */
 @Serializable
-enum class CleanupPlanNotice { FAILED, NOTHING_TO_CLEAN }
+enum class CleanupPlanNotice { FAILED, NOTHING_TO_CLEAN, ANALYSIS_DONE }
 
 /**
  * 工具调用状态机（spec §5.1，对齐 Vercel v5/v6 四态 + 审批态）。

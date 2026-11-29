@@ -14,11 +14,15 @@ interface CleanupPlanDao {
     suspend fun upsert(plan: CleanupPlanEntity)
 
     /**
-     * 只在行仍是草稿时改写明细 payload（勾选集随行）；`status` / `executedJson` 不碰。
+     * 只在行仍是草稿时改写明细 payload（勾选集随行）与 createdAt（D5：去重分析完成后原地重建草稿——同一个 id、
+     * 生成时间取现在，方案页据此判断分析结果是否已并入）；`status` / `executedJson` 不碰。
      * 行不存在或已不是草稿返回 0 行——保存草稿绝不能覆盖执行态。
      */
-    @Query("UPDATE cleanup_plan SET payloadJson = :payloadJson, updatedAt = :updatedAt WHERE id = :id AND status = 'DRAFT'")
-    suspend fun updateDraftPayload(id: String, payloadJson: String, updatedAt: Long): Int
+    @Query(
+        "UPDATE cleanup_plan SET payloadJson = :payloadJson, createdAt = :createdAt, updatedAt = :updatedAt " +
+            "WHERE id = :id AND status = 'DRAFT'"
+    )
+    suspend fun updateDraftPayload(id: String, payloadJson: String, createdAt: Long, updatedAt: Long): Int
 
     @Query("SELECT * FROM cleanup_plan WHERE id = :id")
     fun observeById(id: String): Flow<CleanupPlanEntity?>

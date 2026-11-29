@@ -14,8 +14,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * [CleanupPlanRepository] 的 Room 实现（`cleanup_plan` 表）。
- * `save` 只写草稿：没有行就整行插入；有行就只在行仍是 DRAFT 时改写 payloadJson（明细 + 勾选集），
- * `status` / `executedJson` 两列绝不由 `save` 触碰。`updateStatus` 只动状态列，终态的 completedAt 由仓库派生；
+ * `save` 只写草稿：没有行就整行插入；有行就只在行仍是 DRAFT 时改写 payloadJson（明细 + 勾选集）与 createdAt
+ * （原地重建草稿时刷新，D5），`status` / `executedJson` 两列绝不由 `save` 触碰。`updateStatus` 只动状态列，终态的 completedAt 由仓库派生；
  * 批准凭据的存废由 DAO 决定（进 / 出草稿都清，不经过草稿的流转保留）。
  * `discardDraft` 是同一条语句的「仅草稿」版：置 CANCELLED（带完成时间）并作废凭据，非草稿行返回 false。
  * `appendExecuted` 只动已执行集，轨迹损坏时中止写入。`appendExecuted` 由执行器串行调用，无并发写。
@@ -48,7 +48,8 @@ class RoomCleanupPlanRepository(
         } else {
             val payload = CleanupPlanCodec.encodePayload(plan)
             val encodedAt = System.currentTimeMillis()
-            val rows = dao.updateDraftPayload(plan.id, payload, clock())
+            // createdAt 一并写回：原地重建（D5）取的是现在；改勾选时方案对象来自行本身，写回的是同一个值
+            val rows = dao.updateDraftPayload(plan.id, payload, plan.createdAt, clock())
             if (rows == 0) Logger.w(TAG, "plan not a draft, selection not saved id=${plan.id}")
             logSlowSave(plan, startedAt, lookedUpAt, encodedAt, System.currentTimeMillis())
         }

@@ -64,6 +64,7 @@ class CleanupPlanCoordinatorTest {
 
     // 执行器与 consent 控制器都跑在 backgroundScope；IO 用同一调度器的 StandardTestDispatcher。
     // [decorate] 让测试在仓库外面套一层（如在写状态的瞬间插入别的调用），默认原样。
+    @Suppress("LongParameterList") // 测试夹具工厂：每个参数对应协调器的一个注入点（含 D5 的去重分析钩子）
     private fun TestScope.harness(
         repository: InMemoryCleanupPlanRepository = InMemoryCleanupPlanRepository(),
         items: List<OrganizeItem> = DUPLICATES,
@@ -71,6 +72,7 @@ class CleanupPlanCoordinatorTest {
         supported: Boolean = true,
         clock: () -> Long = { NOW },
         id: String = NEW_PLAN_ID,
+        dedupHook: CleanupDedupHook = CleanupDedupHook.NONE,
         decorate: (CleanupPlanRepository) -> CleanupPlanRepository = { repo -> repo },
     ): Harness {
         val backend = FakeCleanupTrashBackend(DEFAULT_LIBRARY.toMutableSet())
@@ -95,6 +97,7 @@ class CleanupPlanCoordinatorTest {
             ioDispatcher = StandardTestDispatcher(testScheduler),
             clock = clock,
             newId = { id },
+            dedupHook = dedupHook,
         )
         settle() // outcomes / errorEvent 订阅就位（replay=0，订阅必须先于首个请求）
         return Harness(repository, organize, backend, controller, executor, coordinator)
@@ -667,6 +670,103 @@ class CleanupPlanCoordinatorTest {
         assertEquals(1, explicit.organize.loadCalls)
     }
 
+    // ── D5 无快照冷启动：生成 / 复用草稿前先起后台去重分析；分析完成后原地重建草稿 ──
+
+    @Test
+    fun `生成草稿前去重结果过旧则触发钩子`() = runTest {
+        // 钩子被调用那一刻记下媒体库的读取次数：0 = 还没取数就先调了钩子（先起后台分析，再算方案）
+        val loadCallsWhenHooked = mutableListOf<Int>()
+        lateinit var organize: FakeOrganizeRepository
+        val hook = CleanupDedupHook { loadCallsWhenHooked += organize.loadCalls; true }
+        val h = harness(dedupHook = hook)
+        organize = h.organize
+
+        val plan = h.coordinator.prepareDraft()
+
+        assertEquals(listOf(0), loadCallsWhenHooked)
+        assertEquals(NEW_PLAN_ID, plan.id) // 钩子不影响方案照常即时生成
+        assertEquals(1, h.organize.loadCalls)
+        assertTrue(h.backend.silentBatches.isEmpty()) // 零写操作
+    }
+
+    @Test
+    fun `复用 30 分钟内的草稿同样触发钩子`() = runTest {
+        var calls = 0
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(draft(id = "old")),
+            dedupHook = CleanupDedupHook { calls++; true },
+        )
+
+        assertEquals("old", h.coordinator.openPlan().id)
+
+        assertEquals(1, calls)
+        assertEquals(0, h.organize.loadCalls) // 复用分支照旧不取数
+    }
+
+    @Test
+    fun `rebuild 保持 id、刷新 createdAt、带上用户改过的勾选并落库`() = runTest {
+        var now = NOW
+        // 旧草稿 a/b/c 可选、默认勾 a/b；用户取消 a、加选 c
+        val edited = draft(id = "p1", uris = listOf("a", "b", "c"), selected = setOf("a", "b"))
+            .let { plan -> CleanupPlanOps.toggleMember(CleanupPlanOps.toggleMember(plan, "a"), "c") }
+        assertEquals(setOf("b", "c"), edited.selectedUris)
+        // 新快照（去重分析并进来之后的媒体库）：a/b/d 默认勾，c 只列出
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(edited),
+            items = listOf(wx("a"), wx("b"), wx("d"), big("c")),
+            clock = { now },
+        )
+        now = NOW + REBUILT_AT_OFFSET
+
+        val refreshed = h.coordinator.rebuild(edited)
+
+        assertNotNull(refreshed)
+        // 同一个 id，createdAt 取现在
+        assertEquals("p1", refreshed?.id)
+        assertEquals(now, refreshed?.createdAt)
+        // 取消的 a 仍不勾、加选的 c 仍勾、新候选 d 按默认勾上
+        assertEquals(setOf("b", "c", "d"), refreshed?.selectedUris)
+        assertEquals(CleanupPlanStatus.DRAFT, refreshed?.status)
+        assertNull(refreshed?.approvedAt)
+        // 落库：行与返回值一致，createdAt 也一起刷新（否则方案页会一直提示「分析有了新结果」）
+        assertEquals(refreshed, h.repository.plans.getValue("p1"))
+        assertEquals(now, h.repository.plans.getValue("p1").createdAt)
+        // 明细确实来自当前媒体库快照
+        val memberUris = refreshed?.groups?.flatMap { group -> group.members }?.map { member -> member.uri }?.toSet()
+        assertEquals(setOf("a", "b", "c", "d"), memberUris)
+        assertEquals(1, h.organize.loadCalls)
+        assertTrue(h.backend.silentBatches.isEmpty()) // 重建草稿零写操作
+        assertTrue(h.repository.statusCalls.isEmpty()) // 不碰状态
+    }
+
+    @Test
+    fun `rebuild 让单类方案仍只含这一类`() = runTest {
+        // 整理首页点建议行进来的单类方案：重建后范围原样带过去，绝不含别的类目（big 是大文件类）
+        val scoped = draft(id = "scoped").copy(scopeCategory = CleanupCategory.APP_NOISE)
+        val h = harness(repository = InMemoryCleanupPlanRepository(scoped), items = listOf(wx("a"), big("b")))
+
+        val refreshed = h.coordinator.rebuild(scoped)
+
+        assertNotNull(refreshed)
+        assertEquals(CleanupCategory.APP_NOISE, refreshed?.scopeCategory)
+        assertEquals(listOf(CleanupCategory.APP_NOISE), refreshed?.groups?.map { group -> group.category })
+        assertEquals(setOf("a"), refreshed?.selectedUris)
+    }
+
+    @Test
+    fun `rebuild 对非草稿返回 null 且不写库`() = runTest {
+        val running = draft(id = "run", status = CleanupPlanStatus.EXECUTING, approvedAt = NOW)
+        val h = harness(repository = InMemoryCleanupPlanRepository(running), items = listOf(wx("a")))
+
+        assertNull(h.coordinator.rebuild(running))
+        assertNull(h.coordinator.rebuild(draft(id = "missing"))) // 行不存在
+
+        assertEquals(running, h.repository.plans.getValue("run")) // 整行原样
+        assertEquals(0, h.organize.loadCalls) // 不是草稿：连媒体库都不读
+        assertTrue(h.repository.statusCalls.isEmpty())
+        assertTrue(h.backend.silentBatches.isEmpty())
+    }
+
     @Test
     fun `saveSelection 只在草稿态落库`() = runTest {
         val h = harness(
@@ -692,5 +792,10 @@ class CleanupPlanCoordinatorTest {
 
         assertEquals(h.repository.plans.getValue("d"), h.coordinator.observePlan("d").first())
         assertNull(h.coordinator.observePlan("missing").first())
+    }
+
+    companion object {
+        /** rebuild 测试里「去重分析完成」相对草稿生成时刻的偏移（毫秒）。 */
+        private const val REBUILT_AT_OFFSET = 5_000L
     }
 }

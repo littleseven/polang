@@ -20,8 +20,12 @@ enum class CleanupRejectReason { NOT_FOUND, NOT_DRAFT, NOTHING_SELECTED, UNSUPPO
 /**
  * AI 清理方案的用例层：生成草稿、批准、放弃、停止、续跑。批准是唯一闸门——
  * 这里之前的任何操作都不写媒体库；执行交给 [CleanupPlanExecutor]。
+ *
+ * D5 无快照冷启动（Agent 清理 spec §15）：生成 / 复用草稿前经 [dedupHook] 把过旧的去重分析跑起来，
+ * 分析完成后 [rebuild] 把新结果并进**同一份**草稿（观察者 = `CleanupDedupRefresher`）。
  */
-class CleanupPlanCoordinator(
+// 第 10 个构造参数 = D5 的去重分析钩子（带默认值 NONE）；其余 9 个是方案页 / 对话路径共用的既有依赖，不为凑数分组
+class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
     private val plans: CleanupPlanRepository,
     private val organizeRepository: OrganizeRepository,
     private val protectionSource: CleanupProtectionSource,
@@ -31,6 +35,8 @@ class CleanupPlanCoordinator(
     private val ioDispatcher: CoroutineDispatcher,
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    /** 去重结果过旧时起后台分析的钩子；默认什么都不做（单测 / 预览）。 */
+    private val dedupHook: CleanupDedupHook = CleanupDedupHook.NONE,
 ) {
 
     fun observePlan(planId: String): Flow<CleanupPlan?> = plans.observePlan(planId)
@@ -45,6 +51,7 @@ class CleanupPlanCoordinator(
      * [category] 非 null = 只含这一类的方案（整理首页点某条清理建议行进来；批准只清理这一类）。
      * [itemsSnapshot] = 整理首页 hub 保鲜期内刚算过的媒体清单：非 null 时不再读媒体库（hub 的 observeItems 与
      * loadItems 走同一条 mergeRows 管线，方案与首页 Hero 数字同源）；null = 自己加载（对话路径等无界面调用方）。
+     * 方案始终即时出（D5）：去重结果过旧时先起后台分析，不等它——完成后由观察者原地更新这份草稿。
      */
     suspend fun prepareDraft(
         userKeptUris: Set<String> = emptySet(),
@@ -52,20 +59,12 @@ class CleanupPlanCoordinator(
         itemsSnapshot: List<OrganizeItem>? = null,
     ): CleanupPlan = withContext(ioDispatcher) {
         val started = clock()
-        val now = started
-        val base = protectionSource.snapshot()
-        val protectedAt = clock()
-        // 首页 hub 刚算过同一份清单就直接复用：省掉一次全量 mergeRows（大库 1–2 s、几十 MB 临时垃圾）
-        val items = itemsSnapshot ?: organizeRepository.loadItems()
-        val loadedAt = clock()
-        val plan = CleanupPlanBuilder.build(
-            items = items,
-            now = now,
-            protections = base.copy(userKeptUris = base.userKeptUris + userKeptUris),
-            id = newId(),
-            createdAt = now,
-            category = category,
-        )
+        // D5：去重结果缺失 / 过旧且没在跑 → 先把后台去重分析跑起来；方案本身照常即时生成，不等分析
+        dedupHook.ensureAnalysis()
+        val hookedAt = clock()
+        val now = hookedAt
+        val built = buildPlan(userKeptUris, newId(), now, category, itemsSnapshot)
+        val plan = built.plan
         val builtAt = clock()
         plans.save(plan)
         val savedAt = clock()
@@ -77,13 +76,13 @@ class CleanupPlanCoordinator(
             }
             .forEach { other -> plans.updateStatus(other.id, CleanupPlanStatus.CANCELLED) }
         // 分段耗时：真机上从点「让 AI 整理」到方案页出来要好几秒，逐段量出慢在哪一段。
-        // items= 取清单（复用快照时≈0）/ build= 分组 / save= 新草稿落库 / cancelOtherDrafts= 作废同范围旧草稿；
-        // snapshot= 清单是否来自首页 hub（false = 自己读了媒体库）
+        // hook= 起后台分析的钩子 / protections= 读保护信号 / items= 取清单（复用快照时≈0）/ build= 分组 /
+        // save= 新草稿落库 / cancelOtherDrafts= 作废同范围旧草稿；snapshot= 清单是否来自首页 hub（false = 自己读了媒体库）
         Logger.i(
             TAG,
             "plan prepared scope=${plan.scopeCategory?.name ?: "all"} groups=${plan.groups.size} " +
-                "selected=${plan.selectedUris.size} protections=${protectedAt - started}ms " +
-                "items=${loadedAt - protectedAt}ms build=${builtAt - loadedAt}ms " +
+                "selected=${plan.selectedUris.size} hook=${hookedAt - started}ms protections=${built.protectionsMs}ms " +
+                "items=${built.itemsMs}ms build=${built.buildMs}ms " +
                 "save=${savedAt - builtAt}ms cancelOtherDrafts=${clock() - savedAt}ms " +
                 "snapshot=${itemsSnapshot != null}",
         )
@@ -106,10 +105,69 @@ class CleanupPlanCoordinator(
             plan.status == CleanupPlanStatus.DRAFT && plan.scopeCategory == category
         }
         return if (draft != null && now - draft.createdAt <= DRAFT_TTL_MS) {
+            // D5：复用草稿同样先看去重结果——这份草稿可能就是在没有去重结果时生成的
+            dedupHook.ensureAnalysis()
             draft
         } else {
             prepareDraft(userKeptUris, category, itemsSnapshot)
         }
+    }
+
+    /**
+     * 用当前快照重建一份草稿（同一个 id，createdAt 取现在）：去重分析完成后把新结果并进来。
+     * 用户改过的勾选原样带过去（[CleanupPlanOps.carryOverSelection]）；范围（整份 / 单类）原样带过去，
+     * 单类方案重建后仍只含这一类。已不是草稿（或行不存在）返回 null 且不写库。
+     */
+    suspend fun rebuild(current: CleanupPlan, userKeptUris: Set<String> = emptySet()): CleanupPlan? =
+        withContext(ioDispatcher) {
+            val latest = plans.getPlan(current.id) ?: return@withContext null
+            if (latest.status != CleanupPlanStatus.DRAFT) return@withContext null
+            val now = clock()
+            val built = buildPlan(userKeptUris, latest.id, now, latest.scopeCategory, itemsSnapshot = null)
+            val fresh = CleanupPlanOps.carryOverSelection(latest, built.plan)
+            plans.save(fresh)
+            fresh
+        }
+
+    /** [buildPlan] 的产物与各段耗时（毫秒）：[prepareDraft] 的分段日志用，[rebuild] 不看。 */
+    private data class BuiltPlan(
+        val plan: CleanupPlan,
+        val protectionsMs: Long,
+        val itemsMs: Long,
+        val buildMs: Long,
+    )
+
+    /**
+     * 从保护信号 + 媒体库快照建方案（[prepareDraft] 与 [rebuild] 共用）。
+     * [itemsSnapshot] 非 null = 整理首页 hub 保鲜期内刚算过的清单，不再读媒体库；null = 自己加载。
+     */
+    private suspend fun buildPlan(
+        userKeptUris: Set<String>,
+        id: String,
+        createdAt: Long,
+        category: CleanupCategory?,
+        itemsSnapshot: List<OrganizeItem>?,
+    ): BuiltPlan {
+        val started = clock()
+        val base = protectionSource.snapshot()
+        val protectedAt = clock()
+        // 首页 hub 刚算过同一份清单就直接复用：省掉一次全量 mergeRows（大库 1–2 s、几十 MB 临时垃圾）
+        val items = itemsSnapshot ?: organizeRepository.loadItems()
+        val loadedAt = clock()
+        val plan = CleanupPlanBuilder.build(
+            items = items,
+            now = createdAt,
+            protections = base.copy(userKeptUris = base.userKeptUris + userKeptUris),
+            id = id,
+            createdAt = createdAt,
+            category = category,
+        )
+        return BuiltPlan(
+            plan = plan,
+            protectionsMs = protectedAt - started,
+            itemsMs = loadedAt - protectedAt,
+            buildMs = clock() - loadedAt,
+        )
     }
 
     /** 草稿态下改勾选；其它状态忽略。 */

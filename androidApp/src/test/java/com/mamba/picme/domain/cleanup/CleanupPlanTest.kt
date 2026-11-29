@@ -225,6 +225,55 @@ class CleanupPlanTest {
     }
 
     @Test
+    fun `更新草稿时取消的勾选保持取消、加选的保持选中、新候选按默认勾选`() {
+        // 旧方案 a/b/c 可选，默认勾 a/b；用户取消 a、加选 c
+        val old = draft("old", uris = listOf("a", "b", "c"), selected = setOf("a", "b"))
+            .let { plan -> CleanupPlanOps.toggleMember(CleanupPlanOps.toggleMember(plan, "a"), "c") }
+        assertEquals(setOf("b", "c"), old.selectedUris)
+        // 新快照：a/b/d 默认勾选，c 仍可选但不再默认勾
+        val fresh = draft("fresh", uris = listOf("a", "b", "c", "d"), selected = setOf("a", "b", "d"))
+
+        val merged = CleanupPlanOps.carryOverSelection(old, fresh)
+
+        // 取消的 a 仍不勾；加选的 c 仍勾；新出现的 d 按新默认勾上
+        assertEquals(setOf("b", "c", "d"), merged.selectedUris)
+        // 除勾选集外一律用新方案（明细 / id / 生成时间）
+        assertEquals(fresh.copy(selectedUris = setOf("b", "c", "d")), merged)
+        // 新方案里已经没有的候选带不进来（c 被删了）：结果恒 ⊆ 新方案的可勾选集
+        val withoutC = draft("fresh2", uris = listOf("a", "b", "d"), selected = setOf("a", "b", "d"))
+        assertEquals(setOf("b", "d"), CleanupPlanOps.carryOverSelection(old, withoutC).selectedUris)
+    }
+
+    @Test
+    fun `carryOverSelection 带不进新方案里不可勾选的成员`() {
+        // 用户在旧方案里加选过 c；新快照里 c 成了重复组的 keeper——删除红线：keeper / mustKeep 带不进勾选集
+        val old = draft("old", uris = listOf("a", "b", "c"), selected = setOf("a", "b"))
+            .let { plan -> CleanupPlanOps.toggleMember(plan, "c") }
+        assertEquals(setOf("a", "b", "c"), old.selectedUris)
+        val fresh = CleanupPlan(
+            id = "fresh",
+            createdAt = 1L,
+            groups = listOf(
+                CleanupPlanGroup(
+                    category = CleanupCategory.STALE_SCREENSHOT,
+                    sourceApp = null,
+                    members = listOf(
+                        CleanupPlanMember("a", 10L, 0L, keeper = false),
+                        CleanupPlanMember("c", 30L, 0L, keeper = true),
+                    ),
+                    preselectedUris = setOf("a"),
+                ),
+            ),
+            selectedUris = setOf("a"),
+        )
+
+        val merged = CleanupPlanOps.carryOverSelection(old, fresh)
+
+        // a 照旧勾着；旧方案里加选的 c 已是 keeper，带不进来
+        assertEquals(setOf("a"), merged.selectedUris)
+    }
+
+    @Test
     fun `duplicate groups are kept whole when the cap truncates`() {
         // 3 个完全重复组 × 2 成员、预算 3：只有第一组整组收录（keeper + 1 成员，余 1 放不下第二组）——
         // 第二、三组整组缺席，而不是被截成只剩 keeper 的半组（前缀截断会多出一个 1 人组、且预算恰好用完）

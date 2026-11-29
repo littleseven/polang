@@ -1890,6 +1890,7 @@
     <string name="cleanup_plan_card_row">%1$d · %2$s</string>
     <string name="cleanup_chat_prepare_failed">Impossible de générer le plan de tri. Réessayez dans un instant.</string>
     <string name="cleanup_chat_nothing_to_clean">Rien à trier — la galerie est déjà rangée.</string>
+    <string name="cleanup_chat_dedup_updated">Analyse des doublons terminée — le plan est à jour</string>
     <string name="cd_user_task_card">Carte de tâche : %1$s</string>
     <string name="user_task_status_pending">En attente</string>
     <string name="user_task_status_running">En cours</string>

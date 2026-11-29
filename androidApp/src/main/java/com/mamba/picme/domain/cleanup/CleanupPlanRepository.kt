@@ -7,7 +7,7 @@ interface CleanupPlanRepository {
     fun observePlan(planId: String): Flow<CleanupPlan?>
     suspend fun getPlan(planId: String): CleanupPlan?
     /**
-     * 保存草稿：没有行就整行插入；有行就只在行仍是 DRAFT 时改写明细（勾选集）。
+     * 保存草稿：没有行就整行插入；有行就只在行仍是 DRAFT 时改写明细（勾选集）与 createdAt（原地重建时刷新）。
      * `status` 与已执行集永不被 [save] 覆盖——执行中保存只是静默不生效（记一条 warn）。
      */
     suspend fun save(plan: CleanupPlan)

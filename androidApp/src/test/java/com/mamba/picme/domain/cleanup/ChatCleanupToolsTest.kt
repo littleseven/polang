@@ -56,10 +56,11 @@ class ChatCleanupToolsTest {
             BackfillBatchResult(attempted = 0, written = 0)
     }
 
-    /** 发布器替身：记录方案卡与通知卡（会话 id → 内容）。 */
+    /** 发布器替身：记录方案卡、通知卡与「方案已更新」卡（会话 id → 内容）。 */
     private class RecordingPublisher : CleanupPlanCardPublisher {
         val cards = mutableListOf<Pair<String, String>>()
         val notices = mutableListOf<Pair<String, CleanupPlanNotice>>()
+        val updated = mutableListOf<Pair<String, String>>()
 
         override suspend fun publishPlanCard(sessionId: String, planId: String) {
             cards += sessionId to planId
@@ -67,6 +68,10 @@ class ChatCleanupToolsTest {
 
         override suspend fun publishNotice(sessionId: String, notice: CleanupPlanNotice) {
             notices += sessionId to notice
+        }
+
+        override suspend fun publishUpdated(sessionId: String, planId: String) {
+            updated += sessionId to planId
         }
     }
 

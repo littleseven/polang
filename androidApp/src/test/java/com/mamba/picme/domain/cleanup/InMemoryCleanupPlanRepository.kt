@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.map
 
 /**
  * 内存方案表（协调器 / 方案页 ViewModel 测试共用）：照 Room 语义——
- * [save] 只改 DRAFT 的明细、[approve] 只批准草稿并盖批准凭据、终态带完成时间、非终态清空 completedAt、
+ * [save] 只改 DRAFT 的明细与 createdAt、[approve] 只批准草稿并盖批准凭据、终态带完成时间、非终态清空 completedAt、
  * 批准凭据随进出草稿作废（同 DAO updateStatus 的 CASE，见 [transition]）、[discardDraft] 只对草稿生效、
  * [appendExecuted] 去重追加。
  */
@@ -48,6 +48,8 @@ internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : Clea
                 groups = plan.groups,
                 selectedUris = plan.selectedUris,
                 protectedCount = plan.protectedCount,
+                // 同 DAO updateDraftPayload：原地重建草稿（D5）时 createdAt 一并写回
+                createdAt = plan.createdAt,
             )
             // 非草稿：仓库记 warn 后静默不改
             else -> current
