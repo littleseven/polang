@@ -390,6 +390,25 @@ class ChatListFlattenerTest {
         assertTrue(items.single().part is MessagePart.CleanupReport)
     }
 
+    @Test
+    fun `cleanup plan part flattens to its own content type`() {
+        // AI 清理方案摘要卡（Agent 清理 M2 对话路径 C1）：data part 独立桶 TYPE_CLEANUP_PLAN
+        //（与战报卡 TYPE_CLEANUP_REPORT 分桶——两张卡渲染不同）；key 沿 messageId:partId 锚
+        val message = ChatMessage(
+            id = "c1",
+            type = ChatMessageType.TEXT,
+            content = "",
+            role = ModelInputRole.ASSISTANT,
+            parts = listOf(MessagePart.CleanupPlan(partId = "p0", planId = "plan-1")),
+        )
+        val items = flattenChatItems(listOf(message))
+        assertEquals(1, items.size)
+        assertEquals(ChatListItem.TYPE_CLEANUP_PLAN, items.single().contentType)
+        assertEquals("c1:p0", items.single().key)
+        assertTrue(items.single().isLastPartOfMessage)
+        assertTrue(items.single().part is MessagePart.CleanupPlan)
+    }
+
     // ── browser 直播卡双显跳过（Task 13；browser 的 OUTPUT_ERROR 落库，终态都跳）──
 
     private fun streamingBrowser(state: ToolPartState, sessionId: String = "s-1") = ChatMessage(

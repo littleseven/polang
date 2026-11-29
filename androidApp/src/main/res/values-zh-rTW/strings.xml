@@ -1919,6 +1919,9 @@
     <string name="cleanup_plan_action_failed">操作失敗，請重試</string>
     <string name="cleanup_report_title">AI 清理完成</string>
     <string name="cleanup_report_open_plan">查看方案</string>
+    <string name="cleanup_plan_card_row">%1$d · %2$s</string>
+    <string name="cleanup_chat_prepare_failed">清理方案產生失敗，請稍後再試</string>
+    <string name="cleanup_chat_nothing_to_clean">沒有找到可清理的內容，相簿已經很乾淨了</string>
     <string name="cd_user_task_card">%1$s任務卡</string>
     <string name="user_task_status_pending">等待中</string>
     <string name="user_task_status_running">進行中</string>

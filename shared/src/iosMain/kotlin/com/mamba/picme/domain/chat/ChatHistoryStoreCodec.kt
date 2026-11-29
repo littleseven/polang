@@ -203,6 +203,9 @@ object ChatHistoryStoreCodec {
         // AI 清理回联战报（data part，2026-11-29 仅 Android 落地）：iOS 渲染未跟随，判型防御性落文本
         //（与 BrowserLive 同口径）；拍平 item（TYPE_CLEANUP_REPORT）在 ChatView 走默认空分支
         is MessagePart.CleanupReport -> ChatMessageType.TEXT
+        // AI 清理方案摘要卡（data part，对话路径 C1，仅 Android 落地）：同战报卡口径，判型防御性落文本；
+        // 拍平 item（TYPE_CLEANUP_PLAN）在 ChatView 走默认空分支
+        is MessagePart.CleanupPlan -> ChatMessageType.TEXT
         // 值域终态三新 part（reasoning/source，2026-11-08）：均不主导消息 kind（reasoning
         // 折叠块 / source chips 由拍平 item 渲染），判型防御性落文本；iOS 渲染对等随后续
         // 任务落地（此间管线未产此类 part，分支不可达）

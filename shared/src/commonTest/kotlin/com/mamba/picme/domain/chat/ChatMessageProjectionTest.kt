@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
  * [projectChatRow] 全值域投影规则测试（D1a parts-first 终态立法，spec
  * 《chat-value-domain-ideal》§4.1 裁决 (a)：partsJson 权威，标量列为派生投影）。
  *
- * 核心不变式：**type 与线格式鉴别值零漂移**——对全部 14 值 part，投影 type 必须等于
+ * 核心不变式：**type 与线格式鉴别值零漂移**——对全部 15 值 part，投影 type 必须等于
  * codec 编码出的 `type` 鉴别字段（钉住 when 字面量与 @SerialName 的同步）。
  * （标量→parts 反向物化已收编 androidApp 备份粗映射 `BackupChatRestoreMapper`，
  * 其行为由 androidApp `BackupChatRestoreTest` 覆盖，不在 commonTest 侧钉。）
@@ -41,6 +41,7 @@ class ChatMessageProjectionTest {
             MessagePart.SourceUrl("p0", "s1", "https://a.com") to ModelInputRole.ASSISTANT,
             MessagePart.SourceDocument("p0", "s1", "text/html", "文档") to ModelInputRole.ASSISTANT,
             MessagePart.CleanupReport("p0", "plan-1", 10L, 2, 3, completedAt = 1L) to ModelInputRole.ASSISTANT,
+            MessagePart.CleanupPlan("p0", "plan-1") to ModelInputRole.ASSISTANT,
             MessagePart.Tombstone("p0", "data_future_x") to ModelInputRole.ASSISTANT,
         )
         samples.forEach { (part, role) ->
@@ -166,6 +167,18 @@ class ChatMessageProjectionTest {
             projectChatRow(listOf(part), ModelInputRole.ASSISTANT),
         )
         assertEquals("data_cleanup_report", CleanupReportPartType)
+    }
+
+    @Test
+    fun `cleanup plan row projects its discriminator with empty content and no metadata`() {
+        // AI 清理方案摘要卡（Agent 清理 M2 对话路径 C1）：同战报卡口径——type = 鉴别值，planId / notice
+        // 全在 partsJson，标量 content 留空、metadata 不派生
+        val part = MessagePart.CleanupPlan("p0", "plan-1")
+        assertEquals(
+            ChatRowProjection(CleanupPlanPartType, "", null),
+            projectChatRow(listOf(part), ModelInputRole.ASSISTANT),
+        )
+        assertEquals("data_cleanup_plan", CleanupPlanPartType)
     }
 
     // ── content / metadata 各卡类形态 ───────────────────────────

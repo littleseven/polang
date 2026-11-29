@@ -1883,6 +1883,9 @@
     <string name="cleanup_plan_action_failed">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="cleanup_report_title">Limpieza con IA terminada</string>
     <string name="cleanup_report_open_plan">Ver el plan</string>
+    <string name="cleanup_plan_card_row">%1$d · %2$s</string>
+    <string name="cleanup_chat_prepare_failed">No se pudo generar el plan de limpieza. Inténtalo de nuevo en un momento.</string>
+    <string name="cleanup_chat_nothing_to_clean">No hay nada que limpiar: la galería ya está ordenada.</string>
     <string name="cd_user_task_card">Tarjeta de tarea: %1$s</string>
     <string name="user_task_status_pending">Pendiente</string>
     <string name="user_task_status_running">En curso</string>

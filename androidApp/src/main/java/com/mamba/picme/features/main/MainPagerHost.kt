@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.navOptions
 import com.mamba.picme.agent.core.runtime.state.SceneManager
+import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.features.chat.ChatScreen
@@ -36,6 +37,8 @@ import com.mamba.picme.features.person.PersonViewModel
 import com.mamba.picme.features.settings.SettingsViewModel
 import com.mamba.picme.navigation.Screen
 import com.mamba.picme.service.tag.TagGenerationService
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /** 主页面 Pager 页索引（线性，无循环回绕） */
 const val MAIN_PAGE_GALLERY = 0
@@ -106,6 +109,8 @@ fun MainPagerHost(
     /** 整理首页 Hero 主按钮「让 AI 整理」与「方案详情 ›」出口（MainActivity 打开 cleanup_plan 路由）。 */
     onStartAiCleanup: () -> Unit = {},
     onOpenPlan: () -> Unit = {},
+    /** AI 清理方案卡的数据源（透传 ChatScreen；Agent 清理 M2 对话路径）：planId → 方案实时流。 */
+    cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) },
 ) {
     var gallerySwipeEnabled by remember { mutableStateOf(true) }
     var chatSwipeEnabled by remember { mutableStateOf(true) }
@@ -271,7 +276,8 @@ fun MainPagerHost(
                 // AI 清理回联战报卡「查看方案」（Agent 清理 M2）：进方案详情页，同整理首页入口的路由与选项
                 onOpenCleanupPlan = { planId ->
                     navController.navigate(Screen.CleanupPlan.createRoute(planId), navOptions { launchSingleTop = true })
-                }
+                },
+                cleanupPlanFlow = cleanupPlanFlow
             )
 
             MAIN_PAGE_PEOPLE -> PersonScreen(

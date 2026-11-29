@@ -469,6 +469,10 @@ class MainActivity : ComponentActivity() {
                                     aiCleanupOpening = cleanupPlanOpening,
                                     onStartAiCleanup = openCleanupPlan,
                                     onOpenPlan = openCleanupPlan,
+                                    // AI 清理方案摘要卡（Agent 清理 M2 对话路径）：按 planId 实时读方案，卡片随勾选 / 状态同步
+                                    cleanupPlanFlow = { planId ->
+                                        app.container.cleanupPlanCoordinator.observePlan(planId)
+                                    },
                                 )
                             }
                             // 相机：2026-08-26 起为 NavHost 全屏路由（原 Pager 页 0 席位由相册整理接替），

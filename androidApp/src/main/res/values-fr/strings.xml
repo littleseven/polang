@@ -1883,6 +1883,9 @@
     <string name="cleanup_plan_action_failed">Une erreur est survenue. Réessayez.</string>
     <string name="cleanup_report_title">Tri par IA terminé</string>
     <string name="cleanup_report_open_plan">Voir le plan</string>
+    <string name="cleanup_plan_card_row">%1$d · %2$s</string>
+    <string name="cleanup_chat_prepare_failed">Impossible de générer le plan de tri. Réessayez dans un instant.</string>
+    <string name="cleanup_chat_nothing_to_clean">Rien à trier — la galerie est déjà rangée.</string>
     <string name="cd_user_task_card">Carte de tâche : %1$s</string>
     <string name="user_task_status_pending">En attente</string>
     <string name="user_task_status_running">En cours</string>

@@ -181,6 +181,18 @@ class MessagePartsCodecTest {
     }
 
     @Test
+    fun `cleanup plan part round trips with plan id and notice`() {
+        // AI 清理方案摘要卡（Agent 清理 spec §10，对话路径 C1）：part 只存 planId（数字由卡片实时读方案）；
+        // notice 非空 = 后台慢路径的结局通知卡，此时 planId 为空串。归类 DATA、不回灌 LLM
+        val parts = listOf(
+            MessagePart.CleanupPlan(partId = "p0", planId = "plan-1"),
+            MessagePart.CleanupPlan(partId = "p0", planId = "", notice = CleanupPlanNotice.FAILED),
+        )
+        assertEquals(parts, decode(encode(parts)))
+        assertEquals(PartCategory.DATA, parts.first().category)
+    }
+
+    @Test
     fun `browser live part round-trips`() {
         val parts = listOf(
             MessagePart.BrowserLive(
@@ -362,7 +374,7 @@ class MessagePartsCodecTest {
     }
 
     @Test
-    fun `sealed descriptor locks the 14-value terminal taxonomy`() {
+    fun `sealed descriptor locks the 15-value terminal taxonomy`() {
         // kotlinx.serialization 1.10.0 起 sealed 描述符为 {type, value} 两元素包装，
         // 子类描述符收纳在 "value"（CONTEXTUAL kotlinx.serialization.Sealed<...>）内层——
         // 外层 elementsCount 恒为 2，须下沉一层枚举子类 @SerialName。
@@ -370,8 +382,9 @@ class MessagePartsCodecTest {
         // `unsupported` 随转正改名 `tombstone`；`data_ui_openui` 改名 `data_genui_program`
         //（命名规约第 2 条「禁嵌实现技术名」首次执行）。
         // 13→14（2026-11-29 Agent 清理 M2 Task 10）：+`data_cleanup_report`（AI 清理回联战报卡，data 类）。
+        // 14→15（2026-11-29 Agent 清理 M2 对话路径 C1）：+`data_cleanup_plan`（AI 清理方案摘要卡，data 类）。
         val sealed = MessagePart.serializer().descriptor.getElementDescriptor(1)
-        assertEquals(14, sealed.elementsCount)
+        assertEquals(15, sealed.elementsCount)
         val serialNames = (0 until sealed.elementsCount)
             .map { sealed.getElementDescriptor(it).serialName }
             .toSet()
@@ -380,7 +393,7 @@ class MessagePartsCodecTest {
                 "text", "image",
                 "reasoning",
                 "tool_chart", "tool_html", "tool_task", "tool_image_edit", "tool_browser",
-                "data_optimize_candidates", "data_genui_program", "data_cleanup_report",
+                "data_optimize_candidates", "data_genui_program", "data_cleanup_report", "data_cleanup_plan",
                 "source_url", "source_document",
                 // 兜底鉴别值（读时投影，永不出现于生产写路径；归类 DATA 但不携前缀——
                 // 同旧 `unsupported` 先例的约定外保留值）
@@ -426,6 +439,7 @@ class MessagePartsCodecTest {
             MessagePart.SourceUrl("p0", sourceId = "src-1", url = "https://example.com"),
             MessagePart.SourceDocument("p0", sourceId = "doc-1", mediaType = "application/pdf", title = "报告"),
             MessagePart.CleanupReport("p0", "plan-1", 10L, 2, 3, completedAt = 1L),
+            MessagePart.CleanupPlan("p0", "plan-1"),
         )
         parts.forEach { part ->
             val json = MessagePartsCodec.encode(listOf(part))

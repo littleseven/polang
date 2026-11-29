@@ -141,12 +141,14 @@ import com.mamba.picme.data.preferences.DataStoreMemoryHiddenStore
 import com.mamba.picme.data.preferences.DataStoreSwipeKeepHistoryStore
 import com.mamba.picme.domain.memories.MemoryHiddenStore
 import com.mamba.picme.domain.swipe.SwipeKeepHistoryStore
+import com.mamba.picme.domain.cleanup.CleanupPlanCardPublisher
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
 import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
 import com.mamba.picme.domain.cleanup.CleanupPlanRepository
 import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.cleanup.CleanupReportPublisher
 import com.mamba.picme.domain.cleanup.publishIfCompleted
+import com.mamba.picme.data.local.cleanup.ChatCleanupPlanCardPublisher
 import com.mamba.picme.data.local.cleanup.ChatCleanupReportPublisher
 import com.mamba.picme.data.local.cleanup.DataCleanupProtectionSource
 import com.mamba.picme.data.local.cleanup.RoomCleanupPlanRepository
@@ -509,6 +511,8 @@ interface AppContainer {
     val cleanupPlanCoordinator: CleanupPlanCoordinator
     /** 方案执行完成后的回联口（实现 = 向当前聊天会话插战报卡，Agent 清理 M2 Task 10）。 */
     val cleanupReportPublisher: CleanupReportPublisher
+    /** 对话路径「插卡」口（Agent 清理 M2 对话路径 C1）：方案摘要卡 / 通知卡写进发起请求的会话。 */
+    val cleanupPlanCardPublisher: CleanupPlanCardPublisher
 
     /** 后台预分析调度器（Agent 清理 M1）：hub「立即分析」手动入口接缝；与 Receiver/闲时闹钟链共享同实例。 */
     val preAnalysisScheduler: PreAnalysisScheduler
@@ -1302,6 +1306,13 @@ class AppContainerImpl(
             chatMessageDao = database.chatMessageDao(),
             chatSessionDao = database.chatSessionDao(),
             settingsRepository = userPreferencesRepository,
+        )
+    }
+
+    override val cleanupPlanCardPublisher: CleanupPlanCardPublisher by lazy {
+        ChatCleanupPlanCardPublisher(
+            chatMessageDao = database.chatMessageDao(),
+            chatSessionDao = database.chatSessionDao(),
         )
     }
 

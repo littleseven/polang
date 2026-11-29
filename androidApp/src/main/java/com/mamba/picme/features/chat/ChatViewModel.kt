@@ -3805,6 +3805,9 @@ class ChatViewModel(
                 // AI 清理回联战报（data part，2026-11-29；ChatMessageType 不加值）：整消息判型落文本，
                 // 实际渲染走拍平 item（TYPE_CLEANUP_REPORT 原生战报卡）
                 is MessagePart.CleanupReport -> ChatMessageType.TEXT
+                // AI 清理方案摘要卡（data part，2026-11-29 对话路径 C1；ChatMessageType 不加值）：整消息判型落文本，
+                // 实际渲染走拍平 item（TYPE_CLEANUP_PLAN 原生方案卡）
+                is MessagePart.CleanupPlan -> ChatMessageType.TEXT
                 null -> ChatMessageType.TEXT
             },
             role = role,

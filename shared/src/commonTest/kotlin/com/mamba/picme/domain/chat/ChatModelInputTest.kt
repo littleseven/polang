@@ -309,6 +309,29 @@ class ChatModelInputTest {
     }
 
     @Test
+    fun `cleanup plan data part never enters the model context`() {
+        // AI 清理方案摘要卡（Agent 清理 M2 对话路径 C1）：端侧插入的 data part，planId / notice
+        // 不入上下文——与战报卡 / OptimizeCandidates / OpenUiCard / Tombstone 同口径（spec §6）
+        val planCard = ChatMessage(
+            id = "m-cleanup-plan",
+            type = ChatMessageType.TEXT,
+            content = "",
+            role = ModelInputRole.ASSISTANT,
+            parts = listOf(MessagePart.CleanupPlan(partId = "p0", planId = "plan-1")),
+        )
+        assertEquals(emptyList(), planCard.toModelInput())
+
+        val noticeCard = ChatMessage(
+            id = "m-cleanup-notice",
+            type = ChatMessageType.TEXT,
+            content = "",
+            role = ModelInputRole.ASSISTANT,
+            parts = listOf(MessagePart.CleanupPlan(partId = "p0", planId = "", notice = CleanupPlanNotice.FAILED)),
+        )
+        assertEquals(emptyList(), noticeCard.toModelInput())
+    }
+
+    @Test
     fun `reasoning part is stripped from model context`() {
         // 值域终态（2026-11-08）：思考链回灌剥离——对齐 Vercel convertToModelMessages
         // 丢弃规则（spec §3/§6），reasoning 永不回灌 LLM

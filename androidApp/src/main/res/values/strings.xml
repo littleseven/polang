@@ -1932,6 +1932,9 @@
     <string name="cleanup_plan_action_failed">Something went wrong. Please try again.</string>
     <string name="cleanup_report_title">AI cleanup finished</string>
     <string name="cleanup_report_open_plan">View plan</string>
+    <string name="cleanup_plan_card_row">%1$d · %2$s</string>
+    <string name="cleanup_chat_prepare_failed">Couldn’t build the cleanup plan. Please try again in a moment.</string>
+    <string name="cleanup_chat_nothing_to_clean">Nothing to clean up — your gallery is already tidy.</string>
     <string name="cd_user_task_card">%1$s task card</string>
     <string name="user_task_status_pending">Pending</string>
     <string name="user_task_status_running">Running</string>
