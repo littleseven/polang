@@ -11,7 +11,7 @@
 **范围边界（本计划只做页面路径）**
 
 - 做：方案协议与落库、保护信号、首页主按钮与「方案详情」入口、方案详情审批页、`CLEANUP_EXECUTE` 任务、回联战报卡（聊天）、文档与 Ardot 帧。
-- 不做（另出计划）：对话路径（意图路由 `CLEANUP_PHOTOS`、三 capability、云端设备工具、方案摘要卡）；iOS 实现（只做让 iOS 仍可编译的最小改动，其余走 `/ios-follow`）；Android 11 以下的删除执行（首页不显示入口，沿用现状）。
+- 不做（另出计划）：对话路径（意图路由 `CLEANUP_PHOTOS`、三 capability、方案摘要卡）——见同分支的《[2026-11-29-cleanup-chat-path](2026-11-29-cleanup-chat-path.md)》（Task C1–C3）；云端 Agent 会话的清理设备工具（云端会话至今只读，首个写工具入云端属 ADR-018 决策 1a 层面的产品决定）；iOS 实现（只做让 iOS 仍可编译的最小改动，其余走 `/ios-follow`）；Android 11 以下的删除执行（首页不显示入口，沿用现状）。
 
 **工作区**：worktree `.worktrees/organize-home-v3`，分支 `feat/cleanup-plan-m2`。所有命令在 worktree 根执行；去 `/tmp` 的调用放进子 shell `( cd /tmp/x && … )`。
 
@@ -2090,6 +2090,8 @@ private val now = 1L
 @Test fun `执行中映射为进度栏且等待确认时进度为不定`()
 @Test fun `完成后给出分享栏并带上失败数`()
 @Test fun `被停止且还有剩余时可续跑，已完成不可续跑`()
+@Test fun `被放弃的草稿不显示续跑并给出中性的结束栏`()
+@Test fun `已批准但没启动的方案可续跑`()
 @Test fun `执行中但执行器没在跑视为被中断可续跑`()
 ```
 
@@ -2100,7 +2102,13 @@ sealed interface CleanupPlanBottomBar {
     data class Approve(val selectedCount: Int, val reclaimBytes: Long, val enabled: Boolean) : CleanupPlanBottomBar
     data class Running(val progressText: String?, val indeterminate: Boolean) : CleanupPlanBottomBar
     data class Done(val freedBytes: Long, val trashedCount: Int, val failedCount: Int) : CleanupPlanBottomBar
-    data class Stopped(val trashedCount: Int, val interrupted: Boolean, val canRetry: Boolean) : CleanupPlanBottomBar
+    data class Stopped(
+        val trashedCount: Int,
+        val interrupted: Boolean,
+        val canRetry: Boolean,
+        /** 被放弃的草稿（从未批准）：什么都没跑过，只给中性的「方案已结束」+ 完成。 */
+        val discarded: Boolean = false,
+    ) : CleanupPlanBottomBar
 }
 
 data class CleanupPlanUiState(
@@ -2128,7 +2136,10 @@ object CleanupPlanUiMapper {
     ): CleanupPlanUiState {
         val running = plan.status == CleanupPlanStatus.EXECUTING && task?.status == UserTaskStatus.RUNNING
         val interrupted = plan.status == CleanupPlanStatus.EXECUTING && !running
-        val canRetry = (interrupted || plan.status == CleanupPlanStatus.CANCELLED) &&
+        // 续跑只认批准凭据：被放弃的草稿也是 CANCELLED，但没人批准过它，永不显示「继续清理」
+        val stopped = plan.status == CleanupPlanStatus.CANCELLED
+        val canRetry = (interrupted || stopped) &&
+            CleanupPlanOps.isResumable(plan) &&
             CleanupPlanOps.remainingUris(plan).isNotEmpty()
         val bottomBar = when {
             plan.status == CleanupPlanStatus.DRAFT -> CleanupPlanBottomBar.Approve(
@@ -2149,6 +2160,7 @@ object CleanupPlanUiMapper {
                 trashedCount = plan.executedUris.size,
                 interrupted = interrupted,
                 canRetry = canRetry,
+                discarded = stopped && !CleanupPlanOps.isResumable(plan),
             )
         }
         return CleanupPlanUiState(
@@ -2163,7 +2175,7 @@ object CleanupPlanUiMapper {
 }
 ```
 
-测试里 `map(plan, task = null, silentAvailable = …, supported = …)`；`task` 用 `UserTask(...)` 直接构造（照 `OrganizeHubProjectionsTest.task(...)` 帮助函数）。「带失败数」用例给 `partialFailures = 1`（界面层从任务的 `errorDetail` 解析，见 Step 4）。
+测试里 `map(plan, task = null, silentAvailable = …, supported = …)`；手搭 `APPROVED` / `EXECUTING` / `CANCELLED` 方案时记得给 `approvedAt`（修复轮 R6 的批准凭据，续跑只认它）；`task` 用 `UserTask(...)` 直接构造（照 `OrganizeHubProjectionsTest.task(...)` 帮助函数）。「带失败数」用例给 `partialFailures = 1`（界面层从任务的 `errorDetail` 解析，见 Step 4）。
 
 - [ ] **Step 2: 确认失败** → **Step 3: 实现 `CleanupPlanUiMapper.kt`**（纯函数；`progress == null || progress.planId != plan.id` 表示执行器没在跑本方案）
 
@@ -2251,6 +2263,8 @@ fun CleanupPlanRoute(
 
 执行中的进度数据直接来自 `task`（`UserTask.progress` / `progressText`，任务中心同一条），不要在界面另订阅执行器。`CleanupPlanMessages` / `partialFailureCount` / `CleanupPlanRoute` 放 `CleanupPlanScreen.kt`；`CleanupPlanScreen` / `CleanupPlanSummaryCard` / `CleanupPlanTopBar` 同文件；分组头与缩略图在 `CleanupPlanGroups.kt`；底栏四个形态在 `CleanupPlanBottomBar.kt`。
 
+方案行不存在（`viewModel.plan` 发射 `null`）时不要无限转圈：只有「首个发射之前」显示加载圈；发射 `null` 之后显示居中的次级文字 `cleanup_plan_not_found`，顶栏返回键照常可用。`StateFlow<CleanupPlan?>` 的初值就是 `null`，所以「是否已发射」要显式记（例如 ViewModel 暴露 `val loaded: StateFlow<Boolean>` = `plan.map { true }`，初值 false）。「批准清理」防双击：首次点击后本地记 `approveRequested`，忽略后续点击并禁用按钮（第二次 `approve()` 会被协调器以 NOT_DRAFT 拒绝，弹出的提示会盖在正在执行的清理上）。
+
 `Screen.kt` 追加：
 
 ```kotlin
@@ -2275,11 +2289,11 @@ fun CleanupPlanRoute(
             }
 ```
 
-系统确认宿主（`SilentTrashGuidanceDialog` 挂载处 `MainActivity.kt:221` 旁）：
+系统确认宿主（`SilentTrashGuidanceDialog` 挂载处 `MainActivity.kt:221` 旁）——用只负责拉起弹窗的 `TrashConsentLauncher`（R5 修复新增，`features/gallery/components/TrashConsentLauncher.kt`），**不要用 `TrashAuthEffects`**：后者会抢着消费 `errorEvent`，可能让后台执行器永远等不到系统确认的结局：
 
 ```kotlin
-            // AI 清理的系统回收站确认（Agent 清理 M2）：tag = null 表示该控制器的任何请求都由这里拉起
-            TrashAuthEffects(controller = app.container.cleanupConsentController)
+            // AI 清理的系统回收站确认（Agent 清理 M2）：只负责拉起弹窗，结局由后台执行器消费并结算
+            TrashConsentLauncher(controller = app.container.cleanupConsentController)
 ```
 
 `DedupHubHero.kt`：`private fun suggestionTitleRes` → `internal fun cleanupCategoryLabelRes(kind: CleanupSuggestionKind): Int`（改名并 internal，文件内调用点同步）。
@@ -2430,6 +2444,10 @@ private fun OrganizeHubAiButton(onClick: () -> Unit) {
 
 `MainPagerHost(... aiCleanupEnabled = aiCleanupEnabled, onStartAiCleanup = openCleanupPlan, onOpenPlan = openCleanupPlan …)`。
 
+点击反馈（`openPlan()` 要读全量媒体行，大库 1–3 s，不能让按钮看起来没反应）：`MainActivity` 用 `var cleanupPlanOpening by remember { mutableStateOf(false) }` 在点击处理器里**同步**置 true，再 `lifecycleScope.launch`，`finally` 里复位；同三层透传 `aiCleanupOpening: Boolean = false`。`OrganizeHubAiButton` 在 opening 时显示 16 dp 的 `CircularProgressIndicator`（`onPrimary` 色）并忽略点击，「方案详情 ›」同样忽略；`openPlan()` 抛异常时记 `Logger.e`（tag `PoLang:CleanupPlan`）并用 Snackbar 提示 `org_ai_cleanup_failed`（附录 A），不让异常漏进 `lifecycleScope`。
+
+去重保留项镜像（保护信号，给拿不到 `DedupViewModel` 的无界面调用方——对话路径的 `prepare_cleanup_plan`）：`AppContainer` 加 `val dedupUserKeptUris: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet())`（KDoc：去重结果里用户改过的保留项的进程内镜像；去重结果本身不落库，随进程消失）；`DedupViewModel` 加构造参数 `userKeptUrisSink: (Set<String>) -> Unit = {}`，`init` 里 `_uiState.map { state -> state.userKeptUris() }.distinctUntilChanged().onEach { kept -> userKeptUrisSink(kept) }.launchIn(scope)`（推导抽成一个私有函数，与 `currentUserKeptUris()` 共用）；`createDedupViewModelFactory` 传 `userKeptUrisSink = { kept -> dedupUserKeptUris.value = kept }`。`DedupViewModelTest` 补：`去重结果里的用户保留项变化时推给 sink`。
+
 开发者开关（照 `cloudAgentEnabled` 的三处先例）：`SettingsViewModel` 加 `val organizeAiCleanupEnabled: StateFlow<Boolean>`（`stateIn(viewModelScope, WhileSubscribed(5000), true)`）与 `fun setOrganizeAiCleanupEnabled(enabled: Boolean)`；`SettingsScreen` 在云端 Agent 开关那一行后面加一个 `DebugOptionRow`（图标复用整理页图标，`iconBlockColor = AppColors.vibrantGreen`——以 `AppColors` 里实际存在的成员名为准）。
 
 - [ ] **Step 4: 跑测试**：`--tests "com.mamba.picme.features.gallery.dedup.*"`、`--tests "com.mamba.picme.features.settings.*"`；编译；detekt 条数不增。
@@ -2565,7 +2583,7 @@ Android 渲染：`CleanupReportPartBlock.kt`（`features/chat/components/`，照
                                 }
 ```
 
-`MainActivity` 里 `ChatScreen(...)` 的调用处传 `onOpenCleanupPlan = { planId -> navController.navigate(Screen.CleanupPlan.createRoute(planId), navOptions { launchSingleTop = true }) }`。`SourceChipsRow.kt:51,57` 若有按 part 类型的穷尽分支，按「DATA 类非来源 part」处理。
+`ChatScreen(...)` 的调用处在 `features/main/MainPagerHost.kt`（`MAIN_PAGE_CHAT -> ChatScreen(…)`，不是 MainActivity；那里有 `navController`）：直接在该调用处传 `onOpenCleanupPlan = { planId -> navController.navigate(Screen.CleanupPlan.createRoute(planId), navOptions { launchSingleTop = true }) }`，不需要再往 MainActivity / MainPagerHost 加参数。新增 `MessagePart` 子类型会打破全部穷尽 `when`：除上面两处 shared 站点外，还有 `ChatViewModel.toUiModel()`（`features/chat/ChatViewModel.kt`，映射到 `ChatMessageType.TEXT`，与其它 DATA part 同例）以及编译器报出的其它站点；`MessagePartsCodecTest` 的分类法锁（`sealed descriptor locks the 13-value terminal taxonomy`）改成 14 并加入 `data_cleanup_report`。`SourceChipsRow.kt:51,57` 若有按 part 类型的穷尽分支，按「DATA 类非来源 part」处理。
 
 - [ ] **Step 4: 跑测试**：`./gradlew :shared:jvmTest --console=plain`；`--tests "com.mamba.picme.data.local.cleanup.*"`、`--tests "com.mamba.picme.features.chat.*"`；编译。
 - [ ] **Step 5: 提交** `feat(chat): AI 清理回联战报卡 data_cleanup_report`
@@ -2577,14 +2595,15 @@ Android 渲染：`CleanupReportPartBlock.kt`（`features/chat/components/`，照
 **Files（全部改）:**
 - `docs/08-UI-SPECS/screens/organize.yaml`：§2 hub 的 `ai_cleanup_button` 从「M2 接线后才渲染」改为实际规格（文案键、显示条件 `开关开 && totalBytes > 0 && API 30+`、点击 = `openPlan`）；`suggestions.header` 加 `action`「方案详情 ›」；`row` 点击去向加「AI 清理入口开启时一律进方案详情页」；`recent` 的 kinds 加 `CLEANUP_EXECUTE`（副文「释放 X」）；**新增一节 `cleanup_plan_page`**（路由、结构、五态：DRAFT / EXECUTING / WAITING_CONSENT / COMPLETED / STOPPED，token 与操作）；parity 台账行。
 - `androidApp/src/main/java/com/mamba/picme/features/gallery/AGENTS.md` §2.4：新增「AI 清理闭环（M2 页面路径）」小节——文件清单、数据流（`CleanupCandidateGrouper` → `CleanupPlanBuilder` → Room → `CleanupPlanExecutor` → `TrashBackend`/`TrashSessionController` → `CLEANUP_EXECUTE` → 战报卡）、保护信号三条、执行两形态、红线（批准前零写、keeper 永不入选、已回收不回滚）。
-- `androidApp/AGENTS.md`：路由表加 `CleanupPlan`；任务节加 `CLEANUP_EXECUTE` 与 `CleanupExecuteTaskAdapter`；Room 版本 29 → 30（`cleanup_plan` 表）；把 M2 相关的「规划中 / 待接线」表述改成已落地（页面路径），对话路径仍标未做。
-- `shared/AGENTS.md`：`UserTaskKind` / `UserTaskDestination` 值列表与 `actionsFor(kind, status)` 一句；`MessagePart` 子类型表加 `data_cleanup_report`。
+- `androidApp/AGENTS.md`：路由表加 `CleanupPlan`；任务节加 `CLEANUP_EXECUTE` 与 `CleanupExecuteTaskAdapter`；Room 版本 29 → 30（`cleanup_plan` 表，含 `approvedAt` 批准凭据列）；把 M2 相关的「规划中 / 待接线」表述改成已落地（页面路径 + 对话路径）。
+- `shared/AGENTS.md`：`UserTaskKind` / `UserTaskDestination` 值列表与 `actionsFor(kind, status)` 一句；`MessagePart` 子类型表加 `data_cleanup_report`、`data_cleanup_plan`；`intent/` 行「11 意图闭集」改 12（加 `CLEANUP_PHOTOS`）；`inference/remote/tool` 行记三个清理 `@Tool` 与 `CLEANUP_DISPATCH_TIMEOUT_MS`。
+- 对话路径文档（与《2026-11-29-cleanup-chat-path》同批）：`docs/04-AGENT-CAPABILITIES/CAPABILITY_REGISTRY.md`（§1 总表与 §1.1 CHAT 行加 `ChatCleanupCapability`，新增一节：三条命令、构造注入、`ChatCleanupTools` 执行面、批准红线）；`docs/04-AGENT-CAPABILITIES/COMMAND_REFERENCE.md` 加 `prepare_cleanup_plan` / `execute_cleanup_plan` / `get_storage_story`；`docs/02-ARCHITECTURE/ADR/ADR-015-intent-routing-contract.md`（L25、L33「11 意图闭集」→ 12，加一句 `CLEANUP_PHOTOS`）；`docs/03-TECHNICAL-SPECS/CHAT_CARD_CATALOG.md` §2 总表与 §4.x 加「AI 清理方案摘要卡（data_cleanup_plan）」。
 - `PRODUCT.md` §6.6：任务线表格里「用户任务 M2 收编」行改成已落地 `DEDUP_SCAN` + `CLEANUP_EXECUTE`（2026-11-29）；§2.1 能力表整理中心一句补「AI 整理：方案 → 审批 → 执行 → 回联（页面路径）」。
-- `docs/01-PRODUCT/FEATURES.md`：整理中心一节加「AI 清理」用户流程一段。
+- `docs/01-PRODUCT/FEATURES.md`：整理中心一节加「AI 清理」用户流程一段（两个入口：整理首页主按钮 / 对助手说一句话；批准只发生在方案页）。
 - `docs/08-UI-SPECS/screens/task-center.yaml`：kind → 图标 / 标题映射加 `CLEANUP_EXECUTE`。
 - `docs/03-TECHNICAL-SPECS/CHAT_CARD_CATALOG.md`：§2 汇总表加一行 + §4.x 新增「AI 清理战报卡（data_cleanup_report）」（协议 JSONC、UI 状态、渲染组件、parts 字段表，照工程师任务卡那节的版式）。
-- `docs/01-PRODUCT/IOS_TASK_STATUS.md`：新增 parity 条目——整理首页「让 AI 整理」+ 方案页 + `CLEANUP_EXECUTE` + `data_cleanup_report` 卡（iOS 未做）；并记 `UserTaskCardView.swift` 的二元三目在 iOS 上把非 TAG 的 kind 都显示成「Model download」（存量问题）。
-- `docs/superpowers/specs/2026-11-28-organize-home-redesign-design.md`（头部状态、§8、§10 P2）与 `docs/superpowers/specs/2026-11-22-agent-cleanup-design.md`（§12 M2）：状态改成「页面路径已落地（2026-11-29），对话路径待做」。逐条核对，不要留「M2 前不显示」这类与代码矛盾的表述；只改状态与事实，不改设计决定。
+- `docs/01-PRODUCT/IOS_TASK_STATUS.md`：新增 parity 条目——整理首页「让 AI 整理」+ 方案页 + `CLEANUP_EXECUTE` + `data_cleanup_report` / `data_cleanup_plan` 卡 + 对话路径三工具与 `CLEANUP_PHOTOS` 意图（iOS 均未做；iOS `ChatToolManifest` 不含这三个工具）；并记一条产品待决：云端 Agent 会话没有清理设备工具（云端至今只读）；并记 `UserTaskCardView.swift` 的二元三目在 iOS 上把非 TAG 的 kind 都显示成「Model download」（存量问题）。
+- `docs/superpowers/specs/2026-11-28-organize-home-redesign-design.md`（头部状态、§8、§10 P2）与 `docs/superpowers/specs/2026-11-22-agent-cleanup-design.md`（§12 M2）：状态改成「页面路径 + 对话路径已落地（2026-11-29）；§15 D5 无快照冷启动见该计划末尾的处置」。逐条核对，不要留「M2 前不显示」这类与代码矛盾的表述；只改状态与事实，不改设计决定。
 
 - [ ] **Step 1: 文档**：按上面清单逐个文件改；跑 `python3 scripts/check_doc_sync.py`（exit 0）。
 - [ ] **Step 2: Ardot**（按 `ardot-design-ops` skill；**单会话串行**，操作前确认没有别的会话在动同一个文件；记忆里的坑见 `/tmp/cleanup-m2/ardot-notes.md`）
@@ -2603,6 +2622,7 @@ Android 渲染：`CleanupReportPartBlock.kt`（`features/chat/components/`，照
   - `./gradlew :androidApp:compileDebugKotlin --console=plain`
   - `./gradlew :androidApp:testDebugUnitTest --console=plain`（全量，0 失败）
   - `./gradlew :shared:jvmTest --console=plain`、`./gradlew -p server test --console=plain`（server 编译 shared 的枚举变更）
+  - `./gradlew :shared:compileKotlinIosArm64 --console=plain`（jvmTest 绿 ≠ Kotlin/Native 绿；shared 新增了意图、命令、part 子类型）
   - detekt 条数不增（基线 = 分支起点 `a3ad6db66` 的条数；先在起点跑一次记下来）+ `python3 scripts/check_detekt_baseline.py main` exit 0
   - 五语键集一致（每个 `strings.xml` 的 `name` 集合相同、无重复）+ `python3 scripts/check_doc_sync.py` exit 0 + `./scripts/check-skill-sync.sh` 无漂移
   - `./gradlew :androidApp:assembleDebug --console=plain`（产物给真机）
@@ -2616,6 +2636,7 @@ Android 渲染：`CleanupReportPartBlock.kt`（`features/chat/components/`，照
     3. 返回首页 →「方案详情 ›」直接回到同一份草稿；建议行点击进方案页。
     4. 设置 → 开发者选项里关掉入口 → 首页按钮与「方案详情」消失、建议行恢复旧去向；再打开。
     5. 任务中心：历史里有别的任务即可（本批不在真机造清理任务）；杀进程重开方案页仍能打开草稿（Room 落库）。
+    6. 对话路径：聊天里发「帮我清理相册」→ 出现方案摘要卡（数字与方案页一致），助手文字只做说明；点卡上「查看方案」进同一个方案页；再说「执行吧」→ 助手明确说需要先在方案页批准，**没有任何清理发生**。发之前照例看 logcat 近 30 s 有无他人触摸。
   - 执行路径（系统确认弹窗、分批进度、战报卡）由单测覆盖 + 用户自己在知情下点「批准清理」验收；验证脚本里不碰。
 - [ ] **Step 4: 写验证记录**（每项命令与结果）追加到本计划末尾的「验证记录」小节，提交。
 
@@ -2651,6 +2672,8 @@ Android 渲染：`CleanupReportPartBlock.kt`（`features/chat/components/`，照
 | `cleanup_plan_not_found` | Plan not found or replaced | 方案不存在或已被替换 | 方案不存在或已被替換 | El plan no existe o fue reemplazado | Plan introuvable ou remplacé |
 | `cleanup_plan_silent_hint` | Turn on “Delete Without Asking” so cleanups run without confirming each time | 开启「删除不再询问」后，清理无需逐次确认 | 開啟「刪除不再詢問」後，清理無需逐次確認 | Activa «Eliminar sin preguntar» para que la limpieza no pida confirmación cada vez | Activez « Supprimer sans demander » pour ne plus confirmer à chaque fois |
 | `cleanup_plan_silent_action` | Turn on | 去开启 | 去開啟 | Activar | Activer |
+| `cleanup_plan_card_closed` | Plan closed | 方案已结束 | 方案已結束 | Plan cerrado | Plan terminé |
+| `org_ai_cleanup_failed` | Couldn’t open the cleanup plan. Please try again. | 打开清理方案失败，请重试 | 開啟清理方案失敗，請重試 | No se pudo abrir el plan de limpieza. Inténtalo de nuevo. | Impossible d’ouvrir le plan de tri. Réessayez. |
 | `cleanup_report_title` | AI cleanup finished | AI 清理完成 | AI 清理完成 | Limpieza con IA terminada | Tri par IA terminé |
 | `cleanup_report_open_plan` | View plan | 查看方案 | 查看方案 | Ver el plan | Voir le plan |
 | `user_task_title_cleanup_execute` | AI cleanup | AI 清理 | AI 清理 | Limpieza con IA | Tri par IA |
