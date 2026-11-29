@@ -1,0 +1,107 @@
+package com.mamba.picme.data.local
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.test.core.app.ApplicationProvider
+import com.mamba.picme.agent.core.model.context.MediaType
+import com.mamba.picme.data.local.entity.CleanupPlanEntity
+import com.mamba.picme.data.model.MediaEntity
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * MIGRATION_29_30 端到端测试（Agent 清理 M2：新表 cleanup_plan）。
+ * 构造策略同 [Migration2829Test]（exportSchema=false 无 schema JSON）：
+ * 1. Room 以 v30 现行 Entity 真建库并灌 media fixture；
+ * 2. 裸 SQLite 降回 v29 形态：DROP TABLE cleanup_plan、user_version=29、清 room_master 身份；
+ * 3. 重开挂 MIGRATION_29_30——onUpgrade 建表，身份缺失触发全库 schema 校验
+ *    （迁移 DDL 与 v30 Entity 逐列比对，不一致直接抛 IllegalStateException）；
+ * 4. 断言表存在、存量行不变、版本号 30，且新表可经 DAO 往返。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class Migration2930Test {
+
+    private lateinit var context: Context
+
+    @Before
+    fun setup() {
+        context = ApplicationProvider.getApplicationContext()
+        context.deleteDatabase(DB_NAME)
+    }
+
+    @After
+    fun teardown() {
+        context.deleteDatabase(DB_NAME)
+    }
+
+    @Test
+    fun `v29 database upgrades to v30 creating cleanup_plan and keeping rows`() = runTest {
+        // ── Step 1：Room 真建 v30 库 + fixture ──
+        val created = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
+            .allowMainThreadQueries()
+            .build()
+        created.mediaDao().insertMedia(
+            MediaEntity(uri = "content://media/1", type = MediaType.PHOTO, captureDate = 100L, fileName = "sea.jpg"),
+        )
+        created.close()
+
+        // ── Step 2：降回 v29 形态（去新表 + 版本号 + 身份清空）──
+        downgradeToV29Fixture()
+
+        // ── Step 3：重开——执行 MIGRATION_29_30 并做全库 schema 校验（DDL 不匹配即抛）──
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
+            .addMigrations(AppDatabase.MIGRATION_29_30)
+            .allowMainThreadQueries()
+            .build()
+        val raw = db.openHelper.writableDatabase
+
+        // ── Step 4：表存在、存量行不变、版本号 30、新表可往返 ──
+        assertEquals(1L, queryLong(raw, "SELECT COUNT(*) FROM `sqlite_master` WHERE `type`='table' AND `name`='cleanup_plan'"))
+        assertEquals(1L, queryLong(raw, "SELECT COUNT(*) FROM `media_assets`"))
+        assertEquals(30L, queryLong(raw, "PRAGMA user_version"))
+
+        val dao = db.cleanupPlanDao()
+        assertNull(dao.getById("p1"))
+        dao.upsert(
+            CleanupPlanEntity(
+                id = "p1", createdAt = 1L, updatedAt = 2L, status = "DRAFT",
+                payloadJson = "{}", executedJson = "[]", completedAt = null,
+            ),
+        )
+        assertEquals("DRAFT", dao.getById("p1")?.status)
+        db.close()
+    }
+
+    /** 把 v30 库降回 v29 形态：DROP 新表、版本号 29、room_master 身份清空。 */
+    private fun downgradeToV29Fixture() {
+        val db = SQLiteDatabase.openDatabase(context.getDatabasePath(DB_NAME).absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+        db.use { raw ->
+            raw.execSQL("DROP TABLE IF EXISTS `cleanup_plan`")
+            raw.execSQL("PRAGMA user_version = 29")
+            // 身份哈希清空：重开时强制走全库 onValidateSchema（迁移 DDL 与 Entity 逐字段比对）
+            raw.execSQL("DELETE FROM `room_master_table`")
+        }
+    }
+
+    private fun queryLong(db: SupportSQLiteDatabase, sql: String): Long {
+        db.query(sql).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            return cursor.getLong(0)
+        }
+    }
+
+    private companion object {
+        const val DB_NAME = "migration-2930-test.db"
+    }
+}

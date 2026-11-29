@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.mamba.picme.data.local.dao.ChatImageCacheDao
+import com.mamba.picme.data.local.dao.CleanupPlanDao
 import com.mamba.picme.data.local.dao.LocationDao
 import com.mamba.picme.data.local.dao.MediaFeedbackDao
 import com.mamba.picme.data.local.dao.MemoryFactDao
@@ -19,6 +20,7 @@ import com.mamba.picme.data.local.dao.TagDao
 import com.mamba.picme.data.local.dao.TagScanTaskDao
 import com.mamba.picme.data.local.dao.UserTaskDao
 import com.mamba.picme.data.local.entity.ChatImageCacheEntity
+import com.mamba.picme.data.local.entity.CleanupPlanEntity
 import com.mamba.picme.data.local.entity.FaceEmbeddingEntity
 import com.mamba.picme.data.local.entity.LocationHierarchyEntity
 import com.mamba.picme.data.local.entity.MediaFeedbackEntity
@@ -58,9 +60,10 @@ import com.mamba.picme.data.model.MediaEntity
         OptimizeFeedbackEntity::class,
         DedupHashEntity::class,
         UserTaskEntity::class,
-        LocalHandleEntity::class
+        LocalHandleEntity::class,
+        CleanupPlanEntity::class
     ],
-    version = 29,
+    version = 30,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -82,6 +85,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun dedupHashDao(): DedupHashDao
     abstract fun userTaskDao(): UserTaskDao
     abstract fun localHandleDao(): LocalHandleDao
+    abstract fun cleanupPlanDao(): CleanupPlanDao
 
     companion object {
         @Volatile
@@ -104,7 +108,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23,
                         MIGRATION_23_24, MIGRATION_24_25,
                         MIGRATION_25_26, MIGRATION_26_27,
-                        MIGRATION_27_28, MIGRATION_28_29
+                        MIGRATION_27_28, MIGRATION_28_29,
+                        MIGRATION_29_30
                     )
                     .build()
                 INSTANCE = instance
@@ -629,6 +634,21 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `media_assets` ADD COLUMN `relativePath` TEXT")
                 db.execSQL("ALTER TABLE `media_assets` ADD COLUMN `sizeBytes` INTEGER")
+            }
+        }
+
+        /**
+         * Migration 29 → 30：新表 cleanup_plan（AI 清理方案，Agent 清理 M2）。只建表，不动存量行；
+         * 明细整体存 payloadJson（无 TypeConverter 先例延续），不进 Tag 备份。
+         */
+        internal val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cleanup_plan` (" +
+                        "`id` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "`status` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, `executedJson` TEXT NOT NULL, " +
+                        "`completedAt` INTEGER, PRIMARY KEY(`id`))"
+                )
             }
         }
     }

@@ -91,9 +91,10 @@ class Migration2728Test {
         downgradeToV27Fixture()
 
         // ── Step 3：Room 重开——执行 MIGRATION_27_28 并做全库 schema 校验（DDL 不匹配即抛）──
-        // 库版本 29 起须补挂 MIGRATION_28_29（media_assets 加两列，对 chat 重置语义无影响）
+        // 库版本 29 起须补挂 MIGRATION_28_29（media_assets 加两列，对 chat 重置语义无影响）；
+        // 库版本 30 起同样补挂 MIGRATION_29_30（只建 cleanup_plan 表，对 chat 重置语义无影响）
         val db = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
-            .addMigrations(AppDatabase.MIGRATION_27_28, AppDatabase.MIGRATION_28_29)
+            .addMigrations(AppDatabase.MIGRATION_27_28, AppDatabase.MIGRATION_28_29, AppDatabase.MIGRATION_29_30)
             .allowMainThreadQueries()
             .build()
         val messageDao = db.chatMessageDao()

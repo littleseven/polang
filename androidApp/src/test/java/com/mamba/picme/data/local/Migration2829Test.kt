@@ -62,8 +62,9 @@ class Migration2829Test {
         downgradeToV28Fixture()
 
         // ── Step 3：重开——执行 MIGRATION_28_29 并做全库 schema 校验（DDL 不匹配即抛）──
+        // 库版本 30 起须补挂 MIGRATION_29_30（只建 cleanup_plan 表，对本迁移语义无影响）
         val db = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
-            .addMigrations(AppDatabase.MIGRATION_28_29)
+            .addMigrations(AppDatabase.MIGRATION_28_29, AppDatabase.MIGRATION_29_30)
             .allowMainThreadQueries()
             .build()
         val mediaDao = db.mediaDao()
