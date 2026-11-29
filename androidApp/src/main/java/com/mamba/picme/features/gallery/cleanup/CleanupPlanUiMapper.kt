@@ -29,6 +29,8 @@ data class CleanupPlanUiState(
     /** 草稿态且静默回收不可用：显示「去开启」提示。 */
     val showSilentHint: Boolean,
     val bottomBar: CleanupPlanBottomBar,
+    /** 被放弃的草稿（从未批准）：摘要卡不再写「已勾选 N 项 · 移入回收站」，改说「已放弃，没有清理任何内容」。 */
+    val discarded: Boolean = false,
 )
 
 /**
@@ -48,6 +50,7 @@ object CleanupPlanUiMapper {
         val interrupted = plan.status == CleanupPlanStatus.EXECUTING && !running
         // 续跑只认批准凭据：被放弃的草稿也是 CANCELLED，但没人批准过它，永不显示「继续清理」
         val stopped = plan.status == CleanupPlanStatus.CANCELLED
+        val discarded = stopped && !CleanupPlanOps.isResumable(plan)
         val canRetry = (interrupted || stopped || plan.status == CleanupPlanStatus.APPROVED) &&
             CleanupPlanOps.isResumable(plan) &&
             CleanupPlanOps.remainingUris(plan).isNotEmpty()
@@ -70,7 +73,7 @@ object CleanupPlanUiMapper {
                 trashedCount = plan.executedUris.size,
                 interrupted = interrupted,
                 canRetry = canRetry,
-                discarded = stopped && !CleanupPlanOps.isResumable(plan),
+                discarded = discarded,
             )
         }
         return CleanupPlanUiState(
@@ -80,6 +83,7 @@ object CleanupPlanUiMapper {
             protectedCount = plan.protectedCount,
             showSilentHint = plan.status == CleanupPlanStatus.DRAFT && !silentAvailable,
             bottomBar = bottomBar,
+            discarded = discarded,
         )
     }
 

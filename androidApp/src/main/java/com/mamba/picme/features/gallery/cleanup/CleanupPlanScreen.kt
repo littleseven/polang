@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -224,11 +225,15 @@ private fun CleanupPlanScreen(
         topBar = { CleanupPlanTopBar(onNavigateBack = actions.onNavigateBack) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            CleanupPlanBottomBar(
-                bar = uiState.bottomBar,
-                approveDisabled = approveRequested,
-                actions = actions,
-            )
+            // 系统导航栏透明悬浮：底栏自己避让（同 OrganizeCategoryScreen / OrganizeSourceScreen 先例）。
+            // 真机：不避让时最后一个按钮（「放弃方案」/「完成」）压在导航手势区下面，点不准
+            Box(modifier = Modifier.navigationBarsPadding()) {
+                CleanupPlanBottomBar(
+                    bar = uiState.bottomBar,
+                    approveDisabled = approveRequested,
+                    actions = actions,
+                )
+            }
         },
     ) { padding ->
         val editable = uiState.status == CleanupPlanStatus.DRAFT
@@ -265,36 +270,17 @@ private fun CleanupPlanScreen(
 internal fun CleanupPlanSummaryCard(uiState: CleanupPlanUiState, onOpenSettings: () -> Unit) {
     OrganizeHubCard(contentPadding = OrganizeHubTokens.cardPadding) {
         Column(verticalArrangement = Arrangement.spacedBy(SUMMARY_LINE_GAP)) {
-            val done = uiState.bottomBar as? CleanupPlanBottomBar.Done
-            if (done != null) {
+            if (uiState.discarded) {
+                // 被放弃的草稿：没有待执行的清理，不能再写「已勾选 N 项 · 移入回收站」（真机复核发现）
                 Text(
-                    text = stringResource(R.string.cleanup_plan_done_title),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    text = stringResource(R.string.cleanup_plan_discarded_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = organizeSecondaryText(),
                 )
+            } else {
+                CleanupPlanSummaryNumbers(uiState = uiState, done = uiState.bottomBar as? CleanupPlanBottomBar.Done)
             }
-            Text(
-                text = stringResource(R.string.cleanup_plan_reclaim_label),
-                style = organizeCaptionStyle(),
-                color = organizeSecondaryText(),
-            )
-            Text(
-                text = formatBytes(done?.freedBytes ?: uiState.reclaimBytes),
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontSize = RECLAIM_NUMBER_SIZE,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = if (done != null) {
-                    stringResource(R.string.cleanup_plan_done_sub, formatBytes(done.freedBytes), done.trashedCount)
-                } else {
-                    stringResource(R.string.cleanup_plan_summary, uiState.selectedCount)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = organizeSecondaryText(),
-            )
-            if (uiState.protectedCount > 0) {
+            if (!uiState.discarded && uiState.protectedCount > 0) {
                 Text(
                     text = stringResource(R.string.cleanup_plan_protected_note, uiState.protectedCount),
                     style = MaterialTheme.typography.bodySmall,
@@ -305,6 +291,41 @@ internal fun CleanupPlanSummaryCard(uiState: CleanupPlanUiState, onOpenSettings:
                 CleanupPlanSilentHintRow(onOpenSettings = onOpenSettings)
             }
         }
+    }
+}
+
+/** 摘要卡的数字段：完成态先给「清理完成」标题 → 标签 → 大数字 → 勾选摘要（完成态换成已释放 / 已回收）。 */
+@Composable
+private fun CleanupPlanSummaryNumbers(uiState: CleanupPlanUiState, done: CleanupPlanBottomBar.Done?) {
+    Column(verticalArrangement = Arrangement.spacedBy(SUMMARY_LINE_GAP)) {
+        if (done != null) {
+            Text(
+                text = stringResource(R.string.cleanup_plan_done_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            )
+        }
+        Text(
+            text = stringResource(R.string.cleanup_plan_reclaim_label),
+            style = organizeCaptionStyle(),
+            color = organizeSecondaryText(),
+        )
+        Text(
+            text = formatBytes(done?.freedBytes ?: uiState.reclaimBytes),
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontSize = RECLAIM_NUMBER_SIZE,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = if (done != null) {
+                stringResource(R.string.cleanup_plan_done_sub, formatBytes(done.freedBytes), done.trashedCount)
+            } else {
+                stringResource(R.string.cleanup_plan_summary, uiState.selectedCount)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = organizeSecondaryText(),
+        )
     }
 }
 

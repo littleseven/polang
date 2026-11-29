@@ -42,8 +42,10 @@ class CleanupPlanCoordinator(
      * [userKeptUris] = 去重结果页里用户手动改过的保留项，并进保护信号后永不默认勾选。
      */
     suspend fun prepareDraft(userKeptUris: Set<String> = emptySet()): CleanupPlan = withContext(ioDispatcher) {
-        val now = clock()
+        val started = clock()
+        val now = started
         val base = protectionSource.snapshot()
+        val protectedAt = clock()
         val plan = CleanupPlanBuilder.build(
             items = organizeRepository.loadItems(),
             now = now,
@@ -51,8 +53,15 @@ class CleanupPlanCoordinator(
             id = newId(),
             createdAt = now,
         )
+        val builtAt = clock()
         plans.cancelOtherDrafts(plan.id, now)
         plans.save(plan)
+        // 分段耗时：真机上从点「让 AI 整理」到方案页出来要好几秒，先量出慢在哪一段
+        Logger.i(
+            TAG,
+            "plan prepared groups=${plan.groups.size} selected=${plan.selectedUris.size} " +
+                "protections=${protectedAt - started}ms items+build=${builtAt - protectedAt}ms save=${clock() - builtAt}ms",
+        )
         plan
     }
 

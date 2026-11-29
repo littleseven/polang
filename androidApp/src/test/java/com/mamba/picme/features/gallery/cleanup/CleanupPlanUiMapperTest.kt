@@ -132,6 +132,18 @@ class CleanupPlanUiMapperTest {
     }
 
     @Test
+    fun `被放弃的草稿的摘要态标为已放弃，其它状态不标`() {
+        // 真机：放弃后摘要卡仍写「已勾选 2 项 · 移入回收站」，像还有一次待执行的清理
+        val discarded = draft(id = "p", status = CleanupPlanStatus.CANCELLED, approvedAt = null)
+        assertTrue(CleanupPlanUiMapper.map(discarded, task = null, silentAvailable = true, supported = true).discarded)
+
+        // 被停止的执行（批准过）与草稿都不是「已放弃」
+        val stopped = draft(id = "p", status = CleanupPlanStatus.CANCELLED, approvedAt = now)
+        assertFalse(CleanupPlanUiMapper.map(stopped, task = null, silentAvailable = true, supported = true).discarded)
+        assertFalse(CleanupPlanUiMapper.map(draft(id = "p"), task = null, silentAvailable = true, supported = true).discarded)
+    }
+
+    @Test
     fun `已批准但没启动的方案可续跑`() {
         // 进程死在批准与启动之间：APPROVED 且凭据在 → 用户批准过这份清单，可续跑
         val approved = draft(id = "p", status = CleanupPlanStatus.APPROVED, approvedAt = now)

@@ -61,10 +61,11 @@ class CleanupPlanBucketUiTest {
     }
 
     @Test
-    fun `张数与字节按节汇总，可释放字节不含 keeper`() {
+    fun `可清理张数与字节按节汇总，都不含 keeper`() {
         val bucket = CleanupPlanBucketUi.bucketsOf(plan(cluster(1, 1), cluster(2, 2))).single()
 
-        assertEquals(5, CleanupPlanBucketUi.memberCount(bucket)) // (keeper + 1) + (keeper + 2)
+        // 真机：节头写「82 组 · 174 张」但可勾选只有 92 张——张数必须是可清理张数
+        assertEquals(3, CleanupPlanBucketUi.selectableCount(bucket)) // 1-1, 2-1, 2-2
         assertEquals(3L * BYTES, CleanupPlanBucketUi.reclaimableBytes(bucket))
         assertEquals(2L * BYTES, CleanupPlanBucketUi.selectedBytes(bucket, selected = setOf("1-1", "2-1")))
     }

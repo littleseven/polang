@@ -161,7 +161,8 @@ internal object CleanupPlanBucketUi {
         }
     }
 
-    fun memberCount(bucket: CleanupPlanBucket): Int = bucket.groups.sumOf { group -> group.members.size }
+    /** 节内可清理的张数（可勾选成员；keeper / mustKeep 不算）。 */
+    fun selectableCount(bucket: CleanupPlanBucket): Int = selectableUris(bucket).size
 
     fun selectedBytes(bucket: CleanupPlanBucket, selected: Set<String>): Long =
         bucket.groups.sumOf { group -> CleanupPlanGroupUi.selectedBytes(group, selected) }
@@ -256,14 +257,14 @@ private fun CleanupPlanBucketHeader(
     val subtitle = if (single != null) {
         stringResource(
             R.string.cleanup_plan_group_sub,
-            single.members.size,
+            single.selectableUris.size,
             formatBytes(CleanupPlanGroupUi.reclaimableBytes(single)),
         )
     } else {
         stringResource(
             R.string.cleanup_plan_bucket_sub,
             bucket.groups.size,
-            CleanupPlanBucketUi.memberCount(bucket),
+            CleanupPlanBucketUi.selectableCount(bucket),
             formatBytes(CleanupPlanBucketUi.reclaimableBytes(bucket)),
         )
     }
@@ -417,19 +418,24 @@ private fun CleanupPlanMemberThumb(
         OrganizeCoverImage(uri = member.uri, modifier = Modifier.size(THUMB_WIDTH, THUMB_HEIGHT))
         when {
             locked -> KeeperPill(modifier = Modifier.align(Alignment.TopStart).padding(BADGE_INSET))
-            selected -> CheckBadge(modifier = Modifier.align(Alignment.BottomEnd).padding(BADGE_INSET))
+            // 非草稿态（已放弃 / 执行中 / 已完成）对勾退成中性色：那只是记录，不再是「将被清理」的承诺
+            selected -> CheckBadge(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(BADGE_INSET),
+                dimmed = !editable,
+            )
         }
     }
 }
 
-/** 右下角选中对勾：primary 圆底 + 白 ✓（未选中不画角标，与 Ardot 帧一致）。 */
+/** 右下角选中对勾：primary 圆底 + 白 ✓（未选中不画角标，与 Ardot 帧一致）；[dimmed] = 只读态退成中性色。 */
 @Composable
-private fun CheckBadge(modifier: Modifier = Modifier) {
+private fun CheckBadge(modifier: Modifier = Modifier, dimmed: Boolean = false) {
+    val badgeColor = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
             .size(CHECK_BADGE_SIZE)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
+            .background(badgeColor),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

@@ -1929,6 +1929,7 @@
     <string name="cleanup_plan_silent_hint">Turn on “Delete Without Asking” so cleanups run without confirming each time</string>
     <string name="cleanup_plan_silent_action">Turn on</string>
     <string name="cleanup_plan_card_closed">Plan closed</string>
+    <string name="cleanup_plan_discarded_summary">This plan was discarded — nothing was cleaned up</string>
     <string name="cleanup_plan_action_failed">Something went wrong. Please try again.</string>
     <string name="cleanup_report_title">AI cleanup finished</string>
     <string name="cleanup_report_open_plan">View plan</string>

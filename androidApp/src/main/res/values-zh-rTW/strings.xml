@@ -1916,6 +1916,7 @@
     <string name="cleanup_plan_silent_hint">開啟「刪除不再詢問」後，清理無需逐次確認</string>
     <string name="cleanup_plan_silent_action">去開啟</string>
     <string name="cleanup_plan_card_closed">方案已結束</string>
+    <string name="cleanup_plan_discarded_summary">這份方案已放棄，沒有清理任何內容</string>
     <string name="cleanup_plan_action_failed">操作失敗，請重試</string>
     <string name="cleanup_report_title">AI 清理完成</string>
     <string name="cleanup_report_open_plan">查看方案</string>
