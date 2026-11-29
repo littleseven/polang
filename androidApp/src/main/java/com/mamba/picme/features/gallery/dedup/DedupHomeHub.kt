@@ -58,6 +58,7 @@ import com.mamba.picme.domain.dedup.DedupLevel
 import com.mamba.picme.domain.dedup.DedupScanConfig
 import com.mamba.picme.domain.dedup.KeepPolicy
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.CategoryBoard
 import com.mamba.picme.domain.organize.OrganizeBoard
@@ -109,6 +110,14 @@ fun DedupHubContent(
     onOpenTaskCenter: () -> Unit,
     onOpenDedupSheet: () -> Unit,
     onAnalyzeNow: () -> Unit,
+    /** AI 清理入口开启（Agent 清理 M2：开关开 且 平台支持）：显示 Hero 主按钮 +「方案详情 ›」；建议行点击进只含该类的方案页。 */
+    aiCleanupEnabled: Boolean = false,
+    /** 正在打开方案（openPlan 读全量媒体行 1–3 s）：主按钮转圈、方案详情忽略点击。 */
+    aiCleanupOpening: Boolean = false,
+    /** Hero 主按钮「让 AI 整理」出口。 */
+    onStartAiCleanup: () -> Unit = {},
+    /** 方案出口（入口开启时）：null = 整份方案（「方案详情 ›」）；非 null = 点建议行进只含这一类的方案页。 */
+    onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
 ) {
     val boardLoaded = board.categories.isNotEmpty()
     var sourcesExpanded by rememberSaveable { mutableStateOf(false) }
@@ -117,27 +126,18 @@ fun DedupHubContent(
     // 来源列表块的滚动请求：清理建议「聊天转存」行先写展开态，列表块要到下一帧重组才组合，
     // bringIntoView 内部等它挂上 requester 再滚（见 SourcesListScroll），不会滚到未挂载的 requester
     val sourcesScroll = remember { SourcesListScroll() }
-    // 瓷贴清单只在输入变化时重算（父级重组不换实例）。月份封面取第一个真正有封面的月份——
-    // 最新月份整月只有截图时 coverUri 为 null，不能直接取 first；hasMonths 仍按月份列表非空判定
-    val tiles: List<OrganizeTile> = remember(board, quickTidyCover, swipeMonths) {
-        if (!boardLoaded) return@remember emptyList()
-        OrganizeHubProjections.organizeTilesOf(
-            board = board,
-            quickTidyCover = quickTidyCover,
-            monthReviewCover = swipeMonths.firstOrNull { month -> month.coverUri != null }?.coverUri,
-            hasMonths = swipeMonths.isNotEmpty(),
-        )
-    }
+    val tiles = rememberOrganizeTiles(board, boardLoaded, quickTidyCover, swipeMonths)
     // 两个 opener 以出口回调为 remember 键：回调实例不变则 opener 实例不变（强跳过下调用方的
     // lambda 实例稳定），父级重组不再换实例，瓷贴网格 / 建议列表不跟着重组。路由表见 DedupHubRouting.kt
     val openTarget = remember(onOpenDedupSheet, onOpenCategory) {
         suggestionTargetOpener(
             onOpenDedupSheet = onOpenDedupSheet,
             onOpenCategory = onOpenCategory,
-        ) {
-            sourcesExpanded = true
-            scope.launch { sourcesScroll.bringIntoView() }
-        }
+            expandSources = {
+                sourcesExpanded = true
+                scope.launch { sourcesScroll.bringIntoView() }
+            },
+        )
     }
     val openTile = remember(onQuickTidy, onOpenDedupSheet, onOpenCategory, onOpenScan, onOpenAllCategories) {
         tileOpener(
@@ -159,8 +159,14 @@ fun DedupHubContent(
         verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.sectionGap),
     ) {
         if (boardLoaded) {
-            OrganizeHubHero(suggestions = suggestions)
-            CleanupSuggestionsSection(suggestions = suggestions, onOpenTarget = openTarget)
+            OrganizeHubHero(
+                suggestions, showAiButton = aiCleanupEnabled && suggestions.totalBytes > 0L,
+                onStartAiCleanup = onStartAiCleanup, aiCleanupOpening = aiCleanupOpening,
+            )
+            CleanupSuggestionsSection(
+                suggestions, onOpenTarget = openTarget, showPlanLink = aiCleanupEnabled,
+                onOpenPlan = onOpenPlan, aiCleanupOpening = aiCleanupOpening,
+            )
         }
         IndexReadinessStrip(onOpenScan = onOpenScan)
         if (tiles.isNotEmpty()) {
@@ -192,6 +198,27 @@ fun DedupHubContent(
             onDismiss = { showMonthPicker = false },
         )
     }
+}
+
+/**
+ * 瓷贴清单只在输入变化时重算（父级重组不换实例）。月份封面取第一个真正有封面的月份——
+ * 最新月份整月只有截图时 coverUri 为 null，不能直接取 first；hasMonths 仍按月份列表非空判定。
+ * 看板未加载（[boardLoaded] = false）→ 空清单，瓷贴网格不渲染。
+ */
+@Composable
+private fun rememberOrganizeTiles(
+    board: OrganizeBoard,
+    boardLoaded: Boolean,
+    quickTidyCover: String?,
+    swipeMonths: List<SwipeMonth>,
+): List<OrganizeTile> = remember(board, quickTidyCover, swipeMonths) {
+    if (!boardLoaded) return@remember emptyList()
+    OrganizeHubProjections.organizeTilesOf(
+        board = board,
+        quickTidyCover = quickTidyCover,
+        monthReviewCover = swipeMonths.firstOrNull { month -> month.coverUri != null }?.coverUri,
+        hasMonths = swipeMonths.isNotEmpty(),
+    )
 }
 
 /** 隐私脚注（原 hub 内联 caption，文案与样式零改动）。 */

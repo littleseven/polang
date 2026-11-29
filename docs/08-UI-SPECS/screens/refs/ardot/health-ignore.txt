@@ -139,3 +139,13 @@ OpenUILayouts/comp-chartgrid/stateCard/chartGrid/chartCell/lineChart/Ellipse
 # （content/gridRow/tile）同构复用，画布暂未组件化。health-check dup 未报
 # （各行缩略图/文案不同），故不登记路径豁免——登记会遮蔽这两棵子树的后续
 # 回归；组件化收编后本段注释随手移除。
+
+# ── AI 清理闭环 M2（2026-11-29 新建 organize/cleanup_plan + organize/cleanup_plan_done）────
+# 待收编：方案页分组头（勾选框 + 标题/副文 + 右侧字节，组 1/组 2 同构）、两帧共用的二级页顶栏
+# （返回 + 标题，与 category_grid/group_detail 的 top_bar 同范式）、完成页战报结果行 ×3
+# （图标 + 类目 + 计数）。缩略图子树 3 节点低于 min-dup-nodes 未入组。组件化候选，收编后移除。
+cleanup_plan/body/groupCard1/header
+cleanup_plan/body/groupCard2/header
+cleanup_plan/top_bar
+cleanup_plan_done/top_bar
+cleanup_plan_done/body/resultCard/row

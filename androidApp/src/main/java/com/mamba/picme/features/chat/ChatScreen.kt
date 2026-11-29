@@ -15,6 +15,7 @@ import com.mamba.picme.domain.chat.openui.OpenUiValue
 import com.mamba.picme.domain.chat.ModelInputRole
 import com.mamba.picme.domain.chat.ToolPartState
 import com.mamba.picme.domain.chat.flattenChatItems
+import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.model.VoiceCommandMode
 import com.mamba.picme.domain.chat.LlmPerformance
 import com.mamba.picme.domain.chat.AgentStepStatus
@@ -205,6 +206,8 @@ import com.mamba.picme.features.chat.components.BrowserLiveCard
 import com.mamba.picme.features.chat.components.ChatEmptyState
 import com.mamba.picme.features.chat.components.ChatPhotoPickerSheet
 import com.mamba.picme.features.chat.components.ChatRegistrationSheet
+import com.mamba.picme.features.chat.components.CleanupPlanPartBlock
+import com.mamba.picme.features.chat.components.CleanupReportPartBlock
 import com.mamba.picme.features.chat.components.ReasoningPartBlock
 import com.mamba.picme.features.chat.components.SourceChipsRow
 import com.mamba.picme.features.chat.components.TombstonePartCard
@@ -224,6 +227,7 @@ import com.mamba.picme.features.gallery.components.shareMediaAssets
 import com.mamba.picme.features.gallery.components.toMediaAsset
 import com.mamba.picme.domain.trash.PreviewTrashRouting
 import com.mamba.picme.domain.trash.TrashOutcome
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -277,7 +281,11 @@ fun ChatScreen(
     /** 是否为当前激活的主页面 page（非激活时禁用内部 BackHandler，避免跨页抢占系统返回键） */
     isActivePage: Boolean = true,
     /** 后台用户任务活跃数（用户任务协议 §7）：与工程师活跃数合并进顶栏任务中心角标 */
-    activeUserTaskCount: Int = 0
+    activeUserTaskCount: Int = 0,
+    /** AI 清理回联战报卡「查看方案」出口（Agent 清理 M2 Task 10）：参数 = CleanupPlan.id */
+    onOpenCleanupPlan: (String) -> Unit = {},
+    /** AI 清理方案卡的数据源：planId → 方案实时流（null = 方案不存在）。默认空流仅供预览 / 测试。 */
+    cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) }
 ) {
     val context = LocalContext.current
     val messages by viewModel.displayMessages.collectAsStateWithLifecycle()
@@ -1042,6 +1050,25 @@ fun ChatScreen(
                                     // 升级新版本后同一消息自动恢复为正式卡片）
                                     val tombstone = item.part as? MessagePart.Tombstone
                                     TombstonePartCard(summary = tombstone?.summary)
+                                }
+                                ChatListItem.TYPE_CLEANUP_REPORT -> {
+                                    // AI 清理回联战报卡（data_cleanup_report）：原生卡——释放量 +
+                                    // 回收计数 + 类目行 + 「查看方案 / 分享战报」动作行
+                                    val part = item.part as? MessagePart.CleanupReport ?: return@itemsIndexed
+                                    CleanupReportPartBlock(
+                                        part = part,
+                                        onOpenPlan = onOpenCleanupPlan,
+                                    )
+                                }
+                                ChatListItem.TYPE_CLEANUP_PLAN -> {
+                                    // AI 清理方案摘要卡（data_cleanup_plan，对话路径 C1）：原生卡——按 planId 实时读方案，
+                                    // 「查看方案」复用战报卡同一个出口
+                                    val part = item.part as? MessagePart.CleanupPlan ?: return@itemsIndexed
+                                    CleanupPlanPartBlock(
+                                        part = part,
+                                        planFlow = cleanupPlanFlow,
+                                        onOpenPlan = onOpenCleanupPlan,
+                                    )
                                 }
                                 else -> {
                                     // TYPE_USER_MESSAGE / TYPE_LEGACY_MESSAGE：整消息渲染（§5 用户气泡

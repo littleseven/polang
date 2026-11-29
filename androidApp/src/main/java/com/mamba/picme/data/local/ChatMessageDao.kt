@@ -110,5 +110,17 @@ interface ChatMessageDao {
     /** 快照导出：全量消息（备份用） */
     @Query("SELECT * FROM chat_messages ORDER BY timestamp ASC")
     suspend fun getAllMessages(): List<ChatMessageEntity>
+
+    /**
+     * 会话里是否已有 AI 清理方案卡 / 战报卡：按投影列 `type` 精确匹配两张卡的类型鉴别值
+     * （`data_cleanup_plan` / `data_cleanup_report` = `MessagePart.CleanupPlan` / `CleanupReport` 的 `@SerialName`，
+     * 由 `ChatMessageProjection` 投影）。云端开关开着时，清理对话的接续指令据此留在本地。
+     * 不扫 `partsJson`：LIKE 会连正文里恰好含这串字符的普通文本（用户刚发的那句话）一起算上，且 `_` 是通配符。
+     */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE sessionId = :sessionId " +
+            "AND type IN ('data_cleanup_plan', 'data_cleanup_report'))"
+    )
+    suspend fun hasCleanupCards(sessionId: String): Boolean
 }
 

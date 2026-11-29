@@ -12,6 +12,7 @@ import com.mamba.picme.domain.model.StageConfig
 import com.mamba.picme.domain.model.ThemeMode
 import com.mamba.picme.domain.model.VoiceCommandMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import com.mamba.picme.domain.model.LogModuleConfig
 
 /**
@@ -242,6 +243,13 @@ interface UserSettingsRepository {
     /** 上次后台预分析（元数据回填 + 去重扫描触发）执行时刻 epoch ms；0 = 从未执行。 */
     val organizePreAnalysisRanAtMsFlow: Flow<Long>
     suspend fun updateOrganizePreAnalysisRanAt(nowMs: Long)
+
+    // ── 整理首页 AI 清理入口（Agent 清理 M2） ──────────────────
+    /** 整理首页「让 AI 整理」入口（Agent 清理 M2 回滚闸，默认开）。接口给默认实现：既有 fake / 测试替身零改动。 */
+    val organizeAiCleanupEnabledFlow: Flow<Boolean> get() = flowOf(true)
+    suspend fun updateOrganizeAiCleanupEnabled(enabled: Boolean) {
+        // 默认实现：不持久化（生产由 UserPreferencesRepository 覆写落 DataStore）
+    }
 }
 
 

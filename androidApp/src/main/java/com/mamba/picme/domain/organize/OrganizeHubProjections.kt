@@ -49,7 +49,8 @@ object OrganizeHubProjections {
         OrganizeCategory.LOW_QUALITY_PORTRAITS,
     )
 
-    private val ORGANIZE_TASK_KINDS = setOf(UserTaskKind.TAG_SCAN, UserTaskKind.DEDUP_SCAN)
+    /** 进首页「最近」区块的任务类型：扫描与 AI 清理执行都属于整理域（非编译器强制，新增 kind 时同步）。 */
+    private val ORGANIZE_TASK_KINDS = setOf(UserTaskKind.TAG_SCAN, UserTaskKind.DEDUP_SCAN, UserTaskKind.CLEANUP_EXECUTE)
 
     fun indexReadinessOf(percent: Int, scanning: Boolean, totalPhotos: Int): IndexReadiness? {
         if (totalPhotos <= 0 || percent >= COMPLETE_PERCENT) return null

@@ -19,7 +19,8 @@ import kotlinx.serialization.json.putJsonArray
  *   全消息无 content/tool/data part（纯 reasoning+source）→ `"text"`。
  * - **content** = 列表气泡可读性优先：Text.markdown / Image.ref / EditResult.description /
  *   Chart.svg / HtmlCard.html / BrowserLive 与 OpenUiCard 整颗 part JSON（沿 M1 content 列
- *   直通先例）；TaskCard 与 OptimizeCandidates → `""`（结构化负载由 metadata 承载）。
+ *   直通先例）；TaskCard 与 OptimizeCandidates → `""`（结构化负载由 metadata 承载）；
+ *   CleanupReport / CleanupPlan → `""`（负载只在 partsJson）。
  *   user 图文（Image+Text 双 part）取 Text.markdown——正文列即用户文字，图 ref 走
  *   metadata.imageUri（与备份 v5 粗映射物化器的 user 分图分支互逆，见 androidApp BackupChatRestoreMapper）。
  * - **metadata** = 结构化查询/恢复负载，键名与 androidApp 读侧（parseEngineerTaskState/parseHtmlCardMeta/OptimizeCandidateGroup.fromJson）及备份粗映射物化器的解析键
@@ -79,6 +80,11 @@ fun projectChatRow(parts: List<MessagePart>, role: ModelInputRole): ChatRowProje
             metadata = metadataJson.encodeToString(OptimizeCandidateGroup.serializer(), primary.group),
         )
         is MessagePart.OpenUiCard -> ChatRowProjection(OpenUiContract.PART_TYPE, MessagePartsCodec.encodePart(primary), null)
+        // AI 清理回联战报（Agent 清理 M2）：负载全在 partsJson，标量 content 留空、不派生 metadata
+        //（同 OptimizeCandidates 口径）；type 字面量与 @SerialName 的同步由 commonTest 钉住
+        is MessagePart.CleanupReport -> ChatRowProjection(CleanupReportPartType, "", null)
+        // AI 清理方案摘要卡（Agent 清理 M2 对话路径）：同战报卡口径——planId / notice 全在 partsJson
+        is MessagePart.CleanupPlan -> ChatRowProjection(CleanupPlanPartType, "", null)
         // reasoning/source/tombstone 已被 primaryPartOf（判型锚单点立法）过滤排除，分支
         // 不可达；保留满足 sealed 穷尽性
         is MessagePart.Reasoning,
@@ -192,3 +198,9 @@ private val metadataJson = Json {
 
 private const val TYPE_TEXT = "text"
 private const val TYPE_IMAGE = "image"
+
+/** AI 清理回联战报行的投影 type（= `MessagePart.CleanupReport` 的 @SerialName，写法同 `OpenUiContract.PART_TYPE`）。 */
+const val CleanupReportPartType = "data_cleanup_report"
+
+/** AI 清理方案摘要卡行的投影 type（= `MessagePart.CleanupPlan` 的 @SerialName）。 */
+const val CleanupPlanPartType = "data_cleanup_plan"

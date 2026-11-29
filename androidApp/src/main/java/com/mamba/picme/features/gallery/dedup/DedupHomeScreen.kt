@@ -78,6 +78,7 @@ import com.mamba.picme.domain.dedup.DedupGroup
 import com.mamba.picme.domain.dedup.DedupLevel
 import com.mamba.picme.domain.dedup.VersionRole
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeCategory
 
@@ -106,6 +107,14 @@ fun DedupHomeRoute(
     onOpenAllCategories: () -> Unit = {},
     /** 整理首页「最近」区块出口（task_center 路由）。 */
     onOpenTaskCenter: () -> Unit = {},
+    /** AI 清理入口开启（Agent 清理 M2：开关开 且 平台支持）；关 = 整理首页旧去向（透传 DedupHubContent）。 */
+    aiCleanupEnabled: Boolean = false,
+    /** 正在打开清理方案：主按钮转圈、方案详情忽略点击（透传 DedupHubContent）。 */
+    aiCleanupOpening: Boolean = false,
+    /** 整理首页 Hero 主按钮「让 AI 整理」出口（cleanup_plan/{planId} 路由）。 */
+    onStartAiCleanup: () -> Unit = {},
+    /** 整理首页方案出口：类目 null =「方案详情 ›」的整份方案；非 null = 点建议行进只含这一类的方案（同一路由）。 */
+    onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
     /** 嵌入整理+扫描合并页（OrganizeHomeRoute）时为 true：顶栏不再内置状态栏避让（外层胶囊条统一避让）。 */
     embedded: Boolean = false,
 ) {
@@ -203,8 +212,13 @@ fun DedupHomeRoute(
                         onOpenScan = onOpenScan,
                         onOpenAllCategories = onOpenAllCategories,
                         onOpenTaskCenter = onOpenTaskCenter,
-                        onOpenDedupSheet = { showDedupSheet = true },
+                        // 去重入口：有后台扫完还没看的结果就直接看结果，否则开配置弹层
+                        onOpenDedupSheet = { if (!viewModel.showBackgroundResults()) showDedupSheet = true },
                         onAnalyzeNow = onAnalyzeNow,
+                        aiCleanupEnabled = aiCleanupEnabled,
+                        aiCleanupOpening = aiCleanupOpening,
+                        onStartAiCleanup = onStartAiCleanup,
+                        onOpenPlan = onOpenPlan,
                     )
                 }
                 is DedupUiState.Scanning -> DedupScanningContent(

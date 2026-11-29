@@ -248,6 +248,10 @@ class AiAgentUseCase(
             is AgentCommand.BrowserClose -> AiAgentCommand.TextReply("关闭浏览器")
             is AgentCommand.WebSearch -> AiAgentCommand.TextReply("网页搜索: ${command.query}")
             is AgentCommand.LoadSkill -> AiAgentCommand.TextReply("加载技能: ${command.name}")
+            // AI 清理对话路径（Agent 清理 M2）：legacy 轨无卡片管线，兜底为文本（方案卡由端侧插入会话）
+            is AgentCommand.PrepareCleanupPlan -> AiAgentCommand.TextReply("生成 AI 清理方案")
+            is AgentCommand.ExecuteCleanupPlan -> AiAgentCommand.TextReply("续跑 AI 清理方案")
+            is AgentCommand.GetStorageStory -> AiAgentCommand.TextReply("查询存储空间叙事")
         }
     }
 

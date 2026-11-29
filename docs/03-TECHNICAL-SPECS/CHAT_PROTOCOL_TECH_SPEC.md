@@ -56,7 +56,8 @@ ChatViewModel.sendMessage
 1. **浏览器捷径**：URL 或浏览器句式 → `BROWSE_WEB`。
 2. **本地信号门控**：无相册域信号 → `OPEN_QA` 直通。
 3. **pattern 捷径**：常见看/找/搜照片句式 → `VIEW_PHOTOS`。
-4. **LLM 闭集分类**：11 意图，temperature=0、maxTokens=256、非流式；每次尝试 1.5s，schema 失败可重试一次，重试另计 1.5s。超时或置信度 <0.6 降级 `OPEN_QA`。
+4. **LLM 闭集分类**：12 意图（2026-11-29 增 AI 清理 `CLEANUP_PHOTOS`），temperature=0、maxTokens=256、非流式；每次尝试 1.5s，schema 失败可重试一次，重试另计 1.5s。超时或置信度 <0.6 降级 `OPEN_QA`。
+5. **云端例外**：设置页「云端 Agent」实验开关开着时，清理类请求与清理对话里的接续指令仍走本地循环（shared `ChatLocalOnlyRequests`——云端会话没有清理设备工具），见 `CAPABILITY_REGISTRY.md` §16。
 
 `ChatRoutingPolicy` 恒返 `FullAgentLoop`，路由结果用于工具裁剪而非绕过 Agent。BROWSE_WEB 限 browser_* 七件套；VIEW_PHOTOS/REFINE_RESULTS 的契约仍指 RICH_HTML_CARD/render_html，turn-native on 时由 OpenUI 契约覆盖为句柄 + PhotoGrid。每次判定写 `routing_audit_log`，不记录用户 query 原文。
 
@@ -81,7 +82,7 @@ AIAgent 重建键覆盖远程配置、persona、回复语言、记忆快照、�
 
 ### 1.4 工具集与裁剪
 
-Android `ChatToolService` 当前有 **41 个方法级 @Tool**：
+Android `ChatToolService` 当前有 **44 个方法级 @Tool**（2026-11-29 起 41→44：+AI 清理三工具，执行面 `ChatCleanupCapability`，见 `CAPABILITY_REGISTRY.md` §16）：
 
 | 分组 | 工具 |
 |---|---|
@@ -89,6 +90,7 @@ Android `ChatToolService` 当前有 **41 个方法级 @Tool**：
 | 打标修图（4） | query_tag_scan_status / ai_optimize / adjust_image / edit_image |
 | 脚本/卡片（3） | run_gallery_script / draw_chart / render_html |
 | 技能（1） | load_skill |
+| AI 清理（3） | prepare_cleanup_plan / execute_cleanup_plan / get_storage_story（dispatch 超时 24s；`execute_cleanup_plan` 永不批准，只续跑已批准的方案） |
 | 浏览器（7） | browser_open / browser_navigate / browser_click / browser_type / browser_extract / browser_screenshot / browser_close |
 | 搜索（1） | web_search |
 | 记忆（7） | remember_person_relation / forget_person_relation / list_person_relations / remember_fact / forget_fact / recall_memory / recall_chat_history |
@@ -99,7 +101,7 @@ Android `ChatToolService` 当前有 **41 个方法级 @Tool**：
 执行约定：
 
 - 参数不用 Kotlin 默认值。除同步 `finish` 直接返回 summary 外，其余均为 suspend；`adjust_image` 走注入 handler，其余大多数经 `dispatchCommand(scene=CHAT)`。
-- dispatch 默认 **20s**；browser_* 25s；web_search、load_skill 15s。finish 不经 dispatch。
+- dispatch 默认 **20s**；browser_* 25s；web_search、load_skill 15s；AI 清理三工具 24s（`CLEANUP_DISPATCH_TIMEOUT_MS`）。finish 不经 dispatch。
 - 可靠单意图路径使用「契约白名单 + finish/delay」，并并入平台可用的 load_skill。OPEN_QA、降级、secondary 双产出、未注入工具、空交集或缺失过半时保守使用全量。
 - Android 的 ToolRegistry 与 prompt 清单同自反射展开。iOS 使用 **10 件** `ChatToolManifest`（7 相册 + ai_optimize + render_html + load_skill），由一致性测试对齐 JVM 真源；skill 双桥缺失时执行降级。
 

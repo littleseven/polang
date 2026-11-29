@@ -49,6 +49,17 @@ class ChatIntentContractTest {
     }
 
     @Test
+    fun `cleanup photos allows only the cleanup tools and never approves for the user`() {
+        // Agent 清理 spec §10：交付物 = 端侧方案卡 + 文字引导；批准与执行在方案页
+        val def = ChatIntentContract.of(IntentId.CLEANUP_PHOTOS)
+        assertEquals(
+            setOf("prepare_cleanup_plan", "execute_cleanup_plan", "get_storage_story"),
+            def.allowedTools.toSet(),
+        )
+        assertEquals(UiArtifact.TEXT_ONLY, def.uiContract)
+    }
+
+    @Test
     fun `browse web forbids gallery search tools`() {
         // 防相册误路由锚点：浏览器意图严禁落到 search_media / refine_media_search / 脚本取数
         val def = ChatIntentContract.of(IntentId.BROWSE_WEB)

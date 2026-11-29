@@ -233,9 +233,10 @@ struct MainTabView: View {
                         switchPage(1)
                     case .modelCenter:
                         router.showModelCenter = true
-                    case .organizeHub:
+                    case .organizeHub, .cleanupPlan:
                         // 对位 Android MainActivity：ORGANIZE_HUB → 整理页 ORGANIZE Tab
-                        //（segment 为 OrganizeHomeView AppStorage，经 UserDefaults 键驱动）
+                        //（segment 为 OrganizeHomeView AppStorage，经 UserDefaults 键驱动）；
+                        // CLEANUP_PLAN（AI 清理方案，KMP 协议新增）在 iOS 先同样落到整理页，方案页随 /ios-follow
                         UserDefaults.standard.set(
                             OrganizeHomeView.Segment.organize.rawValue,
                             forKey: "organize_home_segment")

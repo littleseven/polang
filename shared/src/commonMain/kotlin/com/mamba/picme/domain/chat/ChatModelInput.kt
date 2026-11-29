@@ -132,9 +132,12 @@ private fun MessagePart.toModelInput(role: ModelInputRole, messageId: String): L
     -> emptyList()
 
     // data part：默认不进上下文（spec §6）；Tombstone（前向兼容/退役占位）同口径——
-    // 模型从未见过的占位类型进上下文只会引入噪声
+    // 模型从未见过的占位类型进上下文只会引入噪声；CleanupReport（AI 清理回联战报，
+    // 数字由端侧引擎算）/ CleanupPlan（AI 清理方案摘要卡，只存 planId）同属 data part，不回灌
     is MessagePart.OptimizeCandidates,
     is MessagePart.OpenUiCard,
+    is MessagePart.CleanupReport,
+    is MessagePart.CleanupPlan,
     is MessagePart.Tombstone,
     -> emptyList()
 }

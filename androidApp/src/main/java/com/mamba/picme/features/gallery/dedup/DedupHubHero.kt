@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,12 +56,21 @@ private val COLLAGE_FRAME_SIZE = 68.dp
 /** 拼贴各槽位相对画布左上角的偏移：后 / 中 / 前。 */
 private val COLLAGE_OFFSETS = listOf(40.dp to 10.dp, 20.dp to 5.dp, 0.dp to 0.dp)
 
+/** 「让 AI 整理」主按钮打开方案期间的小转圈尺寸。 */
+private val AI_BUTTON_PROGRESS_SIZE = 16.dp
+
 /**
  * Hero（整理首页 v3）：可安全清理 + 大数字 + 信任副文 + 建议代表图拼贴；
- * 没有可清理内容 → 一行空结果文案（主按钮随 M2 接线，本批不渲染）。
+ * 没有可清理内容 → 一行空结果文案；主按钮见 [OrganizeHubAiButton]（M2：[showAiButton] = 入口开关 且 有可清理内容，
+ * [aiCleanupOpening] 期间按钮转圈且忽略点击）。
  */
 @Composable
-internal fun OrganizeHubHero(suggestions: CleanupSuggestions) {
+internal fun OrganizeHubHero(
+    suggestions: CleanupSuggestions,
+    showAiButton: Boolean = false,
+    onStartAiCleanup: () -> Unit = {},
+    aiCleanupOpening: Boolean = false,
+) {
     OrganizeHubCard(contentPadding = OrganizeHubTokens.cardPadding) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -102,6 +115,39 @@ internal fun OrganizeHubHero(suggestions: CleanupSuggestions) {
                 CleanupCollage(coverUris = coverUris)
             }
         }
+        if (showAiButton) {
+            OrganizeHubAiButton(onStartAiCleanup = onStartAiCleanup, opening = aiCleanupOpening)
+        }
+    }
+}
+
+/**
+ * Hero 主按钮「让 AI 整理」（M2 接线，spec §5.2）：通栏 44dp 圆角 22 primary；无可清理内容不渲染（由调用方决定）。
+ * [opening] = 正在打开方案（openPlan 读全量媒体行要 1–3 s）：文案换成 16dp 转圈，点击忽略，不让按钮看起来没反应。
+ */
+@Composable
+private fun OrganizeHubAiButton(onStartAiCleanup: () -> Unit, opening: Boolean) {
+    Button(
+        onClick = { if (!opening) onStartAiCleanup() },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .height(44.dp),
+        shape = RoundedCornerShape(22.dp),
+    ) {
+        if (opening) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(AI_BUTTON_PROGRESS_SIZE),
+                color = MaterialTheme.colorScheme.onPrimary,
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.org_ai_cleanup_cta),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
     }
 }
 
@@ -132,15 +178,35 @@ private fun CleanupCollage(coverUris: List<String>) {
     }
 }
 
-/** 清理建议列表：按把握度排序的缩略图行；零行不渲染。 */
+/**
+ * 清理建议列表：按把握度排序的缩略图行；零行不渲染。
+ * [showPlanLink] = 区块头右侧「方案详情 ›」（AI 清理入口开启时）；[aiCleanupOpening] 期间忽略点击。
+ */
 @Composable
 internal fun CleanupSuggestionsSection(
     suggestions: CleanupSuggestions,
     onOpenTarget: (CleanupSuggestionTarget) -> Unit,
+    showPlanLink: Boolean = false,
+    onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
+    aiCleanupOpening: Boolean = false,
 ) {
     if (suggestions.rows.isEmpty()) return
+    // 「方案详情 ›」= 整份方案（类目 null）；入口开启才出；打开方案期间保留文字但忽略点击（与主按钮同一把锁）
+    val openPlan: (() -> Unit)? = if (showPlanLink) {
+        { if (!aiCleanupOpening) onOpenPlan(null) }
+    } else {
+        null
+    }
+    // 建议行：入口开启时点哪行进只含这一类的方案页（与主按钮共用一把锁）；关闭时走逐类旧去向
+    val rowOpener = remember(showPlanLink, onOpenTarget, onOpenPlan) {
+        suggestionRowOpener(aiEntryEnabled = showPlanLink, onOpenTarget = onOpenTarget, onOpenPlan = onOpenPlan)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap)) {
-        OrganizeHubSectionHeader(title = stringResource(R.string.org_suggest_title))
+        OrganizeHubSectionHeader(
+            title = stringResource(R.string.org_suggest_title),
+            actionLabel = if (showPlanLink) stringResource(R.string.org_plan_details) else null,
+            onAction = openPlan,
+        )
         OrganizeHubCard {
             suggestions.rows.forEachIndexed { index, suggestion ->
                 if (index > 0) {
@@ -148,7 +214,7 @@ internal fun CleanupSuggestionsSection(
                 }
                 SuggestionRow(
                     suggestion = suggestion,
-                    onClick = { onOpenTarget(suggestion.target) },
+                    onClick = { if (!showPlanLink || !aiCleanupOpening) rowOpener(suggestion) },
                 )
             }
         }
@@ -176,7 +242,7 @@ private fun SuggestionRow(suggestion: CleanupSuggestion, onClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = stringResource(suggestionTitleRes(suggestion.kind)),
+                text = stringResource(cleanupCategoryLabelRes(suggestion.kind)),
                 style = organizeItemTitleStyle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -204,8 +270,9 @@ private fun SuggestionRow(suggestion: CleanupSuggestion, onClick: () -> Unit) {
     }
 }
 
+/** 清理类目 → 文案（首页清理建议行与 AI 清理方案页分组头共用）。 */
 @StringRes
-private fun suggestionTitleRes(kind: CleanupSuggestionKind): Int = when (kind) {
+internal fun cleanupCategoryLabelRes(kind: CleanupSuggestionKind): Int = when (kind) {
     CleanupSuggestionKind.EXACT_DUP -> R.string.org_suggest_exact_dup
     CleanupSuggestionKind.VISUAL_DUP -> R.string.org_suggest_visual_dup
     CleanupSuggestionKind.STALE_SCREENSHOT -> R.string.org_suggest_stale

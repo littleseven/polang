@@ -17,7 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.navOptions
 import com.mamba.picme.agent.core.runtime.state.SceneManager
+import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.features.chat.ChatScreen
 import com.mamba.picme.features.chat.ChatTaskAnchor
@@ -36,6 +38,8 @@ import com.mamba.picme.features.person.PersonViewModel
 import com.mamba.picme.features.settings.SettingsViewModel
 import com.mamba.picme.navigation.Screen
 import com.mamba.picme.service.tag.TagGenerationService
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /** 主页面 Pager 页索引（线性，无循环回绕） */
 const val MAIN_PAGE_GALLERY = 0
@@ -100,6 +104,15 @@ fun MainPagerHost(
     onTaskAnchorConsumed: () -> Unit = {},
     /** 后台用户任务活跃数（用户任务协议 §7）：透传 ChatScreen 合并顶栏角标 */
     activeUserTaskCount: Int = 0,
+    /** AI 清理入口开启 / 正在打开方案（Agent 清理 M2，透传 OrganizeHomeRoute → DedupHomeRoute）。 */
+    aiCleanupEnabled: Boolean = false,
+    aiCleanupOpening: Boolean = false,
+    /** 整理首页 Hero 主按钮「让 AI 整理」与「方案详情 ›」出口（MainActivity 打开 cleanup_plan 路由）。 */
+    onStartAiCleanup: () -> Unit = {},
+    /** 方案出口：类目 null =「方案详情 ›」的整份方案；非 null = 点建议行进只含这一类的方案。 */
+    onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
+    /** AI 清理方案卡的数据源（透传 ChatScreen；Agent 清理 M2 对话路径）：planId → 方案实时流。 */
+    cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) },
 ) {
     var gallerySwipeEnabled by remember { mutableStateOf(true) }
     var chatSwipeEnabled by remember { mutableStateOf(true) }
@@ -199,6 +212,10 @@ fun MainPagerHost(
                 onOpenTaskCenter = {
                     navController.navigate(Screen.TaskCenter.route, navOptions { launchSingleTop = true })
                 },
+                aiCleanupEnabled = aiCleanupEnabled,
+                aiCleanupOpening = aiCleanupOpening,
+                onStartAiCleanup = onStartAiCleanup,
+                onOpenPlan = onOpenPlan,
                 onNavigateToTagViewer = onNavigateToTagViewer,
                 onRequestGalleryView = onRequestGalleryView,
                 onSwitchMainPage = onBarSwitchPage
@@ -257,7 +274,12 @@ fun MainPagerHost(
                 onTaskAnchorConsumed = onTaskAnchorConsumed,
                 onHorizontalSwipeEnabledChange = { enabled -> chatSwipeEnabled = enabled },
                 isActivePage = pagerState.currentPage == MAIN_PAGE_CHAT,
-                activeUserTaskCount = activeUserTaskCount
+                activeUserTaskCount = activeUserTaskCount,
+                // AI 清理回联战报卡「查看方案」（Agent 清理 M2）：进方案详情页，同整理首页入口的路由与选项
+                onOpenCleanupPlan = { planId ->
+                    navController.navigate(Screen.CleanupPlan.createRoute(planId), navOptions { launchSingleTop = true })
+                },
+                cleanupPlanFlow = cleanupPlanFlow
             )
 
             MAIN_PAGE_PEOPLE -> PersonScreen(

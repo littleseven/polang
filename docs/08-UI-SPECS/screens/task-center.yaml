@@ -120,11 +120,11 @@ task_center:
       padding: { horizontal: 16, vertical: 12 }  # token spacing/lg + spacing/md
       list_spacing: 8                   # LazyColumn spacedBy；token spacing/sm
       list_padding_h: 16                # token spacing/lg
-      on_click: "整卡 → destination 导航（TAG_SCAN→扫描控制页 / MODEL_DOWNLOAD→模型中心）"
+      on_click: "整卡 → destination 导航（TAG_SCAN→扫描控制页 / MODEL_DOWNLOAD→模型中心 / DEDUP_SCAN→整理页「整理」Tab / CLEANUP_PLAN→AI 清理方案详情页 cleanup_plan/{planId}——方案 id 从任务 id cleanup:<planId> 反推，2026-11-29）"
       content_description: "cd_user_task_card 插值标题"
     row1:
-      kind_icon: { size: 16, tint: status_color, decorative: true, mapping: "TAG_SCAN→ic/sync（Material Sync）；MODEL_DOWNLOAD→ic/download" }
-      title: { text: "displayName ?: kind 默认标题（user_task_title_tag_scan / user_task_title_model_download）", style: titleSmall, max_lines: 1, ellipsis: true, weight_1f }
+      kind_icon: { size: 16, tint: status_color, decorative: true, mapping: "TAG_SCAN→ic/sync（Material Sync）；MODEL_DOWNLOAD→ic/download；DEDUP_SCAN / CLEANUP_EXECUTE→Material CleaningServices（整理域同款图标，与底栏整理项一致）" }
+      title: { text: "displayName ?: kind 默认标题（user_task_title_tag_scan / user_task_title_model_download / user_task_title_dedup_scan / user_task_title_cleanup_execute「AI 清理」）", style: titleSmall, max_lines: 1, ellipsis: true, weight_1f }
       status_text: { style: labelSmall, color: status_color, keys: "user_task_status_{pending,running,paused,completed,failed,cancelled}" }
       spacing: { icon_title: 6, title_status: 8 }
     status_color_rule:                  # 与顶栏角标同口径的活跃标记
@@ -143,7 +143,7 @@ task_center:
       color: error
       keys: "PROCESS_TERMINATED→user_task_error_process_terminated；PARTIAL_FAILURES→user_task_error_partial_failures 插值 errorDetail；MODEL_UNAVAILABLE→user_task_error_model_unavailable（不拼 errorDetail，displayName 已是 modelId）"
     actions_row:
-      render_rule: "按 task.supportedActions 声明式渲染（按枚举 ordinal 排序：PAUSE/RESUME/CANCEL/RETRY），无体系 if-else；空集合不渲染"
+      render_rule: "按 task.supportedActions 声明式渲染（按枚举 ordinal 排序：PAUSE/RESUME/CANCEL/RETRY），无体系 if-else；空集合不渲染。supportedActions 由 shared UserTaskMapping.actionsFor(kind, status) 推导：CLEANUP_EXECUTE（2026-11-29）在通用动词集上收窄——去掉 PAUSE / RESUME，进行中只有 CANCEL、FAILED 后只有 RETRY（一次性清理没有可恢复的暂停中间态）"
       style: "TextButton 右对齐（Arrangement.End）"
       keys: "user_task_action_{pause,resume,cancel,retry}"
 

@@ -1,5 +1,7 @@
 package com.mamba.picme.features.gallery.dedup
 
+import com.mamba.picme.domain.organize.CleanupSuggestion
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.CleanupSuggestionTarget
 import com.mamba.picme.domain.organize.CategoryBoard
 import com.mamba.picme.domain.organize.OrganizeCategory
@@ -7,6 +9,7 @@ import com.mamba.picme.domain.organize.OrganizeTile
 import com.mamba.picme.domain.organize.OrganizeTileAction
 import com.mamba.picme.domain.organize.SignalCoverage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -34,6 +37,47 @@ class DedupHubRoutingTest {
         onOpenCategory = category("category"),
         expandSources = unit("expandSources"),
     )
+
+    private fun suggestion(kind: CleanupSuggestionKind) = CleanupSuggestion(
+        kind = kind,
+        count = 1,
+        bytes = 0L,
+        potentialBytes = 0L,
+        preselected = false,
+        coverUri = null,
+        target = CleanupSuggestionTarget.DedupSheet,
+    )
+
+    @Test
+    fun `ai entry on sends the tapped row's own kind to the plan and never to the old exits`() {
+        // 用户 2026-11-29：点哪行就进只含那一类的方案页，批准也只清理这一类
+        val calls = mutableListOf<String>()
+        val open = suggestionRowOpener(
+            aiEntryEnabled = true,
+            onOpenTarget = { calls += "old" },
+            onOpenPlan = { category -> calls += "plan:${category?.name}" },
+        )
+        CleanupSuggestionKind.entries.forEach { kind -> open(suggestion(kind)) }
+
+        assertEquals(CleanupSuggestionKind.entries.map { kind -> "plan:${kind.name}" }, calls)
+    }
+
+    @Test
+    fun `ai entry off keeps the per-kind exits and never opens the plan`() {
+        val targets = mutableListOf<CleanupSuggestionTarget>()
+        val plans = mutableListOf<CleanupSuggestionKind?>()
+        val open = suggestionRowOpener(
+            aiEntryEnabled = false,
+            onOpenTarget = { target -> targets += target },
+            onOpenPlan = { category -> plans += category },
+        )
+        val categoryTarget = CleanupSuggestionTarget.Category(OrganizeCategory.SCREEN_CONTENT)
+        open(suggestion(CleanupSuggestionKind.EXACT_DUP))
+        open(suggestion(CleanupSuggestionKind.STALE_SCREENSHOT).copy(target = categoryTarget))
+
+        assertEquals(listOf(CleanupSuggestionTarget.DedupSheet, categoryTarget), targets)
+        assertTrue(plans.isEmpty())
+    }
 
     /** 组装瓷贴 opener：六路回调全部进记录器。 */
     private fun Recorder.tileOpener(): (OrganizeTile) -> Unit = tileOpener(

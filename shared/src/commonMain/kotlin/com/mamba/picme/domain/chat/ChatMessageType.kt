@@ -11,7 +11,8 @@ package com.mamba.picme.domain.chat
  * USER_TEXT/AGENT_TEXT → [TEXT]，USER_IMAGE/AGENT_IMAGE → [IMAGE]；
  * [IMAGE_TEXT] 保留独立 kind：图文混排气泡布局需要，role 恒 user）。
  *
- * 消息语义枚举（渲染分支用）；part 级 4+1 分类 13 值线分类法住在 parts 层
+ * 消息语义枚举（渲染分支用）；part 级 4+1 分类线分类法住在 parts 层（13 值终态 +
+ * 2026-11-29 Agent 清理 M2 增补 `data_cleanup_report` / `data_cleanup_plan` = 15 值）
  * （[MessagePart] serialName）。Room `type` 列写的是 wire 字符串（part 鉴别值
  * 口径），不经本枚举——枚举仅在 UI 投影（toUiModel / iOS `uiTypeOf`）与渲染
  * 分支消费。

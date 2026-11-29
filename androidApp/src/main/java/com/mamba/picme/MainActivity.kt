@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
 import android.graphics.Color
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -32,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -49,12 +51,16 @@ import com.mamba.picme.data.preferences.UserPreferencesRepository
 import com.mamba.picme.domain.model.AppLanguage
 import com.mamba.picme.domain.model.ThemeMode
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeCategory
+import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
 import com.mamba.picme.domain.usertask.UserTaskDestination
 import com.mamba.picme.features.common.avatar.AvatarCaptureController
 import com.mamba.picme.features.common.avatar.AvatarCaptureOrigin
 import com.mamba.picme.features.common.avatar.AvatarCaptureTarget
 import com.mamba.picme.features.common.trash.SilentTrashGuidanceDialog
+import com.mamba.picme.features.gallery.components.TrashConsentLauncher
+import com.mamba.picme.features.gallery.cleanup.CleanupPlanRoute
 import com.mamba.picme.service.organize.PreAnalysisScheduler
 import com.mamba.picme.features.chat.ChatViewModel
 import com.mamba.picme.features.chat.ChatTaskAnchor
@@ -84,6 +90,7 @@ import com.mamba.picme.features.search.SearchTestScreen
 import com.mamba.picme.features.gallery.MediaViewModel
 import com.mamba.picme.features.camera.CameraScreen
 import com.mamba.picme.features.gallery.dedup.DedupViewModel
+import com.mamba.picme.features.gallery.dedup.hubItemsSnapshot
 import com.mamba.picme.features.translation.SentencePieceTestScreen
 import com.mamba.picme.features.tagviewer.TagViewerTestScreen
 import com.mamba.picme.features.settings.DataPrivacyScreen
@@ -115,6 +122,7 @@ import com.mamba.picme.agent.core.runtime.state.SceneManager
 import com.mamba.picme.agent.core.facade.AgentOrchestrator
 import com.mamba.picme.domain.agent.capability.NavigationCapability
 import com.mamba.picme.domain.agent.capability.SystemCapability
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 import androidx.camera.core.ExperimentalGetImage
@@ -124,6 +132,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
+        /** AI 清理入口日志标签（Logger 自带 PoLang: 前缀；与 CleanupPlanCoordinator / ViewModel 同名）。 */
+        private const val CLEANUP_PLAN_TAG = "CleanupPlan"
     }
 
     private var currentLanguage: AppLanguage? = null
@@ -219,6 +229,9 @@ class MainActivity : ComponentActivity() {
                 PoLangTheme(themeMode = themeMode, dynamicColor = false) {
                     // 「删除不再询问」删除现场一次性引导（全宿主共享单例，根级弹窗覆盖所有页面）
                     SilentTrashGuidanceDialog(app.container.silentTrashGuidance)
+                    // AI 清理的系统回收站确认（Agent 清理 M2）：只负责拉起弹窗，结局由后台执行器消费并结算；
+                    // 不能用 TrashAuthEffects——它会抢着消费 errorEvent，可能让执行器永远等不到确认的结局
+                    TrashConsentLauncher(controller = app.container.cleanupConsentController)
                     val navController = rememberNavController()
                     // 主页面 Pager 状态：提升到此层，保证导航到二级页再返回后页位与滚动状态保留
                     val pagerState = rememberPagerState(
@@ -279,6 +292,42 @@ class MainActivity : ComponentActivity() {
                             launchSingleTop = true
                         }
                     }
+
+                    // AI 清理（Agent 清理 M2）：主按钮「让 AI 整理」与「方案详情 ›」进整份方案（类目 null）；点某条
+                    // 清理建议行进只含这一类的方案（批准也只清理这一类）。复用 30 分钟内同一范围的草稿，否则重新生成：
+                    // 媒体清单优先复用整理首页 hub 保鲜期内的快照（hub 与 loadItems 同一条 mergeRows 管线，省掉一次
+                    // 全量取数），快照过期再自己读媒体库；去重结果里用户改过的保留项并进保护信号。
+                    // openPlan 可能要读全量媒体行（快照过期时；大库 1–3 s，冷启动更久）：点击同步置 opening 让主按钮
+                    // 立刻转圈（<100ms 反馈），拿到方案 / 出错 / 取消都复位（runCatching 必返回，等价 finally）；
+                    // 异常不漏进协程作用域：记日志 + Toast 提示重试，取消异常照常上抛
+                    var cleanupPlanOpening by remember { mutableStateOf(false) }
+                    val cleanupFailedMessage = stringResource(R.string.org_ai_cleanup_failed)
+                    val openCleanupPlan: (CleanupSuggestionKind?) -> Unit = { category ->
+                        if (!cleanupPlanOpening) {
+                            cleanupPlanOpening = true
+                            scope.launch {
+                                val opened = runCatching {
+                                    val kept = dedupViewModel.currentUserKeptUris()
+                                    val plan = app.container.cleanupPlanCoordinator.openPlan(
+                                        userKeptUris = kept,
+                                        category = category,
+                                        itemsSnapshot = dedupViewModel.hubItemsSnapshot(),
+                                    )
+                                    navController.navigate(
+                                        Screen.CleanupPlan.createRoute(plan.id),
+                                        navOptions { launchSingleTop = true },
+                                    )
+                                }
+                                cleanupPlanOpening = false
+                                opened.onFailure { error ->
+                                    if (error is CancellationException) throw error
+                                    Logger.e(CLEANUP_PLAN_TAG, "open cleanup plan failed", error)
+                                    Toast.makeText(context, cleanupFailedMessage, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
+                    val aiCleanupEnabled by dedupViewModel.aiCleanupEnabled.collectAsState()
 
                     val personViewModel: PersonViewModel = viewModel(
                         factory = PersonViewModel.factory(
@@ -422,7 +471,16 @@ class MainActivity : ComponentActivity() {
                                     onOrganizeTabRequestConsumed = { organizeTabRequest = null },
                                     taskAnchor = chatTaskAnchor,
                                     onTaskAnchorConsumed = { chatTaskAnchor = null },
-                                    activeUserTaskCount = activeUserTaskCount
+                                    activeUserTaskCount = activeUserTaskCount,
+                                    // 整理首页 AI 清理入口（Agent 清理 M2）：开关关闭 / 平台不支持时为 false，首页回到旧去向
+                                    aiCleanupEnabled = aiCleanupEnabled,
+                                    aiCleanupOpening = cleanupPlanOpening,
+                                    onStartAiCleanup = { openCleanupPlan(null) },
+                                    onOpenPlan = openCleanupPlan,
+                                    // AI 清理方案摘要卡（Agent 清理 M2 对话路径）：按 planId 实时读方案，卡片随勾选 / 状态同步
+                                    cleanupPlanFlow = { planId ->
+                                        app.container.cleanupPlanCoordinator.observePlan(planId)
+                                    },
                                 )
                             }
                             // 相机：2026-08-26 起为 NavHost 全屏路由（原 Pager 页 0 席位由相册整理接替），
@@ -552,6 +610,22 @@ class MainActivity : ComponentActivity() {
                                         organizeTabRequest = OrganizeTab.SCAN
                                     },
                                 )
+                            }
+                            // AI 清理方案详情审批页（Agent 清理 M2）：唯一的批准闸门；planId 为空直接不渲染（不崩溃）
+                            composable(Screen.CleanupPlan.route) { entry ->
+                                val planId = entry.arguments?.getString("planId").orEmpty()
+                                if (planId.isNotEmpty()) {
+                                    CleanupPlanRoute(
+                                        planId = planId,
+                                        viewModel = viewModel(
+                                            factory = app.container.createCleanupPlanViewModelFactory(planId)
+                                        ),
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onOpenSettings = {
+                                            navController.navigate(Screen.Settings.route, navOptions { launchSingleTop = true })
+                                        },
+                                    )
+                                }
                             }
                             composable(
                                 route = Screen.SwipeReview.route,
@@ -918,8 +992,8 @@ class MainActivity : ComponentActivity() {
                                         )
                                         switchMainPage(MAIN_PAGE_CHAT)
                                     },
-                                    onOpenUserTaskDestination = { destination ->
-                                        when (destination) {
+                                    onOpenUserTaskDestination = { task ->
+                                        when (task.destination) {
                                             UserTaskDestination.TAG_SCAN_CONTROL -> {
                                                 organizeTabRequest = OrganizeTab.SCAN
                                                 switchMainPage(MAIN_PAGE_DEDUP)
@@ -931,6 +1005,15 @@ class MainActivity : ComponentActivity() {
                                             UserTaskDestination.ORGANIZE_HUB -> {
                                                 organizeTabRequest = OrganizeTab.ORGANIZE
                                                 switchMainPage(MAIN_PAGE_DEDUP)
+                                            }
+                                            // AI 清理执行任务 → 方案详情页；方案 id 从任务 id（cleanup:<planId>）反推
+                                            UserTaskDestination.CLEANUP_PLAN -> {
+                                                CleanupExecuteTaskAdapter.planIdOf(task.id)?.let { planId ->
+                                                    navController.navigate(
+                                                        Screen.CleanupPlan.createRoute(planId),
+                                                        navOptions { launchSingleTop = true }
+                                                    )
+                                                }
                                             }
                                         }
                                     }

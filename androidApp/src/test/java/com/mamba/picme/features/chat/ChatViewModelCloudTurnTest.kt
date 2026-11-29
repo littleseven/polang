@@ -1,11 +1,14 @@
 package com.mamba.picme.features.chat
 
+import com.mamba.picme.agent.core.inference.remote.StreamChatResult
 import com.mamba.picme.core.agenttools.DeviceToolExecutor
 import com.mamba.picme.data.local.ChatMessageEntity
+import com.mamba.picme.data.local.ChatSessionEntity
 import com.mamba.picme.data.remote.picme.CloudAgentApi
 import com.mamba.picme.data.remote.picme.CloudFrame
 import com.mamba.picme.domain.chat.streaming.AgUiFrame
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -268,6 +271,62 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
             cloudAgentApi.cancelSignal.await(5, java.util.concurrent.TimeUnit.SECONDS),
         )
         assertEquals(1, cloudAgentApi.cancelRoundCalls)
+    }
+
+    /** 本地回合替身：远程引擎直接回一句话（同 ChatViewModelLocalTurnOpenUiTest.stubStreamRound），只为让本地循环走完。 */
+    private fun stubLocalRound() {
+        coEvery { chatSessionDao.getSession("default") } returns
+            ChatSessionEntity(sessionId = "default", title = "New Chat")
+        coEvery { orchestrator.remoteChatEngine.streamChat(any(), any(), any()) } coAnswers {
+            Result.success(StreamChatResult(fullResponse = "好的，这就继续。"))
+        }
+    }
+
+    @Test
+    fun `清理对话里的「执行吧」留在本地，不上云`() = runTest {
+        stubCloudSettings()
+        stubLocalRound()
+        // 会话里已经有 AI 清理方案卡 / 战报卡：接续指令是对它说的，而云端没有 execute_cleanup_plan——留在本地循环
+        coEvery { chatMessageDao.hasCleanupCards(any()) } returns true
+        val vm = newViewModel()
+        advanceUntilIdle()
+
+        vm.sendMessage("执行吧")
+        advanceUntilIdle()
+
+        assertEquals("接续指令不送云端", 0, cloudAgentApi.v2CallCount)
+        coVerify(exactly = 1) { orchestrator.remoteChatEngine.streamChat(any(), any(), any()) } // 走的是本地循环
+    }
+
+    @Test
+    fun `没有清理卡的会话里「执行吧」照常上云`() = runTest {
+        stubCloudSettings()
+        // 没有清理卡时「执行吧」可能在说别的事：不拦，照常走云端 Agent
+        coEvery { chatMessageDao.hasCleanupCards(any()) } returns false
+        val vm = newViewModel()
+        advanceUntilIdle()
+
+        vm.sendMessage("执行吧")
+        advanceUntilIdle()
+
+        assertEquals(1, cloudAgentApi.v2CallCount)
+    }
+
+    @Test
+    fun `云端开关关着时不查会话里的清理卡`() = runTest {
+        // 「有没有清理卡」只为「云端回合要不要让给本地」这一个判断服务：开关关着时没有云端回合可让，
+        // 哪怕消息像接续指令也不多这一次数据库读
+        every { userSettingsRepository.cloudAgentEnabledFlow } returns flowOf(false)
+        stubLocalRound()
+        val vm = newViewModel()
+        advanceUntilIdle()
+
+        vm.sendMessage("执行吧")
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { chatMessageDao.hasCleanupCards(any()) }
+        assertEquals(0, cloudAgentApi.v2CallCount)
+        coVerify(exactly = 1) { orchestrator.remoteChatEngine.streamChat(any(), any(), any()) } // 照常走本地循环
     }
 
     @Test

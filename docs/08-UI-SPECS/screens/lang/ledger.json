@@ -3326,6 +3326,144 @@
    "en": "Content tags 5,171 / 7,888",
    "status": "created",
    "ardotId": "570:12"
+  },
+  "org.ai.cleanup.cta": {
+   "zh": "让 AI 整理",
+   "en": "Let AI tidy up",
+   "status": "created",
+   "ardotId": "571:1"
+  },
+  "org.plan.details": {
+   "zh": "方案详情 ›",
+   "en": "Plan details ›",
+   "status": "created",
+   "ardotId": "571:2"
+  },
+  "cleanup.plan.title": {
+   "zh": "AI 清理方案",
+   "en": "AI cleanup plan",
+   "status": "created",
+   "ardotId": "571:3"
+  },
+  "cleanup.plan.reclaim.label": {
+   "zh": "预计释放",
+   "en": "Estimated space",
+   "status": "created",
+   "ardotId": "571:4"
+  },
+  "cleanup.plan.reclaim.sample": {
+   "zh": "305.4 MB",
+   "en": "305.4 MB",
+   "status": "created",
+   "ardotId": "571:5"
+  },
+  "cleanup.plan.summary.sample": {
+   "zh": "已勾选 128 项 · 移入回收站，30 天内可恢复",
+   "en": "128 selected · moved to Trash, restorable for 30 days",
+   "status": "created",
+   "ardotId": "571:6"
+  },
+  "cleanup.plan.protected.sample": {
+   "zh": "已自动排除 12 张受保护的照片",
+   "en": "12 protected photos excluded automatically",
+   "status": "created",
+   "ardotId": "571:7"
+  },
+  "cleanup.plan.silent.hint": {
+   "zh": "开启「删除不再询问」后，清理无需逐次确认",
+   "en": "Turn on “Delete Without Asking” so cleanups run without confirming each time",
+   "status": "created",
+   "ardotId": "571:8"
+  },
+  "cleanup.plan.silent.action": {
+   "zh": "去开启",
+   "en": "Turn on",
+   "status": "created",
+   "ardotId": "571:9"
+  },
+  "cleanup.plan.group.exact.sub.sample": {
+   "zh": "82 张 · 可释放 47.2 MB",
+   "en": "82 photos · up to 47.2 MB",
+   "status": "created",
+   "ardotId": "571:10"
+  },
+  "cleanup.plan.group.exact.value.sample": {
+   "zh": "47.2 MB",
+   "en": "47.2 MB",
+   "status": "created",
+   "ardotId": "571:11"
+  },
+  "cleanup.plan.group.stale.sub.sample": {
+   "zh": "244 张 · 可释放 154.4 MB",
+   "en": "244 photos · up to 154.4 MB",
+   "status": "created",
+   "ardotId": "571:12"
+  },
+  "cleanup.plan.group.stale.value.sample": {
+   "zh": "154.4 MB",
+   "en": "154.4 MB",
+   "status": "created",
+   "ardotId": "571:13"
+  },
+  "cleanup.plan.listed.hint": {
+   "zh": "只列出来供你查看，默认不勾选",
+   "en": "Listed for reference only — not selected by default",
+   "status": "created",
+   "ardotId": "571:14"
+  },
+  "cleanup.plan.approve.sample": {
+   "zh": "批准清理 128 项 · 释放 205.6 MB",
+   "en": "Clean up 128 items · Free 205.6 MB",
+   "status": "created",
+   "ardotId": "571:15"
+  },
+  "cleanup.plan.discard": {
+   "zh": "放弃方案",
+   "en": "Discard plan",
+   "status": "created",
+   "ardotId": "571:16"
+  },
+  "cleanup.plan.done.title": {
+   "zh": "清理完成",
+   "en": "Cleanup complete",
+   "status": "created",
+   "ardotId": "571:17"
+  },
+  "cleanup.plan.done.reclaim.sample": {
+   "zh": "205.6 MB",
+   "en": "205.6 MB",
+   "status": "created",
+   "ardotId": "571:18"
+  },
+  "cleanup.plan.done.sub.sample": {
+   "zh": "已释放 205.6 MB · 移入回收站 128 项",
+   "en": "Freed 205.6 MB · 128 items moved to Trash",
+   "status": "created",
+   "ardotId": "571:19"
+  },
+  "cleanup.plan.done.count.exact.sample": {
+   "zh": "82",
+   "en": "82",
+   "status": "created",
+   "ardotId": "571:20"
+  },
+  "cleanup.plan.done.count.stale.sample": {
+   "zh": "46",
+   "en": "46",
+   "status": "created",
+   "ardotId": "571:21"
+  },
+  "cleanup.plan.done.count.noise.sample": {
+   "zh": "—",
+   "en": "—",
+   "status": "created",
+   "ardotId": "571:22"
+  },
+  "swipe.share.report": {
+   "zh": "分享战报",
+   "en": "Share report",
+   "status": "created",
+   "ardotId": "571:23"
   }
  }
 }

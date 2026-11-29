@@ -16,6 +16,8 @@ class DedupTrashBackend(
     override fun buildRestoreToken(uris: List<String>): Any = trashManager.buildRestoreIntent(uris)
     override fun queryExisting(uris: List<String>): List<String> = trashManager.queryExisting(uris)
 
+    override suspend fun canSilentTrash(): Boolean = silentTrashEnabled() && trashManager.canManageMedia()
+
     override suspend fun trySilentTrash(uris: List<String>): List<String>? {
         if (!silentTrashEnabled() || !trashManager.canManageMedia()) return null
         return trashManager.silentTrash(uris)

@@ -174,7 +174,7 @@ class UserTaskRegistry(
             etaMs = snapshot?.etaMs,
             errorCode = errorCode?.let { code -> runCatching { UserTaskErrorCode.valueOf(code) }.getOrNull() },
             errorDetail = errorDetail,
-            supportedActions = UserTaskMapping.actionsFor(status),
+            supportedActions = UserTaskMapping.actionsFor(kind, status),
             destination = UserTaskMapping.destinationFor(kind),
             updatedAt = updatedAt,
         )

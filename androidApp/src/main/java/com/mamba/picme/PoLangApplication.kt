@@ -217,6 +217,10 @@ class PoLangApplication : Application(), ImageLoaderFactory {
     @Volatile
     private var cachedDeviceId: String? = null
 
+    /** 当前聊天会话 id（DataStore，同 ChatCleanupReportPublisher 的战报回联口径）；从没进过聊天为空串 → null，不回联。 */
+    private suspend fun chatCurrentSessionId(): String? =
+        container.userPreferencesRepository.chatCurrentSessionIdFlow.first().takeIf { id -> id.isNotEmpty() }
+
     /** 供 AppContainer 读取的 token provider（browser WS 客户端 DI 用）。 */
     fun cachedServerAuthTokenProvider(): String? = cachedServerAuthToken
 
@@ -354,6 +358,13 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         // 后台预分析调度（Agent 清理 M1 Task 6）：每日 03:00 闲时闹钟启动即重排；
         // 插电/闹钟 fire 经 PreAnalysisReceiver 入 runNow（条件守卫 + 链条执行 + ranAt 记录）。
         preAnalysisScheduler.scheduleDailyAlarm()
+
+        // AI 清理 D5（无快照冷启动）：去重分析完成后更新 30 分钟内生成过的草稿，
+        // 并向当前聊天会话回联一张「分析完成，方案已更新」卡；没有当前会话就不回联。
+        // 观察者内部兜住一切异常（applicationScope 没有 CoroutineExceptionHandler，漏出去即崩）。
+        container.cleanupDedupRefresher.start(applicationScope) { plan ->
+            chatCurrentSessionId()?.let { sessionId -> container.cleanupPlanCardPublisher.publishUpdated(sessionId, plan.id) }
+        }
 
         // 预配置 AgentOrchestrator 默认远程推理配置
         // gatewayToken 异步从 DataStore 加载（syncRemoteModelConfigToOrchestrator）
@@ -905,6 +916,8 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         Logger.i(TAG, "- MemoryCapability: CHAT-scoped fact memory (chat tool + JS dispatch)")
         orchestrator.registerCapability(container.chatHistoryRecallCapability)
         Logger.i(TAG, "- ChatHistoryRecallCapability: CHAT-scoped chat history recall tool")
+        orchestrator.registerCapability(container.chatCleanupCapability)
+        Logger.i(TAG, "- ChatCleanupCapability: CHAT-scoped AI cleanup tools (plan card / resume / storage story)")
         val memoryContextProvider = MemoryContextProviderImpl(
             memoryRepository = container.memoryRepository,
             personRepository = container.personRepository,

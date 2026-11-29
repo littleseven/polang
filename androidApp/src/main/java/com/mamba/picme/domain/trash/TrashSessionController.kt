@@ -22,6 +22,9 @@ interface TrashBackend {
      * 非 null 为实际回收成功集（空集 ≠ null：快路径已生效但全部写失败）。
      */
     suspend fun trySilentTrash(uris: List<String>): List<String>?
+
+    /** 静默回收当前是否可用（用户开关开 + 持 MANAGE_MEDIA）；默认 false。供执行器决定分批或单次授权形态。 */
+    suspend fun canSilentTrash(): Boolean = false
 }
 
 data class PendingTrashRequest(
@@ -82,23 +85,31 @@ class TrashSessionController(
      * 构建协程落定（成功置 pending / 失败 / 被取消）时清位；在途期间后续 request 一律拒绝，
      * 杜绝「同步查 pending 为空 → 异步构建窗口内第二次 request 覆盖第一个 pending」的错配。
      */
+    @Volatile
     private var requestInFlight = false
+    @Volatile
     private var requestInFlightTag: String? = null
+    @Volatile
     private var requestInFlightCancelled = false
 
-    fun requestTrash(uris: List<String>, tag: String? = null) =
+    /**
+     * 发起回收。返回 `false` 仅表示请求被**同步丢弃**（空列表 / 已有 pending 请求 / 请求在途），调用方据此决定
+     * 是否等结局；`true` 表示请求已受理——包括不支持平台的短路分支（它经 [outcomes] 发 [TrashOutcome.Unsupported]）。
+     */
+    fun requestTrash(uris: List<String>, tag: String? = null): Boolean =
         request(uris, isRestore = false, tag = tag)
 
-    fun requestRestore(uris: List<String>) =
+    /** 同 [requestTrash]：`false` = 同步丢弃。 */
+    fun requestRestore(uris: List<String>): Boolean =
         request(uris, isRestore = true, tag = null)
 
-    private fun request(uris: List<String>, isRestore: Boolean, tag: String?) {
-        if (uris.isEmpty() || _pendingRequest.value != null || requestInFlight) return
+    private fun request(uris: List<String>, isRestore: Boolean, tag: String?): Boolean {
+        if (uris.isEmpty() || _pendingRequest.value != null || requestInFlight) return false
         if (!backend.isSupported) {
             // API<30：errorEvent 供 UI snackbar；Unsupported outcome 供 VM 编排层回滚在途提交状态
             _errorEvent.value = true
             _outcomes.tryEmit(TrashOutcome.Unsupported)
-            return
+            return true
         }
         requestInFlight = true
         requestInFlightTag = tag
@@ -163,6 +174,7 @@ class TrashSessionController(
                 else -> _pendingRequest.value = PendingTrashRequest(targetUris, token, isRestore, tag)
             }
         }
+        return true
     }
 
     /**

@@ -1,4 +1,4 @@
-可用工具（41）：
+可用工具（44）：
 - adjust_image: 按显式参数调整图片亮度/对比度/饱和度/色温，返回调整后的图片。
 - ai_optimize: AI 一键优化图片。
 - browser_click: 点击云端浏览器当前页面中的元素。
@@ -15,17 +15,20 @@
 - download_model: 下载模型。
 - draw_chart: 仅在用户明确要求画图时调用：画出图表并渲染成真实图片展示给用户——这是展示图表的唯一方式，严禁用文字、Markdown 表格、ASCII/emoji 画图（文字画的图用户看不到效果）。
 - edit_image: 对话式图片编辑（美颜/滤镜/调色），后台完成并把结果图发到聊天中，**绝不跳转到编辑页**。
+- execute_cleanup_plan: 执行一份清理方案：只对用户已在方案页批准、或被中断/停止的方案续跑；方案未批准时不会删除任何内容并返回引导。
 - favorite_media: 收藏/取消收藏媒体。
 - finish: 任务完成时调用，提供完成摘要给用户。
 - forget_fact: 忘记一条事实，如用户说「忘掉花粉过敏那条」。
 - forget_person_relation: 忘记与某人物的全部关系，如用户说「忘掉小宝的关系」。
 - get_gallery_summary: 获取本地相册摘要：照片/视频/媒体总数、含人脸数、人物聚类数、已/未打标数、语义向量数、扫描建议。
+- get_storage_story: 查询存储空间叙事：照片/视频/截图各占多少、一年以上旧截图数量、占用最多的来源 App、AI 清理口径的预计可释放空间。
 - go_back: 返回上一页。
 - launch_app: 打开外部应用。
 - list_person_relations: 查询已记住的人物关系。
 - load_skill: 按名称加载技能（SKILL）的完整指令。
 - navigate_to: 导航到页面。
 - open_system_settings: 打开系统设置页。
+- prepare_cleanup_plan: 按当前相册生成 AI 清理方案（重复照片、过期截图、社交 App 转存、大文件照片），端侧会把方案卡插入聊天。
 - query_tag_scan_status: 查询 TAG 扫描状态（人脸/标签/语义索引进度）。
 - recall_chat_history: 召回当前会话更早的聊天历史原文（对话长了之后早期内容会被压缩摘要，摘要没细节时用它找回原文）。
 - recall_memory: system prompt【关于用户】段已含常见记忆，优先直接引用；本工具仅在该段未列全（被截断）或需拿 factId 删除时调用。

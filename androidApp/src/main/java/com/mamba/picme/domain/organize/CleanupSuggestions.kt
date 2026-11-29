@@ -1,7 +1,5 @@
 package com.mamba.picme.domain.organize
 
-import com.mamba.picme.domain.dedup.DedupContentType
-
 /**
  * 清理建议行种类。声明序 = 把握度降序（对齐 Agent 清理 spec §7 的建议清单序），
  * 与该 spec 的 CleanupCategory 一一对应。
@@ -57,206 +55,64 @@ data class CleanupSuggestions(
     companion object {
         val EMPTY = CleanupSuggestions(rows = emptyList(), totalBytes = 0L)
 
-        /** 截图 / 文档的视觉组只列出不预选（去重 2.0 `autoPreselected` 语义）。 */
-        private val LISTED_ONLY_CONTENT_TYPES = setOf(
-            DedupContentType.SCREENSHOT,
-            DedupContentType.DOCUMENT,
-        )
-
         /**
-         * 「只收照片」契约在入口单点成立：一切视频（含录屏）在此过滤，
-         * 对五行（含重复两行）一律生效，各行函数不再各自判 `isVideo`。
-         *
-         * 「同一媒体只算一次」同样在入口单点成立：hub 查询（`observeOrganizeRows`）无 DISTINCT 且
-         * `media_assets.uri` 非唯一索引，同一 uri 可出现两行——不去重则每行函数双计、Hero 翻倍。
-         * 保留首次出现，与 OrganizeSourceViewModel / OrganizeCategoryViewModel 的 `distinctBy` 同规则。
+         * 「只收照片」「同一媒体只算一次」在 [CleanupCandidateGrouper.group] 入口单点成立。
+         * [protections] 由调用方按当前快照注入（首页管线与清理方案同一来源），保证 Hero 与方案对账。
          */
-        fun of(items: List<OrganizeItem>, now: Long): CleanupSuggestions {
-            val photos = items
-                .distinctBy { item -> item.uri }
-                .filter { item -> !item.isVideo }
-            val consumed = HashSet<String>()
-            val rows = listOf(
-                exactDuplicatesRow(photos, consumed),
-                visualDuplicatesRow(photos, consumed),
-                staleScreenshotRow(photos, consumed, now),
-                appNoiseRow(photos, consumed),
-                largePhotoRow(photos, consumed),
-            ).filterNotNull()
+        fun of(
+            items: List<OrganizeItem>,
+            now: Long,
+            protections: CleanupProtections = CleanupProtections.NONE,
+        ): CleanupSuggestions = summarize(CleanupCandidateGrouper.group(items, now, protections))
+
+        private fun summarize(groups: List<CleanupCandidateGroup>): CleanupSuggestions {
+            val rows = CleanupSuggestionKind.entries
+                .mapNotNull { kind -> summarizeRow(kind, groups.filter { group -> group.kind == kind }) }
             return CleanupSuggestions(
                 rows = rows,
                 totalBytes = rows.filter { row -> row.preselected }.sumOf { row -> row.bytes },
             )
         }
 
-        /** 完全重复：同 MD5 组，每组扣一张 keeper（组内字节最大者，同 board 口径）。 */
-        private fun exactDuplicatesRow(
-            photos: List<OrganizeItem>,
-            consumed: MutableSet<String>,
-        ): CleanupSuggestion? {
-            val groups = photos
-                .filter { item -> item.exactDupGroupKey != null }
-                .groupBy { item -> item.exactDupGroupKey }
-            val bytes = groups.values.sumOf { group ->
-                group.sumOf { item -> item.sizeBytes } - group.maxOf { item -> item.sizeBytes }
-            }
-            return buildRow(
-                kind = CleanupSuggestionKind.EXACT_DUP,
-                count = groups.size,
-                members = groups.values.flatten(),
-                bytes = bytes,
-                potentialBytes = bytes,
-                target = CleanupSuggestionTarget.DedupSheet,
-                consumed = consumed,
-            )
-        }
-
-        /**
-         * 视觉重复：pHash 簇。精确组成员已归完全重复行，这里只看簇内其余成员；
-         * 簇内已有精确成员时 keeper 由完全重复行扣过，不再多扣。
-         * `bytes` 只累计可预选簇；仅列出簇（全截图 / 全文档）的潜在量只进 `potentialBytes`。
-         */
-        private fun visualDuplicatesRow(
-            photos: List<OrganizeItem>,
-            consumed: MutableSet<String>,
-        ): CleanupSuggestion? {
-            val clusters = photos
-                .filter { item -> item.exactDupGroupKey == null && item.similarDupGroupKey != null }
-                .groupBy { item -> item.similarDupGroupKey }
-            if (clusters.isEmpty()) return null
-            val clustersWithExactMember: Set<String?> = photos
-                .filter { item -> item.exactDupGroupKey != null && item.similarDupGroupKey != null }
-                .map { item -> item.similarDupGroupKey }
-                .toSet()
-            var bytes = 0L
-            var potentialBytes = 0L
-            clusters.values.forEach { cluster ->
-                val keeper = if (cluster.first().similarDupGroupKey in clustersWithExactMember) {
-                    0L
-                } else {
-                    cluster.maxOf { item -> item.sizeBytes }
-                }
-                val reclaim = cluster.sumOf { item -> item.sizeBytes } - keeper
-                potentialBytes += reclaim
-                val listedOnly = cluster.all { item -> item.dedupContentType() in LISTED_ONLY_CONTENT_TYPES }
-                if (!listedOnly) bytes += reclaim
-            }
-            return buildRow(
-                kind = CleanupSuggestionKind.VISUAL_DUP,
-                count = clusters.size,
-                members = clusters.values.flatten(),
-                bytes = bytes,
-                potentialBytes = potentialBytes,
-                target = CleanupSuggestionTarget.DedupSheet,
-                consumed = consumed,
-            )
-        }
-
-        /**
-         * 过期截图：与 [StorageStory] 建议行同一规则（≥365 天、剔除保护档；仅照片由 [of] 保证），
-         * 并跳过已被重复行取走的项。
-         */
-        private fun staleScreenshotRow(
-            photos: List<OrganizeItem>,
-            consumed: MutableSet<String>,
-            now: Long,
-        ): CleanupSuggestion? {
-            val members = photos.filter { item ->
-                item.uri !in consumed &&
-                    appSourceOf(item.relativePath) == AppSource.SCREENSHOTS &&
-                    item.captureDate > 0L &&
-                    now - item.captureDate >= StorageStory.STALE_SCREENSHOT_AGE_MS &&
-                    !screenshotImportanceOf(item).isProtectedTier
-            }
-            val bytes = members.sumOf { item -> item.sizeBytes }
-            return buildRow(
-                kind = CleanupSuggestionKind.STALE_SCREENSHOT,
-                count = members.size,
-                members = members,
-                bytes = bytes,
-                potentialBytes = bytes,
-                target = CleanupSuggestionTarget.Category(OrganizeCategory.SCREEN_CONTENT),
-                consumed = consumed,
-            )
-        }
-
-        /** App 转存：低价值 IM 来源的照片，剔除收藏项。 */
-        private fun appNoiseRow(
-            photos: List<OrganizeItem>,
-            consumed: MutableSet<String>,
-        ): CleanupSuggestion? {
-            val members = photos.filter { item ->
-                item.uri !in consumed &&
-                    !item.isFavorite &&
-                    appSourceOf(item.relativePath).defaultTier == SourceTier.LOW_VALUE
-            }
-            val bytes = members.sumOf { item -> item.sizeBytes }
-            val row = buildRow(
-                kind = CleanupSuggestionKind.APP_NOISE,
-                count = members.size,
-                members = members,
-                bytes = bytes,
-                potentialBytes = bytes,
-                target = CleanupSuggestionTarget.SourceList,
-                consumed = consumed,
-            )
-            return row?.copy(
-                sources = members
-                    .map { item -> appSourceOf(item.relativePath) }
-                    .distinct()
-                    .sortedBy { source -> source.ordinal },
-            )
-        }
-
-        /** 大文件照片：只列出、不预选（spec：大文件引导用户自己看）；`potentialBytes` = 该类合计。 */
-        private fun largePhotoRow(
-            photos: List<OrganizeItem>,
-            consumed: MutableSet<String>,
-        ): CleanupSuggestion? {
-            val members = photos.filter { item -> item.uri !in consumed && isLargePhoto(item) }
-            return buildRow(
-                kind = CleanupSuggestionKind.LARGE_PHOTO,
-                count = members.size,
-                members = members,
-                bytes = 0L,
-                potentialBytes = members.sumOf { item -> item.sizeBytes },
-                target = CleanupSuggestionTarget.Category(OrganizeCategory.LARGE_FILES),
-                consumed = consumed,
-            )
-        }
-
-        /**
-         * 空成员 → 不出行；否则占用成员并取封面（按 uri 排序取首张，稳定序防缩略图闪换）。
-         * 预选规则随行种类固定：大文件照片恒仅列出；视觉重复有可预选簇才预选；其余恒预选。
-         */
-        private fun buildRow(
+        private fun summarizeRow(
             kind: CleanupSuggestionKind,
-            count: Int,
-            members: List<OrganizeItem>,
-            bytes: Long,
-            potentialBytes: Long,
-            target: CleanupSuggestionTarget,
-            consumed: MutableSet<String>,
+            groups: List<CleanupCandidateGroup>,
         ): CleanupSuggestion? {
+            if (groups.isEmpty()) return null
+            val members = groups.flatMap { group -> group.members }
             if (members.isEmpty()) return null
-            consumed += members.map { item -> item.uri }
-            val preselected = when (kind) {
-                CleanupSuggestionKind.LARGE_PHOTO -> false
-                CleanupSuggestionKind.VISUAL_DUP -> bytes > 0L
-                CleanupSuggestionKind.EXACT_DUP,
-                CleanupSuggestionKind.STALE_SCREENSHOT,
-                CleanupSuggestionKind.APP_NOISE,
-                -> true
-            }
-            return CleanupSuggestion(
+            val bytes = groups.sumOf { group -> group.preselectedBytes }
+            val row = CleanupSuggestion(
                 kind = kind,
-                count = count,
+                count = if (kind == CleanupSuggestionKind.EXACT_DUP || kind == CleanupSuggestionKind.VISUAL_DUP) {
+                    groups.size
+                } else {
+                    members.size
+                },
                 bytes = bytes,
-                potentialBytes = potentialBytes,
-                preselected = preselected,
-                coverUri = members.minByOrNull { item -> item.uri }?.uri,
-                target = target,
+                potentialBytes = groups.sumOf { group -> group.potentialBytes },
+                preselected = when (kind) {
+                    CleanupSuggestionKind.LARGE_PHOTO -> false
+                    CleanupSuggestionKind.VISUAL_DUP -> bytes > 0L
+                    else -> true
+                },
+                coverUri = members.minByOrNull { member -> member.uri }?.uri,
+                target = when (kind) {
+                    CleanupSuggestionKind.EXACT_DUP,
+                    CleanupSuggestionKind.VISUAL_DUP,
+                    -> CleanupSuggestionTarget.DedupSheet
+                    CleanupSuggestionKind.STALE_SCREENSHOT ->
+                        CleanupSuggestionTarget.Category(OrganizeCategory.SCREEN_CONTENT)
+                    CleanupSuggestionKind.APP_NOISE -> CleanupSuggestionTarget.SourceList
+                    CleanupSuggestionKind.LARGE_PHOTO ->
+                        CleanupSuggestionTarget.Category(OrganizeCategory.LARGE_FILES)
+                },
             )
+            return if (kind == CleanupSuggestionKind.APP_NOISE) {
+                row.copy(sources = groups.mapNotNull { group -> group.source })
+            } else {
+                row
+            }
         }
     }
 }

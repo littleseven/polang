@@ -137,7 +137,7 @@ parts_rendering:
   granularity:
     rule: "每个 MessagePart = LazyColumn 独立 item（一条回复的多 part 拍平为连续 items）"
     key: '"${messageId}:${partId}"'  # 块级稳定 key（流式三段式与回收锚点；分轨命名空间：瞬态 txt-N/call-N、持久 p0/p1，见 spec §3 注记）
-    content_type: "按 part 鉴别 type（text/reasoning/source_chips/chart/html_card/task_card/image/edit_result/optimize_candidates/openui_card/browser_live/tombstone + user_message/legacy_message/tool_placeholder/tool_error/tool_status；source_chips 为连续 source parts 聚合单 item）——LazyColumn 复用桶，禁无 contentType（性能红线 ADR-016 §4）"
+    content_type: "按 part 鉴别 type（text/reasoning/source_chips/chart/html_card/task_card/image/edit_result/optimize_candidates/openui_card/browser_live/tombstone/cleanup_report/cleanup_plan + user_message/legacy_message/tool_placeholder/tool_error/tool_status；source_chips 为连续 source parts 聚合单 item；cleanup_report / cleanup_plan = 2026-11-29 AI 清理闭环 M2 两卡，各自独立复用桶）——LazyColumn 复用桶，禁无 contentType（性能红线 ADR-016 §4）"
     anti_pattern: "禁止「一条回复一个巨型 item 内部 Column 排段」（回收粒度/重组隔离/测高防抖全面劣化）"
     user_note: "USER 消息（含图文 user_image_text = Image+Text 两 part）整颗单 item 渲染（2026-09-27 M4 定稿：§5 上图下文同气泡不拆 part）；claude 气泡/COMMAND/PLAN_PREVIEW/图片类消息同为整消息 legacy 渲染"
     streaming_note: "流式消息卡 part 三分流：已填充（OUTPUT_AVAILABLE）跳过（产物已落库独立消息行渲染，禁双显）；未完成渲染占位状态行；OUTPUT_ERROR 渲染失败状态行（瞬态不落库）；开放文本块以 paced 内容+光标渲染（打字机节拍保留）"
@@ -179,11 +179,18 @@ parts_rendering:
     browser_live:
       component: "BrowserLiveCard + BrowserFramePreviewOverlay（§18）"
       change: "2026-10-06 新增卡（browser-vnc M1）：占位 → BrowserLiveOverlay 原位覆写 → 定格落库；watch 1s 轮询仅 running 态"
+    cleanup_report:                      # ✅ 2026-11-29 AI 清理闭环 M2（战报卡，data_cleanup_report；契约 CHAT_CARD_CATALOG §4.11）
+      component: "CleanupReportPartBlock（features/chat/components/；surfaceContainer 圆角 16 内边距 16，与整理首页卡片同源）"
+      change: "端侧直建（方案执行完成 → 当前会话插一条 agent 消息，数字冻结在 part 里，不经 LLM）；标题 cleanup_report_title → formatBytes(freedBytes) 28sp Bold primary → org_cleaned_meta(N) → 每类目一行（左类目名 右 ×N）→ 右对齐 TextButton「查看方案」（→ cleanup_plan/{planId}）/「分享战报」；iOS 未跟随"
+    cleanup_plan:                       # ✅ 2026-11-29 AI 清理闭环 M2（方案摘要卡，data_cleanup_plan；契约 CHAT_CARD_CATALOG §4.12）
+      component: "CleanupPlanPartBlock（按 planId 实时读方案：ChatScreen.cleanupPlanFlow → cleanupPlanCoordinator.observePlan；卡底同上）"
+      change: "端侧直建（prepare_cleanup_plan 后插进发起请求的会话，排在助手回复上方）；part 只存 planId，数字随方案页勾选 / 状态实时变。态：Loading（18dp 转圈）/ Notice（FAILED / NOTHING_TO_CLEAN 纯文字）/ Missing / Ready·草稿（「预计释放」+ 28sp Bold 大数字 + 「已勾选 N 项…」+ 类目行「N · 字节」+ 受保护 / 大文件说明 + 通栏「查看方案」）/ Ready·执行中 / Ready·完成 / Ready·已结束（作废的草稿无入口）/ Ready·已更新（ANALYSIS_DONE：标题下一行「重复照片分析完成，方案已更新」）；iOS 未跟随"
   perf_notes: "性能防护清单见 spec §8（@Immutable/contentType/remember 派生态/滚底 key 收窄等，代码侧收口）；WebView 池化与消息分页明确不做"
-  ios_todo:                          # M5 批次（b99c1e2fd）五项 + OpenUI GenUI 卡（2026-11-12）均已清零；2026-11-29 新增 OpenUI v14 卡内皮肤跟随缺口（末条）；剩余 iOS 缺口登记在 §16 capability matrix、§18 BrowserLive 与下行残余清单
+  ios_todo:                          # M5 批次（b99c1e2fd）五项 + OpenUI GenUI 卡（2026-11-12）均已清零；2026-11-29 新增 OpenUI v14 卡内皮肤跟随缺口与 AI 清理两卡（末两条）；剩余 iOS 缺口登记在 §16 capability matrix、§18 BrowserLive 与下行残余清单
     - "（已清偿）parts 模型 / turn 聚合 / AST 正文 / HTML 卡双形态 / type 值域——envelope v6 门禁 + ChatView.swift 渲染分支（含 reasoning/source chips/tombstone 三新件）+ HtmlCardView.swift（INLINE/FULLPAGE 双形态 + 全屏查看器 + 链接落地页）均已落地进 main"
     - "（已清偿 2026-11-12）OpenUI GenUI 卡：SSE 帧全解析（openui_delta/done 载荷）+ 主聊天云端回合接线（程序嗅探/OpenUI 卡落库 envelope v6/流式预览/性能行）+ OpenUiCardView 原生渲染（103 组件全集、UnknownComponent 占位、langVersion 提示行、降级卡、viewState 持久化、favorite Mutation）；残余登记 PARITY 台账：Navigate 自定义动作路由、Html 叶网络关死、照片多页翻页预览、faceFocus/aspectRatio 元数据"
     - "（已清偿 2026-11-29）OpenUI v14 卡内皮肤 ①–⑧：Card surfaceContainer+16、卡内 CAPTION 13/17 次级色、Markdown 15/22、StatRow 28+细分隔线、Callout 左导轨、Progress 6/onSurface×0.12、单系列柱图 primary 竖柱无柱道、分区起头 ≥16；实现 = OpenUiCardSkin.swift / OpenUiNodeRenderer.swift / OpenUiCharts.swift / OpenUiMediaComponents.swift，25 项渲染测试覆盖。残余：柱图横滑模式未提供；ProgressRow / Callout 动作属 P2 尚未落地"
+    - "（待跟随 2026-11-29）AI 清理方案摘要卡 / 战报卡（data_cleanup_plan / data_cleanup_report）：ChatView.swift partBody（:845）switch 无 cleanup_report / cleanup_plan 分支，走 default: EmptyView()——历史文件里有则解码为 part 不丢、只是不显示；ChatHistoryStoreCodec 判型防御性落文本；ChatToolManifest 不含三个清理工具（prepare_cleanup_plan / execute_cleanup_plan / get_storage_story）。卡契约 = CHAT_CARD_CATALOG §4.11 / §4.12，卡内视觉与整理首页同源；整线跟随见 IOS_TASK_STATUS.md #19"
 
 # ============================================================================
 # 4. 空状态（ChatEmptyState）

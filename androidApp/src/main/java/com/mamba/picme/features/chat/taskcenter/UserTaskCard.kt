@@ -170,8 +170,11 @@ private fun TaskProgressSection(task: UserTask) {
 private fun kindIcon(kind: UserTaskKind): ImageVector = when (kind) {
     UserTaskKind.TAG_SCAN -> Icons.Rounded.Sync
     UserTaskKind.MODEL_DOWNLOAD -> Icons.Rounded.Download
-    // 与底栏整理项同源图标（MainFloatingBottomBar），整理域视觉锚点一致
-    UserTaskKind.DEDUP_SCAN -> Icons.Rounded.CleaningServices
+    // 与底栏整理项同源图标（MainFloatingBottomBar），整理域视觉锚点一致；
+    // AI 清理执行（CLEANUP_EXECUTE）同属整理域，复用同一个图标，不引新图标库成员
+    UserTaskKind.DEDUP_SCAN,
+    UserTaskKind.CLEANUP_EXECUTE,
+    -> Icons.Rounded.CleaningServices
 }
 
 /** ETA 人类可读格式化（纯 JVM 逻辑不涉 i18n：单位符 h/m 各语通用）。 */

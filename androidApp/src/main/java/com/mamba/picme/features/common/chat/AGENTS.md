@@ -109,11 +109,11 @@ data class ChatMessageEntity(
     val timestamp: Long = System.currentTimeMillis(),
     val modelUsed: String? = null, // 生成该消息的模型标识
     val metadata: String? = null,  // 负载投影列（parts 派生 + 随行键 performance/claude_agent_state）
-    val partsJson: String   // 权威列（NOT NULL，D1a）：MessagePart 13 值线格式 JSON
+    val partsJson: String   // 权威列（NOT NULL，D1a）：MessagePart 15 值线格式 JSON（13 值终态 + 2026-11-29 两张 AI 清理卡）
 )
 ```
 
-- **part 鉴别值 13 值（4+1 分类）**：content `text`/`image` · reasoning `reasoning` · tool `tool_chart`/`tool_html`/`tool_task`/`tool_image_edit`/`tool_browser` · data `data_optimize_candidates`/`data_genui_program` · source `source_url`/`source_document` · tombstone `tombstone`（未知/退役 part 前向兼容占位）。
+- **part 鉴别值 15 值（4+1 分类；2026-11-29 AI 清理闭环 M2 在 13 值终态上增补两值）**：content `text`/`image` · reasoning `reasoning` · tool `tool_chart`/`tool_html`/`tool_task`/`tool_image_edit`/`tool_browser` · data `data_optimize_candidates`/`data_genui_program`/`data_cleanup_report`（AI 清理战报卡，`MessagePart.CleanupReport`）/`data_cleanup_plan`（AI 清理方案摘要卡，`MessagePart.CleanupPlan`） · source `source_url`/`source_document` · tombstone `tombstone`（未知/退役 part 前向兼容占位）。两张新卡由端侧直建（不经 LLM：`insertPartsMessage`，`ChatListFlattener` 拍平为 `TYPE_CLEANUP_REPORT` / `TYPE_CLEANUP_PLAN`），`ChatScreen` 以原生组件 `CleanupReportPartBlock` / `CleanupPlanPartBlock` 渲染，`ChatViewModel.toUiModel` 防御性落 `ChatMessageType.TEXT`；卡片契约见 `docs/03-TECHNICAL-SPECS/CHAT_CARD_CATALOG.md` 两节。
 - **写路径统一** `insertPartsMessage`/`insertPartsMessages`/`replacePartsMessage`（`data/local/ChatMessageParts.kt`），运行时禁直写投影列；读侧 `decodeParts` 损坏行降级原文 Text part（不丢消息）。
 - **Room v28 迁移** = chat 两表 DROP+重建（聊天历史重置，用户批准）；`LegacyChatTypeMigration`/`MessagePartsConverter` 等兼容机器已全删（v5 备份恢复粗映射只活在备份模块）。
 

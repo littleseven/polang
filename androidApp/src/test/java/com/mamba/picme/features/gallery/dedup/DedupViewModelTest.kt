@@ -4,6 +4,7 @@ import android.content.IntentSender
 import com.mamba.picme.domain.repository.BackfillBatchResult
 import com.mamba.picme.domain.repository.OrganizeRepository
 import com.mamba.picme.domain.repository.UserSettingsRepository
+import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.dedup.DedupContentType
 import com.mamba.picme.domain.dedup.DedupGroup
 import com.mamba.picme.domain.dedup.DedupLevel
@@ -16,6 +17,7 @@ import com.mamba.picme.domain.dedup.DedupTrashManager
 import com.mamba.picme.domain.dedup.KeepPolicy
 import com.mamba.picme.domain.dedup.VersionRole
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupProtections
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeItem
@@ -28,6 +30,8 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -40,7 +44,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,6 +89,14 @@ class DedupViewModelTest {
     )
 
     /** 假扫描会话：MutableStateFlow 进度 + 调用计数（JVM 接缝，服务端会话替身）。 */
+    /** 不会完成的保护信号源：模拟生产的无限流（Room / DataStore），hub 上游因此一直在跑。 */
+    private class LiveProtectionSource : CleanupProtectionSource {
+        override fun observeProtections(): Flow<CleanupProtections> =
+            MutableSharedFlow<CleanupProtections>(replay = 1).apply { tryEmit(CleanupProtections.NONE) }
+
+        override suspend fun snapshot(): CleanupProtections = CleanupProtections.NONE
+    }
+
     private class FakeSession : DedupScanSession {
         override val progress = MutableStateFlow<DedupScanProgress?>(null)
         var startCount: Int = 0
@@ -160,9 +174,10 @@ class DedupViewModelTest {
         coEvery { backfillQualitySignals(any(), any()) } returns BackfillBatchResult(attempted = 0, written = 0)
     }
 
-    /** 预分析落点替身：hub 新鲜度行数据源，恒 0（从未分析）。 */
+    /** 预分析落点 / AI 清理开关替身：hub 新鲜度行恒 0（从未分析），AI 清理入口开关默认开（生产默认值）。 */
     private fun fakeSettingsRepository(): UserSettingsRepository = mockk {
         every { organizePreAnalysisRanAtMsFlow } returns flowOf(0L)
+        every { organizeAiCleanupEnabledFlow } returns flowOf(true)
     }
 
     private fun viewModel(
@@ -170,6 +185,7 @@ class DedupViewModelTest {
         trashManager: DedupTrashManager = fakeTrashManager(),
         organizeRepository: OrganizeRepository = fakeOrganizeRepository(),
         settingsRepository: UserSettingsRepository = fakeSettingsRepository(),
+        userKeptUrisSink: (Set<String>) -> Unit = {},
         scope: CoroutineScope,
         ioDispatcher: CoroutineDispatcher,
     ) = DedupViewModel(
@@ -177,6 +193,7 @@ class DedupViewModelTest {
         trashManager = trashManager,
         organizeRepository = organizeRepository,
         settingsRepository = settingsRepository,
+        userKeptUrisSink = userKeptUrisSink,
         coroutineScope = scope,
         ioDispatcher = ioDispatcher,
     )
@@ -430,6 +447,73 @@ class DedupViewModelTest {
         session.progress.value = null
         settle()
         assertTrue(vm.uiState.value is DedupUiState.Config)
+    }
+
+    @Test
+    fun `后台触发的扫描不接管整理首页，结果等用户点去重入口时再看`() = runTest {
+        // 真机 2026-11-29：AI 清理在后台起了一次去重分析，几秒后整理首页被换成去重结果页，
+        // 「让 AI 整理」「方案详情」入口随之消失（结果页只有删除一个出口，回不到首页）
+        val g = group("g1", DedupLevel.EXACT, listOf(member("a", sizeBytes = 3_000L), member("b", sizeBytes = 2_000L)))
+        val session = FakeSession()
+        val vm = viewModel(session, scope = backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        session.progress.value = activeProgress(DedupScanState.RUNNING)
+        settle()
+        assertTrue(vm.uiState.value is DedupUiState.Config)
+
+        session.progress.value = completedProgress(listOf(g))
+        settle()
+        assertTrue(vm.uiState.value is DedupUiState.Config)
+        assertFalse("结果页还没打开", vm.uiState.value is DedupUiState.Results)
+
+        // 用户点去重入口：直接看后台扫出来的结果；只给一次
+        assertTrue(vm.showBackgroundResults())
+        val results = vm.uiState.value as DedupUiState.Results
+        assertEquals(listOf(g), results.groups)
+        assertFalse(vm.showBackgroundResults())
+    }
+
+    @Test
+    fun `后台扫描进行中用户在本页点开始扫描，页面照常接管为扫描态`() = runTest {
+        val g = group("g1", DedupLevel.EXACT, listOf(member("a", sizeBytes = 3_000L), member("b", sizeBytes = 2_000L)))
+        val session = FakeSession()
+        val vm = viewModel(session, scope = backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        session.progress.value = activeProgress(DedupScanState.RUNNING)
+        settle()
+        assertTrue(vm.uiState.value is DedupUiState.Config)
+
+        vm.startScan(DedupScanConfig())
+        settle()
+        assertTrue(vm.uiState.value is DedupUiState.Scanning)
+
+        session.progress.value = completedProgress(listOf(g))
+        settle()
+        assertEquals(listOf(g), (vm.uiState.value as DedupUiState.Results).groups)
+        // 看过之后不残留：下一次点击去重入口回到配置弹层
+        assertFalse(vm.showBackgroundResults())
+    }
+
+    @Test
+    fun `用户自己发起扫描后不再端出后台暂存的旧结果`() = runTest {
+        // 后台扫完先收着 R1 → 用户从别处（如全部类目页）自己点了「开始扫描」（不经暂存）→ 看完自己这份（R2）回到首页
+        // 再点去重入口：不能把比 R2 旧的 R1 端出来（里面可能已经有经 R2 回收掉的照片）
+        val g = group("g1", DedupLevel.EXACT, listOf(member("a", sizeBytes = 3_000L), member("b", sizeBytes = 2_000L)))
+        val session = FakeSession()
+        val vm = viewModel(session, scope = backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        session.progress.value = activeProgress(DedupScanState.RUNNING)
+        settle()
+        session.progress.value = completedProgress(listOf(g))
+        settle()
+        assertTrue(vm.uiState.value is DedupUiState.Config) // R1 暂存中，页面没被接管
+
+        vm.startScan(DedupScanConfig())
+        settle()
+        val afterStart = vm.uiState.value
+
+        assertFalse(vm.showBackgroundResults())
+        assertEquals(afterStart, vm.uiState.value) // 状态原样，没有被换成暂存的 R1
     }
 
     @Test
@@ -1050,6 +1134,7 @@ class DedupViewModelTest {
             organizeRepository = organizeRepository,
             settingsRepository = mockk {
                 every { organizePreAnalysisRanAtMsFlow } returns flowOf(123L)
+                every { organizeAiCleanupEnabledFlow } returns flowOf(true)
             },
             scope = backgroundScope,
             ioDispatcher = StandardTestDispatcher(testScheduler),
@@ -1104,6 +1189,7 @@ class DedupViewModelTest {
             session = FakeSession(),
             settingsRepository = mockk {
                 every { organizePreAnalysisRanAtMsFlow } returns flowOf(0L)
+                every { organizeAiCleanupEnabledFlow } returns flowOf(true)
             },
             scope = backgroundScope,
             ioDispatcher = StandardTestDispatcher(testScheduler),
@@ -1142,6 +1228,233 @@ class DedupViewModelTest {
         // 投影抛错：hub 降级为未加载态（Hero / 建议 / 瓷贴 / 空间卡不渲染），异常不冒泡到 scope
         assertEquals(OrganizeHubData.EMPTY, vm.organizeHub.value)
         job.cancel()
+    }
+
+    @Test
+    fun `aiCleanupEnabled follows the switch and stays false when the platform cannot trash`() = runTest {
+        val switch = MutableStateFlow(true)
+        val settings = mockk<UserSettingsRepository> {
+            every { organizePreAnalysisRanAtMsFlow } returns flowOf(0L)
+            every { organizeAiCleanupEnabledFlow } returns switch
+        }
+        // 平台支持系统回收站（API 30+，trashManager.isSupported）：入口跟随开关
+        val supported = viewModel(
+            FakeSession(),
+            settingsRepository = settings,
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        // WhileSubscribed 流：有订阅者才会上游取值
+        val job = launch { supported.aiCleanupEnabled.collect { } }
+        settle()
+        assertTrue(supported.aiCleanupEnabled.value)
+
+        switch.value = false
+        settle()
+        assertFalse(supported.aiCleanupEnabled.value)
+
+        switch.value = true
+        settle()
+        assertTrue(supported.aiCleanupEnabled.value)
+        job.cancel()
+
+        // 平台不支持（API < 30）：开关开着也恒 false
+        val unsupported = viewModel(
+            FakeSession(),
+            trashManager = fakeTrashManager(supported = false),
+            settingsRepository = settings,
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        val unsupportedJob = launch { unsupported.aiCleanupEnabled.collect { } }
+        settle()
+        assertFalse(unsupported.aiCleanupEnabled.value)
+        unsupportedJob.cancel()
+    }
+
+    @Test
+    fun `currentUserKeptUris only takes keepUri of userOverride groups in Results`() = runTest {
+        val g1 = group("g1", DedupLevel.EXACT, listOf(member("a"), member("b")))
+        val g2 = group("g2", DedupLevel.EXACT, listOf(member("c"), member("d")))
+        val session = FakeSession()
+        val vm = viewModel(session, scope = backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        // Config 态：空
+        assertEquals(emptySet<String>(), vm.currentUserKeptUris())
+
+        vm.startScan(DedupScanConfig())
+        session.progress.value = completedProgress(listOf(g1, g2))
+        settle()
+        // Results 态但没人改过保留：默认 keep 不算用户保留项
+        assertEquals(emptySet<String>(), vm.currentUserKeptUris())
+
+        vm.setKeep("g1", "b")
+
+        // 只取 userOverride 组的 keepUri；g2 仍按默认保留
+        assertEquals(setOf("b"), vm.currentUserKeptUris())
+    }
+
+    @Test
+    fun `user kept uris of dedup results are pushed to the sink on change`() = runTest {
+        val g1 = group("g1", DedupLevel.EXACT, listOf(member("a"), member("b")))
+        val g2 = group("g2", DedupLevel.EXACT, listOf(member("c"), member("d")))
+        val session = FakeSession()
+        val received = mutableListOf<Set<String>>()
+        val vm = viewModel(
+            session,
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            userKeptUrisSink = { kept -> received += kept },
+        )
+        settle()
+
+        vm.startScan(DedupScanConfig())
+        session.progress.value = completedProgress(listOf(g1, g2))
+        settle()
+        // Results 态无人改过保留：与初值相同，不重复推
+        assertEquals(listOf(emptySet<String>()), received.toList())
+
+        vm.setKeep("g1", "b") // 用户手动保留 b
+        settle()
+        assertEquals(setOf("b"), received.last())
+
+        vm.setKeep("g2", "d") // 第二个覆盖
+        settle()
+        assertEquals(setOf("b", "d"), received.last())
+    }
+
+    @Test
+    fun `hubItemsSnapshot 在保鲜期内给出清单，过期或未加载给 null`() = runTest {
+        val now = System.currentTimeMillis()
+        val items = listOf(
+            item(
+                uri = "content://media/1",
+                isVideo = false,
+                captureDate = now,
+                sizeBytes = 100L,
+                relativePath = "DCIM/Camera/a.jpg",
+            ),
+            item(
+                uri = "content://media/2",
+                isVideo = false,
+                captureDate = now,
+                sizeBytes = 200L,
+                relativePath = "DCIM/Camera/b.jpg",
+            ),
+        )
+        // 保护信号用不会完成的流（生产的 Room / DataStore 流都是无限流；NONE 的 flowOf 一发即完，
+        // combine 会跟着完成——那不是「订阅活着」的形态）
+        val vm = DedupViewModel(
+            session = FakeSession(),
+            trashManager = fakeTrashManager(),
+            organizeRepository = mockk<OrganizeRepository> {
+                every { observeItems() } returns flowOf(items)
+                coEvery { backfillQualitySignals(any(), any()) } returns BackfillBatchResult(attempted = 0, written = 0)
+            },
+            settingsRepository = fakeSettingsRepository(),
+            protectionSource = LiveProtectionSource(),
+            coroutineScope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        // hub 还没发射（没订阅）：没有计算记录 → null，调用方回退自己加载
+        assertNull(vm.hubItemsSnapshot())
+
+        val job = launch { vm.organizeHub.collect { } }
+        settle()
+        val computedAt = vm.hubComputation.value?.computedAt ?: 0L
+        assertTrue(computedAt > 0L)
+        // 保鲜期内：给的就是 hub 这一次计算所用的那份清单（方案与首页 Hero 数字同源）
+        assertEquals(items, vm.hubItemsSnapshot())
+        // 订阅活着时清单是活的（媒体库任何写都会触发重算），不看钟点——真机 2026-11-29：主分页 5 页常驻组合，
+        // hub 只在启动时算一次，按钟点判「旧」会让之后的方案生成总是回退自己读全量媒体库
+        assertEquals(items, vm.hubItemsSnapshot(now = computedAt + 10 * HUB_SNAPSHOT_MAX_AGE_MS))
+
+        // 没有订阅者但还在保留期内：上游还在跑，清单仍是活的
+        job.cancel()
+        settle()
+        assertTrue(vm.hubUpstreamAlive.value)
+        assertEquals(items, vm.hubItemsSnapshot(now = computedAt + HUB_SNAPSHOT_MAX_AGE_MS + 1))
+
+        // 保留期过了、上游停了，才按钟点判过期：刚好到保鲜期末仍可用；再晚 1ms → null
+        advanceTimeBy(HUB_STOP_TIMEOUT_MS + 1)
+        settle()
+        assertFalse(vm.hubUpstreamAlive.value)
+        assertEquals(items, vm.hubItemsSnapshot(now = computedAt + HUB_SNAPSHOT_MAX_AGE_MS))
+        assertNull(vm.hubItemsSnapshot(now = computedAt + HUB_SNAPSHOT_MAX_AGE_MS + 1))
+
+        // 空媒体库：hub 发射了（computedAt > 0）但清单为空，不算可用快照 → null
+        val empty = viewModel(
+            FakeSession(),
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        val emptyJob = launch { empty.organizeHub.collect { } }
+        settle()
+        assertNotNull(empty.hubComputation.value)
+        assertNull(empty.hubItemsSnapshot())
+        emptyJob.cancel()
+    }
+
+    @Test
+    fun `hub 重算但投影没变时，方案快照照样刷新`() = runTest {
+        // 真机 2026-11-29：只看 hub 值上的钟点时，投影没变的重算被去抖挡掉、钟点不走——
+        // 在首页停留超过保鲜期后，方案生成总是判快照过期，回退自己读全量媒体库（慢 2 s + 几十 MB 垃圾）
+        val now = System.currentTimeMillis()
+        val items = listOf(
+            item(
+                uri = "content://media/1",
+                isVideo = false,
+                captureDate = now,
+                sizeBytes = 100L,
+                relativePath = "DCIM/Camera/a.jpg",
+            ),
+        )
+        // Room 的流按表失效重发、不按值去重；MutableStateFlow 会按值去重（同样的清单不再发射），所以用共享流
+        val source = MutableSharedFlow<List<OrganizeItem>>(replay = 1)
+        source.tryEmit(items)
+        val vm = viewModel(
+            session = FakeSession(),
+            organizeRepository = mockk<OrganizeRepository> {
+                every { observeItems() } returns source
+                coEvery { backfillQualitySignals(any(), any()) } returns BackfillBatchResult(attempted = 0, written = 0)
+            },
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        val job = launch { vm.organizeHub.collect { } }
+        settle()
+        val firstHub = vm.organizeHub.value
+        val firstComputation = vm.hubComputation.value
+        assertNotNull(firstComputation)
+
+        // 媒体库又发了一份同样的清单：投影没变 → hub 的值不换（去抖重组），但快照是新的一次计算
+        //（用 emit 而不是 tryEmit：tryEmit 在订阅者未就绪时会静默丢掉这次发射）
+        launch { source.emit(items.toList()) }
+        settle()
+        assertSame(firstHub, vm.organizeHub.value)
+        val second = vm.hubComputation.value
+        assertNotNull(second)
+        assertNotSame(firstComputation, second)
+        assertEquals(items, vm.hubItemsSnapshot())
+        job.cancel()
+    }
+
+    @Test
+    fun `OrganizeHubData 相等只看五个投影，items 与 computedAt 不参与`() {
+        val only = item(
+            uri = "content://media/1",
+            isVideo = false,
+            captureDate = 1L,
+            sizeBytes = 100L,
+            relativePath = null,
+        )
+        val base = OrganizeHubData.EMPTY.copy(items = listOf(only), computedAt = 1L)
+        // 同一份投影、另一次计算（新的 items 实例与钟点）→ 相等：hub 下游 distinctUntilChanged 靠它防抖重组
+        val recomputed = base.copy(items = base.items.toList(), computedAt = 2L)
+        assertEquals(base, recomputed)
+        assertEquals(base.hashCode(), recomputed.hashCode())
+        // 投影变了才不等
+        assertFalse(base == recomputed.copy(quickTidyCover = "content://media/9"))
     }
 
     private fun item(

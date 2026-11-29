@@ -1,5 +1,8 @@
 package com.mamba.picme.domain.swipe
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+
 /**
  * KEEP 决策 30 天抑制（F2 spec）：防止「One more round 原样重喂刚 KEEP 过的整队」。
  * 条目编码 `"uri|epochMs"`；读取时顺带清理过期条目（调用方负责把裁剪结果写回存储）。
@@ -31,4 +34,6 @@ object SwipeKeepHistory {
 interface SwipeKeepHistoryStore {
     suspend fun load(): Set<String>
     suspend fun save(entries: Set<String>)
+    /** 条目变化流；默认一次性读取，DataStore 实现覆写为响应式（清理保护信号订阅用）。 */
+    fun observe(): Flow<Set<String>> = flow { emit(load()) }
 }

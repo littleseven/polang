@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
@@ -316,6 +317,9 @@ private fun getAgentCommandDisplayName(context: Context, command: AgentCommand):
         is AgentCommand.BrowserClose -> context.getString(R.string.chat_cmd_browser_close)
         is AgentCommand.WebSearch -> context.getString(R.string.chat_cmd_web_search)
         is AgentCommand.LoadSkill -> context.getString(R.string.chat_cmd_load_skill)
+        is AgentCommand.PrepareCleanupPlan -> context.getString(R.string.chat_cmd_prepare_cleanup_plan)
+        is AgentCommand.ExecuteCleanupPlan -> context.getString(R.string.chat_cmd_execute_cleanup_plan)
+        is AgentCommand.GetStorageStory -> context.getString(R.string.chat_cmd_get_storage_story)
     }
 
 /**
@@ -379,6 +383,10 @@ private fun resolveCommandIcon(command: AgentCommand): ImageVector = when (comma
     is AgentCommand.BrowserClose -> Icons.Rounded.Close
     is AgentCommand.WebSearch -> Icons.Rounded.TravelExplore
     is AgentCommand.LoadSkill -> Icons.Rounded.Psychology
+    // AI 清理三工具与任务中心 CLEANUP_EXECUTE 同图标
+    is AgentCommand.PrepareCleanupPlan -> Icons.Rounded.CleaningServices
+    is AgentCommand.ExecuteCleanupPlan -> Icons.Rounded.CleaningServices
+    is AgentCommand.GetStorageStory -> Icons.Rounded.CleaningServices
 }
 
 private fun getAgentCommandDetail(context: Context, command: AgentCommand): String =

@@ -100,6 +100,20 @@ class TrashSessionControllerTest {
     }
 
     @Test
+    fun `requestTrash returns false while a pending request is open`() = runTest {
+        val backend = FakeBackend()
+        val c = newController(this, backend)
+        assertTrue(c.requestTrash(listOf("a"))) // 受理
+        advanceUntilIdle()
+        // 单槽被占：第二次请求同步可见地丢弃（而不是静默吞掉，让调用方干等结局）
+        assertFalse(c.requestTrash(listOf("b")))
+        assertFalse(c.requestRestore(listOf("b")))
+        assertEquals(listOf("a"), c.pendingRequest.value?.uris)
+        // 空列表同样是同步丢弃
+        assertFalse(c.requestTrash(emptyList()))
+    }
+
+    @Test
     fun `build failure keeps state clean and emits error event`() = runTest {
         val backend = FakeBackend().apply { failNextBuild = true }
         val c = newController(this, backend)

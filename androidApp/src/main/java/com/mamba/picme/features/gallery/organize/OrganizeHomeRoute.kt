@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.features.gallery.GalleryViewFilter
 import com.mamba.picme.features.gallery.GalleryViewRequest
@@ -76,6 +77,13 @@ fun OrganizeHomeRoute(
     onOpenAllCategories: () -> Unit = {},
     /** 整理首页「最近」区块出口（task_center 路由，透传 DedupHomeRoute）。 */
     onOpenTaskCenter: () -> Unit = {},
+    /** AI 清理入口开启 / 正在打开方案（Agent 清理 M2，透传 DedupHomeRoute）。 */
+    aiCleanupEnabled: Boolean = false,
+    aiCleanupOpening: Boolean = false,
+    /** 整理首页 Hero 主按钮「让 AI 整理」与「方案详情 ›」出口（cleanup_plan/{planId} 路由，透传 DedupHomeRoute）。 */
+    onStartAiCleanup: () -> Unit = {},
+    /** 方案出口：类目 null =「方案详情 ›」的整份方案；非 null = 点建议行进只含这一类的方案。 */
+    onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
     onNavigateToTagViewer: () -> Unit,
     /** 扫描 Tab v3 确定性相册视图出口（已打标/含人脸/最佳照片） */
     onRequestGalleryView: (GalleryViewRequest) -> Unit = {},
@@ -117,6 +125,10 @@ fun OrganizeHomeRoute(
                         onAnalyzeNow = onAnalyzeNow,
                         onOpenAllCategories = onOpenAllCategories,
                         onOpenTaskCenter = onOpenTaskCenter,
+                        aiCleanupEnabled = aiCleanupEnabled,
+                        aiCleanupOpening = aiCleanupOpening,
+                        onStartAiCleanup = onStartAiCleanup,
+                        onOpenPlan = onOpenPlan,
                         // hub 引导态类目卡（NEEDS_SCAN）/ 索引带「继续扫描」点击切到 SCAN tab
                         onOpenScan = { onSelectTab(OrganizeTab.SCAN) },
                         embedded = true,
