@@ -89,8 +89,9 @@ data class PendingTrash(
  * 整理首页 hub 一次 items 发射的全部产出：看板、存储叙事、清理建议、滑动整理封面兜底、按月回顾月份
  * 共享同一份 items 快照（不二次聚类；Task 7 合并派生，整理首页 v3 增后三项），hub 只订阅
  * [DedupViewModel.organizeHub] 这一条流。
- * 值上还随带这一次计算所用的清单与钟点（[items] / [computedAt]）：只供 AI 清理方案复用清单
- * （[hubItemsSnapshot]），不参与相等比较。
+ * 值上还随带这一次计算所用的清单与钟点（[items] / [computedAt]）：只供 AI 清理方案复用清单，
+ * 不参与相等比较。注意去抖会把「投影没变的重算」挡掉、值上的钟点不走——方案生成看的「最近一次计算」
+ * 记在 [DedupViewModel.hubComputation]（每次计算都刷新），不读这里的钟点。
  */
 data class OrganizeHubData(
     val board: OrganizeBoard,
@@ -130,6 +131,9 @@ data class OrganizeHubData(
     }
 }
 
+/** hub 一次计算所用的媒体清单与钟点（[DedupViewModel.hubComputation] 的值）。 */
+internal data class HubComputation(val items: List<OrganizeItem>, val computedAt: Long)
+
 class DedupViewModel(
     /** 扫描会话（服务所有）：VM 只观察进度并转发控制命令，不再自驱扫描。 */
     private val session: DedupScanSession,
@@ -168,11 +172,22 @@ class DedupViewModel(
      * 投影抛错时降级为 [OrganizeHubData.EMPTY]（记日志）而非崩溃整个 hub，
      * 取消异常照常上抛。
      */
+    /**
+     * hub 最近一次计算所用的媒体清单与钟点。与 [organizeHub] 的当前值分开记：那条流靠 `distinctUntilChanged()`
+     * 去抖，投影没变的重算不换值（值上的 computedAt 也就不走）——而 AI 清理方案复用清单要的是
+     * 「最近一次真算过」的钟点。真机 2026-11-29：只看值上的钟点时，在首页停留超过保鲜期后，
+     * 方案生成总是回退自己读全量媒体库（慢 2 s，还多几十 MB 临时垃圾、和首页的大查询抢数据库连接）。
+     */
+    private val _hubComputation = MutableStateFlow<HubComputation?>(null)
+    internal val hubComputation: StateFlow<HubComputation?> = _hubComputation.asStateFlow()
+
     val organizeHub: StateFlow<OrganizeHubData> = combine(
         organizeRepository.observeItems(),
         protectionSource.observeProtections(),
     ) { items, protections ->
         val now = System.currentTimeMillis()
+        // 每次计算都记一笔（在去抖之前）：方案复用清单要的是「最近一次真算过」的钟点
+        _hubComputation.value = HubComputation(items = items, computedAt = now)
         val board = OrganizeCategorizer.board(items, now)
         OrganizeHubData(
             board = board,
@@ -193,7 +208,7 @@ class DedupViewModel(
             emit(OrganizeHubData.EMPTY)
         }
         .flowOn(ioDispatcher)
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), OrganizeHubData.EMPTY)
+        .stateIn(scope, SharingStarted.WhileSubscribed(HUB_STOP_TIMEOUT_MS), OrganizeHubData.EMPTY)
 
     /**
      * hub 看板切片：类目卡聚合 + Hero 口径，管线单一事实来源。由 [organizeHub] 派生（不再另起上游订阅），
@@ -616,13 +631,20 @@ class DedupViewModel(
 internal const val HUB_SNAPSHOT_MAX_AGE_MS: Long = 2L * 60 * 1000
 
 /**
+ * 离开整理首页后 hub 订阅再保留多久（毫秒）。原来 5 s：从方案页 / 聊天页回到首页就要把全量媒体行重算一遍
+ * （真机 2.5~6 s，期间占着数据库连接，刚生成的清理方案要排队等它——单行写入实测等了 2.6~3.1 s）。
+ * 真机 2026-11-29 实测：进方案页通常不到一分钟就回来，保留一分钟基本消除这次重算；超过一分钟没回来才停订阅。
+ */
+internal const val HUB_STOP_TIMEOUT_MS: Long = 60_000L
+
+/**
  * hub 最近一次计算用的媒体清单；超过 [HUB_SNAPSHOT_MAX_AGE_MS] 或还没算过返回 null（调用方回退自己加载）。
  * 用它生成方案 = 方案与首页 Hero 数字同源（同一份清单、同一份分组），也省掉一次全量 mergeRows
  * （observeItems 与 loadItems 走同一条 mergeRows 管线）。写成本文件内的顶层扩展而不是成员：
  * [DedupViewModel] 的函数数早已超出 detekt 的类上限（基线里的 TooManyFunctions），不再往类里加。
  */
 internal fun DedupViewModel.hubItemsSnapshot(now: Long = System.currentTimeMillis()): List<OrganizeItem>? {
-    val hub = organizeHub.value
-    if (hub.computedAt <= 0L || now - hub.computedAt > HUB_SNAPSHOT_MAX_AGE_MS) return null
-    return hub.items.takeIf { list -> list.isNotEmpty() }
+    val last = hubComputation.value ?: return null
+    if (now - last.computedAt > HUB_SNAPSHOT_MAX_AGE_MS) return null
+    return last.items.takeIf { list -> list.isNotEmpty() }
 }

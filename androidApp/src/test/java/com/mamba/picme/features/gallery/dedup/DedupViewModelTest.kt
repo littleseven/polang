@@ -28,6 +28,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -40,7 +41,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1270,12 +1273,12 @@ class DedupViewModelTest {
             scope = backgroundScope,
             ioDispatcher = StandardTestDispatcher(testScheduler),
         )
-        // hub 还没发射（没订阅）：EMPTY 的 computedAt = 0 → null，调用方回退自己加载
+        // hub 还没发射（没订阅）：没有计算记录 → null，调用方回退自己加载
         assertNull(vm.hubItemsSnapshot())
 
         val job = launch { vm.organizeHub.collect { } }
         settle()
-        val computedAt = vm.organizeHub.value.computedAt
+        val computedAt = vm.hubComputation.value?.computedAt ?: 0L
         assertTrue(computedAt > 0L)
         // 保鲜期内：给的就是 hub 这一次计算所用的那份清单（方案与首页 Hero 数字同源）
         assertEquals(items, vm.hubItemsSnapshot())
@@ -1292,9 +1295,52 @@ class DedupViewModelTest {
         )
         val emptyJob = launch { empty.organizeHub.collect { } }
         settle()
-        assertTrue(empty.organizeHub.value.computedAt > 0L)
+        assertNotNull(empty.hubComputation.value)
         assertNull(empty.hubItemsSnapshot())
         emptyJob.cancel()
+    }
+
+    @Test
+    fun `hub 重算但投影没变时，方案快照照样刷新`() = runTest {
+        // 真机 2026-11-29：只看 hub 值上的钟点时，投影没变的重算被去抖挡掉、钟点不走——
+        // 在首页停留超过保鲜期后，方案生成总是判快照过期，回退自己读全量媒体库（慢 2 s + 几十 MB 垃圾）
+        val now = System.currentTimeMillis()
+        val items = listOf(
+            item(
+                uri = "content://media/1",
+                isVideo = false,
+                captureDate = now,
+                sizeBytes = 100L,
+                relativePath = "DCIM/Camera/a.jpg",
+            ),
+        )
+        // Room 的流按表失效重发、不按值去重；MutableStateFlow 会按值去重（同样的清单不再发射），所以用共享流
+        val source = MutableSharedFlow<List<OrganizeItem>>(replay = 1)
+        source.tryEmit(items)
+        val vm = viewModel(
+            session = FakeSession(),
+            organizeRepository = mockk<OrganizeRepository> {
+                every { observeItems() } returns source
+                coEvery { backfillQualitySignals(any(), any()) } returns BackfillBatchResult(attempted = 0, written = 0)
+            },
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        val job = launch { vm.organizeHub.collect { } }
+        settle()
+        val firstHub = vm.organizeHub.value
+        val firstComputation = vm.hubComputation.value
+        assertNotNull(firstComputation)
+
+        // 媒体库又发了一份同样的清单：投影没变 → hub 的值不换（去抖重组），但快照是新的一次计算
+        source.tryEmit(items.toList())
+        settle()
+        assertSame(firstHub, vm.organizeHub.value)
+        val second = vm.hubComputation.value
+        assertNotNull(second)
+        assertNotSame(firstComputation, second)
+        assertEquals(items, vm.hubItemsSnapshot())
+        job.cancel()
     }
 
     @Test
