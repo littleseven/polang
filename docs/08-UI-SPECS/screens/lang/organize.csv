@@ -129,3 +129,37 @@ organize/hub_full,566:525,sub,"内容标签 5,171 / 7,888","Content tags 5,171 /
 organize/hub_full,566:526,privacy,所有分析均在设备端完成 · 照片不会离开此手机,All analysis runs on-device · your photos never leave this phone,ledger,org.privacy.note,bind,,所有分析均在设备端完成 · 照片不会离开此手机,566:526
 organize/hub_full,566:353,label,整理,Organize,matched,org.title,bind,capsule;key=org_title,整理,566:353
 organize/hub_full,566:354,label,扫描,Scan,ledger,org.scan.label,bind,capsule,扫描,566:354
+organize/hub,571:25,label,让 AI 整理,Let AI tidy up,manual,org.ai.cleanup.cta,bind,key=org_ai_cleanup_cta,让 AI 整理,571:25
+organize/hub,571:26,action,方案详情 ›,Plan details ›,manual,org.plan.details,bind,key=org_plan_details,方案详情 ›,571:26
+organize/hub_full,571:28,label,让 AI 整理,Let AI tidy up,manual,org.ai.cleanup.cta,bind,key=org_ai_cleanup_cta,让 AI 整理,571:28
+organize/hub_full,571:29,action,方案详情 ›,Plan details ›,manual,org.plan.details,bind,key=org_plan_details,方案详情 ›,571:29
+organize/cleanup_plan,571:34,title,AI 清理方案,AI cleanup plan,manual,cleanup.plan.title,bind,key=cleanup_plan_title,AI 清理方案,571:34
+organize/cleanup_plan,571:52,label,预计释放,Estimated space,manual,cleanup.plan.reclaim.label,bind,key=cleanup_plan_reclaim_label,预计释放,571:52
+organize/cleanup_plan,571:53,number,305.4 MB,305.4 MB,manual,cleanup.plan.reclaim.sample,bind,sample,305.4 MB,571:53
+organize/cleanup_plan,571:54,sub,已勾选 128 项 · 移入回收站，30 天内可恢复,"128 selected · moved to Trash, restorable for 30 days",manual,cleanup.plan.summary.sample,bind,sample;key=cleanup_plan_summary,已勾选 128 项 · 移入回收站，30 天内可恢复,571:54
+organize/cleanup_plan,571:55,note,已自动排除 12 张受保护的照片,12 protected photos excluded automatically,manual,cleanup.plan.protected.sample,bind,sample;key=cleanup_plan_protected_note,已自动排除 12 张受保护的照片,571:55
+organize/cleanup_plan,571:58,hint,开启「删除不再询问」后，清理无需逐次确认,Turn on “Delete Without Asking” so cleanups run without confirming each time,manual,cleanup.plan.silent.hint,bind,key=cleanup_plan_silent_hint,开启「删除不再询问」后，清理无需逐次确认,571:58
+organize/cleanup_plan,571:59,turnOn,去开启,Turn on,manual,cleanup.plan.silent.action,bind,key=cleanup_plan_silent_action,去开启,571:59
+organize/cleanup_plan,571:63,title,完全重复,Exact duplicates,ledger,org.suggest.exact.dup,bind,,完全重复,571:63
+organize/cleanup_plan,571:64,sub,82 张 · 可释放 47.2 MB,82 photos · up to 47.2 MB,manual,cleanup.plan.group.exact.sub.sample,bind,sample;key=cleanup_plan_group_sub,82 张 · 可释放 47.2 MB,571:64
+organize/cleanup_plan,571:65,value,47.2 MB,47.2 MB,manual,cleanup.plan.group.exact.value.sample,bind,sample,47.2 MB,571:65
+organize/cleanup_plan,571:69,title,过期截图,Old screenshots,ledger,org.suggest.stale,bind,,过期截图,571:69
+organize/cleanup_plan,571:70,sub,244 张 · 可释放 154.4 MB,244 photos · up to 154.4 MB,manual,cleanup.plan.group.stale.sub.sample,bind,sample;key=cleanup_plan_group_sub,244 张 · 可释放 154.4 MB,571:70
+organize/cleanup_plan,571:71,value,154.4 MB,154.4 MB,manual,cleanup.plan.group.stale.value.sample,bind,sample,154.4 MB,571:71
+organize/cleanup_plan,571:74,title,大文件照片,Large photos,ledger,org.suggest.large.photo,bind,,大文件照片,571:74
+organize/cleanup_plan,571:75,hint,只列出来供你查看，默认不勾选,Listed for reference only — not selected by default,manual,cleanup.plan.listed.hint,bind,key=cleanup_plan_listed_hint,只列出来供你查看，默认不勾选,571:75
+organize/cleanup_plan,571:87,label,保留,Keep,ledger,dedup.keep.badge,bind,,保留,571:87
+organize/cleanup_plan,571:105,label,批准清理 128 项 · 释放 205.6 MB,Clean up 128 items · Free 205.6 MB,manual,cleanup.plan.approve.sample,bind,sample;key=cleanup_plan_approve,批准清理 128 项 · 释放 205.6 MB,571:105
+organize/cleanup_plan,571:106,discard,放弃方案,Discard plan,manual,cleanup.plan.discard,bind,key=cleanup_plan_discard,放弃方案,571:106
+organize/cleanup_plan_done,571:111,title,AI 清理方案,AI cleanup plan,ledger,cleanup.plan.title,bind,,AI 清理方案,571:111
+organize/cleanup_plan_done,571:119,title,清理完成,Cleanup complete,manual,cleanup.plan.done.title,bind,key=cleanup_plan_done_title,清理完成,571:119
+organize/cleanup_plan_done,571:120,number,205.6 MB,205.6 MB,manual,cleanup.plan.done.reclaim.sample,bind,sample,205.6 MB,571:120
+organize/cleanup_plan_done,571:121,sub,已释放 205.6 MB · 移入回收站 128 项,Freed 205.6 MB · 128 items moved to Trash,manual,cleanup.plan.done.sub.sample,bind,sample;key=cleanup_plan_done_sub,已释放 205.6 MB · 移入回收站 128 项,571:121
+organize/cleanup_plan_done,571:124,label,完全重复,Exact duplicates,ledger,org.suggest.exact.dup,bind,,完全重复,571:124
+organize/cleanup_plan_done,571:125,count,82,82,manual,cleanup.plan.done.count.exact.sample,bind,sample,82,571:125
+organize/cleanup_plan_done,571:129,label,过期截图,Old screenshots,ledger,org.suggest.stale,bind,,过期截图,571:129
+organize/cleanup_plan_done,571:130,count,46,46,manual,cleanup.plan.done.count.stale.sample,bind,sample,46,571:130
+organize/cleanup_plan_done,571:134,label,聊天转存,Chat app saves,ledger,org.suggest.app.noise,bind,,聊天转存,571:134
+organize/cleanup_plan_done,571:135,count,—,—,manual,cleanup.plan.done.count.noise.sample,bind,sample,—,571:135
+organize/cleanup_plan_done,571:137,label,分享战报,Share report,manual,swipe.share.report,bind,key=swipe_share_report,分享战报,571:137
+organize/cleanup_plan_done,571:139,label,完成,Done,ledger,done,bind,,完成,571:139

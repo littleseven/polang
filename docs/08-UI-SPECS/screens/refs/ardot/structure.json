@@ -30822,6 +30822,53 @@
                                 "width": "fill_container",
                                 "x": "auto",
                                 "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "characters": "$571:1",
+                                    "fills": [
+                                      "$2:131"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Semi Bold"
+                                    },
+                                    "fontSize": 16,
+                                    "height": "hug_contents",
+                                    "id": "571:28",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "label",
+                                    "textAlignHorizontal": "CENTER",
+                                    "textAlignVertical": "CENTER",
+                                    "type": "TEXT",
+                                    "width": "hug_contents",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 22,
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "gap": 0,
+                                "height": 44,
+                                "id": "571:27",
+                                "layout": "horizontal",
+                                "name": "ai_cleanup_cta",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
                               }
                             ],
                             "clipsContent": true,
@@ -30829,7 +30876,7 @@
                             "fills": [
                               "$2:156"
                             ],
-                            "gap": 16,
+                            "gap": 12,
                             "height": "hug_contents",
                             "id": "566:360",
                             "layout": "vertical",
@@ -30864,6 +30911,29 @@
                                 },
                                 "name": "title",
                                 "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:2",
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 13,
+                                "height": "hug_contents",
+                                "id": "571:29",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "action",
+                                "textAlignHorizontal": "RIGHT",
                                 "textAlignVertical": "TOP",
                                 "type": "TEXT",
                                 "width": "hug_contents",
@@ -34684,6 +34754,53 @@
                                 "width": "fill_container",
                                 "x": "auto",
                                 "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "characters": "$571:1",
+                                    "fills": [
+                                      "$2:131"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Semi Bold"
+                                    },
+                                    "fontSize": 16,
+                                    "height": "hug_contents",
+                                    "id": "571:25",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "label",
+                                    "textAlignHorizontal": "CENTER",
+                                    "textAlignVertical": "CENTER",
+                                    "type": "TEXT",
+                                    "width": "hug_contents",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 22,
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "gap": 0,
+                                "height": 44,
+                                "id": "571:24",
+                                "layout": "horizontal",
+                                "name": "ai_cleanup_cta",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
                               }
                             ],
                             "clipsContent": true,
@@ -34691,7 +34808,7 @@
                             "fills": [
                               "$2:156"
                             ],
-                            "gap": 16,
+                            "gap": 12,
                             "height": "hug_contents",
                             "id": "567:89",
                             "layout": "vertical",
@@ -34726,6 +34843,29 @@
                                 },
                                 "name": "title",
                                 "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:2",
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 13,
+                                "height": "hug_contents",
+                                "id": "571:26",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "action",
+                                "textAlignHorizontal": "RIGHT",
                                 "textAlignVertical": "TOP",
                                 "type": "TEXT",
                                 "width": "hug_contents",
@@ -38117,6 +38257,2685 @@
                 "type": "FRAME",
                 "width": 393,
                 "x": 0,
+                "y": 0
+              }
+            ]
+          }
+        },
+        "571:107": {
+          "name": "organize/cleanup_plan_done",
+          "tree": {
+            "issues": [
+              "Some nodes do not have the specified properties will be omitted in the result"
+            ],
+            "nodes": [
+              {
+                "children": [
+                  {
+                    "componentProperties": {},
+                    "height": 33,
+                    "id": "571:108",
+                    "layout": "none",
+                    "mainComponent": {
+                      "componentPropertyDefinitions": {},
+                      "id": "385:106"
+                    },
+                    "name": "status_bar",
+                    "type": "INSTANCE",
+                    "width": 393,
+                    "x": "auto",
+                    "y": "auto"
+                  },
+                  {
+                    "children": [
+                      {
+                        "componentProperties": {},
+                        "height": "$2:15",
+                        "id": "571:110",
+                        "layout": "none",
+                        "mainComponent": {
+                          "componentPropertyDefinitions": {},
+                          "id": "132:14"
+                        },
+                        "name": "ic/back",
+                        "type": "INSTANCE",
+                        "width": "$2:15",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "characters": "$571:3",
+                        "fills": [
+                          "$2:149"
+                        ],
+                        "fontName": {
+                          "family": "Sarasa Gothic SC",
+                          "style": "Semi Bold"
+                        },
+                        "fontSize": 20,
+                        "height": "hug_contents",
+                        "id": "571:111",
+                        "lineHeight": {
+                          "unit": "AUTO"
+                        },
+                        "name": "title",
+                        "textAlignHorizontal": "LEFT",
+                        "textAlignVertical": "TOP",
+                        "type": "TEXT",
+                        "width": "hug_contents",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [],
+                        "clipsContent": true,
+                        "fills": [
+                          "$2:153"
+                        ],
+                        "height": 1,
+                        "id": "571:112",
+                        "layout": "none",
+                        "name": "nav_hairline",
+                        "type": "FRAME",
+                        "width": 182,
+                        "x": 0,
+                        "y": 47
+                      }
+                    ],
+                    "clipsContent": true,
+                    "fills": [
+                      "$2:148"
+                    ],
+                    "gap": 8,
+                    "height": 48,
+                    "id": "571:109",
+                    "layout": "horizontal",
+                    "name": "top_bar",
+                    "padding": {
+                      "bottom": 0,
+                      "left": 12,
+                      "right": 12,
+                      "top": 0
+                    },
+                    "type": "FRAME",
+                    "width": "fill_container",
+                    "x": "auto",
+                    "y": "auto"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "characters": "$571:17",
+                            "fills": [
+                              "$2:149"
+                            ],
+                            "fontName": {
+                              "family": "Sarasa Gothic SC",
+                              "style": "Semi Bold"
+                            },
+                            "fontSize": 17,
+                            "height": "hug_contents",
+                            "id": "571:119",
+                            "lineHeight": {
+                              "unit": "AUTO"
+                            },
+                            "name": "title",
+                            "textAlignHorizontal": "LEFT",
+                            "textAlignVertical": "TOP",
+                            "type": "TEXT",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "characters": "$571:18",
+                            "fills": [
+                              "$2:130"
+                            ],
+                            "fontName": {
+                              "family": "Sarasa Gothic SC",
+                              "style": "Bold"
+                            },
+                            "fontSize": 36,
+                            "height": "hug_contents",
+                            "id": "571:120",
+                            "lineHeight": {
+                              "unit": "AUTO"
+                            },
+                            "name": "number",
+                            "textAlignHorizontal": "LEFT",
+                            "textAlignVertical": "TOP",
+                            "type": "TEXT",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "characters": "$571:19",
+                            "fills": [
+                              "$2:149"
+                            ],
+                            "fontName": {
+                              "family": "Sarasa Gothic SC",
+                              "style": "Regular"
+                            },
+                            "fontSize": 12,
+                            "height": "hug_contents",
+                            "id": "571:121",
+                            "lineHeight": {
+                              "unit": "AUTO"
+                            },
+                            "name": "sub",
+                            "textAlignHorizontal": "LEFT",
+                            "textAlignVertical": "TOP",
+                            "type": "TEXT",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "cornerRadius": 16,
+                        "fills": [
+                          "$2:156"
+                        ],
+                        "gap": 4,
+                        "height": "hug_contents",
+                        "id": "571:114",
+                        "layout": "vertical",
+                        "name": "summaryCard",
+                        "padding": {
+                          "bottom": 16,
+                          "left": 16,
+                          "right": 16,
+                          "top": 16
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "componentProperties": {},
+                                "height": "$2:15",
+                                "id": "571:123",
+                                "layout": "none",
+                                "mainComponent": {
+                                  "componentPropertyDefinitions": {},
+                                  "id": "132:137"
+                                },
+                                "name": "ic/dup",
+                                "type": "INSTANCE",
+                                "width": "$2:15",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$570:27",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 14,
+                                "height": "hug_contents",
+                                "id": "571:124",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "label",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:20",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Semi Bold"
+                                },
+                                "fontSize": 14,
+                                "height": "hug_contents",
+                                "id": "571:125",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "count",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 12,
+                            "height": "hug_contents",
+                            "id": "571:122",
+                            "layout": "horizontal",
+                            "name": "row",
+                            "padding": {
+                              "bottom": 10,
+                              "left": 0,
+                              "right": 0,
+                              "top": 10
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [],
+                            "clipsContent": true,
+                            "fills": [
+                              "$2:153"
+                            ],
+                            "height": 1,
+                            "id": "571:126",
+                            "layout": "none",
+                            "name": "hairline",
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "componentProperties": {},
+                                "height": "$2:15",
+                                "id": "571:128",
+                                "layout": "none",
+                                "mainComponent": {
+                                  "componentPropertyDefinitions": {},
+                                  "id": "132:89"
+                                },
+                                "name": "ic/screenshot",
+                                "type": "INSTANCE",
+                                "width": "$2:15",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$570:29",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 14,
+                                "height": "hug_contents",
+                                "id": "571:129",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "label",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:21",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Semi Bold"
+                                },
+                                "fontSize": 14,
+                                "height": "hug_contents",
+                                "id": "571:130",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "count",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 12,
+                            "height": "hug_contents",
+                            "id": "571:127",
+                            "layout": "horizontal",
+                            "name": "row",
+                            "padding": {
+                              "bottom": 10,
+                              "left": 0,
+                              "right": 0,
+                              "top": 10
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [],
+                            "clipsContent": true,
+                            "fills": [
+                              "$2:153"
+                            ],
+                            "height": 1,
+                            "id": "571:131",
+                            "layout": "none",
+                            "name": "hairline",
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "componentProperties": {},
+                                "height": "$2:15",
+                                "id": "571:133",
+                                "layout": "none",
+                                "mainComponent": {
+                                  "componentPropertyDefinitions": {},
+                                  "id": "132:77"
+                                },
+                                "name": "ic/chat",
+                                "type": "INSTANCE",
+                                "width": "$2:15",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$570:26",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 14,
+                                "height": "hug_contents",
+                                "id": "571:134",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "label",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:22",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Semi Bold"
+                                },
+                                "fontSize": 14,
+                                "height": "hug_contents",
+                                "id": "571:135",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "count",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 12,
+                            "height": "hug_contents",
+                            "id": "571:132",
+                            "layout": "horizontal",
+                            "name": "row",
+                            "padding": {
+                              "bottom": 10,
+                              "left": 0,
+                              "right": 0,
+                              "top": 10
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "cornerRadius": 16,
+                        "fills": [
+                          "$2:156"
+                        ],
+                        "gap": 0,
+                        "height": "hug_contents",
+                        "id": "571:115",
+                        "layout": "vertical",
+                        "name": "resultCard",
+                        "padding": {
+                          "bottom": 4,
+                          "left": 16,
+                          "right": 16,
+                          "top": 4
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      }
+                    ],
+                    "clipsContent": true,
+                    "gap": 20,
+                    "height": "fill_container",
+                    "id": "571:113",
+                    "layout": "vertical",
+                    "name": "body",
+                    "padding": {
+                      "bottom": 160,
+                      "left": 16,
+                      "right": 16,
+                      "top": 8
+                    },
+                    "type": "FRAME",
+                    "width": "fill_container",
+                    "x": "auto",
+                    "y": "auto"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "characters": "$571:23",
+                            "fills": [
+                              "$2:130"
+                            ],
+                            "fontName": {
+                              "family": "Sarasa Gothic SC",
+                              "style": "Semi Bold"
+                            },
+                            "fontSize": 14,
+                            "height": "hug_contents",
+                            "id": "571:137",
+                            "lineHeight": {
+                              "unit": "AUTO"
+                            },
+                            "name": "label",
+                            "textAlignHorizontal": "LEFT",
+                            "textAlignVertical": "TOP",
+                            "type": "TEXT",
+                            "width": "hug_contents",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "cornerRadius": 22,
+                        "gap": 0,
+                        "height": 44,
+                        "id": "571:136",
+                        "layout": "horizontal",
+                        "name": "btn_share",
+                        "padding": {
+                          "bottom": 0,
+                          "left": 0,
+                          "right": 0,
+                          "top": 0
+                        },
+                        "strokes": [
+                          "$2:130"
+                        ],
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [
+                          {
+                            "characters": "$182:163",
+                            "fills": [
+                              "$2:131"
+                            ],
+                            "fontName": {
+                              "family": "Sarasa Gothic SC",
+                              "style": "Semi Bold"
+                            },
+                            "fontSize": 16,
+                            "height": "hug_contents",
+                            "id": "571:139",
+                            "lineHeight": {
+                              "unit": "AUTO"
+                            },
+                            "name": "label",
+                            "textAlignHorizontal": "LEFT",
+                            "textAlignVertical": "TOP",
+                            "type": "TEXT",
+                            "width": "hug_contents",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "cornerRadius": 22,
+                        "fills": [
+                          "$2:130"
+                        ],
+                        "gap": 0,
+                        "height": 44,
+                        "id": "571:138",
+                        "layout": "horizontal",
+                        "name": "btn_done",
+                        "padding": {
+                          "bottom": 0,
+                          "left": 0,
+                          "right": 0,
+                          "top": 0
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      }
+                    ],
+                    "clipsContent": true,
+                    "fills": [
+                      "$2:146"
+                    ],
+                    "gap": 10,
+                    "height": "hug_contents",
+                    "id": "571:116",
+                    "layout": "vertical",
+                    "name": "bottom_block",
+                    "padding": {
+                      "bottom": 12,
+                      "left": 16,
+                      "right": 16,
+                      "top": 12
+                    },
+                    "type": "FRAME",
+                    "width": 393,
+                    "x": 0,
+                    "y": 596
+                  },
+                  {
+                    "componentProperties": {},
+                    "cornerRadius": 28,
+                    "fills": [
+                      "$2:156"
+                    ],
+                    "gap": 0,
+                    "height": 56,
+                    "id": "571:117",
+                    "layout": "horizontal",
+                    "mainComponent": {
+                      "componentPropertyDefinitions": {},
+                      "id": "385:95"
+                    },
+                    "name": "floating_tab",
+                    "padding": {
+                      "bottom": 0,
+                      "left": 0,
+                      "right": 0,
+                      "top": 0
+                    },
+                    "type": "INSTANCE",
+                    "width": 300,
+                    "x": 46.5,
+                    "y": 734
+                  },
+                  {
+                    "componentProperties": {},
+                    "height": 51,
+                    "id": "571:118",
+                    "layout": "none",
+                    "mainComponent": {
+                      "componentPropertyDefinitions": {},
+                      "id": "385:107"
+                    },
+                    "name": "system_nav_bar",
+                    "type": "INSTANCE",
+                    "width": 393,
+                    "x": 0,
+                    "y": 801
+                  }
+                ],
+                "clipsContent": true,
+                "fills": [
+                  "$2:146"
+                ],
+                "gap": 0,
+                "height": 852,
+                "id": "571:107",
+                "layout": "vertical",
+                "name": "organize/cleanup_plan_done",
+                "padding": {
+                  "bottom": 0,
+                  "left": 0,
+                  "right": 0,
+                  "top": 0
+                },
+                "type": "FRAME",
+                "width": 393,
+                "x": 4601,
+                "y": 0
+              }
+            ]
+          }
+        },
+        "571:30": {
+          "name": "organize/cleanup_plan",
+          "tree": {
+            "issues": [
+              "Some nodes do not have the specified properties will be omitted in the result"
+            ],
+            "nodes": [
+              {
+                "children": [
+                  {
+                    "componentProperties": {},
+                    "height": 33,
+                    "id": "571:31",
+                    "layout": "none",
+                    "mainComponent": {
+                      "componentPropertyDefinitions": {},
+                      "id": "385:106"
+                    },
+                    "name": "status_bar",
+                    "type": "INSTANCE",
+                    "width": 393,
+                    "x": "auto",
+                    "y": "auto"
+                  },
+                  {
+                    "children": [
+                      {
+                        "componentProperties": {},
+                        "height": "$2:15",
+                        "id": "571:33",
+                        "layout": "none",
+                        "mainComponent": {
+                          "componentPropertyDefinitions": {},
+                          "id": "132:14"
+                        },
+                        "name": "ic/back",
+                        "type": "INSTANCE",
+                        "width": "$2:15",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "characters": "$571:3",
+                        "fills": [
+                          "$2:149"
+                        ],
+                        "fontName": {
+                          "family": "Sarasa Gothic SC",
+                          "style": "Semi Bold"
+                        },
+                        "fontSize": 20,
+                        "height": "hug_contents",
+                        "id": "571:34",
+                        "lineHeight": {
+                          "unit": "AUTO"
+                        },
+                        "name": "title",
+                        "textAlignHorizontal": "LEFT",
+                        "textAlignVertical": "TOP",
+                        "type": "TEXT",
+                        "width": "hug_contents",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [],
+                        "clipsContent": true,
+                        "fills": [
+                          "$2:153"
+                        ],
+                        "height": 1,
+                        "id": "571:35",
+                        "layout": "none",
+                        "name": "nav_hairline",
+                        "type": "FRAME",
+                        "width": 182,
+                        "x": 0,
+                        "y": 47
+                      }
+                    ],
+                    "clipsContent": true,
+                    "fills": [
+                      "$2:148"
+                    ],
+                    "gap": 8,
+                    "height": 48,
+                    "id": "571:32",
+                    "layout": "horizontal",
+                    "name": "top_bar",
+                    "padding": {
+                      "bottom": 0,
+                      "left": 12,
+                      "right": 12,
+                      "top": 0
+                    },
+                    "type": "FRAME",
+                    "width": "fill_container",
+                    "x": "auto",
+                    "y": "auto"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "characters": "$571:4",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 13,
+                                "height": "hug_contents",
+                                "id": "571:52",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "label",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:5",
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Bold"
+                                },
+                                "fontSize": 36,
+                                "height": "hug_contents",
+                                "id": "571:53",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "number",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:6",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 12,
+                                "height": "hug_contents",
+                                "id": "571:54",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "sub",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:7",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 12,
+                                "height": "hug_contents",
+                                "id": "571:55",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "note",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 2,
+                            "height": "hug_contents",
+                            "id": "571:38",
+                            "layout": "vertical",
+                            "name": "infoCol",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "height": 15,
+                                    "id": "571:57",
+                                    "name": "Vector",
+                                    "type": "VECTOR",
+                                    "width": 15,
+                                    "x": 1.5,
+                                    "y": 1.5
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "height": 18,
+                                "id": "571:56",
+                                "layout": "none",
+                                "name": "ic_info",
+                                "type": "FRAME",
+                                "width": 18,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:8",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 12,
+                                "height": "hug_contents",
+                                "id": "571:58",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "hint",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:9",
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 13,
+                                "height": "hug_contents",
+                                "id": "571:59",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "turnOn",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 8,
+                            "height": "hug_contents",
+                            "id": "571:39",
+                            "layout": "horizontal",
+                            "name": "hintRow",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "cornerRadius": 16,
+                        "fills": [
+                          "$2:156"
+                        ],
+                        "gap": 8,
+                        "height": "hug_contents",
+                        "id": "571:37",
+                        "layout": "vertical",
+                        "name": "summaryCard",
+                        "padding": {
+                          "bottom": 16,
+                          "left": 16,
+                          "right": 16,
+                          "top": 16
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "characters": "✓",
+                                    "fills": [
+                                      "$2:131"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Semi Bold"
+                                    },
+                                    "fontSize": 12,
+                                    "height": "hug_contents",
+                                    "id": "571:61",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "ck",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "hug_contents",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 4,
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "gap": 0,
+                                "height": 20,
+                                "id": "571:60",
+                                "layout": "horizontal",
+                                "name": "check",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": 20,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "characters": "$570:27",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Semi Bold"
+                                    },
+                                    "fontSize": 15,
+                                    "height": "hug_contents",
+                                    "id": "571:63",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "title",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  },
+                                  {
+                                    "characters": "$571:10",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Regular"
+                                    },
+                                    "fontSize": 12,
+                                    "height": "hug_contents",
+                                    "id": "571:64",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "sub",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "gap": 2,
+                                "height": "hug_contents",
+                                "id": "571:62",
+                                "layout": "vertical",
+                                "name": "textCol",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:11",
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Semi Bold"
+                                },
+                                "fontSize": 14,
+                                "height": "hug_contents",
+                                "id": "571:65",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "value",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 10,
+                            "height": "hug_contents",
+                            "id": "571:41",
+                            "layout": "horizontal",
+                            "name": "header",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "characters": "✓",
+                                        "fills": [
+                                          "$2:131"
+                                        ],
+                                        "fontName": {
+                                          "family": "Sarasa Gothic SC",
+                                          "style": "Semi Bold"
+                                        },
+                                        "fontSize": 10,
+                                        "height": "hug_contents",
+                                        "id": "571:78",
+                                        "lineHeight": {
+                                          "unit": "AUTO"
+                                        },
+                                        "name": "ck",
+                                        "textAlignHorizontal": "LEFT",
+                                        "textAlignVertical": "TOP",
+                                        "type": "TEXT",
+                                        "width": "hug_contents",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      }
+                                    ],
+                                    "clipsContent": true,
+                                    "cornerRadius": 9,
+                                    "fills": [
+                                      "$2:130"
+                                    ],
+                                    "gap": 0,
+                                    "height": 18,
+                                    "id": "571:77",
+                                    "layout": "horizontal",
+                                    "name": "badge_check",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
+                                    "type": "FRAME",
+                                    "width": 18,
+                                    "x": 44,
+                                    "y": 32
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "88231d87a1a3d279df645057b91eddaec4d06c9f",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:76",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "characters": "✓",
+                                        "fills": [
+                                          "$2:131"
+                                        ],
+                                        "fontName": {
+                                          "family": "Sarasa Gothic SC",
+                                          "style": "Semi Bold"
+                                        },
+                                        "fontSize": 10,
+                                        "height": "hug_contents",
+                                        "id": "571:81",
+                                        "lineHeight": {
+                                          "unit": "AUTO"
+                                        },
+                                        "name": "ck",
+                                        "textAlignHorizontal": "LEFT",
+                                        "textAlignVertical": "TOP",
+                                        "type": "TEXT",
+                                        "width": "hug_contents",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      }
+                                    ],
+                                    "clipsContent": true,
+                                    "cornerRadius": 9,
+                                    "fills": [
+                                      "$2:130"
+                                    ],
+                                    "gap": 0,
+                                    "height": 18,
+                                    "id": "571:80",
+                                    "layout": "horizontal",
+                                    "name": "badge_check",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
+                                    "type": "FRAME",
+                                    "width": 18,
+                                    "x": 44,
+                                    "y": 32
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "88231d87a1a3d279df645057b91eddaec4d06c9f",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:79",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "characters": "✓",
+                                        "fills": [
+                                          "$2:131"
+                                        ],
+                                        "fontName": {
+                                          "family": "Sarasa Gothic SC",
+                                          "style": "Semi Bold"
+                                        },
+                                        "fontSize": 10,
+                                        "height": "hug_contents",
+                                        "id": "571:84",
+                                        "lineHeight": {
+                                          "unit": "AUTO"
+                                        },
+                                        "name": "ck",
+                                        "textAlignHorizontal": "LEFT",
+                                        "textAlignVertical": "TOP",
+                                        "type": "TEXT",
+                                        "width": "hug_contents",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      }
+                                    ],
+                                    "clipsContent": true,
+                                    "cornerRadius": 9,
+                                    "fills": [
+                                      "$2:130"
+                                    ],
+                                    "gap": 0,
+                                    "height": 18,
+                                    "id": "571:83",
+                                    "layout": "horizontal",
+                                    "name": "badge_check",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
+                                    "type": "FRAME",
+                                    "width": 18,
+                                    "x": 44,
+                                    "y": 32
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "88231d87a1a3d279df645057b91eddaec4d06c9f",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:82",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "characters": "$230:9",
+                                        "fills": [
+                                          "$2:149"
+                                        ],
+                                        "fontName": {
+                                          "family": "Sarasa Gothic SC",
+                                          "style": "Semi Bold"
+                                        },
+                                        "fontSize": 10,
+                                        "height": "hug_contents",
+                                        "id": "571:87",
+                                        "lineHeight": {
+                                          "unit": "AUTO"
+                                        },
+                                        "name": "label",
+                                        "textAlignHorizontal": "LEFT",
+                                        "textAlignVertical": "TOP",
+                                        "type": "TEXT",
+                                        "width": "hug_contents",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      }
+                                    ],
+                                    "clipsContent": true,
+                                    "cornerRadius": 8,
+                                    "fills": [
+                                      "$2:148"
+                                    ],
+                                    "gap": 0,
+                                    "height": "hug_contents",
+                                    "id": "571:86",
+                                    "layout": "horizontal",
+                                    "name": "badge_keep",
+                                    "padding": {
+                                      "bottom": 2,
+                                      "left": 6,
+                                      "right": 6,
+                                      "top": 2
+                                    },
+                                    "type": "FRAME",
+                                    "width": "hug_contents",
+                                    "x": 4,
+                                    "y": 4
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "88231d87a1a3d279df645057b91eddaec4d06c9f",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:85",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 6,
+                            "height": 52,
+                            "id": "571:42",
+                            "layout": "horizontal",
+                            "name": "thumbs",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "cornerRadius": 16,
+                        "fills": [
+                          "$2:156"
+                        ],
+                        "gap": 10,
+                        "height": "hug_contents",
+                        "id": "571:40",
+                        "layout": "vertical",
+                        "name": "groupCard1",
+                        "padding": {
+                          "bottom": 12,
+                          "left": 16,
+                          "right": 16,
+                          "top": 12
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "characters": "✓",
+                                    "fills": [
+                                      "$2:131"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Semi Bold"
+                                    },
+                                    "fontSize": 12,
+                                    "height": "hug_contents",
+                                    "id": "571:67",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "ck",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "hug_contents",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 4,
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "gap": 0,
+                                "height": 20,
+                                "id": "571:66",
+                                "layout": "horizontal",
+                                "name": "check",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": 20,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "characters": "$570:29",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Semi Bold"
+                                    },
+                                    "fontSize": 15,
+                                    "height": "hug_contents",
+                                    "id": "571:69",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "title",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  },
+                                  {
+                                    "characters": "$571:12",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Regular"
+                                    },
+                                    "fontSize": 12,
+                                    "height": "hug_contents",
+                                    "id": "571:70",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "sub",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "gap": 2,
+                                "height": "hug_contents",
+                                "id": "571:68",
+                                "layout": "vertical",
+                                "name": "textCol",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "$571:13",
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Semi Bold"
+                                },
+                                "fontSize": 14,
+                                "height": "hug_contents",
+                                "id": "571:71",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "value",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 10,
+                            "height": "hug_contents",
+                            "id": "571:44",
+                            "layout": "horizontal",
+                            "name": "header",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "characters": "✓",
+                                        "fills": [
+                                          "$2:131"
+                                        ],
+                                        "fontName": {
+                                          "family": "Sarasa Gothic SC",
+                                          "style": "Semi Bold"
+                                        },
+                                        "fontSize": 10,
+                                        "height": "hug_contents",
+                                        "id": "571:90",
+                                        "lineHeight": {
+                                          "unit": "AUTO"
+                                        },
+                                        "name": "ck",
+                                        "textAlignHorizontal": "LEFT",
+                                        "textAlignVertical": "TOP",
+                                        "type": "TEXT",
+                                        "width": "hug_contents",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      }
+                                    ],
+                                    "clipsContent": true,
+                                    "cornerRadius": 9,
+                                    "fills": [
+                                      "$2:130"
+                                    ],
+                                    "gap": 0,
+                                    "height": 18,
+                                    "id": "571:89",
+                                    "layout": "horizontal",
+                                    "name": "badge_check",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
+                                    "type": "FRAME",
+                                    "width": 18,
+                                    "x": 44,
+                                    "y": 32
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "322c1b5a853a83ba9e8faf852b4addd8110c16ae",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:88",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "characters": "✓",
+                                        "fills": [
+                                          "$2:131"
+                                        ],
+                                        "fontName": {
+                                          "family": "Sarasa Gothic SC",
+                                          "style": "Semi Bold"
+                                        },
+                                        "fontSize": 10,
+                                        "height": "hug_contents",
+                                        "id": "571:93",
+                                        "lineHeight": {
+                                          "unit": "AUTO"
+                                        },
+                                        "name": "ck",
+                                        "textAlignHorizontal": "LEFT",
+                                        "textAlignVertical": "TOP",
+                                        "type": "TEXT",
+                                        "width": "hug_contents",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      }
+                                    ],
+                                    "clipsContent": true,
+                                    "cornerRadius": 9,
+                                    "fills": [
+                                      "$2:130"
+                                    ],
+                                    "gap": 0,
+                                    "height": 18,
+                                    "id": "571:92",
+                                    "layout": "horizontal",
+                                    "name": "badge_check",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
+                                    "type": "FRAME",
+                                    "width": 18,
+                                    "x": 44,
+                                    "y": 32
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "322c1b5a853a83ba9e8faf852b4addd8110c16ae",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:91",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "characters": "✓",
+                                        "fills": [
+                                          "$2:131"
+                                        ],
+                                        "fontName": {
+                                          "family": "Sarasa Gothic SC",
+                                          "style": "Semi Bold"
+                                        },
+                                        "fontSize": 10,
+                                        "height": "hug_contents",
+                                        "id": "571:96",
+                                        "lineHeight": {
+                                          "unit": "AUTO"
+                                        },
+                                        "name": "ck",
+                                        "textAlignHorizontal": "LEFT",
+                                        "textAlignVertical": "TOP",
+                                        "type": "TEXT",
+                                        "width": "hug_contents",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      }
+                                    ],
+                                    "clipsContent": true,
+                                    "cornerRadius": 9,
+                                    "fills": [
+                                      "$2:130"
+                                    ],
+                                    "gap": 0,
+                                    "height": 18,
+                                    "id": "571:95",
+                                    "layout": "horizontal",
+                                    "name": "badge_check",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
+                                    "type": "FRAME",
+                                    "width": 18,
+                                    "x": 44,
+                                    "y": 32
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "322c1b5a853a83ba9e8faf852b4addd8110c16ae",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:94",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "characters": "✓",
+                                        "fills": [
+                                          "$2:131"
+                                        ],
+                                        "fontName": {
+                                          "family": "Sarasa Gothic SC",
+                                          "style": "Semi Bold"
+                                        },
+                                        "fontSize": 10,
+                                        "height": "hug_contents",
+                                        "id": "571:99",
+                                        "lineHeight": {
+                                          "unit": "AUTO"
+                                        },
+                                        "name": "ck",
+                                        "textAlignHorizontal": "LEFT",
+                                        "textAlignVertical": "TOP",
+                                        "type": "TEXT",
+                                        "width": "hug_contents",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      }
+                                    ],
+                                    "clipsContent": true,
+                                    "cornerRadius": 9,
+                                    "fills": [
+                                      "$2:130"
+                                    ],
+                                    "gap": 0,
+                                    "height": 18,
+                                    "id": "571:98",
+                                    "layout": "horizontal",
+                                    "name": "badge_check",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
+                                    "type": "FRAME",
+                                    "width": 18,
+                                    "x": 44,
+                                    "y": 32
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "322c1b5a853a83ba9e8faf852b4addd8110c16ae",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:97",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 6,
+                            "height": 52,
+                            "id": "571:45",
+                            "layout": "horizontal",
+                            "name": "thumbs",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "cornerRadius": 16,
+                        "fills": [
+                          "$2:156"
+                        ],
+                        "gap": 10,
+                        "height": "hug_contents",
+                        "id": "571:43",
+                        "layout": "vertical",
+                        "name": "groupCard2",
+                        "padding": {
+                          "bottom": 12,
+                          "left": 16,
+                          "right": 16,
+                          "top": 12
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": 4,
+                                "height": 20,
+                                "id": "571:72",
+                                "layout": "none",
+                                "name": "check",
+                                "strokes": [
+                                  "$2:152"
+                                ],
+                                "type": "FRAME",
+                                "width": 20,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "characters": "$570:28",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Semi Bold"
+                                    },
+                                    "fontSize": 15,
+                                    "height": "hug_contents",
+                                    "id": "571:74",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "title",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  },
+                                  {
+                                    "characters": "$571:14",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Regular"
+                                    },
+                                    "fontSize": 12,
+                                    "height": "hug_contents",
+                                    "id": "571:75",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "hint",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "gap": 2,
+                                "height": "hug_contents",
+                                "id": "571:73",
+                                "layout": "vertical",
+                                "name": "textCol",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 10,
+                            "height": "hug_contents",
+                            "id": "571:47",
+                            "layout": "horizontal",
+                            "name": "header",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "441b8db4a34012bd16e840eb0d70a61a6105ad93",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:100",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "10ca23edd309335434b17f472cae61458376711b",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:101",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "363278fad0ea2c39fe85ef54724e50f53cbf09a8",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:102",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": 8,
+                                "fills": [
+                                  {
+                                    "blendMode": "NORMAL",
+                                    "filters": {
+                                      "contrast": 0,
+                                      "exposure": 0,
+                                      "highlights": 0,
+                                      "saturation": 0,
+                                      "shadows": 0,
+                                      "temperature": 0,
+                                      "tint": 0
+                                    },
+                                    "imageHash": "271d2194939f8c84e0c2482acea33063ca75e913",
+                                    "imageTransform": [
+                                      [
+                                        1,
+                                        0,
+                                        0
+                                      ],
+                                      [
+                                        0,
+                                        1,
+                                        0
+                                      ]
+                                    ],
+                                    "opacity": 1,
+                                    "rotation": 0,
+                                    "scaleMode": "FILL",
+                                    "scalingFactor": 1,
+                                    "type": "IMAGE",
+                                    "visible": true
+                                  }
+                                ],
+                                "height": 52,
+                                "id": "571:103",
+                                "layout": "none",
+                                "name": "thumb",
+                                "type": "FRAME",
+                                "width": 64,
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 6,
+                            "height": 52,
+                            "id": "571:48",
+                            "layout": "horizontal",
+                            "name": "thumbs",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "cornerRadius": 16,
+                        "fills": [
+                          "$2:156"
+                        ],
+                        "gap": 10,
+                        "height": "hug_contents",
+                        "id": "571:46",
+                        "layout": "vertical",
+                        "name": "groupCard3",
+                        "padding": {
+                          "bottom": 12,
+                          "left": 16,
+                          "right": 16,
+                          "top": 12
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      }
+                    ],
+                    "clipsContent": true,
+                    "gap": 20,
+                    "height": "fill_container",
+                    "id": "571:36",
+                    "layout": "vertical",
+                    "name": "body",
+                    "padding": {
+                      "bottom": 160,
+                      "left": 16,
+                      "right": 16,
+                      "top": 8
+                    },
+                    "type": "FRAME",
+                    "width": "fill_container",
+                    "x": "auto",
+                    "y": "auto"
+                  },
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "characters": "$571:15",
+                            "fills": [
+                              "$2:131"
+                            ],
+                            "fontName": {
+                              "family": "Sarasa Gothic SC",
+                              "style": "Semi Bold"
+                            },
+                            "fontSize": 16,
+                            "height": "hug_contents",
+                            "id": "571:105",
+                            "lineHeight": {
+                              "unit": "AUTO"
+                            },
+                            "name": "label",
+                            "textAlignHorizontal": "LEFT",
+                            "textAlignVertical": "TOP",
+                            "type": "TEXT",
+                            "width": "hug_contents",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "cornerRadius": 22,
+                        "fills": [
+                          "$2:130"
+                        ],
+                        "gap": 0,
+                        "height": 44,
+                        "id": "571:104",
+                        "layout": "horizontal",
+                        "name": "btn_approve",
+                        "padding": {
+                          "bottom": 0,
+                          "left": 0,
+                          "right": 0,
+                          "top": 0
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "characters": "$571:16",
+                        "fills": [
+                          "$2:149"
+                        ],
+                        "fontName": {
+                          "family": "Sarasa Gothic SC",
+                          "style": "Regular"
+                        },
+                        "fontSize": 14,
+                        "height": "hug_contents",
+                        "id": "571:106",
+                        "lineHeight": {
+                          "unit": "AUTO"
+                        },
+                        "name": "discard",
+                        "textAlignHorizontal": "CENTER",
+                        "textAlignVertical": "TOP",
+                        "type": "TEXT",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      }
+                    ],
+                    "clipsContent": true,
+                    "fills": [
+                      "$2:146"
+                    ],
+                    "gap": 6,
+                    "height": "hug_contents",
+                    "id": "571:49",
+                    "layout": "vertical",
+                    "name": "bottom_block",
+                    "padding": {
+                      "bottom": 10,
+                      "left": 16,
+                      "right": 16,
+                      "top": 10
+                    },
+                    "type": "FRAME",
+                    "width": 393,
+                    "x": 0,
+                    "y": 636
+                  },
+                  {
+                    "componentProperties": {},
+                    "cornerRadius": 28,
+                    "fills": [
+                      "$2:156"
+                    ],
+                    "gap": 0,
+                    "height": 56,
+                    "id": "571:50",
+                    "layout": "horizontal",
+                    "mainComponent": {
+                      "componentPropertyDefinitions": {},
+                      "id": "385:95"
+                    },
+                    "name": "floating_tab",
+                    "padding": {
+                      "bottom": 0,
+                      "left": 0,
+                      "right": 0,
+                      "top": 0
+                    },
+                    "type": "INSTANCE",
+                    "width": 300,
+                    "x": 46.5,
+                    "y": 734
+                  },
+                  {
+                    "componentProperties": {},
+                    "height": 51,
+                    "id": "571:51",
+                    "layout": "none",
+                    "mainComponent": {
+                      "componentPropertyDefinitions": {},
+                      "id": "385:107"
+                    },
+                    "name": "system_nav_bar",
+                    "type": "INSTANCE",
+                    "width": 393,
+                    "x": 0,
+                    "y": 801
+                  }
+                ],
+                "clipsContent": true,
+                "fills": [
+                  "$2:146"
+                ],
+                "gap": 0,
+                "height": 852,
+                "id": "571:30",
+                "layout": "vertical",
+                "name": "organize/cleanup_plan",
+                "padding": {
+                  "bottom": 0,
+                  "left": 0,
+                  "right": 0,
+                  "top": 0
+                },
+                "type": "FRAME",
+                "width": 393,
+                "x": 4088,
                 "y": 0
               }
             ]
