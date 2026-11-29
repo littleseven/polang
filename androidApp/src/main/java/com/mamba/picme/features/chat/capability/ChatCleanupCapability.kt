@@ -62,7 +62,7 @@ class ChatCleanupCapability(private val tools: ChatCleanupGateway) : BaseCapabil
     ): AgentAction {
         val result = when (command) {
             is AgentCommand.PrepareCleanupPlan -> tools.prepare(context.memorySessionId)
-            is AgentCommand.ExecuteCleanupPlan -> tools.execute(command.planId)
+            is AgentCommand.ExecuteCleanupPlan -> tools.execute(command.planId, context.memorySessionId)
             is AgentCommand.GetStorageStory -> tools.storageStory()
             else -> return AgentAction.Error(
                 commandId = command.commandId,

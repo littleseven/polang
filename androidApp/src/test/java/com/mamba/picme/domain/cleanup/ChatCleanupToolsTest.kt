@@ -184,6 +184,28 @@ class ChatCleanupToolsTest {
     }
 
     @Test
+    fun `execute 对草稿拒绝时把方案卡重新插到当前会话，作废的草稿不出卡`() = runTest {
+        // 真机 2026-11-29：模型沿用会话历史里的 planId 直接调 execute，回复让用户「往上翻到那张方案卡」
+        val h = harness(repository = InMemoryCleanupPlanRepository(draft(id = "p1")))
+
+        val result = h.tools.execute("p1", sessionId = SESSION) as CleanupToolResult.Reply
+
+        assertEquals(CleanupToolTexts.NOT_APPROVED, result.text)
+        assertEquals(listOf(SESSION to "p1"), h.publisher.cards)
+        assertNothingExecuted(h, "p1")
+
+        // 作废的草稿：同样拒绝，但不插卡（这份方案已经不能用了，要重新生成）
+        val discarded = harness(
+            repository = InMemoryCleanupPlanRepository(
+                draft(id = "p2", status = CleanupPlanStatus.CANCELLED, approvedAt = null),
+            ),
+        )
+        discarded.tools.execute("p2", sessionId = SESSION)
+        assertTrue(discarded.publisher.cards.isEmpty())
+        assertNothingExecuted(discarded, "p2")
+    }
+
+    @Test
     fun `execute 对作废的草稿拒绝`() = runTest {
         // 从没批准过的草稿被放弃：CANCELLED 且没有批准凭据——状态与「中途停止」相同，只有凭据分得出
         val h = harness(

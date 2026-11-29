@@ -20,6 +20,7 @@ class ChatCleanupCapabilityTest {
     private class FakeGateway : ChatCleanupGateway {
         val prepareSessions = mutableListOf<String>()
         val executePlanIds = mutableListOf<String>()
+        val executeSessions = mutableListOf<String?>()
         var storyCalls = 0
             private set
         var reply: CleanupToolResult = CleanupToolResult.Reply("ok")
@@ -27,7 +28,12 @@ class ChatCleanupCapabilityTest {
 
         override suspend fun prepare(sessionId: String): CleanupToolResult = respond().also { prepareSessions += sessionId }
 
-        override suspend fun execute(planId: String): CleanupToolResult = respond().also { executePlanIds += planId }
+        override suspend fun execute(planId: String, sessionId: String?): CleanupToolResult =
+            respond().also {
+                executePlanIds += planId
+                executeSessions += sessionId
+            }
+
 
         override suspend fun storageStory(): CleanupToolResult = respond().also { storyCalls++ }
 
@@ -53,13 +59,14 @@ class ChatCleanupCapabilityTest {
     }
 
     @Test
-    fun `execute 路由到执行面并透传 planId`() = runTest {
+    fun `execute 路由到执行面并透传 planId 与会话 id`() = runTest {
         val gateway = FakeGateway().apply { reply = CleanupToolResult.Reply("已开始执行清理方案") }
         val capability = ChatCleanupCapability(gateway)
 
         val action = capability.execute(AgentCommand.ExecuteCleanupPlan(commandId = 8, planId = "p-42"), context, null).getOrThrow()
 
         assertEquals(listOf("p-42"), gateway.executePlanIds)
+        assertEquals(listOf("s1"), gateway.executeSessions)
         assertTrue(gateway.prepareSessions.isEmpty())
         assertEquals(0, gateway.storyCalls)
         assertEquals(AgentAction.TextReply(commandId = 8, message = "已开始执行清理方案"), action)

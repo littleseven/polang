@@ -26,7 +26,10 @@ sealed interface CleanupToolResult {
 /** 聊天清理工具的执行面（实现 [ChatCleanupTools]；Capability 经它解耦，单测用 fake）。 */
 interface ChatCleanupGateway {
     suspend fun prepare(sessionId: String): CleanupToolResult
-    suspend fun execute(planId: String): CleanupToolResult
+
+    /** [sessionId] 非空且方案还是草稿时，把方案卡重新插进该会话（「查看方案」入口就在回复上方，不用往上翻）。 */
+    suspend fun execute(planId: String, sessionId: String? = null): CleanupToolResult
+
     suspend fun storageStory(): CleanupToolResult
 }
 
@@ -80,13 +83,13 @@ class ChatCleanupTools @Suppress("LongParameterList") constructor(
         }
     }
 
-    override suspend fun execute(planId: String): CleanupToolResult {
+    override suspend fun execute(planId: String, sessionId: String?): CleanupToolResult {
         if (!supported()) return CleanupToolResult.Reply(CleanupToolTexts.UNSUPPORTED)
         val plan = resolvePlan(planId) ?: return CleanupToolResult.Reply(CleanupToolTexts.NO_PLAN)
         return when {
             plan.status == CleanupPlanStatus.COMPLETED -> CleanupToolResult.Reply(CleanupToolTexts.done(plan))
             // 删除红线：没有批准凭据（草稿 / 作废的草稿）一律不执行
-            !CleanupPlanOps.isResumable(plan) -> unapproved(plan)
+            !CleanupPlanOps.isResumable(plan) -> unapproved(plan, sessionId)
             executor.isRunning -> CleanupToolResult.Reply(CleanupToolTexts.BUSY)
             CleanupPlanOps.remainingUris(plan).isEmpty() -> CleanupToolResult.Reply(CleanupToolTexts.NOTHING_LEFT)
             coordinator.retry(plan.id) -> CleanupToolResult.Reply(CleanupToolTexts.STARTED)
@@ -107,9 +110,13 @@ class ChatCleanupTools @Suppress("LongParameterList") constructor(
         return plans.getPlan(id)
     }
 
-    private fun unapproved(plan: CleanupPlan): CleanupToolResult.Reply = CleanupToolResult.Reply(
-        if (plan.status == CleanupPlanStatus.DRAFT) CleanupToolTexts.NOT_APPROVED else CleanupToolTexts.DISCARDED,
-    )
+    private suspend fun unapproved(plan: CleanupPlan, sessionId: String?): CleanupToolResult.Reply {
+        // 真机 2026-11-29：模型会沿用会话历史里的 planId 直接调 execute，回复让用户「往上翻到那张方案卡」——
+        // 草稿还在就把卡重新插到当前会话；作废的草稿不出卡（要重新生成）。
+        if (plan.status == CleanupPlanStatus.DRAFT && sessionId != null) publishCard(sessionId, plan)
+        val text = if (plan.status == CleanupPlanStatus.DRAFT) CleanupToolTexts.NOT_APPROVED else CleanupToolTexts.DISCARDED
+        return CleanupToolResult.Reply(text)
+    }
 
     /** 后台生成永不抛（取消除外）：失败也落成 `Result.failure`，不让异常漏进 applicationScope。 */
     private fun launchPreparation(sessionId: String): Deferred<Result<Prepared>> = scope.async {
