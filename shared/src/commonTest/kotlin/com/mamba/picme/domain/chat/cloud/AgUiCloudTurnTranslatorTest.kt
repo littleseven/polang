@@ -107,6 +107,92 @@ class AgUiCloudTurnTranslatorTest {
     }
 
     @Test
+    fun programDraftBeforeToolCallIsSupersededAndNotEmittedAsCard() {
+        val draft = "// summary: 统计\nroot = Card([Text(\"草稿\")])"
+        val final = "// summary: 统计\nroot = Card([Text(\"终稿\")])"
+        val out = translate(
+            textBlock("stream-1", "assistant", "// summary: 统计\nroot = Card([", "Text(\"草稿\")])") +
+                AgUiFrame.ToolCallStart("act-12", "run_gallery_script") +
+                AgUiFrame.ToolCallArgs("act-12", "{}") +
+                AgUiFrame.ToolCallEnd("act-12") +
+                AgUiFrame.ToolCallResult("act-12-result", "act-12", "ok") +
+                textBlock("stream-2", "assistant", "// summary: 统计\nroot = Card([", "Text(\"终稿\")])") +
+                textBlock("evt-20", "assistant", final) +
+                runFinished(),
+        )
+        assertEquals(
+            listOf(
+                CloudTurnEvent.OpenUiCardDelta(draft),
+                CloudTurnEvent.StepStarted(12L, "run_gallery_script"),
+                CloudTurnEvent.StepFinished(12L, true),
+                CloudTurnEvent.OpenUiCardDelta(final),
+                CloudTurnEvent.OpenUiCard(final, "统计"),
+                CloudTurnEvent.Done(),
+            ),
+            out.events,
+        )
+    }
+
+    @Test
+    fun programDraftFollowedByDeviceToolRequestIsSuperseded() {
+        val out = translate(
+            textBlock("stream-1", "assistant", "// summary: 统计\nroot = Card([", "Text(\"草稿\")])") +
+                AgUiFrame.Custom(
+                    "device_tool_request",
+                    buildJsonObject {
+                        put("request_id", "tr_1")
+                        put("tool", "search_media")
+                    },
+                ) +
+                runFinished(),
+        )
+        assertEquals(
+            listOf(
+                CloudTurnEvent.OpenUiCardDelta("// summary: 统计\nroot = Card([Text(\"草稿\")])"),
+                CloudTurnEvent.ToolCall("search_media"),
+                CloudTurnEvent.Done(),
+            ),
+            out.events,
+        )
+        assertEquals(listOf(CloudDeviceToolRequest("tr_1", "search_media", "{}")), out.requests)
+    }
+
+    @Test
+    fun programStreamBlockFlushesBeforeLaterTextBlock() {
+        val program = "// summary: 统计\nroot = Card([Text(\"hi\")])"
+        val out = translate(
+            textBlock("stream-1", "assistant", "// summary: 统计\nroot = Card([Text(\"hi\")])") +
+                textBlock("m2", "assistant", "尾随") +
+                runFinished(),
+        )
+        assertEquals(
+            listOf(CloudTurnEvent.OpenUiCard(program, "统计"), CloudTurnEvent.AssistantText("尾随"), CloudTurnEvent.Done()),
+            out.events,
+        )
+    }
+
+    @Test
+    fun programStreamBlockIsKeptWhenOnlyALateToolResultFollows() {
+        val program = "// summary: 统计\nroot = Card([Text(\"hi\")])"
+        val out = translate(
+            textBlock("stream-1", "assistant", program) +
+                AgUiFrame.ToolCallResult("act-0-result", "act-0", "渲染门控") +
+                runFinished(),
+        )
+        assertEquals(listOf(CloudTurnEvent.OpenUiCard(program, "统计"), CloudTurnEvent.Done()), out.events)
+    }
+
+    @Test
+    fun programDraftIsKeptWhenRunEndsRightAfterStreamBlock() {
+        val streamed = "// summary: 统计\nroot = Card([Text(\"hi\")])"
+        val out = translate(textBlock("stream-1", "assistant", streamed) + AgUiFrame.RunError("boom", code = null))
+        assertEquals(
+            listOf(CloudTurnEvent.OpenUiCard(streamed, "统计"), CloudTurnEvent.Error("boom")),
+            out.events,
+        )
+    }
+
+    @Test
     fun orphanToolResultIsSkipped() {
         val out = translate(listOf(AgUiFrame.ToolCallResult("act-0-result", "act-0", "渲染门控"), runFinished()))
         assertEquals(listOf(CloudTurnEvent.Done()), out.events)
