@@ -5,8 +5,11 @@ import com.mamba.picme.domain.organize.OrganizeItem
 import com.mamba.picme.domain.repository.OrganizeRepository
 import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** 批准结果（拒绝原因供界面提示）。 */
@@ -15,7 +18,7 @@ sealed interface CleanupApproveResult {
     data class Rejected(val reason: CleanupRejectReason) : CleanupApproveResult
 }
 
-enum class CleanupRejectReason { NOT_FOUND, NOT_DRAFT, NOTHING_SELECTED, UNSUPPORTED, BUSY }
+enum class CleanupRejectReason { NOT_FOUND, NOT_DRAFT, EXPIRED, NOTHING_SELECTED, UNSUPPORTED, BUSY }
 
 /**
  * AI 清理方案的用例层：生成草稿、批准、放弃、停止、续跑。批准是唯一闸门——
@@ -23,8 +26,12 @@ enum class CleanupRejectReason { NOT_FOUND, NOT_DRAFT, NOTHING_SELECTED, UNSUPPO
  *
  * D5 无快照冷启动（Agent 清理 spec §15）：生成 / 复用草稿前经 [dedupHook] 把过旧的去重分析跑起来，
  * 分析完成后 [rebuild] 把新结果并进**同一份**草稿（观察者 = `CleanupDedupRefresher`）。
+ *
+ * 对方案行的改动一律经 [edits] 串行（改勾选 / 原地重建 / 补保护信号 / 批准 / 续跑）：方案页与应用级观察者
+ * 共用本协调器，两边都是读整行、写整行，不串行就是 last-writer-wins。
  */
-// 第 10 个构造参数 = D5 的去重分析钩子（带默认值 NONE）；其余 9 个是方案页 / 对话路径共用的既有依赖，不为凑数分组
+// 第 10、11 个构造参数带默认值（D5 的去重分析钩子 / 去重结果页用户保留项的读取口）；其余 9 个是方案页 / 对话路径
+// 共用的既有依赖，不为凑数分组
 class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
     private val plans: CleanupPlanRepository,
     private val organizeRepository: OrganizeRepository,
@@ -37,17 +44,40 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     /** 去重结果过旧时起后台分析的钩子；默认什么都不做（单测 / 预览）。 */
     private val dedupHook: CleanupDedupHook = CleanupDedupHook.NONE,
+    /** 去重结果页里用户改过的保留项的读取口（容器镜像 `AppContainer.dedupUserKeptUris`）：每次建方案都取一次，
+     *  调用方不传也不会丢（原地重建、后台观察者都没有界面 VM 可问）。 */
+    private val userKeptUris: suspend () -> Set<String> = { emptySet() },
 ) {
+
+    /**
+     * 串行化对方案行的改动：改勾选 / 原地重建（D5）/ 补保护信号 / 批准，以及续跑的状态流转。
+     * 去重分析在应用级作用域里重建草稿（1–3 s），方案页同一时刻可能在改勾选——两边都是读整行、写整行
+     * （last-writer-wins），不串行就会把用户刚取消的勾选冲回去。页面与后台观察者共用协调器，锁只能放在这里。
+     */
+    private val edits = Mutex()
 
     fun observePlan(planId: String): Flow<CleanupPlan?> = plans.observePlan(planId)
 
-    /** 方案页改勾选用：在互斥区里读仓库最新行（StateFlow 快照可能落后于上一次写入）。 */
-    suspend fun latestPlan(planId: String): CleanupPlan? = plans.getPlan(planId)
+    /**
+     * 在串行区里读最新草稿 → 变换 → 落库：行不存在 / 不是草稿 / 变换返回同一实例时不写。
+     * 先取锁再切 IO 调度器：锁是公平（FIFO）的，锁的申请顺序 = 调用方（主线程）发起调用的顺序。若先切调度器再取锁，
+     * 申请会被推迟到 IO 线程上，紧接着的 [approve] 会先拿到空闲的锁、读到改动之前的勾选集去批准，这笔迟到的改动
+     * 再因「行已不是草稿」被丢弃——用户刚取消勾选的照片照样被回收。
+     */
+    suspend fun editDraft(planId: String, transform: (CleanupPlan) -> CleanupPlan) = edits.withLock {
+        withContext(ioDispatcher) {
+            val current = plans.getPlan(planId) ?: return@withContext
+            if (current.status != CleanupPlanStatus.DRAFT) return@withContext
+            val next = transform(current)
+            if (next !== current) plans.save(next)
+        }
+    }
 
     /**
      * 按当前媒体库快照生成待审方案。每个范围各留一份草稿（用户 2026-11-29「各留一份」）：只作废**同范围**的其它草稿，
      * 别的范围（整份 / 别的类目）的草稿连同用户的勾选原样保留，各自 30 分钟后过期。
-     * [userKeptUris] = 去重结果页里用户手动改过的保留项，并进保护信号后永不默认勾选。
+     * [userKeptUris] = 调用方额外给的去重结果页用户保留项，叠加在注入的读取口与数据源自带的保护信号之上
+     * （三者都并进保护信号，永不默认勾选）。
      * [category] 非 null = 只含这一类的方案（整理首页点某条清理建议行进来；批准只清理这一类）。
      * [itemsSnapshot] = 整理首页 hub 保鲜期内刚算过的媒体清单：非 null 时不再读媒体库（hub 的 observeItems 与
      * loadItems 走同一条 mergeRows 管线，方案与首页 Hero 数字同源）；null = 自己加载（对话路径等无界面调用方）。
@@ -69,12 +99,13 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
         plans.save(plan)
         val savedAt = clock()
         // 先存新草稿再作废同范围的旧草稿：两步之间进程死掉只会多出一份同范围草稿，取数时按最近更新优先。
-        // 作废走 updateStatus(CANCELLED)：终态带完成时间，批准凭据随离开草稿态一并作废。
+        // 作废走 discardDraft（单语句、只对仍是草稿的行生效）：读到旧草稿与落笔之间它若已被用户批准，
+        // 不会被改成 CANCELLED 而打断正在执行的清理。终态带完成时间，批准凭据随离开草稿态一并作废。
         plans.openPlans()
             .filter { other ->
                 other.status == CleanupPlanStatus.DRAFT && other.scopeCategory == category && other.id != plan.id
             }
-            .forEach { other -> plans.updateStatus(other.id, CleanupPlanStatus.CANCELLED) }
+            .forEach { other -> plans.discardDraft(other.id) }
         // 分段耗时：真机上从点「让 AI 整理」到方案页出来要好几秒，逐段量出慢在哪一段。
         // hook= 起后台分析的钩子 / protections= 读保护信号 / items= 取清单（复用快照时≈0）/ build= 分组 /
         // save= 新草稿落库 / cancelOtherDrafts= 作废同范围旧草稿；snapshot= 清单是否来自首页 hub（false = 自己读了媒体库）
@@ -94,6 +125,8 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
      * 整份方案（主按钮 /「方案详情」）与每个类目的单类方案（点建议行）各留一份草稿、互不顶替；
      * 绝不把只含一类的草稿当成整份方案给用户。[itemsSnapshot] 只在重新生成时用上（见 [prepareDraft]），
      * 复用草稿的分支不取数、也不看它。
+     * [userKeptUris] 同 [prepareDraft]：调用方额外给的保留项，只在重新生成时用上；复用草稿时保护信号由
+     * [recheckProtections] 按**现在**的信号补（含注入读取口的用户保留项）。
      */
     suspend fun openPlan(
         userKeptUris: Set<String> = emptySet(),
@@ -107,7 +140,8 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
         return if (draft != null && now - draft.createdAt <= DRAFT_TTL_MS) {
             // D5：复用草稿同样先看去重结果——这份草稿可能就是在没有去重结果时生成的
             dedupHook.ensureAnalysis()
-            draft
+            // 这份草稿开着期间用户可能又保留了别的照片（滑动整理 KEEP / 去重结果改保留项）：按现在的信号补一次
+            edits.withLock { recheckProtections(draft) }
         } else {
             prepareDraft(userKeptUris, category, itemsSnapshot)
         }
@@ -117,17 +151,20 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
      * 用当前快照重建一份草稿（同一个 id，createdAt 取现在）：去重分析完成后把新结果并进来。
      * 用户改过的勾选原样带过去（[CleanupPlanOps.carryOverSelection]）；范围（整份 / 单类）原样带过去，
      * 单类方案重建后仍只含这一类。已不是草稿（或行不存在）返回 null 且不写库。
+     * 整段在 [edits] 里跑、行在锁内重读：重建读媒体库的 1–3 s 里落下的勾选改动排在它之后，不会被整份冲掉
+     * （同 [editDraft]：先取锁再切 IO 调度器，锁的申请顺序才是调用方发起的顺序）。
+     * 保护信号（含注入读取口的用户保留项）按现在重新取——期间变成「必须保留」的照片在新方案里不可勾，也带不进勾选集。
      */
-    suspend fun rebuild(current: CleanupPlan, userKeptUris: Set<String> = emptySet()): CleanupPlan? =
+    suspend fun rebuild(current: CleanupPlan): CleanupPlan? = edits.withLock {
         withContext(ioDispatcher) {
             val latest = plans.getPlan(current.id) ?: return@withContext null
             if (latest.status != CleanupPlanStatus.DRAFT) return@withContext null
-            val now = clock()
-            val built = buildPlan(userKeptUris, latest.id, now, latest.scopeCategory, itemsSnapshot = null)
+            val built = buildPlan(emptySet(), latest.id, clock(), latest.scopeCategory, itemsSnapshot = null)
             val fresh = CleanupPlanOps.carryOverSelection(latest, built.plan)
             plans.save(fresh)
             fresh
         }
+    }
 
     /** [buildPlan] 的产物与各段耗时（毫秒）：[prepareDraft] 的分段日志用，[rebuild] 不看。 */
     private data class BuiltPlan(
@@ -139,10 +176,11 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
 
     /**
      * 从保护信号 + 媒体库快照建方案（[prepareDraft] 与 [rebuild] 共用）。
+     * 保护信号 = 数据源快照 ∪ 注入读取口的用户保留项 ∪ 调用方给的 [kept]（去重结果里的保留项永不默认勾选）。
      * [itemsSnapshot] 非 null = 整理首页 hub 保鲜期内刚算过的清单，不再读媒体库；null = 自己加载。
      */
     private suspend fun buildPlan(
-        userKeptUris: Set<String>,
+        kept: Set<String>,
         id: String,
         createdAt: Long,
         category: CleanupCategory?,
@@ -157,7 +195,7 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
         val plan = CleanupPlanBuilder.build(
             items = items,
             now = createdAt,
-            protections = base.copy(userKeptUris = base.userKeptUris + userKeptUris),
+            protections = base.copy(userKeptUris = base.userKeptUris + userKeptUris() + kept),
             id = id,
             createdAt = createdAt,
             category = category,
@@ -170,31 +208,55 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
         )
     }
 
-    /** 草稿态下改勾选；其它状态忽略。 */
-    suspend fun saveSelection(plan: CleanupPlan) = withContext(ioDispatcher) {
-        if (plan.status == CleanupPlanStatus.DRAFT) plans.save(plan)
+    /**
+     * 把现在的保护信号补到一份草稿上并落库（没有变化不写）：草稿生成之后才变成「必须保留」的成员从这里起
+     * 不可勾选，也不再在勾选集里。调用方须已持有 [edits]。
+     */
+    private suspend fun recheckProtections(draft: CleanupPlan): CleanupPlan {
+        val rechecked = CleanupPlanOps.applyLateProtections(draft, protectionSource.snapshot())
+        if (rechecked !== draft) {
+            Logger.i(
+                TAG,
+                "late protections applied plan=${draft.id} dropped=${draft.selectedUris.size - rechecked.selectedUris.size}",
+            )
+            plans.save(rechecked)
+        }
+        return rechecked
     }
 
     /**
-     * 唯一的写闸门：只有草稿、勾选非空、平台支持回收站、且没有别的方案在跑才会启动执行。
+     * 唯一的写闸门：只有没过期的草稿、勾选非空、平台支持回收站、且没有别的方案在跑才会启动执行。
+     * 批准前先把**现在**的保护信号补到草稿上（[recheckProtections]）：生成之后才变成「必须保留」的照片
+     * （滑动整理 KEEP / 去重结果改保留项 / 人物被命名）不进执行清单，补完勾选为空同样按「未勾选」拒绝。
+     * 超过 [DRAFT_TTL_MS] 的草稿按 [CleanupRejectReason.EXPIRED] 拒绝：从聊天卡「查看方案」进来、或页面开着没动的
+     * 草稿，媒体库大概率已经变了，要重新打开生成。
      * 批准 = 盖批准凭据（[CleanupPlanRepository.approve]，单语句、只对草稿行生效）；续跑与执行器都只认这张凭据。
      * 启动失败（执行器被占）时把方案退回草稿，用户稍后可再试；退回草稿的那一笔同时作废批准凭据
      * （[CleanupPlanRepository.updateStatus] 的规则）——之后哪怕被放弃，它也不会变成一份「可续跑」的清单。
      */
-    suspend fun approve(planId: String): CleanupApproveResult {
-        val plan = plans.getPlan(planId) ?: return CleanupApproveResult.Rejected(CleanupRejectReason.NOT_FOUND)
+    suspend fun approve(planId: String): CleanupApproveResult = edits.withLock {
+        val plan = plans.getPlan(planId)
+            ?: return@withLock CleanupApproveResult.Rejected(CleanupRejectReason.NOT_FOUND)
         // 闸门按序检查：第一条不满足的原因即拒绝原因
-        val reason = when {
+        val refused = when {
             plan.status != CleanupPlanStatus.DRAFT -> CleanupRejectReason.NOT_DRAFT
-            plan.selectedUris.isEmpty() -> CleanupRejectReason.NOTHING_SELECTED
+            clock() - plan.createdAt > DRAFT_TTL_MS -> CleanupRejectReason.EXPIRED
+            else -> null
+        }
+        if (refused != null) return@withLock CleanupApproveResult.Rejected(refused)
+        val effective = recheckProtections(plan)
+        val reason = when {
+            effective.selectedUris.isEmpty() -> CleanupRejectReason.NOTHING_SELECTED
             !supported() -> CleanupRejectReason.UNSUPPORTED
             executor.isRunning -> CleanupRejectReason.BUSY
             else -> null
         }
-        if (reason != null) return CleanupApproveResult.Rejected(reason)
+        if (reason != null) return@withLock CleanupApproveResult.Rejected(reason)
         // 读方案与批准之间行可能已变（如被作废）：批准没落上同样按「不是草稿」拒绝
-        if (!plans.approve(planId, clock())) return CleanupApproveResult.Rejected(CleanupRejectReason.NOT_DRAFT)
-        return if (executor.start(planId)) {
+        if (!plans.approve(planId, clock())) {
+            return@withLock CleanupApproveResult.Rejected(CleanupRejectReason.NOT_DRAFT)
+        }
+        if (executor.start(planId)) {
             CleanupApproveResult.Started
         } else {
             plans.updateStatus(planId, CleanupPlanStatus.DRAFT)
@@ -210,21 +272,40 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
     fun cancel(planId: String) = executor.cancel(planId)
 
     /**
-     * 续跑：用户批准过、被停止或被中断的方案，从剩余项继续；没有剩余返回 false。
-     * 只认批准凭据（[CleanupPlanOps.isResumable]）：作废的草稿同为 CANCELLED，绝不能续跑——那等于替用户执行一份
-     * 他没批准（甚至明确放弃过）的清单。批准后没来得及启动（进程死在中间）的方案也算，用户批准过正是这份清单。
+     * 续跑：用户批准过、被停止或被中断的方案，从剩余项继续。只认批准凭据（[CleanupPlanOps.isResumable]）：
+     * 作废的草稿同为 CANCELLED，绝不能续跑——那等于替用户执行一份他没批准（甚至明确放弃过）的清单。
+     * 批准后没来得及启动（进程死在中间）的方案也算，用户批准过正是这份清单。
+     * 没有剩余项也照常启动（已完成的除外）：执行器对空清单直接补成 COMPLETED 并发战报——停在「中途停止、
+     * 其实已全部回收」的方案由此自愈，不会永远留在 CANCELLED / EXECUTING。平台不支持回收站时拒绝（同 [approve]）。
+     * 启动抛异常（执行器读方案失败）时把状态复原、异常不漏给调用方。
+     * 整段在 [edits] 里跑：两个调用方不能同时通过「执行器空闲」的检查、再由输家把赢家正在跑的行改回去。
      */
-    suspend fun retry(planId: String): Boolean {
-        val plan = plans.getPlan(planId) ?: return false
-        val finished = plan.status == CleanupPlanStatus.COMPLETED || CleanupPlanOps.remainingUris(plan).isEmpty()
-        if (!CleanupPlanOps.isResumable(plan) || finished) return false
-        if (executor.isRunning) return false
+    @Suppress("TooGenericExceptionCaught") // 删除路径兜底：启动失败与复原写失败都只能记日志 + 复原，不得漏回作用域
+    suspend fun retry(planId: String): Boolean = edits.withLock {
+        val plan = plans.getPlan(planId) ?: return@withLock false
+        val refused = plan.status == CleanupPlanStatus.COMPLETED || !CleanupPlanOps.isResumable(plan) ||
+            !supported() || executor.isRunning
+        if (refused) return@withLock false
         val previous = plan.status
         plans.updateStatus(planId, CleanupPlanStatus.EXECUTING)
-        if (executor.start(planId)) return true
-        // 没抢到执行器：状态复原，别把行留在「EXECUTING 却没有任何东西在跑」
-        plans.updateStatus(planId, previous)
-        return false
+        try {
+            if (executor.start(planId)) return@withLock true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            // 执行器把读方案的非取消异常原样抛出：行不能停在「EXECUTING 却没有任何东西在跑」
+            Logger.e(TAG, "retry start failed, restoring status plan=$planId", error)
+        }
+        // 没抢到执行器 / 启动失败：状态复原（批准凭据保留，之后还能再试）；复原写失败只记日志——
+        // 行留在 EXECUTING 仍可续跑，比把「没启动成」这个结论盖掉要好
+        try {
+            plans.updateStatus(planId, previous)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Logger.e(TAG, "cannot restore plan status plan=$planId status=$previous", error)
+        }
+        false
     }
 
     /** 任务适配器的控制口。 */

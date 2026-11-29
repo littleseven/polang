@@ -85,8 +85,11 @@ class TrashSessionController(
      * 构建协程落定（成功置 pending / 失败 / 被取消）时清位；在途期间后续 request 一律拒绝，
      * 杜绝「同步查 pending 为空 → 异步构建窗口内第二次 request 覆盖第一个 pending」的错配。
      */
+    @Volatile
     private var requestInFlight = false
+    @Volatile
     private var requestInFlightTag: String? = null
+    @Volatile
     private var requestInFlightCancelled = false
 
     /**

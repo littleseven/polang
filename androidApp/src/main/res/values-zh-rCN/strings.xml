@@ -1916,6 +1916,7 @@
     <string name="cleanup_plan_busy">已有清理任务在进行，等它结束再试</string>
     <string name="cleanup_plan_nothing_selected">请至少勾选一项</string>
     <string name="cleanup_plan_not_found">方案不存在或已被替换</string>
+    <string name="cleanup_plan_expired">方案已过期，请重新打开</string>
     <string name="cleanup_plan_silent_hint">开启「删除不再询问」后，清理无需逐次确认</string>
     <string name="cleanup_plan_silent_action">去开启</string>
     <string name="cleanup_plan_card_closed">方案已结束</string>

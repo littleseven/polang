@@ -1,5 +1,6 @@
 package com.mamba.picme.domain.cleanup
 
+import com.mamba.picme.domain.organize.CleanupProtections
 import com.mamba.picme.domain.trash.TrashBackend
 import com.mamba.picme.domain.trash.TrashSessionController
 import kotlinx.coroutines.CompletableDeferred
@@ -176,6 +177,13 @@ class CleanupPlanExecutorTest {
             plans.values.filter { plan -> !CleanupPlanOps.isTerminal(plan.status) }
     }
 
+    /** 保护信号源替身：snapshot / observe 都给同一份。 */
+    private class StaticProtectionSource(private val protections: CleanupProtections) : CleanupProtectionSource {
+        override fun observeProtections(): Flow<CleanupProtections> = flowOf(protections)
+
+        override suspend fun snapshot(): CleanupProtections = protections
+    }
+
     /** 一次测试的全部替身与产物；executor 在 harness 里构造，回调里要用到 harness 自己。 */
     private class Harness(
         val backend: FakeBackend,
@@ -204,6 +212,8 @@ class CleanupPlanExecutorTest {
         repository: FakeRepository,
         batchSize: Int = CleanupPlanExecutor.SILENT_BATCH_SIZE,
         afterBatch: suspend Harness.(uris: List<String>) -> Unit = {},
+        /** 执行器启动时补查保护信号用的源（默认无保护数据）。 */
+        protectionSource: CleanupProtectionSource = CleanupProtectionSource.NONE,
     ): Harness {
         val controller = TrashSessionController(backend.consentView, backgroundScope, StandardTestDispatcher(testScheduler))
         val h = Harness(backend, repository, controller)
@@ -217,6 +227,7 @@ class CleanupPlanExecutorTest {
             consent = controller,
             ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = executorScope,
+            protectionSource = protectionSource,
             onTrashed = { uris ->
                 h.trashedBatches += uris
                 h.afterBatch(uris)
@@ -698,6 +709,28 @@ class CleanupPlanExecutorTest {
         val stored = repository.plans.getValue(PLAN_ID)
         assertEquals(listOf("a", "b", "c"), stored.executedUris)
         assertEquals(CleanupPlanStatus.COMPLETED, stored.status)
+    }
+
+    @Test
+    fun `续跑时不回收批准后才变成保留项的照片`() = runTest {
+        // 批准时 b、c 都在清单里；批准之后（续跑可能隔了很久）用户对 b 点了 KEEP——执行器是最后一道闸
+        val backend = FakeBackend(library = setOf("b", "c").toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(listOf("b", "c")))
+        val protections = StaticProtectionSource(CleanupProtections(keepSuppressedUris = setOf("b")))
+        val h = harness(backend, repository, protectionSource = protections)
+
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        assertEquals(listOf(listOf("c")), backend.silentBatches)
+        assertTrue("b" in backend.library)
+        assertEquals(listOf("c"), repository.plans.getValue(PLAN_ID).executedUris)
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.COMPLETED, final.phase)
+        assertEquals(1, final.trashedCount)
+        assertEquals(0, final.skippedCount)
+        assertEquals(0, final.failedCount)
+        assertEquals(listOf(CleanupPlanStatus.EXECUTING, CleanupPlanStatus.COMPLETED), repository.statusCalls)
     }
 
     @Test

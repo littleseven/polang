@@ -122,6 +122,7 @@ fun CleanupPlanRoute(
         unsupported = stringResource(R.string.org_trash_unsupported),
         notFound = stringResource(R.string.cleanup_plan_not_found),
         notDraft = stringResource(R.string.cleanup_plan_not_found),
+        expired = stringResource(R.string.cleanup_plan_expired),
         actionFailed = stringResource(R.string.cleanup_plan_action_failed),
     )
     LaunchedEffect(viewModel) {

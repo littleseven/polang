@@ -1363,6 +1363,8 @@ class AppContainerImpl(
             // 被回收的项从本地媒体缓存剔除（Room 行 + Coil 缓存 + 重发射），否则会留在清理建议里
             onTrashed = { uris -> repository.removeTrashedFromLocalCache(uris) },
             onCompleted = { plan -> cleanupReportPublisher.publishIfCompleted(plan) },
+            // 启动时补查保护信号：批准之后才变成「必须保留」的照片不执行（源不依赖执行器，无 lazy 环）
+            protectionSource = cleanupProtectionSource,
         )
     }
 
@@ -1377,6 +1379,8 @@ class AppContainerImpl(
             ioDispatcher = Dispatchers.IO,
             // 钩子延迟解析：cleanupDedupRefresher 构造时要拿本协调器，这里直接传它会在同一个 lazy 的初始化里递归成环
             dedupHook = CleanupDedupHook { cleanupDedupRefresher.ensureAnalysis() },
+            // 去重结果里的用户保留项由协调器自己取：原地重建（后台观察者）没有界面 VM 可问，不能只靠页面入口传入
+            userKeptUris = { dedupUserKeptUris.value },
         )
     }
 

@@ -1929,6 +1929,7 @@
     <string name="cleanup_plan_busy">Another cleanup is running — wait for it to finish</string>
     <string name="cleanup_plan_nothing_selected">Select at least one item</string>
     <string name="cleanup_plan_not_found">Plan not found or replaced</string>
+    <string name="cleanup_plan_expired">Plan expired — open it again</string>
     <string name="cleanup_plan_silent_hint">Turn on “Delete Without Asking” so cleanups run without confirming each time</string>
     <string name="cleanup_plan_silent_action">Turn on</string>
     <string name="cleanup_plan_card_closed">Plan closed</string>

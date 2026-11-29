@@ -218,6 +218,7 @@ class CleanupPlanUiMapperTest {
             unsupported = "unsupported",
             notFound = "notFound",
             notDraft = "notDraft",
+            expired = "expired",
             actionFailed = "actionFailed",
         )
         assertEquals("busy", messages.text(CleanupPlanEvent.BUSY))
@@ -225,6 +226,7 @@ class CleanupPlanUiMapperTest {
         assertEquals("unsupported", messages.text(CleanupPlanEvent.UNSUPPORTED))
         assertEquals("notFound", messages.text(CleanupPlanEvent.NOT_FOUND))
         assertEquals("notDraft", messages.text(CleanupPlanEvent.NOT_DRAFT))
+        assertEquals("expired", messages.text(CleanupPlanEvent.EXPIRED))
         assertEquals("actionFailed", messages.text(CleanupPlanEvent.FAILED))
     }
 

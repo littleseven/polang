@@ -53,7 +53,9 @@ data class CleanupExecuteProgress(
  * - 任何非取消异常 / 系统确认请求被丢弃 → 落 FAILED（方案行停在 EXECUTING，RETRY 从已执行集续跑），
  *   绝不停在「运行中」。
  */
-class CleanupPlanExecutor(
+// 构造参数都是执行路径各自独立的注入点（仓库 / 后端 / 确认控制器 / 调度器 / 作用域 / 回调 / 批大小 / 钟点 / 保护信号源），
+// 不为凑数分组——同 CleanupPlanCoordinator
+class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
     private val plans: CleanupPlanRepository,
     private val backend: TrashBackend,
     private val consent: TrashSessionController,
@@ -63,6 +65,8 @@ class CleanupPlanExecutor(
     private val onCompleted: suspend (plan: CleanupPlan) -> Unit = {},
     private val batchSize: Int = SILENT_BATCH_SIZE,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    /** 启动时补查保护信号的源（批准之后才变成「必须保留」的照片不执行）；默认无保护数据。 */
+    private val protectionSource: CleanupProtectionSource = CleanupProtectionSource.NONE,
 ) {
     private val running = AtomicBoolean(false)
     private val cancelRequested = AtomicBoolean(false)
@@ -101,6 +105,7 @@ class CleanupPlanExecutor(
     /**
      * 启动或续跑：方案须为 APPROVED（首次）或 EXECUTING（续跑），且必须带批准凭据（[CleanupPlan.approvedAt]）——
      * 没有凭据的方案一律拒绝（协调器闸之外的最后一道防线）；已有执行在跑返回 false。
+     * 续跑可能隔在批准后很久：批准之后才变成「必须保留」的照片（[CleanupPlanOps.applyLateProtections]）不执行。
      */
     suspend fun start(planId: String): Boolean {
         if (!running.compareAndSet(false, true)) return false
@@ -127,7 +132,15 @@ class CleanupPlanExecutor(
             release()
             return false
         }
-        scope.launch { run(plan) }
+        // 最后一道保护闸：批准之后才变成「必须保留」的照片（KEEP 抑制 / 去重结果改保留项 / 人物被命名）不进执行清单
+        val effective = CleanupPlanOps.applyLateProtections(plan, protectionSource.snapshot())
+        if (effective !== plan) {
+            Logger.i(
+                TAG,
+                "late protections dropped ${plan.selectedUris.size - effective.selectedUris.size} uri(s) plan=$planId",
+            )
+        }
+        scope.launch { run(effective) }
         return true
     }
 

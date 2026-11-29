@@ -6,6 +6,7 @@ import com.mamba.picme.domain.organize.OrganizeItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -271,6 +272,109 @@ class CleanupPlanTest {
 
         // a 照旧勾着；旧方案里加选的 c 已是 keeper，带不进来
         assertEquals(setOf("a"), merged.selectedUris)
+    }
+
+    // ── 迟到的保护信号：方案生成之后才变成「必须保留」的成员 ──
+
+    /** 重复组 a/b/c：a=30 是 keeper，b、c 默认勾选；生成时没有任何保护信号。 */
+    private fun dupPlanWithThreeMembers(): CleanupPlan {
+        val plan = CleanupPlanBuilder.build(
+            items = listOf(
+                item("a", size = 30, exact = "m1"),
+                item("b", size = 10, exact = "m1"),
+                item("c", size = 20, exact = "m1"),
+            ),
+            now = now,
+            protections = CleanupProtections.NONE,
+            id = "p1",
+            createdAt = now,
+        )
+        assertEquals(setOf("b", "c"), plan.selectedUris)
+        assertEquals(0, plan.protectedCount)
+        return plan
+    }
+
+    @Test
+    fun `迟到的保留项被标成必须保留并移出勾选集`() {
+        val plan = dupPlanWithThreeMembers()
+
+        // 生成之后用户在滑动整理里对 b 点了 KEEP
+        val rechecked = CleanupPlanOps.applyLateProtections(
+            plan,
+            CleanupProtections(keepSuppressedUris = setOf("b")),
+        )
+
+        val group = rechecked.groups.single()
+        assertTrue(group.members.first { member -> member.uri == "b" }.mustKeep)
+        assertFalse("b" in group.selectableUris)
+        assertEquals(setOf("c"), rechecked.selectedUris)
+        assertEquals(setOf("c"), group.preselectedUris)
+        // keeper 原样不动
+        assertEquals(plan.groups.single().members.first { member -> member.uri == "a" }, group.members.first { member -> member.uri == "a" })
+        assertEquals(plan.protectedCount + 1, rechecked.protectedCount)
+    }
+
+    @Test
+    fun `迟到的用户保留项同样生效`() {
+        val plan = dupPlanWithThreeMembers()
+
+        // 生成之后用户在去重结果里把 c 改成了保留项
+        val rechecked = CleanupPlanOps.applyLateProtections(plan, CleanupProtections(userKeptUris = setOf("c")))
+
+        val group = rechecked.groups.single()
+        assertTrue(group.members.first { member -> member.uri == "c" }.mustKeep)
+        assertFalse("c" in group.selectableUris)
+        assertEquals(setOf("b"), rechecked.selectedUris)
+        assertEquals(setOf("b"), group.preselectedUris)
+        assertFalse(group.members.first { member -> member.uri == "b" }.mustKeep)
+        assertEquals(plan.protectedCount + 1, rechecked.protectedCount)
+    }
+
+    @Test
+    fun `人物保护只作用于 App 转存与过期截图`() {
+        val person = CleanupProtections(protectedPersonUris = setOf("w1"))
+        val noise = CleanupPlanBuilder.build(
+            items = listOf(item("w1", size = 7, path = "Pictures/WeChat/w1.jpg"), item("w2", size = 7, path = "Pictures/WeChat/w2.jpg")),
+            now = now,
+            protections = CleanupProtections.NONE,
+            id = "noise",
+            createdAt = now,
+        )
+        assertEquals(setOf("w1", "w2"), noise.selectedUris)
+
+        // App 转存组里的 w1 所在的人物聚类被命名了 → 必须保留、移出勾选集
+        val rechecked = CleanupPlanOps.applyLateProtections(noise, person)
+        assertTrue(rechecked.groups.single().members.first { member -> member.uri == "w1" }.mustKeep)
+        assertEquals(setOf("w2"), rechecked.selectedUris)
+
+        // 同一个 uri 出现在另一份方案的重复组里：人物保护不作用于重复类目，整份原样返回
+        val dup = CleanupPlanBuilder.build(
+            items = listOf(item("k", size = 30, exact = "m1"), item("w1", size = 10, exact = "m1")),
+            now = now,
+            protections = CleanupProtections.NONE,
+            id = "dup",
+            createdAt = now,
+        )
+        assertEquals(setOf("w1"), dup.selectedUris)
+        assertSame(dup, CleanupPlanOps.applyLateProtections(dup, person))
+    }
+
+    @Test
+    fun `没有迟到保护时返回同一实例`() {
+        val plan = dupPlanWithThreeMembers()
+        assertSame(plan, CleanupPlanOps.applyLateProtections(plan, CleanupProtections.NONE))
+        // 信号里全是方案里没有的 uri：同样没有变化
+        assertSame(plan, CleanupPlanOps.applyLateProtections(plan, CleanupProtections(keepSuppressedUris = setOf("stranger"))))
+
+        // 生成时就已经生效的保护信号（成员早已 mustKeep / 不在组内）再补一次：没有变化
+        val alreadyProtected = CleanupPlanBuilder.build(
+            items = listOf(item("a", size = 30, exact = "m1"), item("M", size = 10, exact = "m1"), item("c", size = 20, exact = "m1")),
+            now = now,
+            protections = CleanupProtections(keepSuppressedUris = setOf("M")),
+            id = "p2",
+            createdAt = now,
+        )
+        assertSame(alreadyProtected, CleanupPlanOps.applyLateProtections(alreadyProtected, CleanupProtections(keepSuppressedUris = setOf("M"))))
     }
 
     @Test

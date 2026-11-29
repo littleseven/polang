@@ -21,6 +21,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -29,11 +30,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** 方案页一次性提示（批准被拒的原因 / 操作失败），界面映射为 snackbar 文案。 */
-enum class CleanupPlanEvent { BUSY, NOTHING_SELECTED, UNSUPPORTED, NOT_FOUND, NOT_DRAFT, FAILED }
+enum class CleanupPlanEvent { BUSY, NOTHING_SELECTED, UNSUPPORTED, NOT_FOUND, NOT_DRAFT, EXPIRED, FAILED }
 
 /** 方案详情审批页的 ViewModel：只做协调器转发与流投影，状态机在 [CleanupPlanCoordinator]。 */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -50,10 +49,16 @@ class CleanupPlanViewModel(
     private val _events = Channel<CleanupPlanEvent>(Channel.BUFFERED)
     val events: Flow<CleanupPlanEvent> = _events.receiveAsFlow()
 
-    /** 串行化勾选编辑：两次快速点击都要读到仓库最新行，不能各自拿旧快照整份覆盖。 */
-    private val selectionMutex = Mutex()
-
+    /**
+     * 方案流读失败（Room 查询抛异常）降级为 null：界面显示既有的「方案不存在或已被替换」，而不是让异常
+     * 炸掉收集协程。取消异常照常上抛。
+     */
     val plan: StateFlow<CleanupPlan?> = coordinator.observePlan(planId)
+        .catch { error ->
+            if (error is CancellationException) throw error
+            Logger.e(TAG, "observe plan failed plan=$planId", error)
+            emit(null)
+        }
         .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), null)
 
     /**
@@ -68,7 +73,13 @@ class CleanupPlanViewModel(
         .map { tasks -> tasks.firstOrNull { task -> task.id == CleanupExecuteTaskAdapter.taskIdFor(planId) } }
         .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), null)
 
+    /** 静默回收可用性探测失败按「可用」处理（只是「去开启」提示，不影响批准闸门）。 */
     val silentTrashAvailable: StateFlow<Boolean> = flow { emit(coordinator.silentTrashAvailable()) }
+        .catch { error ->
+            if (error is CancellationException) throw error
+            Logger.e(TAG, "silent trash probe failed plan=$planId", error)
+            emit(true)
+        }
         .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), true)
 
     /**
@@ -80,82 +91,65 @@ class CleanupPlanViewModel(
         .flatMapLatest { current -> refresher.observeCoverage(current) }
         .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), null)
 
-    fun toggleMember(uri: String) = saveSelection { plan -> CleanupPlanOps.toggleMember(plan, uri) }
+    fun toggleMember(uri: String) = editSelection { plan -> CleanupPlanOps.toggleMember(plan, uri) }
 
     fun toggleGroup(group: CleanupPlanGroup, selected: Boolean) =
-        saveSelection { plan -> CleanupPlanOps.setGroupSelected(plan, group, selected) }
+        editSelection { plan -> CleanupPlanOps.setGroupSelected(plan, group, selected) }
 
     /** 节级勾选：节内每个分组整体选中 / 取消，一次变换、一次落库（keeper 与用户保留项照旧不可选）。 */
-    internal fun toggleBucket(bucket: CleanupPlanBucket, selected: Boolean) = saveSelection { plan ->
+    internal fun toggleBucket(bucket: CleanupPlanBucket, selected: Boolean) = editSelection { plan ->
         bucket.groups.fold(plan) { acc, group -> CleanupPlanOps.setGroupSelected(acc, group, selected) }
     }
 
-    /**
-     * 批准排在已排队的勾选写入之后（[selectionMutex] 公平 / FIFO）：用户取消勾选后立刻点「批准清理」，
-     * 协调器必须读到取消之后的勾选集——否则批准先落上，那笔迟到的勾选写入会因「行已不是草稿」被丢弃，
-     * 用户刚取消勾选的照片照样被回收（删除红线）。
-     */
-    @Suppress("TooGenericExceptionCaught") // 删除路径兜底：协调器读方案失败只发失败事件，不得漏到 viewModelScope 炸掉应用
-    fun approve() {
-        scope.launch {
-            try {
-                val result = selectionMutex.withLock { coordinator.approve(planId) }
-                if (result is CleanupApproveResult.Rejected) _events.send(result.reason.toEvent())
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                Logger.e(TAG, "approve failed plan=$planId", error)
-                _events.send(CleanupPlanEvent.FAILED)
-            }
-        }
+    fun approve() = launchReportingFailure("approve") {
+        val result = coordinator.approve(planId)
+        if (result is CleanupApproveResult.Rejected) _events.send(result.reason.toEvent())
     }
 
-    fun discard() {
-        scope.launch { coordinator.discard(planId) }
-    }
+    fun discard() = launchReportingFailure("discard") { coordinator.discard(planId) }
 
     fun cancel() {
         coordinator.cancel(planId)
     }
 
-    fun retry() {
-        scope.launch { coordinator.retry(planId) }
-    }
+    fun retry() = launchReportingFailure("retry") { coordinator.retry(planId) }
 
     /** 横幅「开始分析」：结果过旧且没在跑时触发后台去重分析（已在跑 / 已新鲜时钩子自己不触发）。 */
     fun startDedupAnalysis() {
         scope.launch { refresher.ensureAnalysis() }
     }
 
-    /**
-     * 横幅「更新方案」：分析有了新结果，原地重建这份草稿（同一个 id，勾选改动带过去）。
-     * 重建要读全量媒体行，可能出错：失败只发失败事件让界面提示重试，不得漏到 viewModelScope 炸掉应用——同 [approve]。
-     */
-    @Suppress("TooGenericExceptionCaught") // 重建路径兜底：协调器读媒体库 / 落库失败只发失败事件
-    fun refreshPlan() {
-        scope.launch {
-            val current = plan.value ?: return@launch
-            try {
-                coordinator.rebuild(current)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                Logger.e(TAG, "refresh plan failed plan=$planId", error)
-                _events.send(CleanupPlanEvent.FAILED)
-            }
-        }
+    /** 横幅「更新方案」：分析有了新结果，原地重建这份草稿（同一个 id，勾选改动带过去）。 */
+    fun refreshPlan() = launchReportingFailure("refreshPlan") {
+        val current = plan.value ?: return@launchReportingFailure
+        coordinator.rebuild(current)
     }
 
     /**
-     * 勾选编辑串行执行，并在互斥区里从仓库重读最新行：`plan.value` 是 Room 回填的 StateFlow，
-     * 两次快速点击若都读同一旧快照，第一次的改动会被第二次整份覆盖。变换返回同一实例（不可勾选的成员）时不写。
+     * 勾选编辑：在协调器的串行区里从仓库重读最新行 → 变换 → 落库（`plan.value` 是 Room 回填的 StateFlow，
+     * 两次快速点击若都读同一旧快照，第一次的改动会被第二次整份覆盖）。变换返回同一实例（不可勾选的成员）时不写。
      */
-    private fun saveSelection(transform: (CleanupPlan) -> CleanupPlan) {
+    private fun editSelection(transform: (CleanupPlan) -> CleanupPlan) =
+        launchReportingFailure("edit") { coordinator.editDraft(planId, transform) }
+
+    /**
+     * 把一次协调器调用挂到页面作用域上：取消异常照常上抛，其它异常记日志并转成 [CleanupPlanEvent.FAILED]
+     * （界面提示重试），绝不让它漏到 viewModelScope 炸掉应用。
+     *
+     * 串行化不在这里：改勾选、批准、重建都走协调器里的同一把锁（公平 / FIFO），批准因此排在已排队的勾选写入之后——
+     * 用户取消勾选后立刻点「批准清理」，协调器必须读到取消之后的勾选集；否则批准先落上，那笔迟到的勾选写入
+     * 会因「行已不是草稿」被丢弃，用户刚取消勾选的照片照样被回收（删除红线）。
+     */
+    @Suppress("TooGenericExceptionCaught") // 删除路径兜底：协调器读方案失败只发失败事件，不得漏到 viewModelScope 炸掉应用
+    private fun launchReportingFailure(operation: String, block: suspend () -> Unit) {
         scope.launch {
-            selectionMutex.withLock {
-                val current = coordinator.latestPlan(planId) ?: return@withLock
-                val next = transform(current)
-                if (next !== current) coordinator.saveSelection(next)
+            try {
+                block()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                Logger.e(TAG, "$operation failed plan=$planId", error)
+                _events.send(CleanupPlanEvent.FAILED)
             }
         }
     }
@@ -163,6 +157,7 @@ class CleanupPlanViewModel(
     private fun CleanupRejectReason.toEvent(): CleanupPlanEvent = when (this) {
         CleanupRejectReason.NOT_FOUND -> CleanupPlanEvent.NOT_FOUND
         CleanupRejectReason.NOT_DRAFT -> CleanupPlanEvent.NOT_DRAFT
+        CleanupRejectReason.EXPIRED -> CleanupPlanEvent.EXPIRED
         CleanupRejectReason.NOTHING_SELECTED -> CleanupPlanEvent.NOTHING_SELECTED
         CleanupRejectReason.UNSUPPORTED -> CleanupPlanEvent.UNSUPPORTED
         CleanupRejectReason.BUSY -> CleanupPlanEvent.BUSY

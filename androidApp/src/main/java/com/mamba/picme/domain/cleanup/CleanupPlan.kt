@@ -125,6 +125,46 @@ object CleanupPlanOps {
         return fresh.copy(selectedUris = (fresh.selectedUris + kept) - cancelled)
     }
 
+    /**
+     * 把**现在**的保护信号补到一份已有方案上：生成之后才变成「必须保留」的成员（去重结果里改了保留项 / 滑动整理
+     * 点了 KEEP / 人物被命名）标记为 [CleanupPlanMember.mustKeep]，并移出默认勾选集与勾选集——从此不可勾选。
+     * 只看 uri 集合的三条规则（KEEP 抑制、用户保留项、已命名 /「我」人物聚类——最后一条只作用于 App 转存与过期截图，
+     * 同 [CleanupProtections.isProtected]）；只看 item 自带信号的规则（收藏 / 稀缺人物 / 老照片）这里没有 item 可算，
+     * 仍以生成时为准。[CleanupPlan.protectedCount] 加上本次新排除的成员数。没有变化时返回同一实例。
+     */
+    fun applyLateProtections(plan: CleanupPlan, protections: CleanupProtections): CleanupPlan {
+        val lateByGroup = plan.groups.map { group -> lateProtectedUris(group, protections) }
+        val lateCount = lateByGroup.sumOf { uris -> uris.size }
+        if (lateCount == 0) return plan
+        val groups = plan.groups.mapIndexed { index, group ->
+            val late = lateByGroup[index]
+            group.copy(
+                members = group.members.map { member -> if (member.uri in late) member.copy(mustKeep = true) else member },
+                preselectedUris = group.preselectedUris - late,
+            )
+        }
+        val selectable = groups.flatMapTo(mutableSetOf()) { group -> group.selectableUris }
+        return plan.copy(
+            groups = groups,
+            selectedUris = plan.selectedUris intersect selectable,
+            protectedCount = plan.protectedCount + lateCount,
+        )
+    }
+
+    /** 组里现在才满足「必须保留」的成员 uri：不是 keeper、尚未 mustKeep，且命中 KEEP 抑制 / 用户保留项 /（仅 App 转存与过期截图）人物保护。 */
+    private fun lateProtectedUris(group: CleanupPlanGroup, protections: CleanupProtections): Set<String> = group.members
+        .asSequence()
+        .filter { member -> !member.keeper && !member.mustKeep }
+        .filter { member ->
+            member.uri in protections.keepSuppressedUris ||
+                member.uri in protections.userKeptUris ||
+                (group.category in PERSON_PROTECTED_CATEGORIES && member.uri in protections.protectedPersonUris)
+        }
+        .mapTo(mutableSetOf()) { member -> member.uri }
+
+    /** 人物保护只作用于这两个类目（重复是客观冗余；大文件只列出），同 [CleanupProtections.isProtected]。 */
+    private val PERSON_PROTECTED_CATEGORIES = setOf(CleanupCategory.APP_NOISE, CleanupCategory.STALE_SCREENSHOT)
+
     private fun members(plan: CleanupPlan) = plan.groups.flatMap { group -> group.members }
 }
 

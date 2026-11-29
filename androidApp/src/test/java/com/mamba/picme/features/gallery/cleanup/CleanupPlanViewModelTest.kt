@@ -31,12 +31,15 @@ import com.mamba.picme.domain.usertask.UserTaskKind
 import com.mamba.picme.domain.usertask.UserTaskRegistry
 import com.mamba.picme.domain.usertask.UserTaskStatus
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -110,6 +113,8 @@ class CleanupPlanViewModelTest {
         val executor: CleanupPlanExecutor,
         val registry: UserTaskRegistry,
         val vm: CleanupPlanViewModel,
+        /** 页面作用域（VM 的协程作用域）：漏进去的异常会把它取消——用它断言「没崩」。 */
+        val vmScope: CoroutineScope,
         val events: MutableList<CleanupPlanEvent>,
         val starts: () -> Int,
     )
@@ -126,6 +131,10 @@ class CleanupPlanViewModelTest {
         organize: OrganizeRepository = UnusedOrganizeRepository(),
         /** 去重分析信号（D5）：默认「从未分析、也没在跑」。 */
         signals: DedupSignalsSource = DedupSignalsSource.NONE,
+        /** 协调器与执行器的钟点（草稿过期用例要中途拨快）。 */
+        clock: () -> Long = { NOW },
+        /** 协调器探测静默回收可用性的口（默认问后端替身）；探测失败用例让它抛异常。 */
+        silentTrash: suspend () -> Boolean = { backend.canSilentTrash() },
     ): Harness {
         val controller = TrashSessionController(backend.consentView, backgroundScope, StandardTestDispatcher(testScheduler))
         val executor = CleanupPlanExecutor(
@@ -134,17 +143,17 @@ class CleanupPlanViewModelTest {
             consent = controller,
             ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = backgroundScope,
-            clock = { NOW },
+            clock = clock,
         )
         val coordinator = CleanupPlanCoordinator(
             plans = coordinatorPlans,
             organizeRepository = organize,
             protectionSource = CleanupProtectionSource.NONE,
             executor = executor,
-            silentTrash = { backend.canSilentTrash() },
+            silentTrash = silentTrash,
             supported = { true },
             ioDispatcher = StandardTestDispatcher(testScheduler),
-            clock = { NOW },
+            clock = clock,
         )
         var starts = 0
         val refresher = CleanupDedupRefresher(
@@ -172,11 +181,12 @@ class CleanupPlanViewModelTest {
         backgroundScope.launch(collector) { vm.events.collect { event -> events += event } }
         // WhileSubscribed：要有订阅者上游才启动
         backgroundScope.launch(collector) { vm.plan.collect() }
+        backgroundScope.launch(collector) { vm.loaded.collect() } // 同方案页：missing 屏靠它区分「加载中」与「不存在」
         backgroundScope.launch(collector) { vm.task.collect() }
         backgroundScope.launch(collector) { vm.silentTrashAvailable.collect() }
         backgroundScope.launch(collector) { vm.dedupCoverage.collect() }
         settle()
-        return Harness(repository, backend, executor, registry, vm, events) { starts }
+        return Harness(repository, backend, executor, registry, vm, vmScope, events) { starts }
     }
 
     /** 排空调度器：backgroundScope / 独立 scope 里的协程要先推进 1ms 才会被跑（同 DedupViewModelTest.settle）。 */
@@ -508,6 +518,60 @@ class CleanupPlanViewModelTest {
         assertTrue(store.approveCalls.isEmpty())
         assertFalse(h.executor.isRunning)
         assertTrue(h.backend.silentBatches.isEmpty())
+        assertEquals(DEFAULT_LIBRARY, h.backend.library)
+    }
+
+    @Test
+    fun `改勾选过程抛异常时发失败事件而不崩`() = runTest {
+        val store = InMemoryCleanupPlanRepository(draft(id = PLAN_ID))
+        // 协调器读最新草稿时 Room 抛异常（磁盘 / 游标损坏）：异常绝不能漏到 viewModelScope 炸掉应用
+        val broken = object : CleanupPlanRepository by store {
+            override suspend fun getPlan(planId: String): CleanupPlan? = error("db read failed")
+        }
+        val h = harness(repository = store, coordinatorPlans = broken)
+
+        h.vm.toggleMember("a")
+        settle()
+
+        assertEquals(listOf(CleanupPlanEvent.FAILED), h.events)
+        assertEquals(setOf("a", "b"), store.plans.getValue(PLAN_ID).selectedUris) // 那一笔没落库
+    }
+
+    @Test
+    fun `方案流抛异常时降级为空方案`() = runTest {
+        // observePlan 的流在收集时抛异常（Room 查询失败）：降级成「方案不存在或已被替换」，
+        // 异常绝不能漏进页面作用域（= 生产里炸掉应用的 viewModelScope）把它取消掉
+        val store = InMemoryCleanupPlanRepository(draft(id = PLAN_ID))
+        val broken = object : CleanupPlanRepository by store {
+            override fun observePlan(planId: String): Flow<CleanupPlan?> = flow { error("db read failed") }
+        }
+        val h = harness(repository = store, coordinatorPlans = broken)
+
+        assertNull(h.vm.plan.value)
+        assertTrue(h.vm.loaded.value)
+        assertTrue(h.vmScope.coroutineContext.job.isActive) // 页面作用域没被异常取消
+    }
+
+    @Test
+    fun `静默回收探测抛异常时按可用降级而不崩`() = runTest {
+        val h = harness(silentTrash = { error("probe failed") })
+
+        assertTrue(h.vm.silentTrashAvailable.value)
+        assertTrue(h.vmScope.coroutineContext.job.isActive)
+        assertEquals(setOf("a", "b"), h.vm.plan.value?.selectedUris) // 别的流照常
+    }
+
+    @Test
+    fun `approve 被过期拒绝时发 EXPIRED`() = runTest {
+        var now = NOW
+        val h = harness(clock = { now })
+        now = NOW + CleanupPlanCoordinator.DRAFT_TTL_MS + 1 // 页面开着放了超过 30 分钟才点「批准清理」
+
+        h.vm.approve()
+        settle()
+
+        assertEquals(listOf(CleanupPlanEvent.EXPIRED), h.events)
+        assertEquals(CleanupPlanStatus.DRAFT, h.repository.plans.getValue(PLAN_ID).status)
         assertEquals(DEFAULT_LIBRARY, h.backend.library)
     }
 
