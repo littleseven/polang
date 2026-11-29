@@ -115,6 +115,31 @@ class CleanupPlanTest {
     }
 
     @Test
+    fun `user kept large photo is not selectable`() {
+        // 大文件组只列出不预选：用户明确保留过的那张留在组内供参考，但带 mustKeep——方案页锁住，一键也勾不上
+        val plan = CleanupPlanBuilder.build(
+            items = listOf(
+                item("big-kept", size = 30L * 1024 * 1024, pixelArea = 60_000_000L),
+                item("big-plain", size = 30L * 1024 * 1024, pixelArea = 60_000_000L),
+            ),
+            now = now,
+            protections = CleanupProtections(keepSuppressedUris = setOf("big-kept")),
+            id = "p1",
+            createdAt = now,
+        )
+        val group = plan.groups.single()
+        assertEquals(CleanupCategory.LARGE_PHOTO, group.category)
+        assertEquals(listOf("big-kept", "big-plain"), group.members.map { member -> member.uri })
+        assertTrue(group.members.first { member -> member.uri == "big-kept" }.mustKeep)
+        assertFalse("big-kept" in group.selectableUris)
+        assertTrue(group.preselectedUris.isEmpty())
+        assertEquals(plan, CleanupPlanOps.toggleMember(plan, "big-kept"))
+        assertFalse("big-kept" in CleanupPlanOps.setGroupSelected(plan, group, selected = true).selectedUris)
+        // 对照：没被保护的大文件照常可手动勾选
+        assertEquals(setOf("big-plain"), CleanupPlanOps.toggleMember(plan, "big-plain").selectedUris)
+    }
+
+    @Test
     fun `set group selected ignores a group that does not belong to the plan`() {
         val plan = planWithDup()
         val foreign = CleanupPlanGroup(
@@ -129,18 +154,17 @@ class CleanupPlanTest {
 
     @Test
     fun `duplicate groups are kept whole when the cap truncates`() {
-        // 3 个完全重复组 × 2 成员、预算 4：前两组整组收录（keeper + 1 成员），第三组放不下整组就跳过——绝不存没有 keeper 的组
+        // 3 个完全重复组 × 2 成员、预算 3：只有第一组整组收录（keeper + 1 成员，余 1 放不下第二组）——
+        // 第二、三组整组缺席，而不是被截成只剩 keeper 的半组（前缀截断会多出一个 1 人组、且预算恰好用完）
         val items = (1..3).flatMap { index ->
             listOf(item("k$index", size = 30, exact = "m$index"), item("d$index", size = 10, exact = "m$index"))
         }
-        val plan = CleanupPlanBuilder.build(items, now, CleanupProtections.NONE, "p", now, maxMembers = 4)
-        assertEquals(2, plan.groups.size)
-        assertTrue(
-            plan.groups.all { group ->
-                group.members.size == 2 && group.members.count { member -> member.keeper } == 1
-            },
-        )
-        assertEquals(setOf("d1", "d2"), plan.selectedUris)
+        val plan = CleanupPlanBuilder.build(items, now, CleanupProtections.NONE, "p", now, maxMembers = 3)
+        assertEquals(1, plan.groups.size)
+        val group = plan.groups.single()
+        assertEquals(setOf("k1", "d1"), group.members.map { member -> member.uri }.toSet())
+        assertEquals(1, group.members.count { member -> member.keeper })
+        assertEquals(setOf("d1"), plan.selectedUris)
     }
 
     @Test

@@ -82,6 +82,25 @@ class CleanupCandidateGrouperTest {
     }
 
     @Test
+    fun `user kept large photo is listed but flagged must keep`() {
+        // 大文件组只列出不预选：用户明确保留过的大照片仍留在组内供参考，但标记为必须保留（方案页据此锁定，不可勾选）
+        val groups = CleanupCandidateGrouper.group(
+            listOf(
+                item("big-suppressed", size = 30L * 1024 * 1024, pixelArea = 60_000_000L),
+                item("big-user-kept", size = 30L * 1024 * 1024, pixelArea = 60_000_000L),
+                item("big-plain", size = 30L * 1024 * 1024, pixelArea = 60_000_000L),
+            ),
+            now,
+            CleanupProtections(keepSuppressedUris = setOf("big-suppressed"), userKeptUris = setOf("big-user-kept")),
+        )
+        val group = groups.single()
+        assertEquals(CleanupSuggestionKind.LARGE_PHOTO, group.kind)
+        assertEquals(listOf("big-suppressed", "big-user-kept", "big-plain"), group.members.map { member -> member.uri })
+        assertTrue(group.preselectedUris.isEmpty())
+        assertEquals(setOf("big-suppressed", "big-user-kept"), group.mustKeepUris)
+    }
+
+    @Test
     fun `keep suppressed and user kept uris are never preselected anywhere`() {
         // a(10) 抑制保留、b(30) keeper、c(20) 用户手动保留：预选为空，a / c 都标记为必须保留
         val protections = CleanupProtections(keepSuppressedUris = setOf("a", "wx-kept"), userKeptUris = setOf("c"))

@@ -43,9 +43,9 @@ interface CleanupPlanDao {
     @Query("UPDATE cleanup_plan SET executedJson = :executedJson, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateExecuted(id: String, executedJson: String, updatedAt: Long)
 
-    /** 同一时刻只保留一份待审方案。 */
+    /** 同一时刻只保留一份待审方案；被作废的草稿即终态，盖上完成时间。 */
     @Query(
-        "UPDATE cleanup_plan SET status = 'CANCELLED', updatedAt = :now " +
+        "UPDATE cleanup_plan SET status = 'CANCELLED', updatedAt = :now, completedAt = :now " +
             "WHERE status = 'DRAFT' AND id != :keepId"
     )
     suspend fun cancelOtherDrafts(keepId: String, now: Long)

@@ -17,6 +17,8 @@ import org.json.JSONObject
  * `id` / `createdAt` / `status` / `completedAt` 以实体列为单一事实来源，payload 里不再重复存
  * （旧版 codec 写进去的 `id` / `createdAt` 键解码时直接忽略）。
  * [decode] 任何解析失败返回 null 并 `Logger.w`，不让一条坏行拖垮方案页。
+ * 解码时勾选集与可勾选集求交（keeper / mustKeep 永不进勾选集）：行里混进的不可选 uri 在这里剔掉，
+ * 「勾选 ⊆ 可勾选」对每个解出的方案对象都成立；已执行集是续跑依据，不清洗。
  */
 object CleanupPlanCodec {
     private const val TAG = "PoLang:CleanupPlan"
@@ -41,11 +43,12 @@ object CleanupPlanCodec {
         val root = JSONObject(entity.payloadJson)
         val groupsJson = root.getJSONArray("groups")
         val groups = (0 until groupsJson.length()).map { index -> decodeGroup(groupsJson.getJSONObject(index)) }
+        val selectable = groups.flatMapTo(mutableSetOf()) { group -> group.selectableUris }
         CleanupPlan(
             id = entity.id,
             createdAt = entity.createdAt,
             groups = groups,
-            selectedUris = toStringSet(root.getJSONArray("selectedUris")),
+            selectedUris = toStringSet(root.getJSONArray("selectedUris")).intersect(selectable),
             executedUris = toStringList(JSONArray(entity.executedJson)),
             protectedCount = root.optInt("protectedCount", 0),
             status = CleanupPlanStatus.valueOf(entity.status),

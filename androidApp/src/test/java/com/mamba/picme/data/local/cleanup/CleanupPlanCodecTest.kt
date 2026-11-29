@@ -91,6 +91,26 @@ class CleanupPlanCodecTest {
     }
 
     @Test
+    fun `decode drops selected uris that are not selectable`() {
+        // 勾选集 ⊆ 可勾选集对每个方案对象都成立：行里混进的 keeper / mustKeep / 不在组内的 uri 解码时剔掉；
+        // 已执行集是续跑依据，原样保留、不做同样的清洗
+        val dirtyPayload = """
+            {"protectedCount":0,"selectedUris":["content://x/K","content://x/M","content://x/a","content://x/gone"],
+             "groups":[{"category":"EXACT_DUP","preselectedUris":["content://x/a"],
+                        "members":[{"uri":"content://x/K","sizeBytes":30,"captureDate":5,"keeper":true},
+                                   {"uri":"content://x/M","sizeBytes":10,"captureDate":5,"keeper":false,"mustKeep":true},
+                                   {"uri":"content://x/a","sizeBytes":10,"captureDate":5,"keeper":false}]}]}
+        """.trimIndent()
+        val entity = CleanupPlanEntity(
+            id = "dirty", createdAt = 1L, updatedAt = 1L, status = "DRAFT",
+            payloadJson = dirtyPayload, executedJson = """["content://x/M"]""", completedAt = null,
+        )
+        val decoded = CleanupPlanCodec.decode(entity)
+        assertEquals(setOf("content://x/a"), decoded?.selectedUris)
+        assertEquals(listOf("content://x/M"), decoded?.executedUris)
+    }
+
+    @Test
     fun `member rows written by earlier builds decode with must keep false`() {
         // 旧版本行没有 mustKeep 键：必须按 false 解出，而不是让整条方案解码失败
         val legacyPayload = """

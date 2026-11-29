@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
  * [RoomCleanupPlanRepository] 单测（Robolectric + Room 内存库，真实 DAO）。
  * 覆盖：save → observePlan 收到；save 只条件更新草稿行的 payload（执行态 / 草稿行的 status、executedJson 不碰）；
  * updateStatus 落库且终态 completedAt 由仓库派生（非终态清空）；appendExecuted 追加不丢勾选集、
- * 轨迹损坏时中止写入、方案不存在不建行；cancelOtherDrafts 只作废别的草稿；latestOpenPlan 按 updatedAt 取最近一条未终态方案。
+ * 轨迹损坏时中止写入、方案不存在不建行；cancelOtherDrafts 只作废别的草稿、且作废行带完成时间；latestOpenPlan 按 updatedAt 取最近一条未终态方案。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -109,6 +109,19 @@ class RoomCleanupPlanRepositoryTest {
         assertEquals(50L, db.cleanupPlanDao().getById("draft2")?.updatedAt)
         assertEquals(CleanupPlanStatus.APPROVED, repository.getPlan("approved")?.status)
         assertEquals(CleanupPlanStatus.EXECUTING, repository.getPlan("executing")?.status)
+    }
+
+    @Test
+    fun `cancelOtherDrafts stamps the completion time on cancelled drafts`() = runTest {
+        val repository = repository()
+        repository.save(plan("keep"))
+        repository.save(plan("draft2"))
+
+        repository.cancelOtherDrafts(keepPlanId = "keep", now = 50L)
+
+        // 作废即终态：行上必须带完成时间，与 updateStatus(CANCELLED) 由仓库派生的时间口径一致
+        assertEquals(50L, repository.getPlan("draft2")?.completedAt)
+        assertNull(repository.getPlan("keep")?.completedAt)
     }
 
     @Test

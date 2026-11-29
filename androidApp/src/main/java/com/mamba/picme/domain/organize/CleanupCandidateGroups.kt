@@ -29,8 +29,9 @@ data class CleanupCandidateGroup(
     /** 默认勾选的删除候选；keeper、用户明确保留的成员永不入选。 */
     val preselectedUris: Set<String>,
     /**
-     * 用户明确保留（`CleanupProtections.mustKeep`）的非 keeper 成员：重复类目里它们仍留在组内供展示，
-     * 但既不预选也不允许被重新勾选（删除红线）。非重复类目的受保护成员整张剔除，此集合恒空。
+     * 用户明确保留（`CleanupProtections.mustKeep`）的非 keeper 成员：重复类目与大文件类目里它们仍留在组内
+     * 供展示（大文件组本就只列出），但既不预选也不允许被重新勾选（删除红线）。
+     * 过期截图 / App 转存两类的受保护成员在分组时整张剔除、不进成员，此集合自然为空。
      */
     val mustKeepUris: Set<String> = emptySet(),
 ) {
@@ -75,7 +76,7 @@ object CleanupCandidateGrouper {
         groups += visualDuplicateGroups(photos, consumed, protections)
         staleScreenshotGroup(photos, now, protections, consumed)?.let(groups::add)
         groups += appNoiseGroups(photos, now, protections, consumed)
-        largePhotoGroup(photos, consumed)?.let(groups::add)
+        largePhotoGroup(photos, protections, consumed)?.let(groups::add)
         return groups
     }
 
@@ -179,6 +180,7 @@ object CleanupCandidateGrouper {
                 !protections.isProtected(item, CleanupSuggestionKind.STALE_SCREENSHOT, now)
         },
         source = null,
+        protections = protections,
         consumed = consumed,
     )
 
@@ -203,27 +205,35 @@ object CleanupCandidateGrouper {
                     kind = CleanupSuggestionKind.APP_NOISE,
                     members = bySource[source].orEmpty(),
                     source = source,
+                    protections = protections,
                     consumed = consumed,
                 )
             }
     }
 
-    /** 大文件照片：只列出、不预选；全组成员都占位。 */
+    /** 大文件照片：只列出、不预选；全组成员都占位。用户明确保留过的仍列出供参考，但标记为必须保留。 */
     private fun largePhotoGroup(
         photos: List<OrganizeItem>,
+        protections: CleanupProtections,
         consumed: MutableSet<String>,
     ): CleanupCandidateGroup? = plainGroup(
         kind = CleanupSuggestionKind.LARGE_PHOTO,
         members = photos.filter { item -> item.uri !in consumed && isLargePhoto(item) },
         source = null,
+        protections = protections,
         consumed = consumed,
     )
 
-    /** 非重复类目的组：成员全占位；除大文件（只列出不预选）外全进默认勾选。 */
+    /**
+     * 非重复类目的组：成员全占位；除大文件（只列出不预选）外全进默认勾选。
+     * 用户明确保留（[CleanupProtections.mustKeep]）的成员打上 `mustKeepUris`：过期截图 / App 转存在入口已把它们整张剔除，
+     * 实际只有大文件组会带非空集合——留着不删、但方案页锁住不可勾选。
+     */
     private fun plainGroup(
         kind: CleanupSuggestionKind,
         members: List<OrganizeItem>,
         source: AppSource?,
+        protections: CleanupProtections,
         consumed: MutableSet<String>,
     ): CleanupCandidateGroup? {
         if (members.isEmpty()) return null
@@ -239,6 +249,7 @@ object CleanupCandidateGrouper {
             members = members.map(CleanupMember::of),
             keeperUri = null,
             preselectedUris = preselected,
+            mustKeepUris = members.filter { item -> protections.mustKeep(item) }.mapTo(mutableSetOf()) { item -> item.uri },
         )
     }
 }
