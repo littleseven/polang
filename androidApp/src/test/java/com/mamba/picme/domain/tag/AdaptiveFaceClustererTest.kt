@@ -1,8 +1,18 @@
 package com.mamba.picme.domain.tag
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Executors
 import kotlin.math.sqrt
 
 /**
@@ -57,7 +67,7 @@ class AdaptiveFaceClustererTest {
     }
 
     @Test
-    fun `current config separates two different persons`() {
+    fun `current config separates two different persons`() = runTest {
         // 外貌相差较大的两个人：组间 0.35，组内 0.80
         val embeddings = buildTwoPersonEmbeddings(
             perPerson = 10,
@@ -86,7 +96,7 @@ class AdaptiveFaceClustererTest {
     }
 
     @Test
-    fun `current config separates lookalikes`() {
+    fun `current config separates lookalikes`() = runTest {
         // 外貌相近的两个人（兄妹/明星撞脸）：组间 0.50，组内 0.80
         val embeddings = buildTwoPersonEmbeddings(
             perPerson = 12,
@@ -112,7 +122,7 @@ class AdaptiveFaceClustererTest {
     }
 
     @Test
-    fun `loose 0_40 threshold creates fewer but wrong clusters`() {
+    fun `loose 0_40 threshold creates fewer but wrong clusters`() = runTest {
         // 用 0.40 阈值跑同样数据，会建立大量跨组弱边，导致簇结构不稳定。
         // 这里不断言具体簇数，只验证 0.40 比 0.65 产生更少的有效簇（更多合并/噪声）。
         val embeddings = buildTwoPersonEmbeddings(
@@ -146,7 +156,7 @@ class AdaptiveFaceClustererTest {
     }
 
     @Test
-    fun `strict threshold does not over-split one person`() {
+    fun `strict threshold does not over-split one person`() = runTest {
         val embeddings = buildTwoPersonEmbeddings(
             perPerson = 10,
             withinSim = 0.80f,
@@ -170,6 +180,45 @@ class AdaptiveFaceClustererTest {
             validClusters.size
         )
         assertEquals(10, validClusters.values.first().size)
+    }
+
+    @Test
+    fun `cluster does not block caller thread`() = runBlocking {
+        val callerExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "cluster-test-main")
+        }
+        val callerDispatcher = callerExecutor.asCoroutineDispatcher()
+        var clusterJob: Job? = null
+        try {
+            val embeddings = buildTwoPersonEmbeddings(
+                perPerson = 600,
+                withinSim = 0.80f,
+                acrossSim = 0.35f
+            )
+            val flat = flatIndex(embeddings)
+            val heartbeat = CompletableDeferred<Unit>()
+
+            clusterJob = launch(callerDispatcher) {
+                AdaptiveFaceClusterer.cluster(
+                    embeddingsMap = embeddings,
+                    flatIndex = flat,
+                    k = 3,
+                    minSimilarity = 0.65f,
+                    minClusterSize = 2
+                )
+            }
+            launch(callerDispatcher) {
+                delay(50)
+                heartbeat.complete(Unit)
+            }
+
+            withTimeout(500) {
+                heartbeat.await()
+            }
+        } finally {
+            clusterJob?.cancelAndJoin()
+            callerDispatcher.close()
+        }
     }
 
     // ── 辅助 ─────────────────────────────────────────────────────────

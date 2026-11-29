@@ -291,6 +291,7 @@ RUNNING --(执行异常，非取消)--> PAUSED
 
 **关键原则**：
 - 控制线程与任务线程必须分离。
+- 自适应 k-NN 聚类的 O(n²) 相似度计算经 `AdaptiveFaceClusterer.cluster` 内部 `withContext(Dispatchers.Default)` 执行；即使阶段末全量重聚由 `Dispatchers.Main` 的 Service 控制协程触发，也不得阻塞 UI 主线程。
 - JNI/OpenCL 阻塞只阻塞 `tag-worker`，`tag-control` 仍可立即响应取消、更新 `_progress` 为 `CANCELLED`。
 - `cancel()` 会立即把状态置为 `CANCELLED`，任务线程即使仍在运行，其结果也会被 `ensureActive()` 丢弃。
 
