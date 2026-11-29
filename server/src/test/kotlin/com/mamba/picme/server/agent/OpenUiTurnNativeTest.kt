@@ -85,6 +85,50 @@ class OpenUiTurnNativeTest {
         assertNull(RenderOpenUiValidator.validateProgramToError(OpenUiPromptAssets.GOLDEN_FOLLOWUP_PROGRAM))
     }
 
+    // 2026-11-29 卡精致化 v14（spec《2026-11-29-openui-card-refinement-design》§7）：
+    // 真机实证统计卡被「首子级 Markdown 导语 + 收尾讲解 + 卡内追问条」教成文字报告——
+    // 数据卡形态段须把导语限定给叙事类卡、统计/概览类卡直入标题行/StatRow、追问条一律卡外；
+    // 2026-11-01 批次钉住的子串原样保留（导语仍是叙事卡默认，不是被推翻）
+    @Test
+    fun `system prompt scopes markdown lede to narrative cards and keeps followup bar outside the card`() {
+        val prompt = OpenUiTurnNative.SYSTEM_PROMPT
+        // 剥离 DSL_RULES 等共享资产后断言：形态段自己教会新口径，不靠 DSL_RULES 同源内嵌蒙混过绿
+        val contractOnly = prompt.replace(OpenUiPromptAssets.DSL_RULES, "")
+        // 导语限定给叙事类卡；统计/概览类卡首子级直接标题行或 StatRow，导语可省
+        assertTrue(contractOnly.contains("叙事类卡"))
+        assertTrue(contractOnly.contains("统计/概览类卡"))
+        assertTrue(contractOnly.contains("首子级直接用标题行或 StatRow"))
+        // 叙事卡的导语口径不回退（旧钉住子串仍在形态段）
+        assertTrue(contractOnly.contains("Markdown 自然导语"))
+        assertTrue(contractOnly.contains("后续选项段补 FollowupBar 选项条"))
+        // 追问条一律卡外：形态段自带写法
+        assertTrue(contractOnly.contains("FollowupBar 一律放 Card 外"))
+        assertTrue(contractOnly.contains("root = Column([Card([...]), FollowupBar([...])])"))
+        // 系统提示词任何段落不再教「Card 内末尾」追问条
+        assertTrue(!prompt.contains("Card 内末尾"))
+        // 相册统计黄金示例经 DSL_RULES 同源内嵌进系统提示词，且自身过终结校验
+        assertTrue(prompt.contains(OpenUiPromptAssets.GOLDEN_ALBUM_STATS))
+        assertNull(RenderOpenUiValidator.validateProgramToError(OpenUiPromptAssets.GOLDEN_ALBUM_STATS))
+    }
+
+    // v14 评审修复（2026-11-29）：数据卡形态段的叙事类卡举例「（说明/解释/建议/回顾总结）」与规则 8 版式
+    // 范式菜单的「统计报告（月度/年度回顾）」重叠——回顾总结是统计报告范式（首子级直入标题行/StatRow），
+    // 不是叙事卡；举例收窄为「（说明/解释/建议）」，导语口径本身不变
+    @Test
+    fun `data card guide scopes narrative cards to explanation and advice without recap`() {
+        val prompt = OpenUiTurnNative.SYSTEM_PROMPT
+        // 剥离 DSL_RULES 等共享资产后断言：形态段自己的举例收窄，不靠 DSL_RULES 同源内嵌蒙混过绿
+        val contractOnly = prompt.replace(OpenUiPromptAssets.DSL_RULES, "")
+        assertTrue(
+            "叙事类卡举例应为「（说明/解释/建议）」",
+            contractOnly.contains("（说明/解释/建议）Card 首子级先放一段 Markdown 自然导语"),
+        )
+        assertTrue("旧举例「说明/解释/建议/回顾总结」不得残留", !contractOnly.contains("说明/解释/建议/回顾总结"))
+        assertTrue("形态段不得再把「回顾总结」当叙事卡举例", !contractOnly.contains("回顾总结"))
+        // 导语口径不回退（2026-11-01 批次钉住的子串仍在）
+        assertTrue(contractOnly.contains("Markdown 自然导语"))
+    }
+
     @Test
     fun `system prompt embeds full component allowlist`() {
         val prompt = OpenUiTurnNative.SYSTEM_PROMPT

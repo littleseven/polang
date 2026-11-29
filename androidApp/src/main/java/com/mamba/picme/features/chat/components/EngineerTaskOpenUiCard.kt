@@ -39,6 +39,7 @@ import com.mamba.picme.domain.chat.openui.OpenUiToolResolver
 import com.mamba.picme.domain.chat.openui.OpenUiValue
 import com.mamba.picme.domain.chat.taskcenter.EngineerTaskProgram
 import com.mamba.picme.domain.chat.taskcenter.EngineerTaskTexts
+import com.mamba.picme.features.chat.openui.OpenUiInCardScope
 import com.mamba.picme.features.chat.openui.OpenUiNodeRenderer
 import com.mamba.picme.features.chat.openui.OpenUiPhoto
 import com.mamba.picme.features.chat.openui.OpenUiPhotoResolver
@@ -150,13 +151,17 @@ private fun OpenUiUnwrappedCardChildren(root: OpenUiValue.ComponentVal) {
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        children.forEach { child ->
-            OpenUiNodeRenderer(
-                node = child,
-                state = emptyMap(),
-                photoResolver = noOpPhotoResolver(),
-                onAction = { },
-            )
+        // 解包根 Card 直渲 children：卡壳由宿主两分区 Surface 提供，不经过 OpenUiNodeRenderer 的 Card 分支——
+        // 须显式进卡面内作用域，否则每个子级都读到 LocalOpenUiInCard = false、吃不到 v14 卡内字阶 / 次级色
+        OpenUiInCardScope {
+            children.forEach { child ->
+                OpenUiNodeRenderer(
+                    node = child,
+                    state = emptyMap(),
+                    photoResolver = noOpPhotoResolver(),
+                    onAction = { },
+                )
+            }
         }
     }
 }
@@ -212,13 +217,16 @@ internal fun EngineerTaskFullpageDialog(
                             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        children.forEach { child ->
-                            OpenUiNodeRenderer(
-                                node = child,
-                                state = emptyMap(),
-                                photoResolver = noOpPhotoResolver(),
-                                onAction = { },
-                            )
+                        // 同 [OpenUiUnwrappedCardChildren]：全屏查看器的卡壳是 Dialog 内的 Surface，同样须显式进卡面内作用域
+                        OpenUiInCardScope {
+                            children.forEach { child ->
+                                OpenUiNodeRenderer(
+                                    node = child,
+                                    state = emptyMap(),
+                                    photoResolver = noOpPhotoResolver(),
+                                    onAction = { },
+                                )
+                            }
                         }
                     }
                 }

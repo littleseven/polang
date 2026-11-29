@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -157,12 +158,8 @@ internal fun OpenUiContentNode(
         "TagBlock" -> OpenUiContentTagBlock(node, modifier)
         "Label" -> {
             val text = (node.props["text"] as? OpenUiValue.Str)?.v ?: return
-            Text(
-                text = text,
-                style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = modifier,
-            )
+            // v14（2026-11-29）：Label = 未声明颜色的 CAPTION → 卡内走次级文字规则（Text 同源）
+            OpenUiSecondaryCaptionText(text = text, modifier = modifier)
         }
         "BoldText" -> OpenUiContentBoldText(node, state, modifier)
         "IconText" -> OpenUiContentIconText(node, modifier)
@@ -265,6 +262,17 @@ private fun contentToneIcon(variant: String?): String = when (variant) {
     "warning" -> "warning"
     "danger" -> "error"
     else -> "info"
+}
+
+/**
+ * TextCallout 语义色（v14）：与 Callout 的 tone 同一组颜色——info/success/warning/danger 走 [contentToneColor]
+ * （StatusColor），neutral / 缺省 / 未知 → 卡内次级色 [OpenUiCardTokens.secondaryText]（= Callout NEUTRAL）。
+ * 不直接改 [contentToneColor] 的弱色分支：它还服务 Tag 胶囊，皮肤不在本批变更面。
+ */
+@Composable
+private fun contentCalloutToneColor(variant: String?): Color = when (variant) {
+    "info", "success", "warning", "danger" -> contentToneColor(variant)
+    else -> OpenUiCardTokens.secondaryText()
 }
 
 /** ACTION prop → 动作列表（单 ActionVal 或数组形态都打平，主文件 openUiActionsOf 同径）。 */
@@ -610,19 +618,21 @@ private fun OpenUiContentMarkdownRenderer(
 ) {
     val text = resolveContentBindableText(node.props["textMarkdown"], state) ?: return
     if (isEmptyBindingFallback(text)) return
+    // v14（2026-11-29）：卡内正文 15/22、卡外 16/24（与 OpenUiMarkdown 同源切换）
+    val typography = OpenUiCardTokens.markdownTypography(LocalOpenUiInCard.current)
     AgentMarkdown(
         content = text,
         color = MaterialTheme.colorScheme.onSurface,
         // 2026-11-01 回复活感批次：与对话气泡同字号（OpenUiMarkdown 16/24 对齐）
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+        fontSize = typography.fontSize,
+        lineHeight = typography.lineHeight,
         modifier = modifier.fillMaxWidth(),
     )
 }
 
 // ── 内容/布局 21 ─────────────────────────────────────────────────────
 
-/** CardHeader/InlineHeader 同渲染（官方语义即轻量标题对）：SUBHEAD 标题 + CAPTION 弱色副题。 */
+/** CardHeader/InlineHeader 同渲染（官方语义即轻量标题对）：SUBHEAD 标题 + CAPTION 副题（卡内走 Text 同一次级规则）。 */
 @Composable
 private fun OpenUiContentHeader(
     title: String?,
@@ -639,13 +649,7 @@ private fun OpenUiContentHeader(
     if (actionLabel == null) {
         Column(modifier = modifier) {
             Text(text = title, style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD))
-            subtitle?.let { text ->
-                Text(
-                    text = text,
-                    style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            subtitle?.let { text -> OpenUiSecondaryCaptionText(text) }
         }
         return
     }
@@ -655,13 +659,7 @@ private fun OpenUiContentHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD))
-            subtitle?.let { text ->
-                Text(
-                    text = text,
-                    style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            subtitle?.let { text -> OpenUiSecondaryCaptionText(text) }
         }
         Text(
             text = actionLabel,
@@ -679,6 +677,8 @@ private fun OpenUiContentHeader(
         )
     }
 }
+
+// 卡内 CAPTION 说明文字的共享渲染入口 [OpenUiSecondaryCaptionText] 住在 OpenUiCardTokens.kt（v14 评审修复 C 上移）
 
 /** TextContent 字阶映射（spec §3.2）：small→CAPTION、default→BODY、large/small-heavy→SUBHEAD、large-heavy→HEADLINE。 */
 private fun textContentRole(raw: String?): OpenUiTextRole = when (raw) {
@@ -698,57 +698,37 @@ private fun OpenUiContentTextContent(
     val text = resolveContentBindableText(node.props["text"], state) ?: return
     if (isEmptyBindingFallback(text)) return
     val role = textContentRole((node.props["size"] as? OpenUiValue.Str)?.v)
-    Text(
-        text = text,
-        style = OpenUiCardTokens.textStyle(role),
-        color = if (role == OpenUiTextRole.CAPTION) {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        modifier = modifier,
-    )
+    if (role == OpenUiTextRole.CAPTION) {
+        // v14（2026-11-29）：小号 = 未声明颜色的 CAPTION → 卡内走次级文字规则（Label / Text 同源）
+        OpenUiSecondaryCaptionText(text = text, modifier = modifier)
+    } else {
+        Text(
+            text = text,
+            style = OpenUiCardTokens.textStyle(role),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = modifier,
+        )
+    }
 }
 
-/** TextCallout：variant 小写映射 tone（danger→ERROR 红、neutral→弱色），渲染镜像 OpenUiCallout 模式。 */
+/**
+ * TextCallout：variant 小写映射 tone（danger→ERROR 红、neutral→弱色），v14（2026-11-29，spec
+ * 《openui-card-refinement-design》§4）起与 OpenUiCallout 共用 [OpenUiCalloutSurface] 左导轨表面
+ * （原独立色块 8dp 圆角 + 22dp 图标已删），颜色取 [contentCalloutToneColor]、图标沿用 [contentToneIcon]。
+ * 参数解析不变：title 必填（缺 → 丢组件），description 可选。
+ */
 @Composable
 private fun OpenUiContentTextCallout(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
     val title = (node.props["title"] as? OpenUiValue.Str)?.v ?: return
     val description = (node.props["description"] as? OpenUiValue.Str)?.v
     val variant = (node.props["variant"] as? OpenUiValue.Str)?.v
-    val toneColor = contentToneColor(variant)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(AppShapes.card)
-            .background(toneColor.copy(alpha = BadgeTokens.tagBackgroundAlpha))
-            .padding(Spacing.md),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        openUiIcon(contentToneIcon(variant))?.let { image ->
-            Icon(
-                imageVector = image,
-                contentDescription = null,
-                tint = toneColor,
-                modifier = Modifier.size(IconSize.md),
-            )
-        }
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = toneColor,
-            )
-            description?.let { text ->
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-    }
+    OpenUiCalloutSurface(
+        toneColor = contentCalloutToneColor(variant),
+        icon = openUiIcon(contentToneIcon(variant)),
+        title = title,
+        text = description,
+        modifier = modifier,
+    )
 }
 
 /** CodeBlock：等宽字体 surfaceVariant 块 + 横滑；language 作弱色小字标注（LLM 内容串，零新增文案）。 */
@@ -894,8 +874,10 @@ private fun OpenUiSolidTagChip(text: String, tone: String, modifier: Modifier = 
 }
 
 /**
- * Progress：通用进度条（任务卡 OpenUI 化 2026-11-02）——4dp 圆角轨道（surfaceVariant）
- * + primary 填充；value 渲染期 clamp [0,100]（schema 只保证数字）。
+ * Progress：通用进度条（任务卡 OpenUI 化 2026-11-02）——圆角轨道 + primary 填充；value 渲染期 clamp [0,100]
+ * （schema 只保证数字）。v14（2026-11-29，spec《openui-card-refinement-design》§4）：轨道
+ * [OpenUiCardTokens.progressHeight] 6dp / 圆角 [OpenUiCardTokens.progressCornerRadius] 3dp、底色
+ * onSurface × [OpenUiCardTokens.progressTrackAlpha]（原 4dp / 2dp / surfaceVariant）。
  */
 @Composable
 private fun OpenUiContentProgress(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
@@ -904,15 +886,15 @@ private fun OpenUiContentProgress(node: OpenUiValue.ComponentVal, modifier: Modi
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(4.dp)
-            .clip(RoundedCornerShape(2.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .height(OpenUiCardTokens.progressHeight)
+            .clip(RoundedCornerShape(OpenUiCardTokens.progressCornerRadius))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = OpenUiCardTokens.progressTrackAlpha)),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(RoundedCornerShape(OpenUiCardTokens.progressCornerRadius))
                 .background(MaterialTheme.colorScheme.primary),
         )
     }
@@ -1588,34 +1570,38 @@ private fun OpenUiContentModal(
         }
     }
     Dialog(onDismissRequest = close) {
-        Card(shape = AppShapes.card) {
-            Column(modifier = Modifier.padding(Spacing.lg)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = title,
-                        style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD),
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = close, modifier = Modifier.size(IconSize.lg)) {
-                        openUiIcon("close")?.let { image ->
-                            Icon(
-                                imageVector = image,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(IconSize.sm),
-                            )
+        // 弹窗是独立窗口表面，不画在卡面上：即便 Modal 嵌在 Card 里也不继承卡内字阶 / 次级色
+        // （v14 评审修复 D：原靠 Dialog 的 CompositionLocal 继承隐式拿到 true，此处显式归零）
+        CompositionLocalProvider(LocalOpenUiInCard provides false) {
+            Card(shape = AppShapes.card) {
+                Column(modifier = Modifier.padding(Spacing.lg)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = title,
+                            style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD),
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = close, modifier = Modifier.size(IconSize.lg)) {
+                            openUiIcon("close")?.let { image ->
+                                Icon(
+                                    imageVector = image,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(IconSize.sm),
+                                )
+                            }
                         }
                     }
-                }
-                Column(
-                    modifier = Modifier.padding(top = Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                ) {
-                    OpenUiContentChildren(children, state, photoResolver, onAction)
+                    Column(
+                        modifier = Modifier.padding(top = Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    ) {
+                        OpenUiContentChildren(children, state, photoResolver, onAction)
+                    }
                 }
             }
         }
@@ -1626,7 +1612,13 @@ private fun OpenUiContentModal(
 // StatRow/Banner 新增 + ListItem 实渲染化：原语之上的固化经典构图，LLM 一行调用即得
 // 正确版式（stat tile 构图不再靠 Row+Column+Text(DISPLAY) 拼装纪律）。
 
-/** 单项统计格（StatRow 项 / StatItem 独立保底共用）：DISPLAY 大数字 + CAPTION 弱色标签居中。 */
+/**
+ * 单项统计格（StatRow 项 / StatItem 独立保底共用）：大数字 + CAPTION 标签居中；格本身不画分隔线
+ * （分隔线由 StatRow 在格与格之间补，StatItem 独立出现时没有）。v14（2026-11-29，spec
+ * 《openui-card-refinement-design》§4）：数字 32sp [OpenUiCardTokens.displayStyle] → [OpenUiCardTokens.statValueStyle]
+ * 28sp Bold tnum；标签走卡内次级文字规则（[OpenUiSecondaryCaptionText] 同源：卡内 13/17 + secondaryText，
+ * 卡外维持 12/16 + onSurfaceVariant）。
+ */
 @Composable
 private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modifier = Modifier) {
     Column(
@@ -1635,24 +1627,22 @@ private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modif
         // 2026-10-31 对帧校准（OpenUILayouts pattern-stats-report）：数字与标签 2dp 间隙
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // autoSize 收缩防截断：StatRow 4 等分格内 "8,146" 级长数字在固定 32sp 下必省略号
-        // （2026-11-20 相册健康报告卡实测），下限取 SUBHEAD 15sp 附近的 14sp 保底可读
+        // autoSize 收缩防截断：StatRow 4 等分格内 "8,146" 级长数字在固定字号下必省略号
+        // （2026-11-20 相册健康报告卡实测）；v14 从 28sp 逐级缩到 statAutoSizeMin 20sp，仍单行
         Text(
             text = value,
-            style = OpenUiCardTokens.displayStyle,
+            style = OpenUiCardTokens.statValueStyle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(
-                minFontSize = 14.sp,
-                maxFontSize = OpenUiCardTokens.displayStyle.fontSize,
-                stepSize = 2.sp,
+                minFontSize = OpenUiCardTokens.statAutoSizeMin,
+                maxFontSize = OpenUiCardTokens.statValueStyle.fontSize,
+                stepSize = OpenUiCardTokens.statAutoSizeStep,
             ),
         )
         label?.let { text ->
-            Text(
+            OpenUiSecondaryCaptionText(
                 text = text,
-                style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1660,7 +1650,13 @@ private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modif
     }
 }
 
-/** StatRow：经典统计行——2~4 项等分（weight 1f），item 缺 value 剔除、全丢 → 空占位。 */
+/**
+ * StatRow：经典统计行——2~4 项等分（weight 1f），item 缺 value 剔除、全丢 → 空占位。
+ *
+ * v14（2026-11-29，spec《openui-card-refinement-design》§4 / comp-statrow）：每格左右各
+ * [OpenUiCardTokens.statCellPadding] 留白；格与格之间 1dp × 36dp 细分隔线（[OpenUiContentStatDivider]）随 Row
+ * 垂直居中，单格不画；整体上下各留 [OpenUiCardTokens.statRowVerticalPadding] 呼吸。
+ */
 @Composable
 private fun OpenUiContentStatRow(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
     val items = (node.props["items"] as? OpenUiValue.Arr)?.v.orEmpty().mapNotNull { item ->
@@ -1672,11 +1668,36 @@ private fun OpenUiContentStatRow(node: OpenUiValue.ComponentVal, modifier: Modif
         Box(modifier = modifier)
         return
     }
-    Row(modifier = modifier.fillMaxWidth()) {
-        items.forEach { (value, label) ->
-            OpenUiContentStatCell(value = value, label = label, modifier = Modifier.weight(1f))
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = OpenUiCardTokens.statRowVerticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEachIndexed { index, (value, label) ->
+            if (index > 0) {
+                OpenUiContentStatDivider()
+            }
+            OpenUiContentStatCell(
+                value = value,
+                label = label,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = OpenUiCardTokens.statCellPadding),
+            )
         }
     }
+}
+
+/** StatRow 格间细分隔线：[OpenUiCardTokens.statDividerThickness] × [OpenUiCardTokens.statDividerHeight]，outlineVariant。 */
+@Composable
+private fun OpenUiContentStatDivider() {
+    Box(
+        modifier = Modifier
+            .width(OpenUiCardTokens.statDividerThickness)
+            .height(OpenUiCardTokens.statDividerHeight)
+            .background(MaterialTheme.colorScheme.outlineVariant),
+    )
 }
 
 /** Banner 缺省宽高比 16:9（显式 aspect 钳 [0.5, 2.5]，Image PROP_ASPECT 同口径）。 */

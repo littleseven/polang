@@ -1026,7 +1026,9 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   （`OpenUiCardDegraded`，US-6 同口径）；样式令牌经 `OpenUiStyleMapper`（2026-11-05 自 A2uiStyleMapper
   迁移更名，配色枚举 `OpenUiColorRole` 词表 SSOT 在 shared `OpenUiLibrary.colorRoles`），BarChart 视觉
   与 PolangBarChartComponent 逐项对齐（A2uiCardTokens + primary 色 + 选中 45% alpha 规则——
-  `A2uiCardTokens` 为 token 生成物命名债，更名须走 token SSOT + codegen 管线）；
+  `A2uiCardTokens` 为 token 生成物命名债，更名须走 token SSOT + codegen 管线；2026-11-29 v14 起
+  单系列 buckets 形态分道——柱色 primary、去柱道、绘图区 `OpenUiCardTokens.barPlotHeight` 72dp，
+  多系列 / 官方形态仍走 A2uiCardTokens 档，见下文 v14 批次）；
   Image（图文混排）渲染期经 AppContainer `openUiPhotoResolver` 端侧 id→uri 解析
   （[PRIVACY] uri 不出端），Coil AsyncImage + faceAwareVerticalAlignment(faceFocusY)，
   aspect 渲染期缺省 4:3 clamp [0.5,2.5]，解析不到/加载中 = 同形 surfaceVariant 占位；
@@ -1037,8 +1039,10 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   M3 渲染细则：Table 表头+数据行（take 50 护栏、等宽列、超宽横滑、缺 cell 补空串）；
   PieChart/LineChart = Canvas 自绘（扇形/折线+数据点，色板 = colorScheme 角色+透明度阶梯
   BarChart 同族，slices take 12 / series take 4 护栏，LineChart 横轴标签抽稀同 BarChart、
-  values 缺位 = null 断点）；Callout = StatusColor 色块 + tone→Icon 映射（INFO=info/
-  SUCCESS=check/WARNING=warning/ERROR=error）+ 可选加粗 title；Markdown 复用 AgentMarkdown
+  values 缺位 = null 断点）；Callout = tone→Icon 映射（INFO=info/
+  SUCCESS=check/WARNING=warning/ERROR=error）+ 可选加粗 title——2026-11-29 v14 起画在左导轨表面
+  `OpenUiCalloutSurface`（`surfaceVariant` 底 + 左缘 3dp 语义色竖条，与 TextCallout 同源；原
+  StatusColor 淡底色块退役，见下文 v14 批次）；Markdown 复用 AgentMarkdown
   （全 app 唯一 Agent 正文入口）；Accordion 展开集 = 渲染期 remember 本地态（Tabs 同口径）；
   Switch = M3 Switch + token 色（AppSlider 红线只管滑杆），checked BINDABLE_BOOLEAN 与
   CheckBox 同构回写。
@@ -1235,7 +1239,9 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   上一批次 Buttons 横排追问的形态换代——端侧实为 M3 TextButton 纯文字横排（无底无边、
   可点可供性弱，长标签被迫竖排），Ardot 三方向 mockup 比选后用户拍板全宽列表条。
   **组合谱系定位**：对话形态收尾的轻引导（非卡内 CTA——`primary` 绿留给卡内主按钮，
-  追问走中性色）；数据卡内在收尾 Markdown 讲解之后追加同一件，跟随卡内布局。组件库
+  追问走中性色）；数据卡原教「在收尾 Markdown 讲解之后追加同一件、跟随卡内布局」，2026-11-29
+  v14 起改为一律卡外 `root = Column([Card([...]), FollowupBar([...])])`（prompt 改教 + 矫正规则
+  N7 落库前上提，见下文 v14 批次）。组件库
   103→104 新增 `FollowupBar(items*=[Button...])`（与 `Buttons.buttons` 同构，只消费子
   Button 的 label + action）——形态：全宽列表条（竖排、条间距 8dp、cornerRadius 12 + 底
   `surfaceVariant`，左标签 14sp 单行 fill + 右 chevron 弱色垂直居中——渲染层内置装饰，
@@ -1255,6 +1261,51 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   实例 + A/B/C mockup 三帧清理。K/N 适配：`removeSpans` 改 common stdlib `deleteRange`
   （`StringBuilder.delete` 是 JVM 专有）。server /agent 线零代码改动（校验栈与 prompt 资产
   已收口 shared）。
+- **字面量边界矫正（2026-11-28，回复截断事故修复，shared + prompt，零协议变更）**：
+  模型在 Markdown 字面量里给词语加**未转义半角引号**（真机实录：`"模糊"`/`"截图"` 10
+  处），端侧严格词法在首个内引号处闭合字面量——整段文案被切成多个位置实参、组件只读
+  第 1 个，回复只剩「先说结论：**现在还挑不出」；门禁全用奇偶翻转扫描，内引号偶数个时
+  恰好自洽而放行（奇数个时调用树扫不出、布局门禁静默放行）。修复 =
+  `OpenUiStringRepair`（语法上下文 + 由近到远候选 + 全文回溯，内引号无损转义为 `\"`）
+  接两处：`OpenUiParser.prepareSource`（渲染时矫正，存量缺陷程序一并治愈）与
+  `OpenUiLayoutNormalizer` N6（落库前矫正，ProgramGuard / ensureValidProgram 共用）；
+  DSL_RULES 规则 1 同步明示内引号转义写法。LANG_VERSION 不 bump（纯文本修复）。真机
+  原文夹具 `OpenUiBareQuoteFixtures`（另含「Button 少右括号 + 尾部多闭括号」结构缺陷——
+  端侧 autoClose/容错解析本就照常渲染，矫正器括号口径与之对齐）；机制详见
+  `shared/AGENTS.md` §2。
+- **卡精致化 v14（2026-11-29，spec《2026-11-29-openui-card-refinement-design》，P1：Android
+  皮肤 + prompt + 矫正规则 N7，零协议变更——组件集仍 104 项、`LANG_VERSION` 仍为 2；iOS 跟随
+  为 P3）**：真机实证统计/概览类卡被教成「文字报告」（卡底比 Ardot 帧亮一档、12sp 弱色标签
+  落在卡底仅 3.49:1 读不清、32sp 数字挤、追问条贴卡底、没有图）。**渲染**（Android）：引入
+  卡内上下文 `LocalOpenUiInCard`（Card 分支与任务卡宿主 `EngineerTaskOpenUiCard` 经
+  `OpenUiInCardScope` 提供，Modal 弹窗内容显式脱离）——卡内 CAPTION 13/17 + 次级色
+  `onSurface`×0.62（显式 colorRole 一律胜出；唯一渲染入口 `OpenUiSecondaryCaptionText`）、
+  卡内 Markdown 15/22（卡外 16/24 不变）；Card 容器色 `surfaceContainer`（原 M3 缺省
+  surfaceContainerHighest）；StatRow/StatItem 数字 32→28sp Bold tnum（超宽自动缩到 20sp）+
+  格间 1dp×36dp `outlineVariant` 细分隔线；Callout 与 TextCallout 合并为共用左导轨表面
+  `OpenUiCalloutSurface`（`surfaceVariant` 底 + 左缘 3dp 语义色竖条，正文通栏；无标题且正文
+  空白整件不渲染）；Progress 轨道 4→6dp、`onSurface`×0.12；单系列柱图柱色蓝→primary（决定
+  D1，与整理首页 v3 同源）、去柱道、绘图区 72dp、`selected` 失配不再整图压暗、抽稀轴标签
+  12sp 同字阶同色并收进图表边界。多系列/Pie/Line、表单族、图片类不动。**prompt**（shared
+  `OpenUiPromptAssets`）：版式范式菜单新增「相册统计/概览」条目并内嵌黄金示例
+  `GOLDEN_ALBUM_STATS`（P1 版只用现有组件：标题行 + StatRow + SUBHEAD 小节 + 标签行 +
+  Progress + Callout + 单系列柱图，数字只说一遍，追问条卡外）；后续选项段改教「数据卡同样放
+  卡外：root = Column([Card([...]), FollowupBar([...])])，FollowupBar 不进 Card」（删「Card
+  内末尾」口径）；页内分区标题改教 `Text("分区标题", "SUBHEAD")`（CardHeader 只留给带尾部
+  动作位的分组标题——渲染器的分区起头判定只认 SUBHEAD 字阶的 `Text`/图表/`Table`，CardHeader
+  不在其列）；规则 3 皮肤描述同步 v14。
+  `OpenUiTurnNativeContract.DATA_CARD_GUIDE`：Markdown 导语限定叙事类卡，统计/概览类卡首子级
+  直接用标题行或 StatRow、导语可省。**矫正 N7**（`OpenUiLayoutNormalizer`，无声、不 bump）：
+  Card 直接子级 `FollowupBar` 落库前机械上提到该 Card 之后——根是 Card → 包成
+  `Column([Card([...其余子级]), FollowupBar([...])])`，根已是 Column → 插到 Card 闭括号之后；
+  排在 N1–N4 之后并与之交替到不动点（幂等）；两个保守口径——上提后卡内不剩内容件不动、
+  追问条本身是命名实参值/对象字段时整卡不动；`OpenUiLayoutValidator` R1 错误文案改指
+  SUBHEAD 分区；机制详见 `shared/AGENTS.md` §2。调试画廊新增「v14 皮肤样例」组五条
+  （`v14 统计条`/`v14 Callout 三态`/`v14 Progress`/`v14 柱图`/`v14 相册统计卡`）；Ardot 正典帧
+  `pattern-album-stats`（OpenUILayouts 页 `567:1`，原提案帧 `proposal-openui-stats-refined`
+  正典化、被取代的提案帧已删）。设计语言文档升 v14（§2.1 卡内上下文 / §3.1 / §4.8–4.10）。
+  **P2（未实现，届时 `LANG_VERSION` 2→3）**：`ProgressRow` 组件 + Callout `actionLabel`/
+  `action`。
 - **端到端例子（turn-native 时序，2026-11-01 起）**：「统计我今年的照片」→ 云端回合
   search_media 取数（display=false）命中注册 handle → LLM 终结回复直接输出整颗
   BarChart 程序（buckets = Query("local_handle", {handle: "local://scan/<id>"})；流式

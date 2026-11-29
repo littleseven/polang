@@ -48,7 +48,8 @@ object OpenUiLayoutValidator {
                     hit(
                         "R1",
                         "Card 嵌套 ${cardAncestors + 1} 层超上限 $MAX_CARD_DEPTH" +
-                            "（卡底+区块两层封顶；内层分区用 CardHeader(\"标题\") 分区，别再套 Card）",
+                            "（卡底+区块两层封顶；内层分区用 Text(\"分区标题\", \"SUBHEAD\") 起头，别再套 Card" +
+                            "——CardHeader 只用于带尾部动作位的分组标题）",
                     )
                 }
                 comps.groupBy { child -> child.name }
@@ -87,7 +88,7 @@ object OpenUiLayoutValidator {
                 hit(
                     "R1",
                     "容器嵌套链（Row/Column/Grid/Box/Stack）${containerChain + 1} 层超上限 $MAX_CONTAINER_CHAIN" +
-                        "（层级过深既难读又破坏节奏——用平铺 + CardHeader(\"分区标题\") 分区替代层层包裹）",
+                        "（层级过深既难读又破坏节奏——用平铺 + Text(\"分区标题\", \"SUBHEAD\") 分区替代层层包裹）",
                 )
             }
             val childCard = cardAncestors + if (node.name == "Card") 1 else 0

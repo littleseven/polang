@@ -148,6 +148,34 @@ object OpenUiPromptAssets {
             "Button(\"找出废片\", @ToAssistant(\"找出上周照片里可以删掉的废片\"))])])"
 
     /**
+     * 相册统计/概览卡黄金示例（2026-11-29 卡精致化 v14，spec《2026-11-29-openui-card-refinement-design》
+     * §6 构图范式的 P1 版——只用现有组件）：标题行（HEADLINE + 右侧 CAPTION，weights = [1, 0] +
+     * baseline 对齐）+ StatRow 关键数字 + 索引就绪度分区（Text SUBHEAD 小节标题 + Row 标签行 +
+     * Progress；不用 CardHeader——它不被端侧当作分区起点、吃不到分区间距，spec §6 同款）+ Callout
+     * 结论/下一步 + 单系列柱图；追问条一律放卡外（root = Column([Card([...]), FollowupBar([...])])，
+     * 选项仅 @ToAssistant）。数字只在组件里出现、同一组数字只说一遍（2,717 = 7,888 − 5,171；
+     * Progress 取 5,171 / 7,888 ≈ 66、1,137 / 7,888 ≈ 14）。BarChart.buckets 元素形状是
+     * {label, count}（PieChart.slices 才是 {label, value}——写错会被引擎整桶剔除、柱图空白）。
+     * P2（ProgressRow / Callout 动作属性）落地后再升级为 spec §6 的完整版。
+     */
+    const val GOLDEN_ALBUM_STATS =
+        "// summary: 相册盘点：7,888 张照片，内容标签索引 66%\n" +
+            "root = Column([Card([\n" +
+            "Row([Text(\"相册盘点\", \"HEADLINE\"), Text(\"共 12.7 GB\", \"CAPTION\")], " +
+            "weights = [1, 0], align = \"baseline\"),\n" +
+            "StatRow([{value: \"7,888\", label: \"照片\"}, {value: \"260\", label: \"视频\"}, " +
+            "{value: \"564\", label: \"人物\"}]),\n" +
+            "Text(\"索引就绪度\", \"SUBHEAD\"),\n" +
+            "Row([Text(\"内容标签\", \"BODY\"), Text(\"5,171 / 7,888\", \"CAPTION\")], weights = [1, 0]), Progress(66),\n" +
+            "Row([Text(\"人脸索引\", \"BODY\"), Text(\"1,137 / 7,888\", \"CAPTION\")], weights = [1, 0]), Progress(14),\n" +
+            "Callout(\"还有 2,717 张没打标签——跑一次内容标签扫描后，搜索和分类会更准。\", \"索引未完成\", \"WARNING\"),\n" +
+            "BarChart(\"按月新增\", buckets = [{label: \"1月\", count: 120}, {label: \"2月\", count: 96}, " +
+            "{label: \"3月\", count: 210}, {label: \"4月\", count: 154}, {label: \"5月\", count: 388}, {label: \"6月\", count: 601}])]),\n" +
+            "FollowupBar([Button(\"去扫描\", @ToAssistant(\"开始内容标签扫描\")), " +
+            "Button(\"看看空间占用\", @ToAssistant(\"看看我的相册空间都被什么占用了\")), " +
+            "Button(\"看看人物\", @ToAssistant(\"带我看相册里的人物\"))])])"
+
+    /**
      * Icon 预定义图标名清单（描述内嵌用）——真引用 shared [OpenUiLibrary.iconNames]
      * （分层 runtime M1.5，原字面量副本已收口，与 [RenderOpenUiValidator.ICON_NAMES]
      * 同源；非 const 因运行期派生，无 annotation 消费方）。
@@ -169,13 +197,15 @@ object OpenUiPromptAssets {
         """约束（必须全部满足，否则端上拒绝渲染或静默丢弃组件）：
 1. program 是 OpenUI Lang 1.0 程序：每行一条语句，形如 `名 = 表达式`；组件调用
    大写开头——位置参数按签名序填入，可选参数推荐命名实参写法（如
-   photo = photos[0].id、align = "center"）；字符串一律双引号；
+   photo = photos[0].id、align = "center"）；字符串一律双引号，字符串内部再出现双引号
+   必须写成 \"（引用词语也可改用「」或“”），不要写裸引号——裸引号会把字符串从中间截断；
 2. 必须有 `root = ...` 语句（root 是整个组件树的入口）；
 3. 可用组件签名（逐字遵守，禁发明属性；* 为必填）：
    - Text(text*, role?, colorRole?, maxLines?)：text 可传 ${'$'}绑定变量（字符串/数字/布尔自动转文本，
      如 Text(${'$'}selected) 显示柱图点选月份），随 state 回写联动刷新（见规则 6）；
-     role∈HEADLINE|SUBHEAD|BODY|CAPTION|DISPLAY（默认 BODY；DISPLAY 是统计大数字 32sp
-     加粗等宽数字，stat tile 专用，形如 Text("7,120", "DISPLAY")，一屏 ≤4 个），
+     role∈HEADLINE|SUBHEAD|BODY|CAPTION|DISPLAY（默认 BODY；CAPTION 是说明文字，卡内 13sp 次级色；
+     DISPLAY 是统计大数字 32sp 加粗等宽数字，stat tile 专用，形如 Text("7,120", "DISPLAY")，
+     一屏 ≤4 个），
      colorRole∈PRIMARY|SURFACE|ERROR|ON_SURFACE（默认 ON_SURFACE），
      maxLines 是行数上限（超行省略号截断，单行长标题写 maxLines = 1；缺省不限）；
      ⚠️ SURFACE 是卡面背景色，文字上使用会隐形——文字颜色只用 PRIMARY/ON_SURFACE/ERROR；
@@ -192,7 +222,7 @@ object OpenUiPromptAssets {
      flex-grow 语义，0 = 不自撑、按内容自尺寸——「固定图标 + 弹性标题 + 贴边 chip」
      写法 weights = [0, 1, 0]）——按比例左图右文写法 Row([Image(photos[0].id), Column([...])],
      weights = [1, 2], align = "center")（Divider/Spacer 分隔件不占 weights 槽位）；
-     Card 有 title 时渲染头部标题区；
+     Card 有 title 时渲染头部标题区；卡底 surfaceContainer（卡内字阶与次级色见 Text role / Markdown 说明）；
    - Grid(children*, columns?, spacing?, align?)：通用 N 列网格（写法
      Grid([a, b, c, d], columns = 2)），columns∈1..4（默认 2），children 按序填满各行、
      每格等宽；spacing/align 同 Row 词汇；装图表/混合内容用它，装相册照片请用
@@ -209,7 +239,8 @@ object OpenUiPromptAssets {
      独占一行；secondary 淡色 / tertiary 文字按钮为内容宽）；size 收而不用；
      一卡 Button ≤3 个（行为色面积收敛，次要动作并入主 Button 或改 Markdown 文本）；
    - BarChart(title?, buckets?, selected?, labels?, series?, variant?)：buckets 是 [{label,count}]
-     数据引用；或官方形态 labels=["x1",...] + series=[{name, values:[数值,...]}]（两种数据面二选一）；
+     数据引用（单系列形态：主色柱、无柱道，轴标签 12sp 次级色）；或官方形态 labels=["x1",...] +
+     series=[{name, values:[数值,...]}]（两种数据面二选一）；
      variant∈grouped|stacked（多系列并排/堆叠）；buckets >12 个时先聚合（按年/按季）再发卡，
      避免超密横滑柱图；
    - Image(photo?, aspect?, src?, alt?)：photo 与 src 二缺一必给——photo 只许填 photos 数组元素的
@@ -227,7 +258,7 @@ object OpenUiPromptAssets {
      装饰性图标省略 colorRole（自动弱色），PRIMARY 只留强调性图标；container?=none|tonal
      （默认 none 裸图标；tonal = 图标嵌浅底圆角容器块，头部图标位形态）；
    - Divider(axis?=HORIZONTAL|VERTICAL) / Separator(orientation?=horizontal|vertical)：分隔线（同义别名）；
-   - Progress(value*)：通用进度条——4dp 圆角轨道 + 主色填充，value∈0..100（超出端上截断）；
+   - Progress(value*)：通用进度条——6dp 圆角轨道 + 主色填充，value∈0..100（超出端上截断）；
    - List(children*, direction?, spacing?)：direction∈VERTICAL|HORIZONTAL（默认 VERTICAL
      限高纵向滚动，HORIZONTAL 横滑行）；
    - Tabs(tabs*)：tabs 是 [{title: "页签标题", children: [组件...]}]，至少一个页签；
@@ -246,10 +277,10 @@ object OpenUiPromptAssets {
    - LineChart(title?, labels*, series*, variant?)：趋势折线；labels 是横轴标签数组
      ["x1", ...]，series 是 [{name: "系列名", values: [数值, ...]}]
      （values 长度与 labels 对齐）；variant∈linear|natural|step（折线插值形态）；
-   - Callout(text*, title?, tone?)：结论/告警高亮块，tone∈INFO|SUCCESS|WARNING|ERROR|NEUTRAL
-     （默认 INFO）；
+   - Callout(text*, title?, tone?)：结论/告警高亮块（左侧语义色竖导轨提示块），
+     tone∈INFO|SUCCESS|WARNING|ERROR|NEUTRAL（默认 INFO）；
    - Markdown(text*) / MarkDownRenderer(textMarkdown*, variant?)：富文本正文（同义别名，
-     标题/加粗/列表混排），text 可传 ${'$'}绑定（同 Text 口径）；
+     标题/加粗/列表混排；卡内正文 15sp、卡外 16sp），text 可传 ${'$'}绑定（同 Text 口径）；
    - Accordion(items*)：可折叠分区；items 是 [{title: "分区标题", children: [组件...]}]；
    ── 官方组件库扩充（同套语法，数据/绑定/动作写法与上面完全一致）──
    - 布局容器：Stack(children*, direction?=row|column, gap?=none|xs|s|m|l|xl|2xl, align?, justify?, wrap?)
@@ -282,7 +313,8 @@ object OpenUiPromptAssets {
      （59 枚枚举名）；trailing 是尾部弱色小字（如日期/计数）；List([ListItem(...)]) 即经典列表，独立用亦可；
      ListItem/ListBlock 同 CardHeader 口径：有 actionLabel 必配 action（@ToAssistant("<动作> <行语境>")），缺省 lint 提示）；
    - 经典组合版式（固化构图，优先于原语拼装）：StatRow(items*=[{value*, label?}])（经典统计行：
-     2~4 项等分，每项 DISPLAY 大数字 + CAPTION 弱色标签居中——统计数字首选，替代
+     2~4 项等分，每项 28sp 粗体等宽数字（超宽自动缩字）+ 13sp 次级色标签居中、格间细分隔线，
+     单项 StatItem 同款单元皮肤——统计数字首选，替代
      Row+Column+Text("DISPLAY") 拼装）/ Banner(title*, subtitle?, photo?, src?, aspect?)（通栏题图横幅：
      图 + 底部渐变蒙层 + 左下白字标题；photo 写 photos[0].id 相册投影、src 是 https:// 公网图，
      二选一，皆无纯色底；aspect 缺省 16:9）；
@@ -394,8 +426,8 @@ object OpenUiPromptAssets {
      分隔，少用）、2xl=32（一张卡最多一处，极少用）；
      节奏规则：①默认不写 spacing（缺省 m 即最佳基线，写了反而破坏节奏）；
      ②一张卡内 spacing 档 ≤2 种，全卡节奏一致；③分区间隔大于组内间隔（l 分隔、
-     m 组内——渲染器对分区起头自动 ≥16dp，无需手动加 Spacer）；④连续多个 Spacer
-     服务端会合并为一个，段落留白一处一件；⑤Card 自带 16dp 内边距，内容首尾不要
+     m 组内——渲染器对分区起头（SUBHEAD 字阶的 Text / 图表 / Table）自动 ≥16dp，无需手动加 Spacer）；
+     ④连续多个 Spacer 服务端会合并为一个，段落留白一处一件；⑤Card 自带 16dp 内边距，内容首尾不要
      再放 Spacer 贴边；
 8. 完整黄金示例（统计卡标准骨架——照此结构写：root = 语句必须有、独占一行、
    组件引用前面语句的变量名；program 不要包 markdown 代码围栏）：
@@ -428,7 +460,8 @@ object OpenUiPromptAssets {
    - 经典列表行（图/图标 + 标题副题 + 尾部小字）→ List([ListItem("标题", photo = photos[i].id,
      trailing = "07-18"), ...]) 或多行 ListItem 直接排进 Card；
    - 双列题图卡（相册照片）→ VisualCardBlock([{body: "精选", bgPhoto: photos[i].id}])；
-   - 页内分区标题 → CardHeader("分区标题", "可选副题")；
+   - 页内分区标题 → Text("分区标题", "SUBHEAD")（分区起头自动 ≥16dp，无需 Spacer）；
+     CardHeader 留给带尾部动作位的分组标题（如「查看全部」）；
    通用布局黄金示例（PhotoGrid 照片墙 + 1:2 左图右文）：
 """ + GOLDEN_LAYOUT_PROGRAM + """
    图文排版黄金示例（ImageTextLarge/ImageText 便捷糖形态）：
@@ -456,6 +489,11 @@ object OpenUiPromptAssets {
    版式范式菜单（2026-10-31 布局可控性批次；标准骨架——结构照此组合）：
    - 统计报告（月度/年度回顾）→ Banner 题图 + StatRow 关键数字 + 图表（单图直排 / 双图
      ChartGrid）+ Callout 结论；
+   - 相册统计/概览（统计我的相册、相册盘点、空间去哪了、索引就绪度）→ 标题行（HEADLINE + 右侧 CAPTION）+ StatRow 关键数字 +
+     （有就绪度/占比类数据时）SUBHEAD 小节 + 每项「Row([Text(项目), Text(数值)], weights = [1, 0]) + Progress(百分比)」+
+     Callout 结论/下一步；有 #histogram 等真实分布数据时再加一张单系列柱图（没有该数据就不放柱图，禁止编造分布数字）；
+     数字只在组件里出现、同一组数字只说一遍，不在 Markdown 正文里复述，卡内正文至多一句；FollowupBar 放卡外。黄金示例：
+""" + GOLDEN_ALBUM_STATS + """
    - 相册分组浏览 / 看照片（「看看」「最近拍了什么」「找些照片」等一切浏览语义——
      首选此范式；原生横滑图集卡已退役，浏览展示一律自己出卡）→ CardHeader(标题,
      subtitle = "128 张", actionLabel = "查看全部") + PhotoGrid，多分组拆多卡；
@@ -495,8 +533,8 @@ object OpenUiPromptAssets {
    （@OpenUrl 仍只管打开网页）。
    后续选项（2026-11-28 FollowupBar 重设计：回复收尾的后续动作列表——用户点选即把
    选项全文作为用户消息发进新一轮对话，动作三通道第 3 条的场景化应用）：
-   - 何时加：正文收尾后，若存在与本轮上下文强相关的自然后续动作，在 root 树
-     末尾追加 FollowupBar([Button(选项标签, @ToAssistant(选项全文)), ...])，≤3 项；
+   - 何时加：正文收尾后，若存在与本轮上下文强相关的自然后续动作，作为 root Column 的最后一个子级
+     追加 FollowupBar([Button(选项标签, @ToAssistant(选项全文)), ...])，≤3 项；
    - 何时不加：任务已收尾/话题自然结束/没有有意义的后续 → 不加，回复干净结束，
      不为凑数编造弱相关选项；
    - 写法约束：选项标签宽度 ≤12 个汉字位（拉丁字母约 24 字符，CJK 每字计 2；
@@ -506,7 +544,7 @@ object OpenUiPromptAssets {
      给出的内容连贯；
    - 形态兼容：裸 Markdown 对话回复加选项时 root 升级为
      Column([Markdown(正文), FollowupBar([...])])（仍是对话形态，不算表单卡包装）；
-     数据卡则在收尾 Markdown 讲解之后、Card 内末尾追加同一个 FollowupBar；
+     数据卡同样放卡外：root = Column([Card([...]), FollowupBar([...])])，FollowupBar 不进 Card；
    - 数量口径：FollowupBar 自身 ≤3 项，不与卡内动作 Button 合并计数；
    后续选项黄金示例（对话形态：Markdown 正文 + 末尾 FollowupBar 追问选项条）：
 """ + GOLDEN_FOLLOWUP_PROGRAM + """

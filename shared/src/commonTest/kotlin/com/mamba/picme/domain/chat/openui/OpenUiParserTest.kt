@@ -169,6 +169,39 @@ class OpenUiParserTest {
         assertEquals(OpenUiValue.Bool(true), evaluate("b = true | false", "b"))
     }
 
+    // ── 字符串字面量内的裸双引号（2026-11-28 真机事故） ──────────────
+
+    @Test
+    fun `unescaped inner double quotes do not truncate the literal`() {
+        // 真机实录（2026-11-28 17:56）：模型给词语加裸半角引号——严格词法在首个内引号处闭合
+        // 字面量，Markdown 实得 6 个位置实参、只渲染首段「先说结论：**现在还挑不出」，余文全丢
+        val program =
+            "root = Column([Markdown(\"先说结论：**现在还挑不出\"模糊\"或\"重复\"的照片**，没有\"截图\"\"文档\"这类标签可筛。\"), " +
+                "FollowupBar([Button(\"怎么启动扫描\", @ToAssistant(\"怎么启动相册扫描\"))])])"
+        val column = assertIs<OpenUiValue.ComponentVal>(evaluate(program, "root"))
+        val children = assertIs<OpenUiValue.Arr>(column.props["children"]).v
+        val markdown = assertIs<OpenUiValue.ComponentVal>(children[0])
+        assertEquals(
+            OpenUiValue.Str("先说结论：**现在还挑不出\"模糊\"或\"重复\"的照片**，没有\"截图\"\"文档\"这类标签可筛。"),
+            markdown.props["text"],
+        )
+        val followup = assertIs<OpenUiValue.ComponentVal>(children[1])
+        assertEquals("FollowupBar", followup.type)
+    }
+
+    @Test
+    fun `real truncated reply renders in full through the parser`() {
+        // 真机原文整条过解析器求值（夹具另含「Button 少右括号 + 尾部多闭括号」的结构缺陷）
+        val program = OpenUiBareQuoteFixtures.realDefectiveProgram
+        val column = assertIs<OpenUiValue.ComponentVal>(evaluate(program, "root"))
+        val children = assertIs<OpenUiValue.Arr>(column.props["children"]).v
+        val markdown = assertIs<OpenUiValue.ComponentVal>(children[0])
+        assertEquals(OpenUiValue.Str(OpenUiBareQuoteFixtures.realMarkdownText), markdown.props["text"])
+        val followup = assertIs<OpenUiValue.ComponentVal>(children[1])
+        val items = assertIs<OpenUiValue.Arr>(followup.props["items"]).v
+        assertEquals(3, items.size)
+    }
+
     // ── 杂项 ────────────────────────────────────────────────────────
 
     @Test

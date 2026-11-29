@@ -65407,6 +65407,1533 @@
               }
             ]
           }
+        },
+        "567:1": {
+          "name": "pattern-album-stats",
+          "tree": {
+            "issues": [
+              "Some nodes do not have the specified properties will be omitted in the result"
+            ],
+            "nodes": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "characters": "相册盘点",
+                            "fills": [
+                              "$2:149"
+                            ],
+                            "fontName": {
+                              "family": "Sarasa Gothic SC",
+                              "style": "Bold"
+                            },
+                            "fontSize": 20,
+                            "height": "hug_contents",
+                            "id": "567:4",
+                            "lineHeight": {
+                              "unit": "AUTO"
+                            },
+                            "name": "title",
+                            "textAlignHorizontal": "LEFT",
+                            "textAlignVertical": "TOP",
+                            "type": "TEXT",
+                            "width": "hug_contents",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "characters": "共 12.7 GB",
+                            "fills": [
+                              "$2:149"
+                            ],
+                            "fontName": {
+                              "family": "Sarasa Gothic SC",
+                              "style": "Regular"
+                            },
+                            "fontSize": 13,
+                            "height": "hug_contents",
+                            "id": "567:5",
+                            "lineHeight": {
+                              "unit": "AUTO"
+                            },
+                            "name": "caption",
+                            "textAlignHorizontal": "LEFT",
+                            "textAlignVertical": "TOP",
+                            "type": "TEXT",
+                            "width": "hug_contents",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "gap": 0,
+                        "height": "hug_contents",
+                        "id": "567:3",
+                        "layout": "horizontal",
+                        "name": "header",
+                        "padding": {
+                          "bottom": 0,
+                          "left": 0,
+                          "right": 0,
+                          "top": 0
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "characters": "7,888",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Bold"
+                                },
+                                "fontSize": 28,
+                                "height": "hug_contents",
+                                "id": "567:8",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "value",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "照片",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 13,
+                                "height": "hug_contents",
+                                "id": "567:9",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "label",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 4,
+                            "height": "hug_contents",
+                            "id": "567:7",
+                            "layout": "vertical",
+                            "name": "statCell",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 8,
+                              "right": 8,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [],
+                            "clipsContent": true,
+                            "fills": [
+                              "$2:153"
+                            ],
+                            "height": 40,
+                            "id": "567:10",
+                            "layout": "none",
+                            "name": "divider",
+                            "type": "FRAME",
+                            "width": 1,
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "characters": "260",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Bold"
+                                },
+                                "fontSize": 28,
+                                "height": "hug_contents",
+                                "id": "567:12",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "value",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "视频",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 13,
+                                "height": "hug_contents",
+                                "id": "567:13",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "label",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 4,
+                            "height": "hug_contents",
+                            "id": "567:11",
+                            "layout": "vertical",
+                            "name": "statCell",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 8,
+                              "right": 8,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [],
+                            "clipsContent": true,
+                            "fills": [
+                              "$2:153"
+                            ],
+                            "height": 40,
+                            "id": "567:14",
+                            "layout": "none",
+                            "name": "divider",
+                            "type": "FRAME",
+                            "width": 1,
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "characters": "564",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Bold"
+                                },
+                                "fontSize": 28,
+                                "height": "hug_contents",
+                                "id": "567:16",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "value",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "人物",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 13,
+                                "height": "hug_contents",
+                                "id": "567:17",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "label",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 4,
+                            "height": "hug_contents",
+                            "id": "567:15",
+                            "layout": "vertical",
+                            "name": "statCell",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 8,
+                              "right": 8,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "gap": 0,
+                        "height": "hug_contents",
+                        "id": "567:6",
+                        "layout": "horizontal",
+                        "name": "statStrip",
+                        "padding": {
+                          "bottom": 0,
+                          "left": 0,
+                          "right": 0,
+                          "top": 0
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "characters": "索引就绪度",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Semi Bold"
+                                },
+                                "fontSize": 13,
+                                "height": "hug_contents",
+                                "id": "567:20",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "title",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "66%",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Semi Bold"
+                                },
+                                "fontSize": 13,
+                                "height": "hug_contents",
+                                "id": "567:21",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "overall",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 0,
+                            "height": "hug_contents",
+                            "id": "567:19",
+                            "layout": "horizontal",
+                            "name": "head",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "characters": "内容标签",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Regular"
+                                    },
+                                    "fontSize": 14,
+                                    "height": "hug_contents",
+                                    "id": "567:24",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "label",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "hug_contents",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  },
+                                  {
+                                    "characters": "5,171 / 7,888",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Regular"
+                                    },
+                                    "fontSize": 13,
+                                    "height": "hug_contents",
+                                    "id": "567:25",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "value",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "hug_contents",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "gap": 0,
+                                "height": "hug_contents",
+                                "id": "567:23",
+                                "layout": "horizontal",
+                                "name": "row",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "children": [],
+                                    "clipsContent": true,
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "height": 6,
+                                    "id": "567:27",
+                                    "layout": "none",
+                                    "name": "trackBg",
+                                    "type": "FRAME",
+                                    "width": 321,
+                                    "x": 0,
+                                    "y": 0
+                                  },
+                                  {
+                                    "children": [
+                                      {
+                                        "children": [],
+                                        "clipsContent": true,
+                                        "cornerRadius": 3,
+                                        "fills": [
+                                          "$2:130"
+                                        ],
+                                        "height": "fill_container",
+                                        "id": "567:29",
+                                        "layout": "none",
+                                        "name": "bar",
+                                        "type": "FRAME",
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      },
+                                      {
+                                        "children": [],
+                                        "clipsContent": true,
+                                        "height": "fill_container",
+                                        "id": "567:30",
+                                        "layout": "none",
+                                        "name": "rest",
+                                        "type": "FRAME",
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      }
+                                    ],
+                                    "clipsContent": true,
+                                    "gap": 0,
+                                    "height": 6,
+                                    "id": "567:28",
+                                    "layout": "horizontal",
+                                    "name": "barRow",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
+                                    "type": "FRAME",
+                                    "width": 321,
+                                    "x": 0,
+                                    "y": 0
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 3,
+                                "height": 6,
+                                "id": "567:26",
+                                "layout": "none",
+                                "name": "track",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 6,
+                            "height": "hug_contents",
+                            "id": "567:22",
+                            "layout": "vertical",
+                            "name": "metric",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "characters": "人脸索引",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Regular"
+                                    },
+                                    "fontSize": 14,
+                                    "height": "hug_contents",
+                                    "id": "567:33",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "label",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "hug_contents",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  },
+                                  {
+                                    "characters": "1,137 / 7,888",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Regular"
+                                    },
+                                    "fontSize": 13,
+                                    "height": "hug_contents",
+                                    "id": "567:34",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "value",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "hug_contents",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "gap": 0,
+                                "height": "hug_contents",
+                                "id": "567:32",
+                                "layout": "horizontal",
+                                "name": "row",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "children": [],
+                                    "clipsContent": true,
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "height": 6,
+                                    "id": "567:36",
+                                    "layout": "none",
+                                    "name": "trackBg",
+                                    "type": "FRAME",
+                                    "width": 321,
+                                    "x": 0,
+                                    "y": 0
+                                  },
+                                  {
+                                    "children": [
+                                      {
+                                        "children": [],
+                                        "clipsContent": true,
+                                        "cornerRadius": 3,
+                                        "fills": [
+                                          "$2:130"
+                                        ],
+                                        "height": "fill_container",
+                                        "id": "567:38",
+                                        "layout": "none",
+                                        "name": "bar",
+                                        "type": "FRAME",
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      },
+                                      {
+                                        "children": [],
+                                        "clipsContent": true,
+                                        "height": "fill_container",
+                                        "id": "567:39",
+                                        "layout": "none",
+                                        "name": "rest",
+                                        "type": "FRAME",
+                                        "width": "fill_container",
+                                        "x": "auto",
+                                        "y": "auto"
+                                      }
+                                    ],
+                                    "clipsContent": true,
+                                    "gap": 0,
+                                    "height": 6,
+                                    "id": "567:37",
+                                    "layout": "horizontal",
+                                    "name": "barRow",
+                                    "padding": {
+                                      "bottom": 0,
+                                      "left": 0,
+                                      "right": 0,
+                                      "top": 0
+                                    },
+                                    "type": "FRAME",
+                                    "width": 321,
+                                    "x": 0,
+                                    "y": 0
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "cornerRadius": 3,
+                                "height": 6,
+                                "id": "567:35",
+                                "layout": "none",
+                                "name": "track",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 6,
+                            "height": "hug_contents",
+                            "id": "567:31",
+                            "layout": "vertical",
+                            "name": "metric",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "gap": 12,
+                        "height": "hug_contents",
+                        "id": "567:18",
+                        "layout": "vertical",
+                        "name": "readiness",
+                        "padding": {
+                          "bottom": 0,
+                          "left": 0,
+                          "right": 0,
+                          "top": 0
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [],
+                        "clipsContent": true,
+                        "fills": [
+                          "$2:153"
+                        ],
+                        "height": 1,
+                        "id": "567:40",
+                        "layout": "none",
+                        "name": "hairline",
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [],
+                            "clipsContent": true,
+                            "fills": [
+                              "$553:4"
+                            ],
+                            "height": "fill_container",
+                            "id": "567:42",
+                            "layout": "none",
+                            "name": "rail",
+                            "type": "FRAME",
+                            "width": 3,
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "characters": "还有 2,717 张没打标签",
+                                    "fills": [
+                                      "$2:149"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Semi Bold"
+                                    },
+                                    "fontSize": 14,
+                                    "height": "hug_contents",
+                                    "id": "567:45",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "title",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "fill_container",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "gap": 6,
+                                "height": "hug_contents",
+                                "id": "567:44",
+                                "layout": "horizontal",
+                                "name": "head",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "约 33%。跑一次内容标签扫描后，搜索和分类会更准。",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 14,
+                                "height": "hug_contents",
+                                "id": "567:46",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "body",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "characters": "去扫描 ›",
+                                    "fills": [
+                                      "$2:130"
+                                    ],
+                                    "fontName": {
+                                      "family": "Sarasa Gothic SC",
+                                      "style": "Semi Bold"
+                                    },
+                                    "fontSize": 13,
+                                    "height": "hug_contents",
+                                    "id": "567:48",
+                                    "lineHeight": {
+                                      "unit": "AUTO"
+                                    },
+                                    "name": "action",
+                                    "textAlignHorizontal": "LEFT",
+                                    "textAlignVertical": "TOP",
+                                    "type": "TEXT",
+                                    "width": "hug_contents",
+                                    "x": "auto",
+                                    "y": "auto"
+                                  }
+                                ],
+                                "clipsContent": true,
+                                "gap": 0,
+                                "height": "hug_contents",
+                                "id": "567:47",
+                                "layout": "horizontal",
+                                "name": "actionRow",
+                                "padding": {
+                                  "bottom": 0,
+                                  "left": 0,
+                                  "right": 0,
+                                  "top": 0
+                                },
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 4,
+                            "height": "hug_contents",
+                            "id": "567:43",
+                            "layout": "vertical",
+                            "name": "content",
+                            "padding": {
+                              "bottom": 12,
+                              "left": 12,
+                              "right": 12,
+                              "top": 12
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "cornerRadius": 12,
+                        "fills": [
+                          "$2:150"
+                        ],
+                        "gap": 0,
+                        "height": 100,
+                        "id": "567:41",
+                        "layout": "horizontal",
+                        "name": "callout",
+                        "padding": {
+                          "bottom": 0,
+                          "left": 0,
+                          "right": 0,
+                          "top": 0
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      },
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "characters": "按月新增",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 13,
+                                "height": "hug_contents",
+                                "id": "567:51",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "title",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "近 12 个月",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 12,
+                                "height": "hug_contents",
+                                "id": "567:52",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "range",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 0,
+                            "height": "hug_contents",
+                            "id": "567:50",
+                            "layout": "horizontal",
+                            "name": "head",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 22,
+                                "id": "567:54",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 30,
+                                "id": "567:55",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 18,
+                                "id": "567:56",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 26,
+                                "id": "567:57",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 40,
+                                "id": "567:58",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 34,
+                                "id": "567:59",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 46,
+                                "id": "567:60",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 58,
+                                "id": "567:61",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 52,
+                                "id": "567:62",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 38,
+                                "id": "567:63",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 44,
+                                "id": "567:64",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "cornerRadius": {
+                                  "bottomLeft": 0,
+                                  "bottomRight": 0,
+                                  "topLeft": 4,
+                                  "topRight": 4
+                                },
+                                "fills": [
+                                  "$2:130"
+                                ],
+                                "height": 62,
+                                "id": "567:65",
+                                "layout": "none",
+                                "name": "bar",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 4,
+                            "height": 62,
+                            "id": "567:53",
+                            "layout": "horizontal",
+                            "name": "bars",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          },
+                          {
+                            "children": [
+                              {
+                                "characters": "1月",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 12,
+                                "height": "hug_contents",
+                                "id": "567:67",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "label",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "height": 1,
+                                "id": "567:68",
+                                "layout": "none",
+                                "name": "fill",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "6月",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 12,
+                                "height": "hug_contents",
+                                "id": "567:69",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "label",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "children": [],
+                                "clipsContent": true,
+                                "height": 1,
+                                "id": "567:70",
+                                "layout": "none",
+                                "name": "fill",
+                                "type": "FRAME",
+                                "width": "fill_container",
+                                "x": "auto",
+                                "y": "auto"
+                              },
+                              {
+                                "characters": "12月",
+                                "fills": [
+                                  "$2:149"
+                                ],
+                                "fontName": {
+                                  "family": "Sarasa Gothic SC",
+                                  "style": "Regular"
+                                },
+                                "fontSize": 12,
+                                "height": "hug_contents",
+                                "id": "567:71",
+                                "lineHeight": {
+                                  "unit": "AUTO"
+                                },
+                                "name": "label",
+                                "textAlignHorizontal": "LEFT",
+                                "textAlignVertical": "TOP",
+                                "type": "TEXT",
+                                "width": "hug_contents",
+                                "x": "auto",
+                                "y": "auto"
+                              }
+                            ],
+                            "clipsContent": true,
+                            "gap": 0,
+                            "height": "hug_contents",
+                            "id": "567:66",
+                            "layout": "horizontal",
+                            "name": "axis",
+                            "padding": {
+                              "bottom": 0,
+                              "left": 0,
+                              "right": 0,
+                              "top": 0
+                            },
+                            "type": "FRAME",
+                            "width": "fill_container",
+                            "x": "auto",
+                            "y": "auto"
+                          }
+                        ],
+                        "clipsContent": true,
+                        "gap": 8,
+                        "height": "hug_contents",
+                        "id": "567:49",
+                        "layout": "vertical",
+                        "name": "chart",
+                        "padding": {
+                          "bottom": 0,
+                          "left": 0,
+                          "right": 0,
+                          "top": 0
+                        },
+                        "type": "FRAME",
+                        "width": "fill_container",
+                        "x": "auto",
+                        "y": "auto"
+                      }
+                    ],
+                    "clipsContent": true,
+                    "cornerRadius": 16,
+                    "fills": [
+                      "$2:156"
+                    ],
+                    "gap": 16,
+                    "height": "hug_contents",
+                    "id": "567:2",
+                    "layout": "vertical",
+                    "name": "card",
+                    "padding": {
+                      "bottom": 16,
+                      "left": 16,
+                      "right": 16,
+                      "top": 16
+                    },
+                    "type": "FRAME",
+                    "width": "fill_container",
+                    "x": "auto",
+                    "y": "auto"
+                  },
+                  {
+                    "children": [],
+                    "clipsContent": true,
+                    "height": 4,
+                    "id": "567:72",
+                    "layout": "none",
+                    "name": "gap",
+                    "type": "FRAME",
+                    "width": "fill_container",
+                    "x": "auto",
+                    "y": "auto"
+                  },
+                  {
+                    "componentProperties": {},
+                    "cornerRadius": 12,
+                    "fills": [
+                      "$2:150"
+                    ],
+                    "gap": 8,
+                    "height": "hug_contents",
+                    "id": "567:73",
+                    "layout": "horizontal",
+                    "mainComponent": {
+                      "componentPropertyDefinitions": {},
+                      "id": "564:4"
+                    },
+                    "name": "followup_row",
+                    "padding": {
+                      "bottom": 12,
+                      "left": 14,
+                      "right": 14,
+                      "top": 12
+                    },
+                    "type": "INSTANCE",
+                    "width": "fill_container",
+                    "x": "auto",
+                    "y": "auto"
+                  },
+                  {
+                    "componentProperties": {},
+                    "cornerRadius": 12,
+                    "fills": [
+                      "$2:150"
+                    ],
+                    "gap": 8,
+                    "height": "hug_contents",
+                    "id": "567:74",
+                    "layout": "horizontal",
+                    "mainComponent": {
+                      "componentPropertyDefinitions": {},
+                      "id": "564:4"
+                    },
+                    "name": "followup_row",
+                    "padding": {
+                      "bottom": 12,
+                      "left": 14,
+                      "right": 14,
+                      "top": 12
+                    },
+                    "type": "INSTANCE",
+                    "width": "fill_container",
+                    "x": "auto",
+                    "y": "auto"
+                  },
+                  {
+                    "componentProperties": {},
+                    "cornerRadius": 12,
+                    "fills": [
+                      "$2:150"
+                    ],
+                    "gap": 8,
+                    "height": "hug_contents",
+                    "id": "567:75",
+                    "layout": "horizontal",
+                    "mainComponent": {
+                      "componentPropertyDefinitions": {},
+                      "id": "564:4"
+                    },
+                    "name": "followup_row",
+                    "padding": {
+                      "bottom": 12,
+                      "left": 14,
+                      "right": 14,
+                      "top": 12
+                    },
+                    "type": "INSTANCE",
+                    "width": "fill_container",
+                    "x": "auto",
+                    "y": "auto"
+                  }
+                ],
+                "clipsContent": true,
+                "fills": [
+                  "$2:146"
+                ],
+                "gap": 8,
+                "height": "hug_contents",
+                "id": "567:1",
+                "layout": "vertical",
+                "name": "pattern-album-stats",
+                "padding": {
+                  "bottom": 20,
+                  "left": 20,
+                  "right": 20,
+                  "top": 20
+                },
+                "type": "FRAME",
+                "width": 393,
+                "x": 453,
+                "y": 0
+              }
+            ]
+          }
         }
       },
       "id": "553:1",

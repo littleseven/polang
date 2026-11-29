@@ -31,6 +31,7 @@
 | 15 | **设置页「上报问题」入口缺失** | Android `b463b23c5`（自 Chat 顶部栏迁入设置「其他」分组，`POST /v1/report-issue`）；iOS `SettingsScreen.swift` 无对应入口 | 小项；服务端端点已就绪 |
 | 16 | **顶栏标题左对齐未跟** | Android `8d0fc581a`（AppTopBar 删 centered 机制）+ `c1eaeb8d5`（回忆页统一左对齐、副标移除）；iOS `Features/Gallery/Components/AppTopBar.swift:27-28` 仍 `.frame(maxWidth: .infinity)` 默认居中（phase4 微信式） | UI 跟随小项；Ardot 设计稿已左对齐终态（2026-09-26） |
 | 17 | **ChatSmokeTest 禁用债** | `PoLangTests/ChatSmokeTest.swift.disabled`（0078c4b7b：M5 B2 onStreamEvent 三参 API 漂移，待 chat 域改写 + 真机后端）；同批删 ChatMessageTypeTests（覆盖已由 Kotlin `ChatHistoryStoreCodec` iosTest 承接） | 测试债；随下轮 chat 批次或真机终验批改写恢复 |
+| 18 | **OpenUI v14 卡内皮肤 iOS 未跟随**（spec P3） | Android v14 已落地（spec《2026-11-29-openui-card-refinement-design》§8，P1 仅改 Android 渲染皮肤）；iOS 8 项缺口逐项 file:line 登记在 `docs/08-UI-SPECS/screens/chat.yaml` §3.2 `ios_todo`（Card 容器 12pt / secondarySystemBackground、CAPTION 无卡内 13sp 次级色、Markdown 卡内 15/22、StatRow 28sp + 细分隔线、Callout / TextCallout 左导轨、Progress 6dp / onSurface×0.12、单系列柱图 primary 竖柱无柱道、分区起头 ≥16dp 升档） | UI 跟随项；契约 = `OPENUI_CARD_DESIGN_LANGUAGE.md` v14 §4 皮肤表 + Ardot `pattern-album-stats`，不读 Android 源码；ProgressRow / Callout 动作属 P2，落地后另登 |
 
 ## §2 平台不对齐（🚫 确认不做 / 平台本质差异）
 

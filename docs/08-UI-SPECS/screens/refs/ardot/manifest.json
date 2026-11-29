@@ -1,13 +1,13 @@
 {
   "endpoint": "http://127.0.0.1:50501/api/v1/mcp",
-  "exportedAt": "2026-11-28T13:41:20+08:00",
+  "exportedAt": "2026-11-29T04:00:48+08:00",
   "file": {
     "id": "715061534788814",
     "name": "polang-ui-spec",
     "permission": "readwrite",
     "url": "https://ardot.tencent.com/file/715061534788814?node_id=267%3A21"
   },
-  "note": "云端画布为编辑工作区；本目录快照由 export-ardot-snapshot.py 生成（多页聚合，2026-08-16 起），重跑覆盖。变量 SSOT=shared/src/commonMain/resources/design-tokens.json，不在本快照内。",
+  "note": "云端画布为编辑工作区；本目录快照由 export-ardot-snapshot.py 生成（多页聚合，2026-08-16 起），重跑覆盖。变量 SSOT=shared/src/commonMain/resources/design-tokens.json，不在本快照内。 2026-11-29：OpenUILayouts 页 pattern-album-stats 以单帧导出并入，其余页沿用上次快照。",
   "pages": [
     {
       "frames": [
@@ -734,6 +734,11 @@
           "id": "553:263",
           "name": "comp-chartgrid",
           "png": "comp-chartgrid.png"
+        },
+        {
+          "id": "567:1",
+          "name": "pattern-album-stats",
+          "png": "pattern-album-stats.png"
         }
       ],
       "id": "553:1",
@@ -741,5 +746,5 @@
     }
   ],
   "scale": 1,
-  "structureSha256": "5dbccf1f9a4cf4cfba92bc92bc43be45af0cc83199ff05caad3d13d258594793"
+  "structureSha256": "1c58039d8f026ff838fdc064e19b4b52d69a0fe262f0c84870a589ff412598fb"
 }

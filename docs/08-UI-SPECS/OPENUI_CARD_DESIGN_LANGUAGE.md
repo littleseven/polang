@@ -1,9 +1,9 @@
 # OpenUI 卡内设计语言（OpenUI Card Design Language）
 
-> **状态**：生效中（v10，2026-11-01；批次史见 §6 变更记录）
+> **状态**：生效中（v14，2026-11-29；批次史见 §6 变更记录）
 > **适用**：OpenUI 协议渲染的全部聊天卡片（`data_genui_program`，2026-11-08 自 `data_ui_openui` 语义化改名），Android 先行，iOS 跟随
 > **上位约束**：根 `AGENTS.md`（[PARITY]/[I18N] 红线）、`docs/08-UI-SPECS/PARITY_MASTER_PLAN.md`
-> **实现锚点**：`androidApp/.../openui/OpenUiCardTokens.kt`（token SSOT）、`OpenUiNodeRenderer.kt`（组件皮肤）、server `RenderOpenUiToolService`（LLM 构图引导）
+> **实现锚点**：`androidApp/.../openui/OpenUiCardTokens.kt`（token SSOT + 卡内上下文 `LocalOpenUiInCard`）、`OpenUiNodeRenderer.kt`（组件皮肤）、`OpenUiCalloutSurface.kt`（Callout / TextCallout 共用左导轨表面，v14）、server `OpenUiTurnNative.SYSTEM_PROMPT`（= shared `OpenUiTurnNativeContract.buildSystemPrompt()` 组装；LLM 构图引导 = `OpenUiPromptAssets.DSL_RULES`）
 
 ## 0. 定位与三条架构原则
 
@@ -11,6 +11,7 @@
 2. **~~A2UI 是对照组，样式冻结~~（对照组已退役 2026-11-05）**：OpenUI 的一切视觉演进不进 A2UI 线——A2UI 对照线已于 2026-11-05 全量退役（OpenUI 唯一化），本原则使命完成；生成物 `A2uiCardTokens` 仅余几何尺寸只读复用（命名债，更名须走 token SSOT + codegen 管线）。没有规范约束的渲染结果就是对照组本身。
 3. **规范即 PARITY 契约**：本文档是 OpenUI 卡片的视觉 SSOT。iOS 跟随实现以本文档 + token 为准，不读 Android 源码；双端截图比对以本文档的组件皮肤小节为验收清单。
 4. **组合收敛在规则层**（2026-10-31 v9）：LLM 自由组合，组合合法性由 server 确定性规则保证（无声矫正 OpenUiLayoutNormalizer + 结构门禁 OpenUiLayoutValidator；spec 已随交付清理，git 历史可查）；「不奇怪」是规则保证的下限，「最优」仍靠版式范式菜单软引导。版式范式的视觉 SSOT = Ardot OpenUILayouts 页（§4.7）。
+5. **卡内文字读得清、与整理页同源**（2026-11-29 v14）：卡底 = `surfaceContainer`（与全 app 聊天卡、Ardot 帧同档）；卡内说明文字不用 onSurfaceVariant（统一 `onSurface` × 0.62，设计目标 Dark / Light 对比度均 ≥ 4.5:1）；统计条 / 进度 / 左导轨提示块与整理首页 v3 是同一套卡内视觉语言；一卡一个视觉主体（统计条、进度、图表、题图四选一），正文只做导语或收尾、不成为视觉主体（统计卡内正文至多一句，§4.8），数字只说一遍（总量 = 明细之和）。
 
 ## 1. 色彩系统
 
@@ -18,17 +19,17 @@
 
 | 类别 | 用途 | 取值 | 规则 |
 |------|------|------|------|
-| **行为色** | 可操作控件与其选中态：Button、Tabs 选中胶囊、Slider、Switch、图表选中高亮 | `colorScheme.primary`（app 主色，不另设） | 一卡内 primary 大色块 ≤ 3 处；装饰元素禁用 |
-| **数据色** | 图表数据编码（柱/扇形/折线） | `OpenUiCardTokens.chartPalette` 6 色离散板 | 只出现在图表内；不承担交互语义（选中高亮仍用 primary） |
-| **语义色** | Callout tone（INFO/SUCCESS/WARNING/ERROR） | `StatusColor` 四色 | 只用 StatusColor 体系，不新造 |
-| **弱色** | 辅助文本、装饰 Icon、图表柱道 | `onSurfaceVariant` / `onSurface` × alpha | 装饰性元素默认弱色 |
+| **行为色** | 可操作控件与其选中态：Button、Tabs 选中胶囊、Slider、Switch、图表选中高亮；**单系列柱图柱色（v14，决定 D1）** | `colorScheme.primary`（app 主色，不另设） | 一卡内 primary 大色块 ≤ 3 处；装饰元素禁用。单系列柱图用 primary 是唯一的数据面例外：与整理首页 v3 的空间条 / 索引带 / 进度行同源（同一屏不再出现两套数据色），选中态靠未选中柱压暗区分、不与「可点」混淆；只限单系列 `buckets` 形态（§3.1） |
+| **数据色** | 图表数据编码（多系列柱/扇形/折线；单系列柱图 v14 起改 primary，见行为色行） | `OpenUiCardTokens.chartPalette` 6 色离散板（板首色蓝 `#64B5F6` = `chartSingleSeries` 保留取值，单系列柱图不再读它） | 只出现在图表内；不承担交互语义（选中高亮仍用 primary） |
+| **语义色** | Callout tone（INFO/SUCCESS/WARNING/ERROR/NEUTRAL）、TextCallout variant（映射到同一组颜色与图标） | `StatusColor` 四色；NEUTRAL / neutral → 卡内次级色（`secondaryText`，v14） | 只用 StatusColor 体系，不新造 |
+| **弱色** | 辅助文本（卡外）、装饰 Icon、多系列 / 官方形态柱图的柱道 | `onSurfaceVariant` / `onSurface` × alpha；**卡内次级文字 = `onSurface` × 0.62**（`OpenUiCardTokens.secondaryText`，v14） | 装饰性元素默认弱色；卡内说明文字不再用 onSurfaceVariant（落在 `surfaceContainer` 卡底上仅 3.49:1 读不清——v14 改 0.62，§2.1） |
 
 > 背景（2026-10-25 真机）：M3 主色绿与 M4 图表蓝橙板同卡打架。裁决：行为色跟随 app primary 不动（跨卡一致性），数据色驻留图表边界内；冲突的真正解法是**收敛行为色面积**——装饰 Icon 一律弱色，primary 只给真正的行为。
 
 ### 1.2 Surface 层级
 
-- L0 卡底：`Card`（AppShapes.card + surface 底色），唯一的最外层容器；
-- L1 区块容器：嵌套 `Card` 或 `Callout` 形成第二层（交互区/结论区的分区手法，见 §4 构图模式）；
+- L0 卡底：`Card`（16dp 圆角 + **`surfaceContainer` 容器色**——v14 起；原 M3 缺省 surfaceContainerHighest 深一档，卡内 surfaceVariant 块与卡同色、边界消失），唯一的最外层容器；
+- L1 区块容器：嵌套 `Card`，或 `Callout` / `TextCallout` 左导轨块（`surfaceVariant` 底，v14）形成第二层（交互区/结论区的分区手法，见 §4 构图模式）；
 - L2 控件底：Tabs 胶囊容器（surfaceVariant）、Switch/Slider 轨道等组件内建。
 
 渲染器不自动包区块容器——分区是构图决策（LLM 用嵌套 Card/Callout 表达），皮肤是渲染器定的。
@@ -37,22 +38,39 @@
 
 | role | 字号/字重 | 用途 |
 |------|-----------|------|
-| **DISPLAY** | 32sp Bold，tnum 等宽数字，行高 38sp | 统计大数字（stat tile 专用），一屏 ≤ 4 个 |
+| **DISPLAY** | 32sp Bold，tnum 等宽数字，行高 38sp（v14 不变） | 独立 `Text("…", "DISPLAY")` 统计大数字（stat tile 专用），一屏 ≤ 4 个；StatRow / StatItem 数字自 v14 起改用 **28sp** `statValueStyle`（见 §4.1），不再走 DISPLAY |
 | HEADLINE | 20sp Bold，行高 26sp | 卡标题，一卡 1 个 |
 | SUBHEAD | 15sp SemiBold，行高 21sp | 区块标题（Section 起头，前距升 lg） |
 | BODY | 14sp，行高 20sp | 正文 |
-| CAPTION | 12sp，行高 16sp，默认弱色 | 辅助说明/脚注/统计标签 |
+| CAPTION | 卡外 12sp，行高 16sp，默认弱色；**卡内 13sp，行高 17sp，次级色 `onSurface` × 0.62**（v14，§2.1；声明了 colorRole 则字阶颜色都不变） | 辅助说明/脚注/统计标签；柱图轴标签仍 12sp（卡内次级色） |
 
 DISPLAY 与其他 role 的差异不仅是字号：tnum 让多栏 stat tile 的数字纵向对齐。
+
+卡内正文与数字（v14）：Markdown 正文卡内 15sp / 行高 22（卡外 16 / 24，与对话气泡同字号）；StatRow 数字 28sp / 行高 34（`statValueStyle`，Bold + tnum，超宽自动缩到 20sp 仍单行）。
+
+### 2.1 卡内上下文（2026-11-29 v14：`LocalOpenUiInCard`）
+
+渲染器靠一个 CompositionLocal 标记知道自己「是否画在卡面上」，据此切换卡内字阶与次级色；LLM 对此无感知，协议零变更。
+
+- **语义**：`LocalOpenUiInCard`（`OpenUiCardTokens.kt`）= 「画在卡表面上」，缺省 `false`。读到 `true` 时切换两件事——① 未声明 colorRole 的 CAPTION：字阶 12/16 → 13/17（纯函数 `captionTextStyle(base, inCard)` 合成，组合期取 `inCardCaptionTextStyle`）且颜色 onSurfaceVariant → `secondaryText`（柱图标题 / 轴标签同理，轴标签字号仍 12sp 只换色）；② Markdown 正文字阶 16/24 → 15/22（`markdownTypography(inCard)`）。
+- **谁提供**：一律经 `OpenUiInCardScope { … }`（provide `true`）。① `OpenUiNodeRenderer` 的 Card 分支——Card 自身在外、只包子级；② 解包根 Card 直渲 children 的宿主：任务卡 `EngineerTaskOpenUiCard` 的内联信息区与全屏查看器（卡壳是宿主原生 Surface、不经过 Card 分支，必须自己包作用域，否则整张卡吃不到卡内字阶 / 次级色）。新增「直渲 Card children」的宿主同样必须包。
+- **显式 `colorRole` 一律胜出**：卡内 CAPTION 规则只命中「role = CAPTION 且未声明 colorRole」（`isSecondaryCaption`）；声明了 colorRole（含 SURFACE 这一弱色角色）→ 字阶与颜色都按原映射不改。卡外一切不变。
+- **Modal 弹窗内容不算卡内**：弹窗是独立窗口表面，即便 Modal 嵌在 Card 里，其内容也显式 provide `false`，不继承卡内字阶 / 次级色。
+- **唯一执行点**：卡内 CAPTION 说明文字的渲染入口只有 `OpenUiSecondaryCaptionText(text, modifier, colorRole, maxLines, overflow)` 一处——Text 组件 CAPTION 路径、CardHeader / InlineHeader 副题、`Label`、小号 `TextContent`、StatRow 标签、单系列柱图标题、卡不可用兜底文案全部经它。新组件的卡内说明文字一律复用，不要再手写「字阶 + 颜色」二选一。
 
 ## 3. 图表皮肤规范
 
 ### 3.1 BarChart
 
-- 单系列柱色 = 数据板首色（蓝 `#64B5F6`）；选中柱 = primary；
-- 柱端圆角：topStart/topEnd 4dp（`barCornerRadius`）；
-- 柱道（track）：每柱背后满高圆角柱道，`onSurface` × 0.06（`barTrackAlpha`）——给稀疏数据以结构感；
-- 标签抽稀沿用 `barChartLabelInterval`（自 A2UI 时代实现沿用，A2UI 线 2026-11-05 退役后归 OpenUI 渲染层自维护）。
+单系列（`buckets` 形态）自 v14（2026-11-29）起按下列皮肤；多系列 / 官方形态（`labels` + `series`）、Pie、Line 不在变更面（色板、柱道、120dp 行高原样）。
+
+- 单系列柱色 = **`primary`**（v14 决定 D1：与整理首页 v3 同源，同一屏不出现两套数据色；原数据板首色蓝 `#64B5F6` 退役，`chartSingleSeries` 取值保留但单系列柱图不再读它）；
+- 选中态：无选中态全部实色；有选中态只压暗未选中柱（`barUnselectedAlpha` 0.45）、选中柱 primary——不再整图压暗；`selected` 非空却命中不了任何桶（state 残留 / 预选写错）→ 视同无选中、全部实色（`hasBarChartSelection`）；
+- 柱端圆角：topStart/topEnd 4dp（`barCornerRadius`），柱底直角；
+- 柱道（track）：**去除**——原每柱背后满高 `onSurface` × 0.06 柱道退役，`barTrackAlpha` 仅多系列 / 官方形态沿用；
+- 绘图区高 72dp（`barPlotHeight`，原 100dp），行高 = 轴标签带 20dp + 72dp = 92dp（原 120dp）；
+- 标题与轴标签：卡内走次级色（标题 = 卡内 CAPTION 规则 13/17；轴标签字号仍 12sp、颜色 `secondaryText`），卡外维持 onSurfaceVariant；
+- 标签抽稀沿用 `barChartLabelInterval`（自 A2UI 时代实现沿用，A2UI 线 2026-11-05 退役后归 OpenUI 渲染层自维护）：抽稀标签与普通标签同字阶同色，定宽 68dp、首尾按越界量向图表内收（`barChartLabelEdgeInset`）、中间居中；轴标签一律单行不折行（长标签折行会撑破「20dp + 72dp」定高行）。
 
 ### 3.2 PieChart
 
@@ -76,8 +94,9 @@ StatRow([{value: "7,120", label: "照片总数"},
          {value: "12",    label: "覆盖月份"}])
 ```
 
-- **2026-10-31 起首选 StatRow 组件**（经典统计行固化：等分 + DISPLAY 数字 + CAPTION 弱色标签居中，一行调用）；
-  手写拼装形态 `Row([Column([Text("7,120","DISPLAY"), Text("照片总数","CAPTION")], align="center"), ...])` 仍合法但降级为备用；
+- **2026-10-31 起首选 StatRow 组件**（经典统计行固化：等分 + 28sp Bold tnum 数字 + 13sp 次级色标签居中，格间 1dp × 36dp `outlineVariant` 细分隔线——v14 单元皮肤，见 §5；一行调用）；
+  手写拼装形态 `Row([Column([Text("7,120","DISPLAY"), Text("照片总数","CAPTION")], align="center"), ...])` 仍合法但降级为备用（该形态的数字仍是 DISPLAY 32sp，v14 不动）；
+- **数字只说一遍（v14）**：总量 = 明细之和；同一组数字不在 Markdown 正文 / Callout 里复述——语义判断，不设硬规则，靠 §4.8 范式引导；
 - 一行 2~4 个 tile 最佳；**反模式**：`Text("7894 张照片")` 纯文本统计行（数字不突出、无可比性）；
 - 装饰 Icon 不进 stat tile；需要图标引导时单列 Icon 组件且**省略 colorRole**（自动弱色）。
 
@@ -146,11 +165,12 @@ List([ListItem("海边日落", photo = photos[0].id, subtitle = "2026-07-18 · �
 
 ### 4.7 版式范式（2026-10-31 v9，Ardot OpenUILayouts 页 = 视觉 SSOT）
 
-八帧（`docs/08-UI-SPECS/screens/refs/ardot/pattern-*.png` / `comp-*.png`，Dark 正稿 + Light 模式验证 8/8 过）：
+九帧（`docs/08-UI-SPECS/screens/refs/ardot/pattern-*.png` / `comp-*.png`；前八帧 2026-10-31 Dark 正稿 + Light 模式验证 8/8 过，`pattern-album-stats` 为 2026-11-29 v14 增补帧）：
 
 | 帧 | 内容 | 引用 |
 |----|------|------|
 | pattern-stats-report | 统计报告签名骨架：Banner 题图 → StatRow → ChartGrid（柱+环）→ Callout | pattern-stats-report.png |
+| pattern-album-stats | 相册统计卡签名骨架（v14，§4.8）：标题行（HEADLINE + 右侧 CAPTION）→ StatRow 28sp + 分隔线 → SUBHEAD 小节 + 标签行 + Progress → 左导轨 Callout → 单系列柱图；追问条在卡外 | pattern-album-stats.png |
 | pattern-album-groups | 相册分组：CardHeader+actionLabel → PhotoGrid 3 列 → 人物分组 → AvatarRow | pattern-album-groups.png |
 | pattern-compare | 前后对比：HEADLINE → CompareRow 统一双图帧 → CAPTION 说明 | pattern-compare.png |
 | pattern-timeline | 时间轴：HEADLINE → Timeline（轴线+节点+缩略图行） | pattern-timeline.png |
@@ -161,18 +181,56 @@ List([ListItem("海边日落", photo = photos[0].id, subtitle = "2026-07-18 · �
 
 **对帧校准（2026-10-31，代码 → 帧 13 项）**：Card 壳 16dp 圆角（画布 chat 卡惯例）、Banner 题字 HEADLINE 20 Bold + 蒙层 62%起 0.55、StatCell 数字/标签 2dp 间隙、CardHeader actionLabel CAPTION、AvatarRow 头像距 md=12、图表标题 CAPTION 弱色（Bar/Pie/共享 helper 三处）、BarChart 轴标签 CAPTION 弱色、Callout 12dp 圆角 + IconSize.sm 图标；帧 → 代码 3 项（柱道 track / 环图中心总值补帧、图例行距对齐 token）。
 
+### 4.8 相册统计卡范式（2026-11-29 v14）
+
+「统计我的相册 / 相册盘点 / 相册概况 / 空间去哪了 / 索引就绪度」类问题的首选版式。prompt 版式范式菜单条目「相册统计/概览」内嵌黄金示例 shared `OpenUiPromptAssets.GOLDEN_ALBUM_STATS`（P1 版，只用现有组件；结构如下，原文以常量为准）：
+
+```
+root = Column([Card([
+  Row([Text("相册盘点", "HEADLINE"), Text("共 12.7 GB", "CAPTION")], weights = [1, 0], align = "baseline"),
+  StatRow([{value: "7,888", label: "照片"}, {value: "260", label: "视频"}, {value: "564", label: "人物"}]),
+  Text("索引就绪度", "SUBHEAD"),
+  Row([Text("内容标签", "BODY"), Text("5,171 / 7,888", "CAPTION")], weights = [1, 0]), Progress(66),
+  Row([Text("人脸索引", "BODY"), Text("1,137 / 7,888", "CAPTION")], weights = [1, 0]), Progress(14),
+  Callout("还有 2,717 张没打标签——跑一次内容标签扫描后，搜索和分类会更准。", "索引未完成", "WARNING"),
+  BarChart("按月新增", buckets = [{label: "1月", count: 120}, …])
+]), FollowupBar([Button("去扫描", @ToAssistant("开始内容标签扫描")), …])])
+```
+
+- **视觉 SSOT** = Ardot OpenUILayouts 页 `pattern-album-stats`（节点 `567:1`，快照 `pattern-album-stats.png`，§4.7）。注意该帧是含 P2 能力的完整形态——Callout 带动作「去扫描 ›」（P2 `Callout` 动作行）、进度行是 P2 `ProgressRow` 的目标形态；v14（P1）端侧把这两处渲染为 `Callout`（无动作行）与「`Row` 标签行 + `Progress`」两件拼装，其余逐项一致（§4.10）。
+- 规则：标题行 = HEADLINE + 右侧 CAPTION（总量、时间范围等一句话背景），不用 Markdown 标题；数字只在 StatRow / Progress 行 / Callout 里出现、同一组只说一遍（总量 = 明细之和），卡内正文至多一句导语或一句收尾；比例类事实（已打标 x/y、已索引、存储占比）用「标签行 + `Progress(n)`」表达，不写成句子；需要用户下一步动作时用卡内主 `Button`（一卡 Button ≤3 的 lint 不变），追问放卡外 `FollowupBar`（§4.9）；有 `#histogram` 等真实分布数据时卡尾放一张单系列柱图，没有该数据就不放（禁编造分布）。
+- 卡内分区标题用 `Text("…", "SUBHEAD")`，**不用 CardHeader**：渲染器只把「SUBHEAD 字阶的 Text / 图表 / Table」当作分区起头自动升 ≥16dp 间距（§5 spacing 行），CardHeader 吃不到这档间距，它只留给带尾部动作位的分组标题（「查看全部 >」）。
+- 真机验收入口：调试画廊「v14 皮肤样例」组五条样例——`v14 统计条` / `v14 Callout 三态`（INFO / WARNING / NEUTRAL + TextCallout 同源）/ `v14 Progress` / `v14 柱图`（8 桶 + 14 桶抽稀）/ `v14 相册统计卡`（直接引用 `GOLDEN_ALBUM_STATS`，不另抄一份）。
+
+### 4.9 FollowupBar 位置（v14：一律卡外）
+
+追问选项条是「回复收尾」的件，不是卡内件：**一律放 Card 外**，`root = Column([Card([...]), FollowupBar([...])])`（对话形态则是 `Column([Markdown(正文), FollowupBar([...])])`）。行皮肤不变（§5 FollowupBar 行）。
+
+- **为什么**：卡底改 `surfaceContainer` 后，卡内 `surfaceVariant` 的追问条与卡同色、边界消失；多个文字按钮并排贴卡底边也挤——追问在卡外既是视觉决定也是语义决定（追问属于对话，不属于这张卡）。
+- **prompt**：DSL_RULES 后续选项段明文「数据卡同样放卡外：root = Column([Card([...]), FollowupBar([...])])，FollowupBar 不进 Card」（原「Card 内末尾追加」口径已删）；`OpenUiTurnNativeContract.DATA_CARD_GUIDE` 同教——叙事类卡首子级放一段 Markdown 导语，统计/概览类卡首子级直接用标题行或 StatRow、导语可省。
+- **无声矫正 N7**：模型仍把 `FollowupBar` 写成 Card 直接子级时，落库前由 `OpenUiLayoutNormalizer` N7 机械上提到该 Card 之后（有唯一正确解；机制与两个保守口径见 `shared/AGENTS.md` §2）。存量卡无需迁移——渲染不变，只是新卡不再被教成卡内追问。
+
+### 4.10 v14 范围外 / P2 预告（未实现）
+
+以下两项属语言面扩容（P2，届时 `LANG_VERSION` 2 → 3），**v14 未实现、协议未变**（组件集仍 104 项、`LANG_VERSION` 仍为 2），本文档不把它们当作现行皮肤：
+
+- `ProgressRow(label*, value*, percent*)`——「标签 + 数值 + 进度条」一行一件（索引就绪度、存储占比、任务进度）。v14 用 `Row([Text, Text], weights = [1, 0]) + Progress(n)` 两件拼装替代；
+- `Callout` 动作属性 `actionLabel` / `action`——标题行下方右对齐一行 13sp SemiBold primary 文字按钮。v14 渲染面 `OpenUiCalloutSurface` 已预留参数位，但调用点恒传 null（`actionLabel` 与 `onAction` 同时在场才渲染，不出死按钮）。
+
+不在 v14 变更面的还有：相册照片类卡（PhotoGrid / Banner / CompareRow / Timeline）的构图、多系列柱图 / Pie / Line、表单族与图片类组件皮肤。iOS 卡内皮肤跟随为 P3（按本文档 §2 / §3.1 / §5 逐项对齐）。
+
 ## 5. 组件皮肤速查（渲染器现状对齐表）
 
 | 组件 | 皮肤要点 |
 |------|----------|
-| Card | 16dp 圆角（2026-10-31 v9 对帧校准：画布 chat 卡惯例，AppShapes.card=8 无此档）+ Spacing.lg 内边距；嵌套 = L1 surface |
-| spacing（Row/Column/Card/Grid/List）/ Stack.gap / Spacer.size | 统一官方七档刻度（2026-11-01 v10 间距词汇统一）：none\|xs\|s\|m\|l\|xl\|2xl → 0/4/8/12/16/24/32dp（8pt 网格，映射 SSOT = `OpenUiCardTokens.spacingDpOf`）；缺省 m(12)；legacy 别名 COMPACT→xs / STANDARD→m / COMFORTABLE→l 保持存量卡视觉不变（A2UI 时代词汇，仅存为存量卡兼容，新程序不教学）；节奏规则 = server DSL_RULES 7.6（默认不写 / 一卡 ≤2 档 / 分区间隔 > 组内间隔 / Card 自带 16dp 内边距边缘不贴 Spacer） |
+| Card | 16dp 圆角（2026-10-31 v9 对帧校准：画布 chat 卡惯例，AppShapes.card=8 无此档）+ Spacing.lg 内边距；**容器色 `surfaceContainer`**（2026-11-29 v14：原 M3 缺省 surfaceContainerHighest 深一档）；子级在卡内上下文 `LocalOpenUiInCard` 下渲染（§2.1）；嵌套 = L1 surface |
+| spacing（Row/Column/Card/Grid/List）/ Stack.gap / Spacer.size | 统一官方七档刻度（2026-11-01 v10 间距词汇统一）：none\|xs\|s\|m\|l\|xl\|2xl → 0/4/8/12/16/24/32dp（8pt 网格，映射 SSOT = `OpenUiCardTokens.spacingDpOf`）；缺省 m(12)；legacy 别名 COMPACT→xs / STANDARD→m / COMFORTABLE→l 保持存量卡视觉不变（A2UI 时代词汇，仅存为存量卡兼容，新程序不教学）；节奏规则 = server DSL_RULES 7.6（默认不写 / 一卡 ≤2 档 / 分区间隔 > 组内间隔 / Card 自带 16dp 内边距边缘不贴 Spacer）；渲染器对分区起头（SUBHEAD 字阶的 `Text` / 图表 / `Table`，`isSectionStart`）自动升 ≥16dp（`sectionGap`）——CardHeader 不在此列，卡内分区标题用 `Text("…", "SUBHEAD")`（v14 prompt 同教，§4.8） |
 | Row/Column/Card align | 交叉轴五值 start\|center\|end\|stretch\|baseline（官方 align-items 语义，缺省 stretch = 子项铺满交叉轴：Row 子栏撑满行高、Column/Card 内容撑满整宽；baseline = 首行基线对齐，列向兜底 start）；stat tile 数字栏写 `align="center"`、高矮栏顶线对齐写 `align="start"` |
 | Row weights | 按比例分栏（2026-10-30，CSS flex-grow 语义）：数字数组与组件子项一一对应（Divider/Spacer 不占槽位），缺省/个数不符回退全 1 等宽，负值/NaN 回退 1f（值域防御）；**0 = hug**（2026-11-02 v12，CSS flex-grow:0 子项按内容自尺寸）——「固定图标 + 弹性标题 + 贴边 chip」= `weights=[0,1,0]`；左图右文 = `weights=[1,2]` 配 `align="center"` |
 | Grid | 通用 N 列网格（2026-10-30）：columns 1..4 缺省 2，children 按序填满各行、cell 等宽 `weight(1f)`，末行缺格补空位保持列对齐；四宫格 = `columns=2`；spacing/align 同 Row 词汇 |
 | Box | 通用叠放容器（2026-10-30）：children 按数组序从底到顶叠放；align 九值 contentAlignment（缺省 topStart = Compose 官方缺省）；图上叠文字/角标 = `Box([Image, Tag], align="bottomStart")` |
 | Spacer | 通用留白件（2026-10-30）：size∈xs\|s\|m\|l\|xl\|2xl → 统一间距刻度（见上方 spacing 行，缺省 m）；Row 内占宽、Column/Card 内占高；不参与 Row 分栏（与 Divider 同口径） |
-| Text | §2 字阶；DISPLAY 32B tnum；CAPTION 默认弱色；`maxLines`（2026-11-02 v12）行数上限超行省略号截断，缺省不限 |
+| Text | §2 字阶；DISPLAY 32B tnum；CAPTION 默认弱色——**卡内 13/17 + 次级色**（v14，§2.1；显式 colorRole 一律胜出）；`maxLines`（2026-11-02 v12）行数上限超行省略号截断，缺省不限 |
 | Button | M3 Button（primary 行为色，primary 占满整行宽度；stretch 容器内各 variant 均整宽 = 官方主流形态） |
 | BarChart | §3.1 |
 | PieChart | §3.2 |
@@ -180,31 +238,32 @@ List([ListItem("海边日落", photo = photos[0].id, subtitle = "2026-07-18 · �
 | Image | 12dp 圆角；占位同形 surfaceVariant；横滑 List 内固定条目宽 200dp；aspect 缺省按图片真实比例（§4.5：相册元数据 / 网络图 intrinsic 同径，宽 sanity 界 [0.3, 3.0]，界外极长图轻微裁切），显式传 = 强制造型（clamp [0.5, 2.5]）；点击看大图（宿主动作 OpenPhoto → chat 内预览浮层单页，2026-10-30 由 PhotoEditor 编辑页改为预览页） |
 | Icon | 无 colorRole → onSurfaceVariant 弱色；PRIMARY 仅强调性图标；`container="tonal"`（2026-11-02 v12）= 28dp r7 surfaceContainerHigh 容器块 + 15dp 图标（头部图标位形态） |
 | Divider | 0.5dp，onSurface × 0.08 |
-| Progress | 通用进度条（2026-11-02 v12）：4dp 圆角轨道 surfaceVariant + primary 填充；value∈0..100 渲染期截断 |
+| Progress | 通用进度条（2026-11-02 v12）：**6dp 轨道（圆角 3dp）`onSurface` × 0.12 + primary 填充**（2026-11-29 v14，原 4dp/2dp surfaceVariant——Light 下 surfaceVariant 与卡底几乎同色看不见）；value∈0..100 渲染期截断 |
 | Tabs | 胶囊分段控件（surfaceVariant 容器 + primary 选中胶囊），>4 横滑 |
 | CheckBox/ChoicePicker/Slider/Switch | M3 控件 + token 色；整行 toggleable 大热区 |
 | Table | 等宽列，超宽横滑；表头 Bold |
-| Callout | StatusColor 色块 + tone 图标 |
-| Markdown | AgentMarkdown（mikepenz 唯一入口） |
+| Callout | 左导轨提示块（2026-11-29 v14，`OpenUiCalloutSurface`，与 TextCallout 同源）：`surfaceVariant` 底 + 圆角 12 裁切 + 左缘 3dp 语义色竖条通高；标题行 18dp 语义色图标 + 14sp SemiBold onSurface（间距 6dp），其下 4dp 接正文 14sp `onSurface` × 0.8 通栏（不再缩进在图标右侧）；无标题 = 图标与正文同行顶对齐（间距 8dp）；tone INFO/SUCCESS/WARNING/ERROR → StatusColor，NEUTRAL → `secondaryText`；无标题且正文空白 → 整件不渲染；动作行（actionLabel/action）为 P2 未实现（§4.10） |
+| Markdown | AgentMarkdown（mikepenz 唯一入口）；**卡内正文 15sp / 行高 22，卡外 16 / 24**（v14，`markdownTypography(inCard)`） |
 | Accordion | 标题行 + 箭头，展开态渲染期本地态 |
 | **M5 新增（2026-10-25 全量补全，89 项注册）** | |
 | Stack / Separator / MarkDownRenderer | 官方别名：direction=row→Row/缺省→Column（gap 七档→Spacing、wrap→Flow*；align 五值官方语义缺省 stretch、justify 六值主轴分布，wrap=true 时 stretch/baseline 退化容器基线）；Separator→Divider 同皮肤；MarkDownRenderer→Markdown 同渲染 |
-| CardHeader / InlineHeader | SUBHEAD 标题 + CAPTION 弱色副题（prop 名 subtitle/description 各一） |
-| TextContent / Label / BoldText | size→字阶映射（small→CAPTION … large-heavy→HEADLINE）；Label=CAPTION 弱色；BoldText=Bold + subtext 弱 |
-| TextCallout | variant 小写→tone 色（danger→error、neutral→弱色），Callout 同款色块 |
+| CardHeader / InlineHeader | SUBHEAD 标题 + CAPTION 副题（prop 名 subtitle/description 各一；副题卡内同走 13/17 次级色规则，v14）；v14 起卡内分区标题首选 `Text("分区标题", "SUBHEAD")`——CardHeader 只留给带尾部动作位的分组标题（它不是渲染器的分区起头，吃不到自动升档的 ≥16dp，§4.8） |
+| TextContent / Label / BoldText | size→字阶映射（small→CAPTION … large-heavy→HEADLINE）；Label=CAPTION 弱色，Label 与小号 TextContent 卡内同走 13/17 次级色规则（v14，`OpenUiSecondaryCaptionText`）；BoldText=Bold + subtext 弱 |
+| TextCallout | variant 小写→tone 色（danger→error、neutral/缺省→`secondaryText`），title 必填 / description 可选；v14 起与 Callout 共用左导轨表面（原独立色块 8dp 圆角 + 22dp 图标已删） |
 | CodeBlock | 等宽字体 + surfaceVariant 圆角块 + 横滑，language 弱色标注 |
 | ImageBlock / ImageGallery | https src（[PRIVACY] 正则硬校验）；Gallery 横滑定宽 200dp，仅展示无大图页 |
 | Tag / TagBlock | 胶囊（tonal 0.12 + variant→tone 色），TagBlock FlowRow 平铺；`tone`（2026-11-02 v12）实心状态 chip 档——primary/error/neutral 实心底+对应前景（r6 + 10sp SemiBold），带 tone 覆盖 variant 外观，状态徽标专用 |
 | IconText / ImageText / ImageTextLarge | 徽章/缩略图 + 标题副题列；Large=通栏 16:9 图 + 粗标题。ImageText/ImageTextLarge 图双源（2026-10-30）：`photo` 相册投影 id（photos[i].id，人脸聚焦 + 点击 OpenPhoto 大图，Image 同径）优先，`src` https 公网图兜底；未解析/非法 → 同形占位 |
 | EntityList / ListBlock / Steps | 双列 key/value 行；序号圆点/缩略图列表（action 走宿主动作）；纵向步骤条（序号圆点 + 连接线） |
 | Carousel / Buttons / IconButton | 横滑定宽条目；按钮组 Row/Column 平铺；M3 IconButton + surfaceVariant 圆底 |
-| Modal | open BINDABLE_BOOLEAN 真值弹 Dialog；关闭 → @Set($open, false) |
+| FollowupBar | 追问选项条（2026-11-28 重设计，组件库 103→104）：竖排全宽列表行（条间距 8dp），每行 `surfaceVariant` 底 r12 + 14/12 内边距，左标签 BODY 14sp 单行省略号 + 右 16dp chevron 弱色（渲染层内置，LLM 不写）；≤3 项，每项仅 `@ToAssistant`，action 缺省端侧合成 `@ToAssistant(label)`；**一律放 Card 外**（2026-11-29 v14，§4.9） |
+| Modal | open BINDABLE_BOOLEAN 真值弹 Dialog；关闭 → @Set($open, false)；弹窗是独立窗口表面，内容显式脱离卡内上下文（§2.1，v14） |
 | Form / FormControl / Input / TextArea / Select / DatePicker / CheckBoxGroup / RadioGroup / SwitchGroup / Chips / OptionCards / EditableTable | 表单族：name 键控 → 交互即 @Set($name, 值) 直写 state（$ 前缀），他处经 $name 绑定读；Form 仅视觉分组；OutlinedTextField/FilterChip/OutlinedCard 等 M3 件 + token 色 |
 | AreaChart / HorizontalBarChart / RadarChart / RadialChart / SingleStackedBarChart / ScatterChart | §3 图表皮肤同族：chartPalette 离散色 + CAPTION 弱标签 + 图例；Area=线下填充 0.2、Radar=蛛网多边形、Radial=同心环弧、Scatter=散点 z→半径 |
 | SnippetCardBlock / OverviewCardBlock / ContextCardBlock / CompositeCardBlock / VisualCardBlock | Block 壳：items≥1，layout grid=FlowRow 双列 / carousel=横滑 200dp；Visual=大图底 + 渐变蒙层白字，题图双源（2026-10-31）：bgPhoto 相册投影 id 优先 / bgImageSrc https |
 | MetricIndicatorInline / MetricIndicatorWithStrikethrough | DISPLAY 大数字 + trend ↑success/↓error；删除线旧值 |
 | **经典组合版式批次（2026-10-31，95 项注册）** | |
-| StatRow / StatItem | 经典统计行（§4.1 固化件）：items [{value*, label?}] 等分 weight，DISPLAY 数字 + CAPTION 弱色标签居中；StatItem 独立 = 单项统计格 |
+| StatRow / StatItem | 经典统计行（§4.1 固化件）：items [{value*, label?}] 等分 weight（2~4 项）；**v14 单元皮肤**：数字 28sp Bold tnum（`statValueStyle`，`TextAutoSize.StepBased` 20–28 步长 2 仍单行）+ 13sp 次级色标签居中（数字/标签 2dp 间隙），格间 1dp × 36dp `outlineVariant` 细分隔线随 Row 垂直居中，每格左右 8dp 内边距，整体上下各 2dp；StatItem 独立 = 同一单元、不画分隔线 |
 | Banner | 通栏题图横幅（§4.2 固化件）：photo 相册投影优先 / src https，底部渐变蒙层（上 62% 全透明→下缘 Black 0.55，v9 对帧校准）+ 左下白字标题（HEADLINE 20 Bold，v9 对帧校准）副题；帧 = 显式 aspect > 图片真实比例 > 16:9 缺省（§4.5）；无图 = surfaceVariant 纯色底 + 主题色文字；photo 图点击 OpenPhoto 大图 |
 | ListItem | 经典列表行（§4.2.1，实渲染化）：前件 photo 48dp 图 > image https 图 > icon 36dp 圆形徽章三选一 + 标题 BODY（≤2 行）/副题 CAPTION 弱 + trailing 弱色小字 / actionLabel 胶囊；action 整行可点 |
 | 元素形状 18 件（*Item/Series/Slice/Point/ScatterSeries） | 仅作父组件数组元素的对象形状，独立出现渲染空占位（ListItem 2026-10-31 起升格出组） |
@@ -237,3 +296,4 @@ List([ListItem("海边日落", photo = photos[0].id, subtitle = "2026-07-18 · �
 
 - v12（2026-11-02，spec《2026-11-02-engineer-taskcard-openui》）：任务卡 OpenUI 化批次——工程师任务卡信息区升级为 OpenUI 程序描述 + 原生渲染（端侧确定性合成 `EngineerTaskProgram` → `OpenUiSession` 全管线 → 宿主解包根 Card 渲染，WebView/测高缓存路径退役为 `USE_OPENUI_TASKCARD_RENDER` 回滚闸；iOS 双轨仍走 H2 HTML 模板）。词汇四扩一修（100→102 注册项之外的能力扩）：+**Progress** 通用进度条（4dp 轨道）；**Tag +tone** 实心状态 chip 档（primary/error/neutral 实心底，与 variant 正交）；**Icon +container**（tonal 28dp r7 容器块）；**Text +maxLines**（超行省略号截断）；**Row weights 0=hug**（CSS flex-grow:0，值域防御保留负值/NaN→1f）。server ALLOWED_COMPONENTS + DSL_RULES 签名同步（随在途 0.9.15）。首用方 = 任务卡端侧合成（非 turn-native 产物，openui 运行时的第二个消费者）。
 - v13（2026-11-27，无 spec，feat/chat-scan-photos-view-all）：「查看全部」全量浏览根治——根因 = 浏览卡「查看全部」动作写 @ToAssistant 绕回模型，而模型侧没有任何全量展示手段（投影 cap 60 + PhotoGrid ≤12 + 无分页组件），只能再出一张 12 张卡形成死循环（用户实证：几百张人像只能看 12 张无法翻页）。修法 = @Navigate 目的地闭集七值→八值 +`scan_photos`（param = scan 句柄 id）：ChatScreen 就地拦截，句柄全量命中集（Room 存完整搜索结果，60 cap 只在投影层）端侧解析 uri 开 chat 内全屏翻页预览（与 OPEN_PHOTO 集合语义同径，300 张可翻完），不跳页不消耗对话回合；句柄失效/为空 → 五语 toast 降级（`chat_scan_photos_unavailable`）。同步面：GOLDEN_PHOTO_PROGRAM 黄金示例与 photo-browse 技能「查看全部」改 `@Navigate("scan_photos", "<handleId>")`、DSL_RULES 目的地闭集段与 @ToAssistant 反例、androidApp `OpenUiActionChannels`(+Test) / `ScanPhotosViewAll` 支撑件（parseScanPhotoIds JVM 可测）/ MainPagerHost 兜底臂；端侧 labeledActionsOrDefault 缺省兜底保留（无 handleId 场景仍发消息）。iOS 未接线（@Navigate 自定义动作按未知降级记日志），PARITY 跟随项。
+- v14（2026-11-29，spec《2026-11-29-openui-card-refinement-design》）：卡精致化——模型组合出的统计/概览卡从「文字报告」变成有视觉主体、数字可对账、文字读得清的精致卡，并与整理首页 v3 同源（卡底 `surfaceContainer`、次级文字 `onSurface` × 0.62、统计条 28sp + 细分隔线、左导轨提示块、主色进度/柱）。P1 皮肤期（Android + prompt + 一条矫正规则，零协议变更：组件集仍 104 项、`LANG_VERSION` 仍为 2）：①**卡内上下文** `LocalOpenUiInCard` / `OpenUiInCardScope`（§2.1）——Card 分支与任务卡宿主 `EngineerTaskOpenUiCard` 提供，Modal 弹窗内容显式脱离；卡内 CAPTION 12/16 → 13/17 + 次级色（显式 colorRole 胜出；唯一渲染入口 `OpenUiSecondaryCaptionText`——Text / CardHeader·InlineHeader 副题 / Label / 小号 TextContent / StatRow 标签 / 柱图标题 / 兜底文案全部经它）、卡内 Markdown 16/24 → 15/22（卡外不变）；②Card 容器色 M3 缺省 surfaceContainerHighest → `surfaceContainer`（卡内 surfaceVariant 块与卡同色、边界消失的根因）；③StatRow / StatItem：数字 32sp DISPLAY → 28sp Bold tnum（`statValueStyle`，TextAutoSize 20–28 步长 2）+ 格间 1dp × 36dp `outlineVariant` 细分隔线 + 每格左右 8dp；④Callout / TextCallout 合并为共用左导轨表面 `OpenUiCalloutSurface`（§5 Callout 行）；⑤Progress 轨道 4dp surfaceVariant → 6dp `onSurface` × 0.12；⑥单系列柱图：柱色蓝 → primary（决定 D1）、去柱道、绘图区 72dp、`selected` 失配不再整图压暗、抽稀轴标签同字阶同色并收进图表边界（§3.1）；⑦**FollowupBar 一律卡外**（§4.9）：prompt 后续选项段删「Card 内末尾」口径改教「数据卡同样放卡外」，新增矫正规则 N7（Card 直接子级 FollowupBar 落库前机械上提，`shared/AGENTS.md` §2）；⑧**相册统计卡范式**（§4.8）：版式范式菜单新增「相册统计/概览」+ 黄金示例 `GOLDEN_ALBUM_STATS`，`DATA_CARD_GUIDE` 把 Markdown 导语限定给叙事类卡，页内分区标题改教 `Text("…", "SUBHEAD")`（CardHeader 只留给带尾部动作位的分组标题）；⑨Ardot 正典帧 `pattern-album-stats`（§4.7，原提案帧 `proposal-openui-stats-refined` 正典化、被取代的提案帧已删）；调试画廊「v14 皮肤样例」组五条。§0 原则 5、§1.1 行为色/数据色/语义色/弱色四行、§1.2 卡底层级、§2 字阶表、§5 速查表同步。**范围外**（§4.10）：`ProgressRow`、Callout `actionLabel`/`action` 为 P2（届时 `LANG_VERSION` 2 → 3）；相册照片类卡构图、多系列/Pie/Line、表单族与图片类皮肤不动；iOS 卡内皮肤跟随为 P3。
