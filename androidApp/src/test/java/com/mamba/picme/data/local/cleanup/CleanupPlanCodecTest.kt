@@ -64,6 +64,46 @@ class CleanupPlanCodecTest {
         assertTrue(plan.selectedUris == setOf("a"))
     }
 
+    @Test
+    fun `must keep member survives a round trip`() {
+        val plan = CleanupPlan(
+            id = "p1",
+            createdAt = 1L,
+            groups = listOf(
+                CleanupPlanGroup(
+                    category = CleanupSuggestionKind.EXACT_DUP,
+                    sourceApp = null,
+                    members = listOf(
+                        CleanupPlanMember("content://x/K", 30L, 5L, keeper = true),
+                        CleanupPlanMember("content://x/M", 10L, 5L, keeper = false, mustKeep = true),
+                        CleanupPlanMember("content://x/a", 10L, 5L, keeper = false),
+                    ),
+                    preselectedUris = setOf("content://x/a"),
+                ),
+            ),
+            selectedUris = setOf("content://x/a"),
+        )
+        assertTrue(plan.groups.single().members[1].mustKeep)
+        assertTrue(CleanupPlanCodec.encodePayload(plan).contains("\"mustKeep\":true"))
+        assertEquals(plan, CleanupPlanCodec.decode(CleanupPlanCodec.toEntity(plan, updatedAt = 1L)))
+    }
+
+    @Test
+    fun `member rows written by earlier builds decode with must keep false`() {
+        // 旧版本行没有 mustKeep 键：必须按 false 解出，而不是让整条方案解码失败
+        val legacyPayload = """
+            {"id":"legacy","createdAt":1,"protectedCount":0,"selectedUris":["content://x/1"],
+             "groups":[{"category":"APP_NOISE","sourceApp":"WECHAT","preselectedUris":["content://x/1"],
+                        "members":[{"uri":"content://x/1","sizeBytes":700,"captureDate":5,"keeper":false}]}]}
+        """.trimIndent()
+        val entity = CleanupPlanEntity(
+            id = "legacy", createdAt = 1L, updatedAt = 1L, status = "DRAFT",
+            payloadJson = legacyPayload, executedJson = "[]", completedAt = null,
+        )
+        val decoded = CleanupPlanCodec.decode(entity)
+        assertEquals(false, decoded?.groups?.single()?.members?.single()?.mustKeep)
+    }
+
     private fun exactDup(uri: String, sizeBytes: Long): OrganizeItem = OrganizeItem(
         uri = uri, isVideo = false, captureDate = 1L, sizeBytes = sizeBytes, relativePath = null, ocrText = null,
         pixelArea = null, labels = null, hasFace = false, aestheticScore = null, faceQualityScore = null,

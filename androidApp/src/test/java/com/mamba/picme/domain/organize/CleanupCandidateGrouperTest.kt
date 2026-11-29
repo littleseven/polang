@@ -83,7 +83,8 @@ class CleanupCandidateGrouperTest {
 
     @Test
     fun `keep suppressed and user kept uris are never preselected anywhere`() {
-        val protections = CleanupProtections(keepSuppressedUris = setOf("b", "wx-kept"), userKeptUris = setOf("c"))
+        // a(10) 抑制保留、b(30) keeper、c(20) 用户手动保留：预选为空，a / c 都标记为必须保留
+        val protections = CleanupProtections(keepSuppressedUris = setOf("a", "wx-kept"), userKeptUris = setOf("c"))
         val groups = CleanupCandidateGrouper.group(
             listOf(
                 item("a", size = 10, exact = "m1"),
@@ -96,11 +97,30 @@ class CleanupCandidateGrouperTest {
             protections,
         )
         val exact = groups.first { group -> group.kind == CleanupSuggestionKind.EXACT_DUP }
-        assertEquals(setOf("a"), exact.preselectedUris)
+        assertTrue(exact.preselectedUris.isEmpty())
+        assertEquals(setOf("a", "c"), exact.mustKeepUris)
         // App 转存组：受保护成员整张剔除（不进成员），未受保护的 wx 照常预选
         val noise = groups.first { group -> group.kind == CleanupSuggestionKind.APP_NOISE }
         assertEquals(setOf("wx"), noise.preselectedUris)
         assertEquals(listOf("wx"), noise.members.map { member -> member.uri })
+        assertTrue(noise.mustKeepUris.isEmpty())
+    }
+
+    @Test
+    fun `duplicate group reports must keep members`() {
+        val groups = CleanupCandidateGrouper.group(
+            listOf(
+                item("a", size = 10, exact = "m1"),
+                item("b", size = 30, exact = "m1"),
+                item("c", size = 20, exact = "m1"),
+            ),
+            now,
+            CleanupProtections(userKeptUris = setOf("c")),
+        )
+        val group = groups.single()
+        assertEquals("b", group.keeperUri)
+        assertEquals(setOf("a"), group.preselectedUris)
+        assertEquals(setOf("c"), group.mustKeepUris)
     }
 
     @Test
@@ -121,6 +141,42 @@ class CleanupCandidateGrouperTest {
         assertEquals(listOf("plain"), noise.members.map { member -> member.uri })
         val exact = groups.first { group -> group.kind == CleanupSuggestionKind.EXACT_DUP }
         assertEquals(2, exact.members.size)
+        // 人物保护只作用于 App 转存 / 过期截图：重复组是客观冗余，受保护成员照常预选
+        assertEquals(setOf("dup-named"), exact.preselectedUris)
+    }
+
+    @Test
+    fun `favorite and scarce-person stale screenshots are excluded`() {
+        val staleAt = now - 400L * DAY_MILLIS
+        val groups = CleanupCandidateGrouper.group(
+            listOf(
+                item("shot-fav", path = "Pictures/Screenshots/fav.png", isFavorite = true, captureDate = staleAt),
+                item("shot-scarce", path = "Pictures/Screenshots/scarce.png", personPhotoCount = 2, captureDate = staleAt),
+                item("shot-plain", path = "Pictures/Screenshots/plain.png", captureDate = staleAt),
+            ),
+            now,
+        )
+        val stale = groups.single()
+        assertEquals(CleanupSuggestionKind.STALE_SCREENSHOT, stale.kind)
+        assertEquals(setOf("shot-plain"), stale.preselectedUris)
+        // 受保护成员整张剔除，不进成员
+        assertEquals(listOf("shot-plain"), stale.members.map { member -> member.uri })
+    }
+
+    @Test
+    fun `old photo with a face cluster is excluded from app noise`() {
+        val sixYearsAgo = now - 6L * 365 * DAY_MILLIS
+        val groups = CleanupCandidateGrouper.group(
+            listOf(
+                item("old-clustered", size = 7, path = "Pictures/WeChat/old.jpg", personPhotoCount = 50, captureDate = sixYearsAgo),
+                item("old-unclustered", size = 7, path = "Pictures/WeChat/older.jpg", captureDate = sixYearsAgo),
+            ),
+            now,
+        )
+        val noise = groups.single()
+        assertEquals(CleanupSuggestionKind.APP_NOISE, noise.kind)
+        assertEquals(listOf("old-unclustered"), noise.members.map { member -> member.uri })
+        assertEquals(setOf("old-unclustered"), noise.preselectedUris)
     }
 
     @Test

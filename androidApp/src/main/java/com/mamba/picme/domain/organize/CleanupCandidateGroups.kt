@@ -28,6 +28,11 @@ data class CleanupCandidateGroup(
     val keeperUri: String?,
     /** 默认勾选的删除候选；keeper、用户明确保留的成员永不入选。 */
     val preselectedUris: Set<String>,
+    /**
+     * 用户明确保留（`CleanupProtections.mustKeep`）的非 keeper 成员：重复类目里它们仍留在组内供展示，
+     * 但既不预选也不允许被重新勾选（删除红线）。非重复类目的受保护成员整张剔除，此集合恒空。
+     */
+    val mustKeepUris: Set<String> = emptySet(),
 ) {
     /** 是否建议删除：大文件照片只列出。 */
     val suggested: Boolean get() = kind != CleanupSuggestionKind.LARGE_PHOTO
@@ -85,7 +90,7 @@ object CleanupCandidateGrouper {
         .values
         .map { group -> duplicateGroup(kind, group, consumed, protections) }
 
-    /** 重复组：keeper = 字节最大者（并列取 uri 序稳定值）；用户明确保留的成员不进默认勾选。 */
+    /** 重复组：keeper = 字节最大者（并列取 uri 序稳定值）；用户明确保留的成员不进默认勾选，且标记为必须保留。 */
     private fun duplicateGroup(
         kind: CleanupSuggestionKind,
         items: List<OrganizeItem>,
@@ -94,8 +99,9 @@ object CleanupCandidateGrouper {
     ): CleanupCandidateGroup {
         consumed += items.map { item -> item.uri }
         val keeper = items.maxWith(SIZE_THEN_URI)
+        val mustKeep = mustKeepUrisOf(items, keeper.uri, protections)
         val preselected = items
-            .filter { item -> item.uri != keeper.uri && !protections.mustKeep(item) }
+            .filter { item -> item.uri != keeper.uri && item.uri !in mustKeep }
             .mapTo(mutableSetOf()) { item -> item.uri }
         return CleanupCandidateGroup(
             kind = kind,
@@ -103,6 +109,7 @@ object CleanupCandidateGrouper {
             members = items.map(CleanupMember::of),
             keeperUri = keeper.uri,
             preselectedUris = preselected,
+            mustKeepUris = mustKeep,
         )
     }
 
@@ -126,12 +133,13 @@ object CleanupCandidateGrouper {
         return clusters.entries.map { (clusterKey, cluster) ->
             consumed += cluster.map { item -> item.uri }
             val keeper = if (clusterKey in clustersWithExactMember) null else cluster.maxWith(SIZE_THEN_URI)
+            val mustKeep = mustKeepUrisOf(cluster, keeper?.uri, protections)
             val listedOnly = cluster.all { item -> item.dedupContentType() in LISTED_ONLY_CONTENT_TYPES }
             val preselected = if (listedOnly) {
                 emptySet()
             } else {
                 cluster
-                    .filter { item -> item.uri != keeper?.uri && !protections.mustKeep(item) }
+                    .filter { item -> item.uri != keeper?.uri && item.uri !in mustKeep }
                     .mapTo(mutableSetOf()) { item -> item.uri }
             }
             CleanupCandidateGroup(
@@ -140,9 +148,19 @@ object CleanupCandidateGrouper {
                 members = cluster.map(CleanupMember::of),
                 keeperUri = keeper?.uri,
                 preselectedUris = preselected,
+                mustKeepUris = mustKeep,
             )
         }
     }
+
+    /** 用户明确保留、又不是 keeper 的成员（keeper 本就永不勾选，不重复标记）。 */
+    private fun mustKeepUrisOf(
+        items: List<OrganizeItem>,
+        keeperUri: String?,
+        protections: CleanupProtections,
+    ): Set<String> = items
+        .filter { item -> item.uri != keeperUri && protections.mustKeep(item) }
+        .mapTo(mutableSetOf()) { item -> item.uri }
 
     /** 过期截图：≥365 天、剔除保护档、剔除受保护成员；跳过已被重复行取走的项。 */
     private fun staleScreenshotGroup(
@@ -164,24 +182,26 @@ object CleanupCandidateGrouper {
         consumed = consumed,
     )
 
-    /** App 转存：低价值 IM 来源的照片，按来源分组，剔除受保护成员。 */
+    /** App 转存：低价值 IM 来源的照片，剔除受保护成员，按来源一次分桶后依枚举声明序出组（不逐来源重扫）。 */
     private fun appNoiseGroups(
         photos: List<OrganizeItem>,
         now: Long,
         protections: CleanupProtections,
         consumed: MutableSet<String>,
     ): List<CleanupCandidateGroup> {
-        val candidates = photos.filter { item ->
-            item.uri !in consumed &&
-                appSourceOf(item.relativePath).defaultTier == SourceTier.LOW_VALUE &&
-                !protections.isProtected(item, CleanupSuggestionKind.APP_NOISE, now)
-        }
+        val bySource = photos
+            .filter { item ->
+                item.uri !in consumed &&
+                    appSourceOf(item.relativePath).defaultTier == SourceTier.LOW_VALUE &&
+                    !protections.isProtected(item, CleanupSuggestionKind.APP_NOISE, now)
+            }
+            .groupBy { item -> appSourceOf(item.relativePath) }
         return AppSource.entries
             .filter { source -> source.defaultTier == SourceTier.LOW_VALUE }
             .mapNotNull { source ->
                 plainGroup(
                     kind = CleanupSuggestionKind.APP_NOISE,
-                    members = candidates.filter { item -> appSourceOf(item.relativePath) == source },
+                    members = bySource[source].orEmpty(),
                     source = source,
                     consumed = consumed,
                 )

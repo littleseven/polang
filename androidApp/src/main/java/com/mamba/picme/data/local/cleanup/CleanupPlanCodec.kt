@@ -75,6 +75,7 @@ object CleanupPlanCodec {
         .put("sizeBytes", member.sizeBytes)
         .put("captureDate", member.captureDate)
         .put("keeper", member.keeper)
+        .put("mustKeep", member.mustKeep)
 
     private fun decodeGroup(json: JSONObject): CleanupPlanGroup {
         val membersJson = json.getJSONArray("members")
@@ -85,6 +86,8 @@ object CleanupPlanCodec {
                 sizeBytes = member.getLong("sizeBytes"),
                 captureDate = member.getLong("captureDate"),
                 keeper = member.getBoolean("keeper"),
+                // mustKeep 键是后加的：早期构建写出的行没有它，按 false 解，别让整条方案解码失败
+                mustKeep = member.optBoolean("mustKeep", false),
             )
         }
         return CleanupPlanGroup(

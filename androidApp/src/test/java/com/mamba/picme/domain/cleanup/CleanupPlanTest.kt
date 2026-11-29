@@ -1,5 +1,6 @@
 package com.mamba.picme.domain.cleanup
 
+import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupProtections
 import com.mamba.picme.domain.organize.OrganizeItem
 import org.junit.Assert.assertEquals
@@ -80,6 +81,52 @@ class CleanupPlanTest {
         assertEquals(setOf("wx"), plan.selectedUris)
     }
 
+    @Test
+    fun `protected count includes intrinsic rule exclusions`() {
+        // 基线 = 完全无保护：收藏与稀缺人物两条只看 item 自带信号，也必须计入「已自动排除」
+        val items = listOf(
+            item("fav", size = 7, path = "Pictures/WeChat/f.jpg", isFavorite = true),
+            item("scarce", size = 7, path = "Pictures/WeChat/s.jpg", personPhotoCount = 2),
+            item("plain", size = 7, path = "Pictures/WeChat/p.jpg"),
+        )
+        val plan = CleanupPlanBuilder.build(items, now, CleanupProtections.NONE, "p", now)
+        assertEquals(setOf("plain"), plan.selectedUris)
+        assertEquals(2, plan.protectedCount)
+    }
+
+    @Test
+    fun `mustKeep member of a duplicate group is not selectable via member toggle or group select`() {
+        // 用户明确保留过的重复组成员：不预选，也不允许被重新勾选（删除红线）
+        val plan = CleanupPlanBuilder.build(
+            items = listOf(item("K", size = 30, exact = "m1"), item("M", size = 10, exact = "m1")),
+            now = now,
+            protections = CleanupProtections(keepSuppressedUris = setOf("M")),
+            id = "p1",
+            createdAt = now,
+        )
+        val group = plan.groups.single()
+        val kept = group.members.first { member -> member.uri == "M" }
+        assertFalse(kept.keeper)
+        assertTrue(kept.mustKeep)
+        assertTrue(plan.selectedUris.isEmpty())
+        assertFalse("M" in group.selectableUris)
+        assertEquals(plan, CleanupPlanOps.toggleMember(plan, "M"))
+        assertTrue(CleanupPlanOps.setGroupSelected(plan, group, selected = true).selectedUris.isEmpty())
+    }
+
+    @Test
+    fun `set group selected ignores a group that does not belong to the plan`() {
+        val plan = planWithDup()
+        val foreign = CleanupPlanGroup(
+            category = CleanupCategory.APP_NOISE,
+            sourceApp = AppSource.WECHAT,
+            members = listOf(CleanupPlanMember("stranger", 1L, 1L, keeper = false)),
+            preselectedUris = setOf("stranger"),
+        )
+        assertEquals(plan, CleanupPlanOps.setGroupSelected(plan, foreign, selected = true))
+        assertEquals(plan, CleanupPlanOps.setGroupSelected(plan, foreign, selected = false))
+    }
+
     private fun planWithDup(): CleanupPlan = CleanupPlanBuilder.build(
         items = listOf(item("a", size = 10, exact = "m1"), item("b", size = 30, exact = "m1")),
         now = now,
@@ -94,6 +141,8 @@ class CleanupPlanTest {
         exact: String? = null,
         path: String = "DCIM/Camera",
         pixelArea: Long? = null,
+        isFavorite: Boolean = false,
+        personPhotoCount: Int? = null,
     ): OrganizeItem = OrganizeItem(
         uri = name,
         isVideo = false,
@@ -106,6 +155,8 @@ class CleanupPlanTest {
         hasFace = false,
         aestheticScore = null,
         faceQualityScore = null,
+        isFavorite = isFavorite,
+        personPhotoCount = personPhotoCount,
         exactDupGroupSize = if (exact != null) EXACT_GROUP_SIZE else 0,
         exactDupGroupKey = exact,
     )

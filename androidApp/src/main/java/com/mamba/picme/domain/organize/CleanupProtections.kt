@@ -11,6 +11,11 @@ data class CleanupProtections(
     val protectedPersonUris: Set<String> = emptySet(),
     /** 用户在去重结果里手动改过保留项（`DedupGroup.userOverride`）的 uri——永不默认勾选。 */
     val userKeptUris: Set<String> = emptySet(),
+    /**
+     * 是否启用只看 [OrganizeItem] 自带信号的三条类目规则（收藏 / 稀缺人物 / 有人脸的老照片）。
+     * 默认开；方案构建器算「完全无保护」基线时关掉，好让方案页的 protectedCount 把这几条排除也算进去。
+     */
+    val intrinsicRules: Boolean = true,
 ) {
     /** 用户意图明确的保留：任何类目都不默认勾选。 */
     fun mustKeep(item: OrganizeItem): Boolean =
@@ -19,7 +24,8 @@ data class CleanupProtections(
     /**
      * 类目相关的价值保护，只作用于 App 转存与过期截图两行（重复是客观冗余；大文件只列出）：
      * 收藏 ∨ 已命名/「我」人物聚类 ∨ 稀缺人物 ∨（有人脸聚类 ∧ 5 年以上老照片）。
-     * 收藏、稀缺人物、老照片三条只看 [OrganizeItem] 自带信号，无注入数据也成立。
+     * 收藏、稀缺人物、老照片三条只看 [OrganizeItem] 自带信号，无注入数据也成立——
+     * 仅在 [intrinsicRules] 为 true 时参与判定。
      */
     fun isProtected(item: OrganizeItem, kind: CleanupSuggestionKind, now: Long): Boolean {
         if (kind != CleanupSuggestionKind.APP_NOISE &&
@@ -27,7 +33,9 @@ data class CleanupProtections(
         ) {
             return false
         }
-        if (mustKeep(item) || item.isFavorite || item.uri in protectedPersonUris) return true
+        if (mustKeep(item) || item.uri in protectedPersonUris) return true
+        if (!intrinsicRules) return false
+        if (item.isFavorite) return true
         val clustered = item.personPhotoCount != null
         val scarcePerson = item.personPhotoCount != null &&
             item.personPhotoCount in 1..OrganizeThresholds.PERSON_SCARCE_MAX
