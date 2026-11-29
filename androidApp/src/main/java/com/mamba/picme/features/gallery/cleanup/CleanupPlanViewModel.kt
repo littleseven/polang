@@ -68,6 +68,11 @@ class CleanupPlanViewModel(
     fun toggleGroup(group: CleanupPlanGroup, selected: Boolean) =
         saveSelection { plan -> CleanupPlanOps.setGroupSelected(plan, group, selected) }
 
+    /** 节级勾选：节内每个分组整体选中 / 取消，一次变换、一次落库（keeper 与用户保留项照旧不可选）。 */
+    internal fun toggleBucket(bucket: CleanupPlanBucket, selected: Boolean) = saveSelection { plan ->
+        bucket.groups.fold(plan) { acc, group -> CleanupPlanOps.setGroupSelected(acc, group, selected) }
+    }
+
     /**
      * 批准排在已排队的勾选写入之后（[selectionMutex] 公平 / FIFO）：用户取消勾选后立刻点「批准清理」，
      * 协调器必须读到取消之后的勾选集——否则批准先落上，那笔迟到的勾选写入会因「行已不是草稿」被丢弃，

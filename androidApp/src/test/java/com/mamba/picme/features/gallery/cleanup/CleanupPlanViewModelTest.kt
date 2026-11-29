@@ -3,9 +3,12 @@ package com.mamba.picme.features.gallery.cleanup
 import com.mamba.picme.data.local.RoomUserTaskStore
 import com.mamba.picme.data.local.dao.UserTaskDao
 import com.mamba.picme.data.local.entity.UserTaskEntity
+import com.mamba.picme.domain.cleanup.CleanupCategory
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
 import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
+import com.mamba.picme.domain.cleanup.CleanupPlanGroup
+import com.mamba.picme.domain.cleanup.CleanupPlanMember
 import com.mamba.picme.domain.cleanup.CleanupPlanRepository
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
 import com.mamba.picme.domain.cleanup.CleanupProtectionSource
@@ -188,6 +191,35 @@ class CleanupPlanViewModelTest {
         settle()
         assertEquals(setOf("a", "b"), h.repository.plans.getValue(PLAN_ID).selectedUris)
     }
+
+    @Test
+    fun `toggleBucket 一次落库取消或勾选节内全部分组，keeper 不进勾选集`() = runTest {
+        // 同一节（完全重复）下两个重复簇：k1 / k2 是各自保留的那一张
+        val groups = listOf("k1" to "a", "k2" to "b").map { (keeper, dup) ->
+            CleanupPlanGroup(
+                category = CleanupCategory.EXACT_DUP,
+                sourceApp = null,
+                members = listOf(member(keeper, keeper = true), member(dup)),
+                preselectedUris = emptySet(),
+            )
+        }
+        val plan = draft(id = PLAN_ID).copy(groups = groups, selectedUris = setOf("a", "b"))
+        val h = harness(repository = InMemoryCleanupPlanRepository(plan))
+        val bucket = CleanupPlanBucketUi.bucketsOf(h.vm.plan.value!!).single()
+        assertEquals(2, bucket.groups.size)
+
+        h.vm.toggleBucket(bucket, selected = false)
+        settle()
+        assertTrue(h.repository.plans.getValue(PLAN_ID).selectedUris.isEmpty())
+
+        h.vm.toggleBucket(bucket, selected = true)
+        settle()
+        assertEquals(setOf("a", "b"), h.repository.plans.getValue(PLAN_ID).selectedUris)
+        assertEquals(setOf("a", "b"), h.vm.plan.value?.selectedUris)
+    }
+
+    private fun member(uri: String, keeper: Boolean = false) =
+        CleanupPlanMember(uri = uri, sizeBytes = 1L, captureDate = 0L, keeper = keeper)
 
     @Test
     fun `方案流为空时改勾选不崩也不落库`() = runTest {

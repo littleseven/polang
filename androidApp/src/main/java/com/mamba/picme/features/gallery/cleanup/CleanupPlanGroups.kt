@@ -38,8 +38,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mamba.picme.R
+import com.mamba.picme.domain.cleanup.CleanupCategory
+import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanMember
+import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.features.gallery.dedup.OrganizeCoverImage
 import com.mamba.picme.features.gallery.dedup.OrganizeHubCard
 import com.mamba.picme.features.gallery.dedup.cleanupCategoryLabelRes
@@ -75,7 +78,8 @@ private val HEADER_ROW_GAP = 8.dp
 private val EXPAND_PADDING_V = 4.dp
 
 /**
- * 分组列表的纯逻辑（缩略图折叠 / 三态勾选），可单测；keeper 与 mustKeep 成员永不可勾选（删除红线）。
+ * 单个分组（重复簇 / 单组类目）的纯逻辑：缩略图折叠 / 三态勾选，可单测；
+ * keeper 与 mustKeep 成员永不可勾选（删除红线）。
  */
 internal object CleanupPlanGroupUi {
 
@@ -120,79 +124,226 @@ internal object CleanupPlanGroupUi {
     fun isLocked(member: CleanupPlanMember): Boolean = member.keeper || member.mustKeep
 }
 
-/** 类目标题（复用整理首页清理建议行的类目文案）。App 转存组带来源名。 */
+/**
+ * 页面上的一节：同类目 × 同来源的全部分组。重复照片一个重复簇一组，大相册光一类就有上百组——
+ * 平铺成上百张同名卡既长又没法整类排除，所以按节归拢：节头三态勾选管整节，节内再逐簇看。
+ */
+internal data class CleanupPlanBucket(val groups: List<CleanupPlanGroup>) {
+    val category: CleanupCategory get() = groups.first().category
+    val sourceApp: AppSource? get() = groups.first().sourceApp
+}
+
+/** 分节列表的纯逻辑：分节、节级三态、分组行的分页展开、张数与字节汇总。 */
+internal object CleanupPlanBucketUi {
+
+    /** 多组节首屏最多渲染几个分组；「展开全部」每次多显示几个（上限控制单张卡的高度）。 */
+    const val INITIAL_CLUSTERS = 6
+    const val CLUSTER_STEP = 20
+
+    /** 按方案里的出现顺序分节（同类目同来源的组归到一起，保持构建器的排序）。 */
+    fun bucketsOf(plan: CleanupPlan): List<CleanupPlanBucket> = plan.groups
+        .groupBy { group -> group.category to group.sourceApp }
+        .values
+        .map { groups -> CleanupPlanBucket(groups) }
+
+    fun selectableUris(bucket: CleanupPlanBucket): Set<String> =
+        bucket.groups.flatMapTo(mutableSetOf()) { group -> group.selectableUris }
+
+    /** 节级三态看节内全部可勾选成员：keeper / mustKeep 不计入分母。 */
+    fun checkState(bucket: CleanupPlanBucket, selected: Set<String>): ToggleableState {
+        val selectable = selectableUris(bucket)
+        if (selectable.isEmpty()) return ToggleableState.Off
+        val picked = selectable.count { uri -> uri in selected }
+        return when (picked) {
+            0 -> ToggleableState.Off
+            selectable.size -> ToggleableState.On
+            else -> ToggleableState.Indeterminate
+        }
+    }
+
+    fun memberCount(bucket: CleanupPlanBucket): Int = bucket.groups.sumOf { group -> group.members.size }
+
+    fun selectedBytes(bucket: CleanupPlanBucket, selected: Set<String>): Long =
+        bucket.groups.sumOf { group -> CleanupPlanGroupUi.selectedBytes(group, selected) }
+
+    /** 节内全部可勾选成员的字节和（副文「可释放 X」）。 */
+    fun reclaimableBytes(bucket: CleanupPlanBucket): Long =
+        bucket.groups.sumOf { group -> CleanupPlanGroupUi.reclaimableBytes(group) }
+
+    fun visibleClusters(bucket: CleanupPlanBucket, expandedBy: Int): Int =
+        (INITIAL_CLUSTERS + expandedBy).coerceAtMost(bucket.groups.size)
+
+    fun hasMoreClusters(bucket: CleanupPlanBucket, expandedBy: Int): Boolean =
+        visibleClusters(bucket, expandedBy) < bucket.groups.size
+
+    /** 下一档展开后的增量；到底后不再增长。 */
+    fun nextExpandedBy(bucket: CleanupPlanBucket, expandedBy: Int): Int {
+        val next = expandedBy + CLUSTER_STEP
+        return if (INITIAL_CLUSTERS + next >= bucket.groups.size) bucket.groups.size - INITIAL_CLUSTERS else next
+    }
+}
+
+/** 节标题（复用整理首页清理建议行的类目文案）。App 转存节带来源名。 */
 @Composable
-internal fun cleanupGroupTitle(group: CleanupPlanGroup): String {
-    val label = stringResource(cleanupCategoryLabelRes(group.category))
-    val source = group.sourceApp ?: return label
+internal fun cleanupBucketTitle(bucket: CleanupPlanBucket): String {
+    val label = stringResource(cleanupCategoryLabelRes(bucket.category))
+    val source = bucket.sourceApp ?: return label
     return "$label · ${stringResource(appSourceLabelRes(source))}"
 }
 
-/** 一个分组卡：分组头（三态勾选 + 标题 + 副文 + 已勾选字节）+ 缩略图流；非草稿态只读。 */
+/**
+ * 一个节（同类目 × 同来源）。只有一组时 = 节头 + 缩略图流；多组（重复照片每个重复簇一组）= 节头 + 分组行
+ * （首屏 6 行，「展开全部」每次多 20 行）；非草稿态只读。节头的三态勾选作用于节内全部可勾选成员。
+ */
 @Composable
-internal fun CleanupPlanGroupSection(
-    group: CleanupPlanGroup,
+internal fun CleanupPlanBucketSection(
+    bucket: CleanupPlanBucket,
     selected: Set<String>,
     editable: Boolean,
     onToggleMember: (String) -> Unit,
     onToggleGroup: (CleanupPlanGroup, Boolean) -> Unit,
+    onToggleBucket: (CleanupPlanBucket, Boolean) -> Unit,
 ) {
-    var expandedBy by remember(group) { mutableIntStateOf(0) }
+    var expandedBy by remember(bucket) { mutableIntStateOf(0) }
     OrganizeHubCard {
         Column(
             modifier = Modifier.padding(OrganizeHubTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(HEADER_ROW_GAP),
         ) {
-            CleanupPlanGroupHeader(
-                group = group,
-                selected = selected,
-                editable = editable,
-                onToggleGroup = onToggleGroup,
-            )
-            if (!group.suggested) {
-                Text(
-                    text = stringResource(R.string.cleanup_plan_listed_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = organizeSecondaryText(),
+            CleanupPlanBucketHeader(bucket = bucket, selected = selected, editable = editable, onToggleBucket = onToggleBucket)
+            val single = bucket.groups.singleOrNull()
+            if (single != null) {
+                CleanupPlanMemberFlow(
+                    group = single,
+                    selected = selected,
+                    editable = editable,
+                    expandedBy = expandedBy,
+                    onToggleMember = onToggleMember,
+                    onExpand = { expandedBy = CleanupPlanGroupUi.nextExpandedBy(single, expandedBy) },
                 )
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(THUMB_GAP),
-                verticalArrangement = Arrangement.spacedBy(THUMB_GAP),
-            ) {
-                val visible = CleanupPlanGroupUi.visibleCount(group, expandedBy)
-                group.members.take(visible).forEach { member ->
-                    CleanupPlanMemberThumb(
-                        member = member,
-                        selected = member.uri in selected,
+            } else {
+                val visible = CleanupPlanBucketUi.visibleClusters(bucket, expandedBy)
+                bucket.groups.take(visible).forEach { group ->
+                    CleanupPlanClusterRow(
+                        group = group,
+                        selected = selected,
                         editable = editable,
-                        onToggle = { onToggleMember(member.uri) },
+                        onToggleGroup = onToggleGroup,
+                        onToggleMember = onToggleMember,
                     )
                 }
-            }
-            if (CleanupPlanGroupUi.hasMore(group, expandedBy)) {
-                Text(
-                    text = stringResource(R.string.cleanup_plan_expand, group.members.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(THUMB_CORNER))
-                        .clickable { expandedBy = CleanupPlanGroupUi.nextExpandedBy(group, expandedBy) }
-                        .padding(vertical = EXPAND_PADDING_V),
-                )
+                if (CleanupPlanBucketUi.hasMoreClusters(bucket, expandedBy)) {
+                    ExpandAction(text = stringResource(R.string.cleanup_plan_expand_groups, bucket.groups.size)) {
+                        expandedBy = CleanupPlanBucketUi.nextExpandedBy(bucket, expandedBy)
+                    }
+                }
             }
         }
     }
 }
 
-/** 分组头：三态勾选框 + 标题 / 副文 + 右侧已勾选字节（未勾选时次级色）。 */
+/** 节头：三态勾选框（整节）+ 标题 / 副文 + 右侧已勾选字节（未勾选时次级色）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CleanupPlanGroupHeader(
+private fun CleanupPlanBucketHeader(
+    bucket: CleanupPlanBucket,
+    selected: Set<String>,
+    editable: Boolean,
+    onToggleBucket: (CleanupPlanBucket, Boolean) -> Unit,
+) {
+    val state = CleanupPlanBucketUi.checkState(bucket, selected)
+    val single = bucket.groups.singleOrNull()
+    val subtitle = if (single != null) {
+        stringResource(
+            R.string.cleanup_plan_group_sub,
+            single.members.size,
+            formatBytes(CleanupPlanGroupUi.reclaimableBytes(single)),
+        )
+    } else {
+        stringResource(
+            R.string.cleanup_plan_bucket_sub,
+            bucket.groups.size,
+            CleanupPlanBucketUi.memberCount(bucket),
+            formatBytes(CleanupPlanBucketUi.reclaimableBytes(bucket)),
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HEADER_ROW_GAP),
+    ) {
+        TriStateCheckbox(
+            state = state,
+            // 点半选 / 全选都按「全不选」处理，点未选按「全选」处理（可勾选成员，不含 keeper）
+            onClick = { if (editable) onToggleBucket(bucket, state != ToggleableState.On) },
+            enabled = editable && CleanupPlanBucketUi.selectableUris(bucket).isNotEmpty(),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = cleanupBucketTitle(bucket),
+                style = organizeItemTitleStyle(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = organizeSecondaryText(),
+            )
+        }
+        Text(
+            text = formatBytes(CleanupPlanBucketUi.selectedBytes(bucket, selected)),
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = if (state == ToggleableState.Off) organizeSecondaryText() else MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/** 单组节的成员缩略图流：首屏 24 张，「展开全部 N 张」每次多 60 张；只列出不建议删除的组加一行说明。 */
+@Composable
+private fun CleanupPlanMemberFlow(
+    group: CleanupPlanGroup,
+    selected: Set<String>,
+    editable: Boolean,
+    expandedBy: Int,
+    onToggleMember: (String) -> Unit,
+    onExpand: () -> Unit,
+) {
+    if (!group.suggested) {
+        Text(
+            text = stringResource(R.string.cleanup_plan_listed_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = organizeSecondaryText(),
+        )
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(THUMB_GAP),
+        verticalArrangement = Arrangement.spacedBy(THUMB_GAP),
+    ) {
+        val visible = CleanupPlanGroupUi.visibleCount(group, expandedBy)
+        group.members.take(visible).forEach { member ->
+            CleanupPlanMemberThumb(
+                member = member,
+                selected = member.uri in selected,
+                editable = editable,
+                onToggle = { onToggleMember(member.uri) },
+            )
+        }
+    }
+    if (CleanupPlanGroupUi.hasMore(group, expandedBy)) {
+        ExpandAction(text = stringResource(R.string.cleanup_plan_expand, group.members.size), onClick = onExpand)
+    }
+}
+
+/** 多组节里的一行 = 一个重复簇：簇级三态勾选框 + 簇内全部成员（首张是带「保留」标签的 keeper）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CleanupPlanClusterRow(
     group: CleanupPlanGroup,
     selected: Set<String>,
     editable: Boolean,
     onToggleGroup: (CleanupPlanGroup, Boolean) -> Unit,
+    onToggleMember: (String) -> Unit,
 ) {
     val state = CleanupPlanGroupUi.checkState(group, selected)
     Row(
@@ -202,33 +353,38 @@ private fun CleanupPlanGroupHeader(
     ) {
         TriStateCheckbox(
             state = state,
-            // 点半选 / 全选都按「全不选」处理，点未选按「全选」处理（可勾选成员，不含 keeper）
             onClick = { if (editable) onToggleGroup(group, state != ToggleableState.On) },
             enabled = editable && group.selectableUris.isNotEmpty(),
         )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = cleanupGroupTitle(group),
-                style = organizeItemTitleStyle(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(
-                    R.string.cleanup_plan_group_sub,
-                    group.members.size,
-                    formatBytes(CleanupPlanGroupUi.reclaimableBytes(group)),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = organizeSecondaryText(),
-            )
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(THUMB_GAP),
+            verticalArrangement = Arrangement.spacedBy(THUMB_GAP),
+        ) {
+            group.members.forEach { member ->
+                CleanupPlanMemberThumb(
+                    member = member,
+                    selected = member.uri in selected,
+                    editable = editable,
+                    onToggle = { onToggleMember(member.uri) },
+                )
+            }
         }
-        Text(
-            text = formatBytes(CleanupPlanGroupUi.selectedBytes(group, selected)),
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = if (state == ToggleableState.Off) organizeSecondaryText() else MaterialTheme.colorScheme.primary,
-        )
     }
+}
+
+/** 「展开全部」文字动作（卡片底色上的 primary 色小字）。 */
+@Composable
+private fun ExpandAction(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(THUMB_CORNER))
+            .clickable(onClick = onClick)
+            .padding(vertical = EXPAND_PADDING_V),
+    )
 }
 
 /** 成员缩略图：选中 = 右下角对勾；keeper / mustKeep = 左上角「保留」小标签且不可点。 */

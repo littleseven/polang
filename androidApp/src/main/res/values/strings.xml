@@ -1909,6 +1909,8 @@
     <string name="cleanup_plan_keeper">Keep</string>
     <string name="cleanup_plan_listed_hint">Listed for reference only — not selected by default</string>
     <string name="cleanup_plan_expand">Show all %1$d</string>
+    <string name="cleanup_plan_expand_groups">Show all %1$d groups</string>
+    <string name="cleanup_plan_bucket_sub">%1$d groups · %2$d photos · up to %3$s</string>
     <string name="cleanup_plan_group_sub">%1$d photos · up to %2$s</string>
     <string name="cleanup_plan_approve">Clean up %1$d items · Free %2$s</string>
     <string name="cleanup_plan_discard">Discard plan</string>

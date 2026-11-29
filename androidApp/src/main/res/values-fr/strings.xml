@@ -1860,6 +1860,8 @@
     <string name="cleanup_plan_keeper">Garder</string>
     <string name="cleanup_plan_listed_hint">Listées à titre indicatif — non sélectionnées par défaut</string>
     <string name="cleanup_plan_expand">Afficher les %1$d</string>
+    <string name="cleanup_plan_expand_groups">Afficher les %1$d groupes</string>
+    <string name="cleanup_plan_bucket_sub">%1$d groupes · %2$d photos · jusqu’à %3$s</string>
     <string name="cleanup_plan_group_sub">%1$d photos · jusqu’à %2$s</string>
     <string name="cleanup_plan_approve">Nettoyer %1$d éléments · Libérer %2$s</string>
     <string name="cleanup_plan_discard">Abandonner le plan</string>

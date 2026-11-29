@@ -1896,6 +1896,8 @@
     <string name="cleanup_plan_keeper">保留</string>
     <string name="cleanup_plan_listed_hint">只列出来供你查看，默认不勾选</string>
     <string name="cleanup_plan_expand">展开全部 %1$d 张</string>
+    <string name="cleanup_plan_expand_groups">展开全部 %1$d 组</string>
+    <string name="cleanup_plan_bucket_sub">%1$d 组 · %2$d 张 · 可释放 %3$s</string>
     <string name="cleanup_plan_group_sub">%1$d 张 · 可释放 %2$s</string>
     <string name="cleanup_plan_approve">批准清理 %1$d 项 · 释放 %2$s</string>
     <string name="cleanup_plan_discard">放弃方案</string>

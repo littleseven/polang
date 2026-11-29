@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -73,6 +73,8 @@ private val HINT_ICON_SIZE = 16.dp
 internal class CleanupPlanActions(
     val onToggleMember: (String) -> Unit,
     val onToggleGroup: (CleanupPlanGroup, Boolean) -> Unit,
+    /** 节级（同类目 × 同来源）整体选中 / 取消。 */
+    val onToggleBucket: (CleanupPlanBucket, Boolean) -> Unit,
     val onApprove: () -> Unit,
     val onDiscard: () -> Unit,
     val onCancel: () -> Unit,
@@ -143,6 +145,7 @@ fun CleanupPlanRoute(
         actions = CleanupPlanActions(
             onToggleMember = viewModel::toggleMember,
             onToggleGroup = { group, selected -> viewModel.toggleGroup(group, selected) },
+            onToggleBucket = { bucket, selected -> viewModel.toggleBucket(bucket, selected) },
             onApprove = {
                 if (!approveRequested) {
                     approveRequested = true
@@ -229,6 +232,7 @@ private fun CleanupPlanScreen(
         },
     ) { padding ->
         val editable = uiState.status == CleanupPlanStatus.DRAFT
+        val buckets = remember(plan) { CleanupPlanBucketUi.bucketsOf(plan) }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -237,13 +241,19 @@ private fun CleanupPlanScreen(
             verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.sectionGap),
         ) {
             item { CleanupPlanSummaryCard(uiState = uiState, onOpenSettings = actions.onOpenSettings) }
-            items(plan.groups, key = { group -> group.category.name + (group.sourceApp?.name ?: "") }) { group ->
-                CleanupPlanGroupSection(
-                    group = group,
+            // 按节渲染（同类目 × 同来源）。真机教训：重复照片每个重复簇一组，直接平铺分组时上百组的列表 key
+            // 撞成同一个（IllegalArgumentException: Key "EXACT_DUP" was already used）当场崩——节天然唯一，key 仍带序号兜底
+            itemsIndexed(
+                buckets,
+                key = { index, bucket -> "${bucket.category.name}#${bucket.sourceApp?.name.orEmpty()}#$index" },
+            ) { _, bucket ->
+                CleanupPlanBucketSection(
+                    bucket = bucket,
                     selected = plan.selectedUris,
                     editable = editable,
                     onToggleMember = actions.onToggleMember,
                     onToggleGroup = actions.onToggleGroup,
+                    onToggleBucket = actions.onToggleBucket,
                 )
             }
         }

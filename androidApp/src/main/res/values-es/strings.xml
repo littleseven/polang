@@ -1860,6 +1860,8 @@
     <string name="cleanup_plan_keeper">Conservar</string>
     <string name="cleanup_plan_listed_hint">Solo se listan como referencia; no se seleccionan por defecto</string>
     <string name="cleanup_plan_expand">Mostrar las %1$d</string>
+    <string name="cleanup_plan_expand_groups">Mostrar los %1$d grupos</string>
+    <string name="cleanup_plan_bucket_sub">%1$d grupos · %2$d fotos · hasta %3$s</string>
     <string name="cleanup_plan_group_sub">%1$d fotos · hasta %2$s</string>
     <string name="cleanup_plan_approve">Limpiar %1$d elementos · Liberar %2$s</string>
     <string name="cleanup_plan_discard">Descartar el plan</string>
