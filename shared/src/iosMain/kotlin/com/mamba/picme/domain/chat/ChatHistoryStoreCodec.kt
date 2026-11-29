@@ -13,7 +13,8 @@ import kotlinx.serialization.json.encodeToJsonElement
  * iOS 聊天历史文件编解码器（`chat_history_<sessionId>.json` 整包线格式，ADR-016 M5 B1）。
  *
  * 与 Android [MessagePartsCodec] 共用同一 parts 嵌套数组线格式（鉴别值 = 13 值终态
- * 分类法，spec《chat-value-domain-ideal》§3），但落点不同：iOS 是整文件 JSON 而非
+ * 分类法 + 2026-11-29 Agent 清理 M2 增补 `data_cleanup_report` / `data_cleanup_plan` = 15 值，
+ * spec《chat-value-domain-ideal》§3），但落点不同：iOS 是整文件 JSON 而非
  * SQLite 行，无 `partsJson` 字符串列 / metadata blob 必要——采用**结构化平铺字段 +
  * parts 数组双 payload**（平铺字段 = 旧 SwiftUI 渲染器的直读源，切换期等价性的锚；
  * parts = M5 拍平渲染的 SSOT）。文件顶层带 **envelope 版本信封**
@@ -97,7 +98,8 @@ object ChatHistoryStoreCodec {
         val engineerTask: EngineerTaskState? = null,
         /**
          * parts 嵌套数组（线格式同 [MessagePartsCodec]，鉴别值 = 13 值终态——12 正式值 +
-         * Tombstone 兜底）。以 [JsonElement] 承载、逐元素
+         * Tombstone 兜底——加 2026-11-29 Agent 清理 M2 的 `data_cleanup_report` /
+         * `data_cleanup_plan`，共 15 值）。以 [JsonElement] 承载、逐元素
          * [MessagePartsCodec.decodePartOrTombstone] 解码（2026-11-08 Tombstone 兜底）：
          * 未知/退役 part 类型原位落 Tombstone 占位，不再整包 decode 失败丢历史。
          */

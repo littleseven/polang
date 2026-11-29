@@ -41,6 +41,8 @@ Koog Persistence 最有价值的设计不是快照，而是 `RollbackToolRegistr
 
 polang 端侧工具天然有可逆土壤（删除照片 = 移入回收站，本身可逆），该机制让云端 Agent 的「放手执行」有安全网。
 
+> **现状注记（2026-11-29）**：本决策仍为设计、尚未实施；云端会话至今**只读**，端侧设备工具目录没有写类工具。首个写类设备工具是否入云端仍是待决产品项——AI 清理闭环 M2 的三个工具（`prepare_cleanup_plan` / `execute_cleanup_plan` / `get_storage_story`）只注册在 Android 端侧，云端开关开着时清理类请求由端侧留在本地循环（shared `ChatLocalOnlyRequests`，ADR-015 §4），云端设备工具目录不变。
+
 ### 决策 2: 端云分工 = 云端编排 + 双域工具桥
 
 云端 Agent 的工具面分两域：

@@ -13,9 +13,10 @@ import kotlinx.serialization.json.jsonArray
  * [MessagePart] 列表的 kotlinx JSON 编解码（Room `partsJson` 列的线格式，ADR-016 D1）。
  *
  * 对齐 Vercel「UIMessage JSON 整包落库」实践：鉴别字段 `type`，值域 = **「4+1 分类
- * 13 值」终态**（spec《chat-value-domain-ideal》§3）：text/image（content）+ reasoning +
+ * 13 值」终态**（spec《chat-value-domain-ideal》§3）+ Agent 清理 M2（2026-11-29）增补两值 = **15 值**：
+ * text/image（content）+ reasoning +
  * tool_chart/tool_html/tool_task/tool_image_edit/tool_browser（tool）+
- * data_optimize_candidates/data_genui_program（data）+ source_url/source_document
+ * data_optimize_candidates/data_genui_program/data_cleanup_report/data_cleanup_plan（data）+ source_url/source_document
  * （source）+ tombstone 兜底值。已出清的 legacy 鉴别值（A2UI `data_ui`、横滑卡
  * `data_media_results` 等）无显式分支——Room v28 聊天表重置后存量行不复存在，
  * 解码侧遇未知值统一落 [MessagePart.Tombstone] 占位（2026-11-08 墓碑拦截机器出清）。

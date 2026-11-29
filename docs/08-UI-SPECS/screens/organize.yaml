@@ -9,7 +9,9 @@
 # 值引用：颜色引用 Material colorScheme 语义色 / design-tokens.json token 名
 # 版本：v2（2026-09-07 落地固化）；hub 升 v3（2026-11-29，spec《2026-11-28-organize-home-redesign-design》：
 #       首页重排 + 全部类目页 §2b）；v2 设计 spec 已随交付清理（git 历史可查）
-# 覆盖六屏：hub（§2）/ all_categories_page（§2b）/ category_grid（§3）/ source_grid（§3b）/ cleaned（§4）/ swipe_review 口径（§5）
+#       hub v3.1（2026-11-29，AI 清理闭环 M2 落地：Hero 主按钮「让 AI 整理」与「方案详情 ›」由占位变实际、
+#       建议行点击改单类方案页、新增 §2c cleanup_plan_page）；iOS 均未实现（§8 台账）
+# 覆盖七屏：hub（§2）/ all_categories_page（§2b）/ cleanup_plan_page（§2c）/ category_grid（§3）/ source_grid（§3b）/ cleaned（§4）/ swipe_review 口径（§5）
 
 # ============================================================================
 # 0. 页面定位与入口
@@ -111,11 +113,11 @@ hub:
     zero_hit_ready: "totalCount == 0 且 coverage == READY → 瓷贴不出格（完整类目卡见 §2b）"
     needs_scan: "coverage == NEEDS_SCAN → 瓷贴保留：灰底图标封面 +「需先扫描」，点击切「扫描」Tab（onOpenScan）"
   data_sources:
-    hero_and_suggestions: CleanupSuggestions   # domain/organize/CleanupSuggestions.of(items, now)：与 board / StorageStory / quickTidyCover / swipeMonths 在 DedupViewModel.organizeHub（StateFlow<OrganizeHubData>：observeItems() 经一次 map 产出、.catch 降级 EMPTY）同一次 map 内算出，同一份 items 快照；organizeBoard 是仅剩的派生切片（全部类目页用）
+    hero_and_suggestions: CleanupSuggestions   # domain/organize/CleanupSuggestions.of(items, now, protections)：与 board / StorageStory / quickTidyCover / swipeMonths 在 DedupViewModel.organizeHub（StateFlow<OrganizeHubData>：observeItems() × 保护信号 protectionSource.observeProtections() 双上游 combine、经一次 map 产出、.catch 降级 EMPTY）同一次 map 内算出，同一份 items 快照；organizeBoard 是仅剩的派生切片（全部类目页用）。行与 AI 清理方案共用成员级分组 CleanupCandidateGrouper（同一份保护信号 → Hero 数字与方案账逐行对得上）
     index_readiness: LibraryCompletion          # 与扫描 Tab 成果面板的环同一总进度（AppContainer.tagGenerationLibraryCompletion；Service 流无值时 TagScanOrchestrator.getDbStats 本地同公式构造）
     tiles: "organizeHub 的 board / swipeMonths / quickTidyCover 三项（OrganizeHubProjections.newestPhotoUri(items) 作滑动整理封面兜底；SwipeMonth.coverUri 作按月回顾封面）"
     storage: StorageStory
-    recent: "AppContainer.userTaskRegistry.tasks（TAG_SCAN / DEDUP_SCAN）"
+    recent: "AppContainer.userTaskRegistry.tasks（TAG_SCAN / DEDUP_SCAN / CLEANUP_EXECUTE——AI 清理执行任务同属整理域，2026-11-29 起）"
 
   # ---- 1. Hero（可安全清理，OrganizeHubHero） ----
   hero:
@@ -139,12 +141,29 @@ hub:
       font: titleMedium
       color: onSurface
       note: "标签仍在；主数字 / 信任副文不渲染。拼贴与清理建议列表各自按 rows 决定——如 rows 里只有仅列出的大文件照片行：空结果文案 + 该行缩略图 + 一行建议"
-    ai_cleanup_button:                 # M2 接线后才渲染（决定 D2）：onStartAiCleanup → prepare_cleanup_plan → 方案详情审批页；本批不渲染、不预埋回调与开关
+    ai_cleanup_button:                 # OrganizeHubAiButton（AI 清理闭环 M2，2026-11-29 落地；原「M2 接线前不渲染」占位作废）
+      show_when: "aiCleanupEnabled && suggestions.totalBytes > 0（aiCleanupEnabled = 开发者开关「整理首页 AI 整理入口」organize_ai_cleanup_enabled（默认开）且 trashManager.isSupported（API 30+）；关 = 回滚闸：本按钮与区块头「方案详情 ›」都不渲染、建议行回到旧去向）"
+      layout: "Hero 卡内 Row 之下：通栏 44dp 高、圆角 22 的胶囊主按钮，顶部间距 12；无可清理内容不渲染"
+      text_key: org_ai_cleanup_cta     # "让 AI 整理"
+      font: bodyLarge semibold
+      color: "onPrimary（底 primary）"
+      opening_state: "aiCleanupOpening = true（点击同步置位，拿到方案 / 出错 / 取消复位）时按钮内换 16dp CircularProgressIndicator（onPrimary 色）并忽略点击；「方案详情 ›」同样忽略"
+      tap_action: "onStartAiCleanup → openCleanupPlan(null)：cleanupPlanCoordinator.openPlan(类目 null = 整份方案, 去重用户保留项, hub 保鲜期内的媒体清单快照 hubItemsSnapshot) → navigate(cleanup_plan/{planId}, launchSingleTop)；30 分钟内同范围已有草稿则复用"
+      error: "openPlan 抛异常 → 记日志（CleanupPlan）+ Toast org_ai_cleanup_failed，不漏进协程作用域"
+      plan_source: "媒体清单优先复用整理首页 hub 的快照（DedupViewModel.hubComputation：最近一次计算的清单与钟点；订阅活着就不看钟点，上游停了超过 2 分钟（HUB_SNAPSHOT_MAX_AGE_MS）按旧处理 → 自己读媒体库）；hub 订阅在最后一个订阅者离开后保留 60 s（HUB_STOP_TIMEOUT_MS），进方案页再回来不重算"
 
   # ---- 2. 清理建议（CleanupSuggestionsSection） ----
   suggestions:
     show_when: "CleanupSuggestions.rows 非空（零命中行在 of() 内剔除）"
-    header: { text_key: org_suggest_title, font: "titleMedium semibold（17sp）", gap_to_card: header_gap }
+    header:
+      title: { text_key: org_suggest_title, font: "titleMedium semibold（17sp）" }
+      action:                             # AI 清理闭环 M2（2026-11-29）：区块头右侧「方案详情 ›」
+        show_when: aiCleanupEnabled       # 同 Hero 主按钮的开关 + 平台条件
+        text_key: org_plan_details        # "方案详情 ›"
+        font: caption
+        color: primary
+        action: "openCleanupPlan(null)——与 Hero 主按钮同一出口：整份方案（五类目），复用 30 分钟内的整份草稿；aiCleanupOpening 期间忽略点击"
+      gap_to_card: header_gap
     card: { corner_radius: 16, background: surfaceContainer, row_divider: "1dp outlineVariant" }
     row_order: "EXACT_DUP → VISUAL_DUP → STALE_SCREENSHOT → APP_NOISE → LARGE_PHOTO（把握度降序，= CleanupSuggestionKind 声明序；一个媒体最多进一行，先到先得）"
     row:
@@ -166,20 +185,26 @@ hub:
         font: { font: bodyMedium, weight: semibold }
         color: "preselected → primary；仅列出行 → secondary_text"
       titles: { EXACT_DUP: org_suggest_exact_dup, VISUAL_DUP: org_suggest_visual_dup, STALE_SCREENSHOT: org_suggest_stale, APP_NOISE: org_suggest_app_noise, LARGE_PHOTO: org_suggest_large_photo }
-    row_semantics:
-      EXACT_DUP: "同 MD5 精确组，每组扣一张 keeper（组内字节最大者）；count = 组数；bytes = potentialBytes；预选"
-      VISUAL_DUP: "pHash 簇（已归完全重复行的精确成员不再看；簇内已有精确成员时不再多扣 keeper）；截图 / 文档簇仅列出——其量只进 potentialBytes；count = 簇数；有可预选簇才预选"
-      STALE_SCREENSHOT: "≥365 天截图（仅照片、剔除保护档、跳过已被重复行取走的项）；count = 张数；预选"
-      APP_NOISE: "LOW_VALUE 档 IM 来源照片，剔除收藏项；count = 张数；sources = 涉及来源；预选"
+    row_semantics:                        # 2026-11-29 起行由成员级分组 CleanupCandidateGrouper 派生，再对分组求和；保护信号（CleanupProtections）与 AI 清理方案同源
+      EXACT_DUP: "同 MD5 精确组，每组扣一张 keeper（组内字节最大者）；count = 组数；bytes = potentialBytes；预选；用户明确保留过的非 keeper 成员（KEEP 抑制 30 天内 / 去重结果里手动改的保留项）不进预选"
+      VISUAL_DUP: "pHash 簇（已归完全重复行的精确成员不再看；簇内已有精确成员时不再多扣 keeper）；截图 / 文档簇仅列出——其量只进 potentialBytes；count = 簇数；有可预选簇才预选；用户明确保留过的成员同样不进预选"
+      STALE_SCREENSHOT: "≥365 天截图（仅照片、剔除截图保护档与保护信号——收藏 / 已命名·「我」人物聚类 / 稀缺人物 / 有人脸聚类且 5 年以上老照片 / KEEP 抑制 / 去重用户保留项、跳过已被重复行取走的项）；count = 张数；预选"
+      APP_NOISE: "LOW_VALUE 档 IM 来源照片，剔除收藏项与上述同一组保护信号；count = 张数；sources = 涉及来源；预选"
       LARGE_PHOTO: "LARGE_FILES 类目中的照片成员；bytes = 0、potentialBytes = 该类合计；恒仅列出"
-    tap_action:
-      EXACT_DUP / VISUAL_DUP: open_dedup_sheet          # → 去重配置底部弹层（同「重复与相似」瓷贴，见 dedup_sheet）
-      STALE_SCREENSHOT: open_category_detail(SCREEN_CONTENT)
-      APP_NOISE: expand_source_list                     # 展开空间卡完整来源列表并 bringIntoView 滚动到该卡
-      LARGE_PHOTO: open_category_detail(LARGE_FILES)
+    tap_action:                           # 清理建议行点击分流 DedupHubRouting.suggestionRowOpener（纯函数，路由表由 DedupHubRoutingTest 钉死）
+      rule: "aiCleanupEnabled ? open_cleanup_plan(row.kind) : v3 逐类去向——用户 2026-11-29 真机决定：点哪行就进只含这一类的方案页，批准也只清理这一类（整份方案只从 Hero 主按钮 /「方案详情 ›」进）"
+      entry_on:
+        all_rows: open_cleanup_plan(category=row.kind)   # → §2c，方案范围 = 该行类目，标题 = 类目名；openCleanupPlan(kind) 复用 30 分钟内同范围草稿
+      entry_off:                          # 开发者开关关 / 平台不支持（API < 30）
+        EXACT_DUP / VISUAL_DUP: open_dedup_sheet          # → 去重配置底部弹层（同「重复与相似」瓷贴，见 dedup_sheet）
+        STALE_SCREENSHOT: open_category_detail(SCREEN_CONTENT)
+        APP_NOISE: expand_source_list                     # 展开空间卡完整来源列表并 bringIntoView 滚动到该卡
+        LARGE_PHOTO: open_category_detail(LARGE_FILES)
+      busy_rule: "aiCleanupOpening 期间：入口开启时行点击忽略；入口关闭时照常走旧去向"
 
   dedup_sheet:                          # DedupOptionsSheet（DedupHomeScreen 持 showDedupSheet）：ModalBottomSheet + 标题 org_cat_duplicates + DedupScanOptions（尺度勾选 / 保留规则行 / 开始扫描，内容零改动）
-    entries: "「重复与相似」瓷贴 / 清理建议完全重复与视觉重复两行（onOpenDedupSheet）"
+    entries: "「重复与相似」瓷贴恒进；清理建议完全重复与视觉重复两行仅在 AI 清理入口关闭时进（入口开启时改进单类方案页，见 suggestions.tap_action）"
+    background_scan:                     # 后台触发的去重扫描（充电预分析 / AI 清理 D5 的后台分析）不接管整理首页：本页只在用户于此点「开始扫描」时切 Scanning 态；后台扫完的结果先收着，用户下次走去重入口（onOpenDedupSheet：「重复与相似」瓷贴 / 入口关闭时的重复两行）时直接看结果而不开弹层（DedupViewModel.showBackgroundResults）
     start_scan: "点「开始扫描」立刻收起弹层并 viewModel.startScan(config)——hub 切 Scanning 态；uiState 离开 Config 态时亦强制收起"
     keep_rules: "保留规则行 → KeepRulesSheet（与顶栏保留规则入口同一弹层）"
 
@@ -415,6 +440,178 @@ all_categories_page:
       ready: "open_category_detail(category)"   # → §3
       needs_scan: "popBackStack + organizeTabRequest = SCAN（回首页并切到「扫描」Tab）"   # spec §6.1 原文「预选对应扫描项」仍未实现（裁剪项，见 §8）
 
+# ----------------------------------------------------------------------------
+# 2c. cleanup_plan_page 屏（AI 清理方案详情审批页，CleanupPlanRoute，路由 cleanup_plan/{planId}）
+#     AI 清理闭环 M2（2026-11-29 落地，真机复核；执行段仅单测、未在真机上驱动）。
+#     入口：hub Hero 主按钮「让 AI 整理」/ 清理建议区块头「方案详情 ›」（整份方案）、清理建议行（入口开启时，
+#     只含该行类目）、任务中心 CLEANUP_EXECUTE 任务卡、聊天方案卡 / 战报卡的「查看方案」。
+#     本页的「批准清理」是整条链路唯一的批准闸门：聊天 execute_cleanup_plan 与任务中心「重试」都只续跑
+#     用户在本页批准过的方案（批准凭据 approvedAt），草稿 / 作废的草稿一律拒绝。
+#     视觉 SSOT：Ardot 帧 organize/cleanup_plan / organize/cleanup_plan_done，
+#     快照 refs/ardot/cleanup-plan.png / cleanup-plan-done.png。
+# ----------------------------------------------------------------------------
+cleanup_plan_page:
+  route: "cleanup_plan/{planId}（NavHost 二级页，launchSingleTop；planId 为空直接不渲染）"
+  view_model: "CleanupPlanViewModel（按 planId 建；协调器 CleanupPlanCoordinator + 任务注册表 + 去重分析状态源由容器注入）"
+  scope:                               # 方案范围 CleanupPlan.scopeCategory（存 payloadJson，表结构不变）
+    full: "null = 整份方案（五类目）；标题 cleanup_plan_title「AI 清理方案」；来自 Hero 主按钮 /「方案详情 ›」/ 聊天 prepare_cleanup_plan"
+    single_category: "非 null = 只含这一类（类目 = CleanupSuggestionKind，与清理建议行同一枚举）；标题 = 类目名（cleanupCategoryLabelRes，同建议行）；批准只清理这一类，清单里绝不含其它类目；来自入口开启时的建议行点击"
+    drafts: "每个范围各留一份草稿（用户 2026-11-29「各留一份」）：生成只作废同范围的其它草稿，别的范围的草稿连同用户勾选原样保留、互不影响；各自 30 分钟（CleanupPlanCoordinator.DRAFT_TTL_MS）后过期重新生成"
+  top_bar:
+    type: top_app_bar
+    title: "scopeCategory != null ? 类目名 : cleanup_plan_title"
+    navigation_icon: { icon: arrow_back, cd_key: back }
+    navigation_action: popBackStack
+  states: [loading, missing, draft, running, completed, stopped]
+  state_mapping:                       # CleanupPlanUiMapper.map（纯函数）：方案状态 × 任务中心同一条任务（id = cleanup:<planId>）
+    loading: "方案行首帧未到（viewModel.loaded = false）→ 居中 spinner"
+    missing: "发过首帧仍是 null（方案行不存在）→ 居中 cleanup_plan_not_found（bodyMedium secondary_text）；顶栏返回照常可用"
+    draft: "status == DRAFT"
+    running: "status == EXECUTING 且该方案的任务为 RUNNING；进度直接读任务行的 progress / progressText"
+    interrupted: "status == EXECUTING 但任务不在 RUNNING = 上次执行被进程终止打断 → 归 stopped，可续跑"
+    approved_not_started: "status == APPROVED（批准后没来得及启动）→ 归 stopped：可续跑（用户批准过正是这份清单）"
+    completed: "status == COMPLETED"
+    stopped: "status == CANCELLED（被停止，或被放弃的草稿）"
+  layout: column_scrollable            # Scaffold + LazyColumn；item = 摘要卡 → （D5 横幅）→ 各节
+  padding: 16                          # contentPadding = OrganizeHubTokens.cardPadding
+  section_gap: 20                      # OrganizeHubTokens.sectionGap
+  card: { corner_radius: 16, background: surfaceContainer, padding: 16 }   # OrganizeHubCard，与 hub 同源
+  editable_rule: "仅 DRAFT 可改勾选；其余状态只读——缩略图 / 勾选框无点击，对勾圆底与节头字节数退成中性色（那只是记录，不再是「将被清理」的承诺）"
+  summary_card:
+    line_gap: 4
+    done_title:                        # 完成态在标签之上多一行
+      show_when: completed
+      text_key: cleanup_plan_done_title
+      font: titleMedium semibold
+    label: { text_key: cleanup_plan_reclaim_label, font: caption, color: secondary_text }   # "预计释放"
+    big_number:
+      text: "formatBytes(草稿 / 执行态 = 勾选字节 totalReclaimBytes；完成态 = 实际释放 freedBytes)"
+      font: { size: 36, weight: bold }
+      color: primary
+    summary_line:
+      draft: { text_key: cleanup_plan_summary }       # "已勾选 N 项 · 移入回收站，30 天内可恢复"
+      completed: { text_key: cleanup_plan_done_sub }  # "已释放 X · 移入回收站 N 项"
+      font: bodySmall
+      color: secondary_text
+    discarded_summary:                 # 被放弃的草稿：不出数字段，改一句中性说明
+      show_when: "status == CANCELLED 且无批准凭据（approvedAt == null，从未批准）"
+      text_key: cleanup_plan_discarded_summary
+      font: bodyMedium
+      color: secondary_text
+    protected_note:
+      show_when: "protectedCount > 0 且非 discarded"
+      text_key: cleanup_plan_protected_note   # "已自动排除 N 张受保护的照片"；口径 = 完全无保护的默认勾选数 − 当前默认勾选数（收藏 / 稀缺人物 / 老照片 / 已命名·「我」人物 / KEEP 抑制 / 去重用户保留项全算）
+      font: bodySmall
+      color: secondary_text
+    silent_hint:                       # 「删除不再询问」未开或无 MANAGE_MEDIA：执行时会弹一次系统确认
+      show_when: "DRAFT 且 !silentTrashAvailable"
+      layout: "row：Info 图标 16dp + 说明 weight 1 + 右侧文字按钮，间距 8"
+      text_key: cleanup_plan_silent_hint
+      font: bodySmall
+      color: secondary_text
+      action: { text_key: cleanup_plan_silent_action, font: caption, color: primary, action: "navigate(Settings)" }
+  dedup_banner:                       # D5 无快照冷启动：重复照片分析相对本方案的状态（仅草稿态显示）——真机未验证，仅单测
+    show_when: "DRAFT 且 dedupCoverage != Fresh"
+    card: "同摘要卡；row：说明 weight 1 + 右侧文字按钮，间距 8"
+    font: bodySmall
+    color: secondary_text
+    action_style: { font: caption, color: primary }
+    states:
+      ANALYZING: { text_key: cleanup_plan_dedup_analyzing, action: none }   # 结果缺失 / 过旧且分析正在后台跑
+      STALE: { text_key: cleanup_plan_dedup_stale, action: { text_key: cleanup_plan_dedup_start, behavior: "viewModel.startDedupAnalysis() → 起后台去重分析（PreAnalysisScheduler TRIGGER_CLEANUP_PLAN）" } }
+      UPDATABLE: { text_key: cleanup_plan_dedup_updated, action: { text_key: cleanup_plan_dedup_update, behavior: "viewModel.refreshPlan() → coordinator.rebuild()：同一 id 原地重建，用户改过的勾选保留（取消仍取消 / 加选仍选中 / 新候选按新默认），范围原样带过去" } }
+    coverage_rule: "DedupCoverageRules.at(方案生成时间, 上次去重完成时间, 是否在跑)：完成时间晚于方案生成 = Updatable；生成前 24 h 内完成过 = Fresh；否则在跑 = Analyzing、没跑 = Stale"
+    auto_update: "分析完成后应用级观察者 CleanupDedupRefresher 自动更新 30 分钟内生成过的草稿并回联聊天（无需用户点「更新方案」）"
+  sections:                           # 一节 = 同类目 × 同来源的全部分组（CleanupPlanBucket）
+    order: "方案内出现顺序（= CleanupSuggestionKind 声明序；App 转存按来源各成一节）"
+    header:
+      layout: "row：TriStateCheckbox + 文字列 weight 1（标题 / 副文）+ 右侧已勾选字节，间距 8"
+      checkbox: { scope: "整节可勾选成员（keeper / mustKeep 不计分母）", on_click: "半选 / 全选 → 全不选；未选 → 全选；非草稿态禁用", state: "Off / Indeterminate / On" }
+      title: "类目名（cleanupCategoryLabelRes，item_title_font，max_lines 1）；App 转存节 = 「类目名 · 来源名」（appSourceLabelRes）"
+      subtitle:
+        single_group: { text_key: cleanup_plan_group_sub }   # "N 张 · 可释放 X"（N = 可勾选张数）
+        multi_group: { text_key: cleanup_plan_bucket_sub }   # "N 组 · M 张 · 可释放 X"
+        font: bodySmall
+        color: secondary_text
+      value:
+        text: "formatBytes(节内已勾选字节)"
+        font: { font: bodyMedium, weight: semibold }
+        color: "草稿态且节内有勾选 → primary；否则 secondary_text"
+    single_group_body:                # 节内只有一组（过期截图 / App 转存某来源 / 大文件照片 / 单个重复簇）
+      type: thumbnail_flow
+      thumb: { size: "64×52", corner_radius: 8, spacing: 6, scale: crop, placeholder: surfaceVariant, cover: "OrganizeCoverImage（Coil 同 hub 行：size 360 crossfade false）" }
+      initial_visible: 24
+      expand_step: 60
+      expand_action: { text_key: cleanup_plan_expand, text: "「展开全部 N 张」", font: bodySmall, color: primary }
+      listed_only_hint:                # 大文件照片：只列出、默认不勾选
+        show_when: "!group.suggested（LARGE_PHOTO）"
+        text_key: cleanup_plan_listed_hint
+        font: bodySmall
+        color: secondary_text
+    multi_group_body:                 # 节内多组（重复照片：一个重复簇一组）
+      type: cluster_rows
+      row: "row：簇级 TriStateCheckbox（作用 = 该簇可勾选成员）+ 簇内全部成员缩略图流（weight 1），间距 8；keeper 带「保留」标签"
+      initial_visible: 6
+      expand_step: 20
+      expand_action: { text_key: cleanup_plan_expand_groups, text: "「展开全部 N 组」", font: bodySmall, color: primary }
+    member_thumb:
+      selected_badge:                 # 右下角对勾（未选中不画角标）
+        show_when: selected
+        position: bottom_end
+        inset: 4
+        size: 18
+        shape: circle
+        background: "草稿态 → primary；只读态 → onSurfaceVariant"
+        check_icon: { icon: check, size: 12, tint: white }
+      keeper_pill:                    # 左上角「保留」：keeper 与用户明确保留的成员（mustKeep）同样不可勾选
+        show_when: "member.keeper || member.mustKeep"
+        position: top_start
+        inset: 4
+        text_key: cleanup_plan_keeper
+        font: { size: 10, weight: semibold, color: onSurface }
+        shape: { corner_radius: 6, background: surfaceContainer, padding: { horizontal: 6, vertical: 2 } }
+      tap_action: "toggle_member（仅草稿态且非锁定成员；keeper / mustKeep 与只读态无点击）"
+      semantics:
+        content_description: media_type_photo
+        state_description: "锁定 → cleanup_plan_keeper；否则 media_state_selected / media_state_unselected"
+  bottom_bar:
+    nav_bar_padding: true             # 系统导航栏透明悬浮：底栏外包 navigationBarsPadding（真机：不避让时末个按钮压在手势必区下，点不准）
+    shape: { primary_button: { height: 44, corner_radius: 22 }, padding: { horizontal: 16, vertical: 12 }, gap: 8, progress_height: 6 }
+    draft:                            # CleanupPlanBottomBar.Approve
+      primary: { text_key: cleanup_plan_approve, text: "「批准清理 N 项 · 释放 X」", enabled_when: "selectedCount > 0 且平台支持 且不在防双击期（首次点击即置 approveRequested 并禁用，直到被拒 / 离开草稿态）" }
+      secondary: { text_key: cleanup_plan_discard, style: text_button, color: secondary_text, behavior: "coordinator.discard → CANCELLED（从未批准 → approvedAt 恒 null，永不续跑）" }
+    running:                          # CleanupPlanBottomBar.Running
+      progress: "LinearProgressIndicator：progressText 可解析成「a/b」→ 定长进度；否则不定态（等待系统确认）"
+      text: "cleanup_plan_running「正在清理 · 已处理 a / b」；不可解析 → cleanup_plan_waiting_consent「请在系统弹窗中确认…」"
+      font: bodySmall
+      color: secondary_text
+      action: { text_key: cleanup_plan_stop, style: text_button, color: error, align: end, behavior: "coordinator.cancel → 执行器批间停止；已回收项不回滚；系统弹窗开着 = 撤回该请求" }
+    completed:                        # CleanupPlanBottomBar.Done
+      title: { text_key: cleanup_plan_done_title, font: titleMedium semibold }
+      sub: { text_key: cleanup_plan_done_sub, font: bodySmall, color: secondary_text }
+      partial: { show_when: "failedCount > 0（任务 errorCode = PARTIAL_FAILURES，errorDetail = 数量）", text_key: cleanup_plan_partial, font: bodySmall, color: error }
+      actions:
+        - { text_key: swipe_share_report, type: outlined_button, behavior: "CleanupPlanReportCard.render（PNG）→ share（FileProvider）" }
+        - { text_key: done, type: button, behavior: popBackStack }
+    stopped:                          # CleanupPlanBottomBar.Stopped：被停止 / 被中断 / 已批准未启动 / 被放弃的草稿
+      title: "discarded → cleanup_plan_card_closed「方案已结束」（中性）；否则 cleanup_plan_stopped_title「已停止」（titleMedium semibold）"
+      interrupted_hint: { show_when: interrupted, text_key: cleanup_plan_interrupted, font: bodySmall, color: secondary_text }
+      meta: { show_when: "!discarded", text_key: org_cleaned_meta, args: "executedUris.size" }
+      retry: { show_when: "canRetry = 有批准凭据 且 离开草稿态 且 剩余项非空", text_key: cleanup_plan_continue, type: button, behavior: "coordinator.retry → executor.start（从已执行集之后续跑）" }
+      close: { text_key: done, type: text_button, behavior: popBackStack }
+  trash_flow:
+    approval_gate: "「批准清理」= 唯一批准闸门：coordinator.approve（草稿 / 勾选非空 / 平台支持 / 无其它执行）→ cleanup_plan.approve（草稿 → APPROVED + approvedAt 批准凭据，单语句）→ executor.start"
+    silent: "canSilentTrash（「删除不再询问」开 且 持 MANAGE_MEDIA）→ TrashBackend.trySilentTrash 每批 50（CleanupPlanExecutor.SILENT_BATCH_SIZE），批间落库 executedUris + 更新进度，批间可取消"
+    consent: "否则（或静默漏网）剩余 uri 合成一次系统确认请求 → 执行器独占的 TrashSessionController（cleanupConsentController）→ MainActivity 根 TrashConsentLauncher 拉起系统弹窗（RESUMED 门控，后台执行时等回前台再弹）；用户拒绝 = 停止"
+    invariants:
+      - "批准前零写操作：生成 / 改勾选 / 放弃都不碰媒体库"
+      - "keeper 与 mustKeep 成员永不可勾选（selectableUris 排除；toggleMember 对它们原样返回）"
+      - "已移入回收站的项永不回滚：取消只停后续批次，续跑从已执行集之后开始"
+      - "执行前按 queryExisting 复算清单：已不存在的 uri 计入 skippedCount，不算失败"
+      - "同一时刻只跑一个方案（执行器单运行标志；被占时批准被拒并退回草稿）"
+      - "回收站 30 天可恢复（系统回收站，同 category_grid.trash_flow）"
+    task: "CLEANUP_EXECUTE 用户任务（id = cleanup:<planId>，任务中心可见：进行中可取消、失败后可重试，无暂停）；完成后聊天插入战报卡 data_cleanup_report（见 CHAT_CARD_CATALOG）"
+
 # ============================================================================
 # 3. category_grid 屏（类目详情页，OrganizeCategoryScreen）
 # ============================================================================
@@ -644,6 +841,7 @@ swipe_review:
 # （media_type_*/media_state_*/back 等）由 gallery-grid.yaml / topbar.yaml 等承接，不在此列。
 i18n_keys:
   hub: [org_cleanup_safe_label, org_cleanup_trust, org_cleanup_empty,
+        org_ai_cleanup_cta, org_plan_details, org_ai_cleanup_failed,
         org_suggest_title, org_suggest_exact_dup, org_suggest_visual_dup, org_suggest_stale,
         org_suggest_app_noise, org_suggest_large_photo, org_suggest_sub_groups, org_suggest_sub_years,
         org_suggest_sub_source, org_suggest_sub_large, org_index_ready, org_index_running, org_index_percent,
@@ -656,9 +854,25 @@ i18n_keys:
         org_source_camera, org_source_wechat, org_source_qq, org_source_whatsapp, org_source_telegram,
         org_source_instagram, org_source_messenger, org_source_download, org_source_screenshots, org_source_other,
         swipe_month_entry, swipe_month_pick_title, swipe_month_photos, cancel,
-        user_task_title_tag_scan, user_task_title_dedup_scan,
+        user_task_title_tag_scan, user_task_title_dedup_scan, user_task_title_cleanup_execute,
         user_task_status_pending, user_task_status_running, user_task_status_paused, user_task_status_completed,
         user_task_status_failed, user_task_status_cancelled]
+  # org_ai_cleanup_cta / org_plan_details / org_ai_cleanup_failed / user_task_title_cleanup_execute：AI 清理闭环 M2（2026-11-29）新增；
+  # dev_organize_ai_cleanup_title / dev_organize_ai_cleanup_summary 属设置页开发者选项（回滚闸），不在本表。
+  cleanup_plan_page: [cleanup_plan_title, cleanup_plan_reclaim_label, cleanup_plan_summary,
+                      cleanup_plan_protected_note, cleanup_plan_keeper, cleanup_plan_listed_hint,
+                      cleanup_plan_expand, cleanup_plan_expand_groups, cleanup_plan_group_sub, cleanup_plan_bucket_sub,
+                      cleanup_plan_approve, cleanup_plan_discard, cleanup_plan_running, cleanup_plan_waiting_consent,
+                      cleanup_plan_stop, cleanup_plan_done_title, cleanup_plan_done_sub, cleanup_plan_partial,
+                      cleanup_plan_stopped_title, cleanup_plan_continue, cleanup_plan_interrupted, cleanup_plan_busy,
+                      cleanup_plan_nothing_selected, cleanup_plan_not_found, cleanup_plan_silent_hint,
+                      cleanup_plan_silent_action, cleanup_plan_card_closed, cleanup_plan_discarded_summary,
+                      cleanup_plan_action_failed, cleanup_plan_dedup_analyzing, cleanup_plan_dedup_stale,
+                      cleanup_plan_dedup_updated, cleanup_plan_dedup_start, cleanup_plan_dedup_update]
+  #     cleanup_plan_busy / cleanup_plan_nothing_selected / cleanup_plan_action_failed / org_trash_unsupported 走 snackbar（批准被拒 / 操作失败）；
+  #     复用他域键：done、back、org_cleaned_meta、swipe_share_report、media_type_photo、media_state_*、
+  #     org_suggest_*（类目名）、org_source_*（来源名）、org_trash_unsupported；战报 PNG（CleanupPlanReportCard 1080×1350）
+  #     另用 cleanup_report_title / report_freed_label / report_app_caption / app_name。
   # 注：org_suggest_sub_* / swipe_month_photos 为 plurals 资源（EN/ES/FR 分 one/other，zh 只有 other），其余为 string；
   #     swipe_month_* / cancel / user_task_* 为他域共享键（hub 月份选择对话框 / 最近区块引用），仍在各自小节登记。
   #     v2 首页的 org_hero_label / org_hero_across / org_hero_review / org_categories / org_story_ledger /
@@ -721,6 +935,7 @@ platform_differences:
     - { feature: "删除通路", android: "TrashSessionController（createTrashRequest / MANAGE_MEDIA 静默直写 IS_TRASHED）", ios: "PHAssetChangeRequest.deleteAssets（最近删除 30 天；系统强制确认框，无静默等价——台账裁剪项）" }
     - { feature: "信号存储（blur/exposure/lastViewedAt/dedup_hash）", android: "Room v22/v23 信号列", ios: "TODO（iOS 移植时需定存储方案，登记技术债：纯 Kotlin 管线下沉 shared commonMain 候选）" }
     - { feature: "整理首页 v3（Hero / 清理建议 / 索引带 / 瓷贴 / 空间卡 / 最近）+ 全部类目页", android: supported, ios: "TODO（/ios-follow 批次：OrganizeHubView.swift 重写；CleanupSuggestions 需同口径实现——similarDupGroupKey 依赖 Android 侧 DuplicateGrouper，iOS 去重数据面 T8 落地后再对齐）" }
+    - { feature: "AI 清理闭环 M2（2026-11-29）：hub 主按钮「让 AI 整理」+「方案详情 ›」+ 建议行单类方案 + cleanup_plan_page + CLEANUP_EXECUTE 任务 + 聊天方案卡 / 战报卡", android: "supported（页面路径 + 对话路径 + D5；执行段仅单测，未在真机驱动）", ios: "TODO（iOS 未实现：整理首页无 AI 入口；两张新卡在 ChatView.partBody 走 default 分支不显示；CLEANUP_EXECUTE 任务卡显示沿用旧 kind 二分；见 docs/01-PRODUCT/IOS_TASK_STATUS.md）" }
 known_residuals:                                 # 已登记的口径差/裁剪项（非 bug，勿「修复」对齐）
   - id: ios_screen_recording_undetectable
     desc: "iOS 公开 SDK（≤18.5）无 PHAssetMediaSubtype.videoScreenRecording 亦无录屏智能相册公开 subtype——SCREEN_CONTENT 类目在 iOS 仅覆盖截图（photoScreenshot），录屏不命中；Android 靠路径关键词覆盖录屏。明示裁剪，待 Apple 开放判定 API"

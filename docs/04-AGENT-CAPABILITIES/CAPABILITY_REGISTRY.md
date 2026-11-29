@@ -8,8 +8,8 @@
 **模块定位**: Agent 能力注册表、命令映射、实现指南与生命周期规范  
 **主要维护者**: 项目开发者  
 **阅读对象**: 项目开发者、AI Agent  
-**版本**: 1.4  
-**最后更新**: 2026-08-03  
+**版本**: 1.5  
+**最后更新**: 2026-11-29  
 
 ---
 
@@ -27,8 +27,9 @@
 13. [MemoryCapability](#13-memorycapability)
 14. [ImageEditCapability](#14-imageeditcapability)
 15. [ChatHistoryRecallCapability](#15-chathistoryrecallcapability)
-16. [附录 A：新增 Capability 指南](#附录-a新增-capability-指南)
-17. [附录 B：Capability 生命周期规范](#附录-bcapability-生命周期规范)
+16. [ChatCleanupCapability](#16-chatcleanupcapability)
+17. [附录 A：新增 Capability 指南](#附录-a新增-capability-指南)
+18. [附录 B：Capability 生命周期规范](#附录-bcapability-生命周期规范)
 
 ---
 
@@ -51,6 +52,7 @@
 | **ChatRunScriptCapability** | `chat_run_script` | CHAT | 3 | ✅ 已落地 | 应用级单例 + `ChatViewModel` delegate（端侧 QuickJS 沙箱，命令 `run_gallery_script` / `draw_chart` / `render_html`） |
 | **ChatMediaWriteCapability** | `chat_media_write` | CHAT | 4 | ✅ 已落地 | 应用级单例 + `ChatViewModel` delegate（CHAT 场景媒体写执行汇聚点：`delete_media` / `favorite_media` / `select_media` / `share_media`） |
 | **ImageEditCapability** | `image_edit` | CHAT | 1 | ✅ 已落地 | 应用级（AppContainer 注入 ChatEditProcessor / ChatEditStateHolder，对话式图片编辑 `edit_image`） |
+| **ChatCleanupCapability** | `chat_cleanup` | CHAT | 3 | ✅ 已落地（2026-11-29） | 应用级（AppContainer 注入 `ChatCleanupTools` 执行面；构造注入无 delegate；AI 清理对话路径 `prepare_cleanup_plan` / `execute_cleanup_plan` / `get_storage_story`） |
 
 > **变更说明（2026-07-06）**：
 > - 新增 `AutoTagCapability`、`AiOptimizeCapability`、`RemoteControlCapability`（其中 `AutoTagCapability` / `RemoteControlCapability` 已于 2026-11-07 删除代码）
@@ -105,6 +107,12 @@
 > - `share_media` 反向补全：入 `ChatMediaWriteCapability`（命令数 3→4），`ChatViewModel.onShareMedia` 解析 id → `shareMediaAssets` 直接拉系统分享面板——此前 CHAT 场景 dispatch 只能命中 GalleryCapability 落跨页队列（同类陷阱），iOS 侧本有执行体（`IosChatGalleryCapability.handleShare` → Swift 弹分享面板），本补全对齐 iOS（[PARITY]）并消除 Android 陷阱
 > - `start_tag_scan` 工具更名 `query_tag_scan_status`：旧名说谎——@Tool 实现硬编码 `action="query"` 永不启动扫描，LLM 按名理解会误导用户；命令层 `AgentCommand.StartTagScan` / `ChatStartTagScanCapability`（命令本身支持 start|pause|resume|cancel|query）不动
 > - `run_gallery_script` 描述瘦身：完整 handler 目录/写操作清单/示例抽到 `gallery-script` skill（`server/skills/gallery-script`，端云经 load_skill 按需加载），@LLMDescription 只留硬约束（await bridge.callAsync / return 契约）与 skill 指针，常驻 prompt 每轮省约 1.5k 字符；§1.2 表 A/表 B 仍是 handler 契约 SSOT
+>
+> **变更说明（2026-11-29，AI 清理闭环 M2 对话路径）**：
+> - 新增 `ChatCleanupCapability`（`chat_cleanup`，CHAT 场景，3 命令：`prepare_cleanup_plan` / `execute_cleanup_plan` / `get_storage_story`），对应 `ChatToolService` 三个新 @Tool 与 shared 三命令 `AgentCommand.PrepareCleanupPlan` / `ExecuteCleanupPlan(planId)` / `GetStorageStory`；意图闭集 11 → 12（`CLEANUP_PHOTOS`）。已在 §1 表与 §1.1 CHAT 映射补列，新增 §16 章节
+> - 构造注入、无 delegate（执行面 `ChatCleanupTools` 是应用级对象，不绑页面生命周期）；注册点 `PoLangApplication.initializeCapabilities()`。**永不批准**：`execute_cleanup_plan` 只续跑带批准凭据（`approvedAt`）的方案，草稿 / 作废草稿一律拒绝；批准只发生在原生方案详情页的「批准清理」。`CommandRisk.ofMethod("execute_cleanup_plan")` = DESTRUCTIVE
+> - 云端 Agent 会话（ADR-018 实验开关）没有这三个设备工具：清理类请求经 shared `ChatLocalOnlyRequests` 留在本地 agent loop（产品待决项，见 `docs/01-PRODUCT/IOS_TASK_STATUS.md`）
+> - 修正 §4.3 一处与代码不符的表述：chat delegate 的绑定 / 解绑发生在 `ChatScreen` 的 `DisposableEffect(Unit)`（五个 Chat* 单例 Capability 同此），不在 `ChatViewModel.init` / `onCleared()`
 
 ### 1.1 场景 - 能力映射
 
@@ -113,7 +121,7 @@
 | `CAMERA` | CameraCapability, NavigationCapability, SystemCapability |
 | `GALLERY` | GalleryCapability, AiOptimizeCapability, NavigationCapability, SystemCapability |
 | `SETTINGS` | SettingsCapability, NavigationCapability, SystemCapability |
-| `CHAT` | ChatSearchCapability, ChatGallerySummaryCapability, ChatStartTagScanCapability, ChatRunScriptCapability, ChatMediaWriteCapability, ImageEditCapability, AiOptimizeCapability, PersonRelationCapability, MemoryCapability, ChatHistoryRecallCapability, NavigationCapability, SystemCapability |
+| `CHAT` | ChatSearchCapability, ChatGallerySummaryCapability, ChatStartTagScanCapability, ChatRunScriptCapability, ChatMediaWriteCapability, ImageEditCapability, AiOptimizeCapability, PersonRelationCapability, MemoryCapability, ChatHistoryRecallCapability, ChatCleanupCapability, NavigationCapability, SystemCapability |
 | `DEBUG` | NavigationCapability, SystemCapability |
 | `UNKNOWN` | NavigationCapability, SystemCapability |
 
@@ -258,7 +266,7 @@
 ### 4.3 生命周期
 
 - **应用级单例**：通过 `ChatSearchCapability.getInstance()` 持有
-- `ChatViewModel.init` 中绑定 delegate；`onCleared()` 中解绑
+- delegate 的绑定 / 解绑在 `ChatScreen` 的 `DisposableEffect(Unit)`（进入组合 `bindDelegate(viewModel)`、`onDispose` 时 `unbindDelegate()`；五个 Chat* 单例 Capability——ChatSearch / ChatGallerySummary / ChatRunScript / ChatStartTagScan / ChatMediaWrite——同此写法），不在 `ChatViewModel.init` / `onCleared()`（2026-11-29 修正）
 - 页面未激活时命令返回 `CAPABILITY_UNAVAILABLE`
 
 ---
@@ -472,6 +480,40 @@
 ### 15.3 生命周期
 
 - **应用级**：`PoLangApplication.initializeCapabilities()` 注册（`AppContainer.chatHistoryRecallCapability` lazy 单例），CHAT 场景常驻可用。
+
+---
+
+## 16. ChatCleanupCapability
+
+**职责**: AI 清理对话路径（AI 清理闭环 M2，2026-11-29）——把三个聊天清理工具命令交给执行面 `ChatCleanupGateway`（实现 `ChatCleanupTools`，`domain/cleanup/`）：生成清理方案并把方案摘要卡插进聊天、续跑用户已在方案页批准的方案、查询存储空间叙事  
+**活跃场景**: `CHAT`  
+**文件**: `androidApp/src/main/java/com/mamba/picme/features/chat/capability/ChatCleanupCapability.kt`（执行面 `androidApp/src/main/java/com/mamba/picme/domain/cleanup/ChatCleanupTools.kt`；LLM 文案 `CleanupToolTexts.kt`）  
+**状态**: ✅ 已落地（2026-11-29；真机复核方案卡 + 文字回复、「执行吧」对未批准草稿被拒且未删任何东西）
+
+### 16.1 支持命令
+
+| 命令 | 参数 | 风险级 | 描述 | 示例 |
+|------|------|--------|------|------|
+| `prepare_cleanup_plan` | 无 | READ_ONLY | 走 `CleanupPlanCoordinator.openPlan`（复用 30 分钟内同一范围的草稿）生成 / 复用整份方案，`data_cleanup_plan` 卡由端侧插进**发起请求的会话**（`context.memorySessionId`）；不写媒体库。工具调用内只等 `ChatCleanupTools.PREPARE_BUDGET_MS` = 8 s，没好先回「正在后台生成」、结局（卡 / 失败通知卡 / 没有可清理内容通知卡）由后台补进会话；平台不支持（API < 30）回不支持文案且不触达协调器 | "帮我清理相册" |
+| `execute_cleanup_plan` | `planId: String`（空串 = 最近一份未结束的方案） | **DESTRUCTIVE** | **永不批准**：只对 `CleanupPlanOps.isResumable(plan)`（带批准凭据 `approvedAt` 且已离开草稿态）的方案调 `coordinator.retry` 续跑；草稿 / 作废的草稿一律拒绝并回引导文字（草稿且带会话 id 时把方案卡重新插到当前会话，作废的草稿不出卡）；已完成回完成数字、执行中回「进行中」、没有剩余回「没有剩余」 | "执行吧" / "继续清理" |
+| `get_storage_story` | 无 | READ_ONLY | 同步算账本（`StorageStory.of`）：照片 / 视频 / 截图三段占用、一年以上旧截图、占用最多的来源、AI 清理口径预计可释放——只问空间情况时用它，不生成方案 | "空间被什么占了" |
+
+### 16.2 关键设计
+
+- **构造注入，无 delegate**：`ChatCleanupCapability(tools: ChatCleanupGateway)` 由 `AppContainer.chatCleanupCapability`（`by lazy`）构建，直接持有执行面——它是应用级对象，不像 `ChatViewModel` delegate 那样绑着页面生命周期，所以不用 `WeakReference`。方案卡由执行面直接写进会话，不经 `ChatViewModel`。
+- **执行面与协调器同源**：`ChatCleanupTools` 持有 `cleanupPlanCoordinator` / `cleanupPlanExecutor` / `cleanupPlanRepository` / `organizeRepository` / `cleanupPlanCardPublisher` / `cleanupDedupRefresher`，与整理首页入口走**同一个** `openPlan(userKeptUris, category = null)`（无 hub 快照时自己读媒体库）；去重结果里用户手动保留的项经容器镜像 `dedupUserKeptUris` 并进保护信号。同一时刻只起一个方案生成（`preparing` + `Mutex`），进行中再次调用直接回「正在生成」、不出第二张卡。
+- **结果映射**：`CleanupToolResult.Reply` → `AgentAction.TextReply`（给 LLM 的事实与引导，中文，模型按用户语言转述）；`Failure` → `AgentAction.Error(INTERNAL_ERROR)`；不支持的命令 → `METHOD_NOT_FOUND`；执行面抛异常 → `INTERNAL_ERROR`（`CancellationException` 原样上抛）。
+- **[PRIVACY]**：给 LLM 的 observation 只含计数、字节、类目名与 planId（`CleanupToolTexts`，单测钉住 `summary 不含任何 uri`）；uri / 文件路径 / 缩略图永不进模型上下文，方案明细只在端侧卡片与方案页。
+- **失败可见**：后台生成方案的任何结局都在聊天里留一条可见消息（卡或通知卡），不允许「说在生成然后没下文」；后台协程里的一切非取消异常只记日志（`Logger` tag `CleanupChat`），不漏进无异常处理器的应用级作用域。
+- **意图契约**：`ChatIntentContract` 的 `CLEANUP_PHOTOS`（`UiArtifact.TEXT_ONLY`）allowedTools = 上述三命令；`ChatRoutingPolicy.toolSubsetFor` 据此收窄本轮工具子集。
+- **云端例外**：云端 Agent 会话（ADR-018 实验开关）没有这三个设备工具，清理类请求经 shared `ChatLocalOnlyRequests.isLocalOnly` 留在本地 agent loop——真机 2026-11-29 实证送云端会被当成相册盘点只回一段建议、不出方案卡。「写类设备工具入云端」是待决产品项（ADR-018 决策 1a 层面）。
+- **iOS 未接入**：`ChatToolManifest` 手工清单不含这三个工具，`CLEANUP_PHOTOS` 意图与两张卡均未镜像（见 `docs/01-PRODUCT/IOS_TASK_STATUS.md`）。
+
+### 16.3 生命周期
+
+- **应用级**：`PoLangApplication.initializeCapabilities()` 注册（`orchestrator.registerCapability(container.chatCleanupCapability)`，在 `ChatHistoryRecallCapability` 之后），CHAT 场景常驻可用；无 delegate 绑定 / 解绑。
+- 耗时层级：`@Tool` → `dispatchCommand` 外层 `ChatToolService.CLEANUP_DISPATCH_TIMEOUT_MS` = 24 s < registry 内层 `CommandExecutor.REGISTRY_COMMAND_TIMEOUT_MS` = 25 s（`CommandTimeoutLayeringTest` 钉住层叠不变式）；方案生成的快路径预算 8 s 在执行面内。
+- 测试：`ChatCleanupCapabilityTest`（fake gateway：三命令路由 / 会话 id 与 planId 透传 / Reply·Failure·METHOD_NOT_FOUND·INTERNAL_ERROR·取消上抛）、`ChatCleanupToolsTest`（真协调器 + 真执行器：快慢路径出卡 / 拒绝草稿 / 续跑已批准 / 空串取最近 / 账本文案）、`CleanupToolTextsTest`、`ChatToolCapabilityCoverageTest`（三命令登记为例外——由本 Capability 经容器注入执行，不走 delegate）。
 
 ---
 

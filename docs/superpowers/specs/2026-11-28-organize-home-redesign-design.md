@@ -2,10 +2,10 @@
 
 > **日期**: 2026-11-28
 > **来源**: 用户需求——「后续相册整理将作为重点来做，请为整理页设计 UI」；Ardot 三方向比选（A AI 方案优先 / B 手动优先 / C 空间账本优先），用户定稿「取两稿之长：A 的头（单一主按钮）+ C 的清理建议缩略图列表替代 A 的文字分账」
-> **上游**: `2026-11-22-agent-cleanup-design.md`（Agent 对话式清理 + 存储叙事，M1 已交付、M2 方案闭环未做——本 spec 是其 §7「整理中心 hub 升级呈现」的首页落地，并给 M2 留接缝）、`2026-08-25-album-dedup-design.md`（去重 2.0）、`docs/08-UI-SPECS/screens/organize.yaml`（整理中心 UI SSOT v2，本 spec 把 §2 hub 升到 v3）
+> **上游**: `2026-11-22-agent-cleanup-design.md`（Agent 对话式清理 + 存储叙事，M1 已交付、M2 方案闭环 2026-11-29 已落地——本 spec 是其 §7「整理中心 hub 升级呈现」的首页落地，并给 M2 留接缝）、`2026-08-25-album-dedup-design.md`（去重 2.0）、`docs/08-UI-SPECS/screens/organize.yaml`（整理中心 UI SSOT v2，本 spec 把 §2 hub 升到 v3）
 > **视觉 SSOT**: Ardot `polang-ui-spec` Organize 页帧 `proposal-organize-hybrid`（节点 `566:348`，Dark 正稿 + Light 已验；定稿后正典化为 `organize/hub`）。帧内数字为示意值
 > **关键决策**（用户 2026-11-28 评审拍板，均按设计方建议采纳）：D1 Hero 口径改为「冗余类目、仅照片、预选合计」；D2「让 AI 整理」在 M2 方案流程接线前默认隐藏；D5 六张类目卡下移到「全部类目」页，首页改为封面瓷贴
-> **状态**: 已定稿，待出实施计划
+> **状态**: 已实施——P1（首页重排 + 全部类目页 + 去重配置底部弹层）2026-11-29 已落地；**P2（M2 接线）2026-11-29 已落地**（AI 清理闭环 M2：主按钮与「方案详情 ›」亮出、建议行点击改进单类方案页，见 §5.2 / §5.3 / §8 状态注记；执行段与 D5 冷启动仅单测）；P3 iOS 跟随待 `/ios-follow`（台账 `docs/01-PRODUCT/IOS_TASK_STATUS.md` #19）。设计决定本身（§13）不变，下文与代码不一致处以状态注记为准
 
 ---
 
@@ -79,19 +79,20 @@
 - 左列：标签「可安全清理」13sp 次级 → 主数字 36sp Bold `primary`（`formatBytes`）→ 副文「仅冗余内容 · 30 天内可恢复」12sp 次级。
 - 右侧拼贴：3 张 64dp 圆角 12 的候选缩略图叠放（每张均带 2dp 卡底色描边，叠放处自然留缝），取清理建议各行的代表图。
 - 主按钮：通栏 44dp 圆角 22 `primary`，16sp SemiBold `onPrimary`，文案「让 AI 整理」。**M2 接线后才渲染**（决定 D2，见 §8）：P1 的实现与 Ardot 正典帧（`organize/hub`、`organize/hub_full`）均不含此按钮，首屏为 Hero 数字 + 清理建议 + 索引带。
+  - **状态注记（2026-11-29，M2 接线已落地）**：按钮已亮出（`OrganizeHubAiButton`），显示条件 = 开发者开关「整理首页 AI 整理入口」（`organize_ai_cleanup_enabled`，**默认开**——回滚闸）且设备支持系统回收站（API 30+）且 `suggestions.totalBytes > 0`；点击同步置 `aiCleanupOpening` 让按钮立刻转圈并忽略再次点击，拿到方案后进 `cleanup_plan/{planId}`（整份方案，类目 null）；出错 Toast `org_ai_cleanup_failed`。Ardot 正典帧 `organize/hub` / `organize/hub_full` 已补此按钮与「方案详情 ›」，并新增 `organize/cleanup_plan` / `organize/cleanup_plan_done` 两帧（快照 `refs/ardot/cleanup-plan*.png`）。
 - 无缩略图可用（候选均未解码）时拼贴位留白，不占位图。
 
 ### 5.3 清理建议
 
-- 区块头：「清理建议」17sp SemiBold + 右侧「方案详情 ›」13sp `primary`（仅 M2 接线后显示，见 §8）。
+- 区块头：「清理建议」17sp SemiBold + 右侧「方案详情 ›」13sp `primary`（仅 M2 接线后显示，见 §8）。**状态注记（2026-11-29）**：已亮出——显示条件同主按钮（开关开 且 API 30+），与主按钮同一出口（整份方案，复用 30 分钟内的整份草稿）；`aiCleanupOpening` 期间忽略点击。
 - 卡片：圆角 16 裁切；行间 1dp `outlineVariant` 分隔线。
 - 行（高约 68dp，内边距 12/16/12/12，垂直居中）：缩略图 56×44 圆角 8 + 文字列（标题 15sp SemiBold；副文 12sp 次级）+ 右侧数值（`displayBytes`，14sp SemiBold）：预选行 `primary`，仅列出（未预选）行用次级色。
 - **行值口径**：预选行显示 `displayBytes`（= 计入 Hero 的可释放量 `bytes`）；仅列出（未预选）行显示 `potentialBytes`（该行全部成员的潜在量，含仅列出的簇 / 张），用次级色；**Hero = 预选行显示值之和**。（真机首轮 2026-11-29：行此前一律显示 `potentialBytes`，混合视觉重复行含仅列出的截图 / 文档簇 → 四行之和 321.1 MB ≠ Hero 305.4 MB；改后逐行对账。）
 - **行序固定按把握度**（对齐上游 spec §7）：完全重复 → 视觉重复 → 过期截图 → App 转存 → 大文件照片。「仅列出」行（大文件照片；只含截图 / 文档簇的视觉重复行）：数值用次级色、**不计入 Hero**；大文件照片行副文写明「仅列出，不预选」。
 - 副文口径：`N 组 · 每组保留一张` / `N 张 · 一年以上` / `N 张 · 来自微信等`（来源名取自现有 `org_source_*`）。
-- 点击去向（沿用现有可达路径，不新开导航）：
+- 点击去向（沿用现有可达路径，不新开导航）——**下表 = AI 清理入口关闭时（开发者开关关 / API < 30）的现行去向；入口开启时的去向见其后的 2026-11-29 用户决定**：
 
-| 行 | 去向 |
+| 行 | 去向（入口关闭） |
 |----|------|
 | 完全重复 / 视觉重复 | 去重底部弹层（同「重复与相似」瓷贴，见 5.5）——结果页的尺度页签对应这两行 |
 | 过期截图 | 截图与录屏类目详情（`onOpenCategory`） |
@@ -99,6 +100,8 @@
 | 大文件照片 | 大文件类目详情（`onOpenCategory`） |
 
   「方案详情 ›」只在 M2 接线后显示（进方案详情审批页）；M2 之前该链接不渲染。
+
+- **入口开启时的行点击（用户 2026-11-29 真机验收决定，覆盖本节初稿与 §8 第二条的两种读法）**：**点哪一行就进只含这一类的方案页，批准也只清理这一类**（`CleanupPlan.scopeCategory` = 该行类目；方案页标题 = 类目名）。初稿把入口开启时的行点击做成「一律进整份方案页」（点「完全重复」却看到全部类目），被用户否掉；中途曾考虑回退到上表旧去向，用户明确要的是「单类方案页」。整份方案只从 Hero 主按钮与区块头「方案详情 ›」进。实现 = `DedupHubRouting.suggestionRowOpener(aiEntryEnabled, onOpenTarget, onOpenPlan)` 纯函数分流（入口开 → `onOpenPlan(row.kind)`，入口关 → 上表去向；`aiCleanupOpening` 期间入口开启时忽略点击）。每个范围（整份 / 每个类目）各留一份草稿，互不顶替（用户「各留一份」）。
 
 ### 5.4 索引就绪度状态带
 
@@ -147,6 +150,7 @@
 - 区块头：「最近」+ 右侧「任务中心 ›」。
 - 卡片：≤3 行，行 = 状态点 8dp + 文字列（标题 14sp；副文 12sp 次级）+ chevron；行间 1dp 分隔线。
 - 数据：`UserTaskRegistry.tasks` 中整理相关任务（`TAG_SCAN`、`DEDUP_SCAN`），进行中优先、其余按时间倒序；M2 后加入 `CLEANUP_EXECUTE`（进行中显示进度，完成显示「释放 X，移入回收站 N 项」）。
+  - **状态注记（2026-11-29，M2 已落地）**：`CLEANUP_EXECUTE` 已进最近区块（`OrganizeHubProjections.ORGANIZE_TASK_KINDS`），图标与去重扫描同为 `CleaningServices`；行副文 = 状态文案 + 进度文本（进行中「a/b」）。**与设计的差异**：完成态目前只显示状态文案「已完成」，未显示「释放 X，移入回收站 N 项」（任务行不带释放字节数；释放量在方案页完成态与聊天战报卡上看）。
 - 无整理类任务时整个区块不渲染。
 
 ### 5.8 隐私脚注
@@ -223,8 +227,11 @@ data class CleanupSuggestions(
 ## 8. 与 M2 的接缝
 
 - M2 接线时给 `DedupHubContent` 加 `onStartAiCleanup: () -> Unit`，主按钮受开关 `organizeAiCleanupEnabled` 控制；P1 不预埋这两样（没有调用方的回调与常关开关都是死代码）。
+  - **落地形态（2026-11-29）**：`DedupHubContent` / `OrganizeHomeRoute` / `DedupHomeRoute` / `MainPagerHost` 四层各加 `aiCleanupEnabled` / `aiCleanupOpening` / `onStartAiCleanup` / `onOpenPlan`；开关 = 设置页开发者选项「整理首页 AI 整理入口」（DataStore `organize_ai_cleanup_enabled`，**默认开**，作回滚闸）。
 - M2 接线时：按钮 → `prepare_cleanup_plan` → 方案详情审批页（上游 spec §4/§10）；`CleanupSuggestionKind` 与 `CleanupCategory` 一一对应，hub 列表改为直接读方案分组，行点击改进方案详情。
+  - **落地形态（2026-11-29，与本条初稿的三处差异，以代码为准）**：① 主按钮**不经** `prepare_cleanup_plan` 工具，直接调 `cleanupPlanCoordinator.openPlan(userKeptUris, category = null, itemsSnapshot)`（媒体清单优先复用 hub 保鲜期内的快照 `hubItemsSnapshot()`，省掉一次全量取数）再 `navigate(cleanup_plan/{planId})`；`prepare_cleanup_plan` 是对话路径的入口，二者落到同一个 `openPlan`。② hub 列表**不读方案分组**——首页清理建议行与方案由同一个成员级分组器 `CleanupCandidateGrouper` 派生并吃同一份保护信号 `CleanupProtections`，Hero 数字与方案账逐行对得上（`CleanupSuggestions.of` 改为对分组求和）。③ 行点击进的是**只含该行类目**的方案页（§5.3 用户决定），整份方案只从主按钮与「方案详情 ›」进。
 - **M2 之前按钮不显示**（决定 D2，已采纳）：没有方案流程时，「让 AI 整理」要么落空要么退化成手动滑动，都会透支承诺。首屏在 M2 前仍成立：Hero 数字 + 清理建议 + 索引带。
+  - 2026-11-29 起随 M2 接线亮出（见 §5.2 状态注记）。
 
 ## 9. 同步面
 
@@ -240,8 +247,8 @@ data class CleanupSuggestions(
 | 期 | 范围 | 依赖 |
 |---|------|------|
 | **P1（本 spec）** | `CleanupSuggestions` 纯函数；首页重排（Hero / 清理建议 / 索引带 / 瓷贴 / 空间卡 / 最近）；全部类目页；去重配置改底部弹层；organize.yaml v3；i18n；Ardot 正典化 | 无，可立即开工 |
-| **P2** | M2 接线（主按钮 → 方案详情审批页） | 上游 spec M2 |
-| **P3** | iOS 跟随 | P1 合入 |
+| **P2** ✅ 已落地（2026-11-29） | M2 接线（主按钮 → 方案详情审批页；建议行 → 单类方案页；最近区块收 `CLEANUP_EXECUTE`）；organize.yaml v3.1 + §2c；Ardot `cleanup_plan` / `cleanup_plan_done` 帧 | 上游 spec M2（同日落地，分支 `feat/cleanup-plan-m2`） |
+| **P3** | iOS 跟随 | P1 合入（P2 一并随 `/ios-follow`） |
 
 ## 11. 红线核对
 
@@ -263,7 +270,7 @@ data class CleanupSuggestions(
 ## 13. 已拍板的决定（2026-11-28）
 
 - **D1 Hero 口径**（§6.2）：采纳——Hero = 清理建议预选行字节和（冗余类目、仅照片）。数字会小于现状的「预计可释放」，换来与「只建议冗余、视频不处理」一致、且与列表逐行对账。
-- **D2「让 AI 整理」在 M2 前的处置**（§8）：采纳默认隐藏，随 M2 接线一起亮出；不提前做最小方案页。
+- **D2「让 AI 整理」在 M2 前的处置**（§8）：采纳默认隐藏，随 M2 接线一起亮出；不提前做最小方案页。（2026-11-29：M2 接线后已亮出，受默认开的回滚闸控制。）
 - **D5 六张类目卡下移**（§5.5）：采纳——首页为封面瓷贴，「可释放 / 高置信 / 待确认 / 受保护」明细进全部类目页。
 
 建造者决定（实施时裁定，不必回审）：数据色 token 的落点、`APP_NOISE` 保护信号在 M1 信号范围内的具体判定、全部类目页与底部弹层的具体宿主、索引带进度与扫描页环的取值对齐方式。

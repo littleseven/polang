@@ -8,8 +8,8 @@
 **模块定位**: Agent 命令语法与使用示例  
 **主要维护者**: 项目开发者  
 **阅读对象**: 项目开发者、AI Agent  
-**版本**: 1.3  
-**最后更新**: 2026-08-03  
+**版本**: 1.4  
+**最后更新**: 2026-11-29  
 
 ---
 
@@ -26,6 +26,7 @@
 9. [通用命令](#9-通用命令)
 10. [相册分析命令（CHAT 场景）](#10-相册分析命令chat-场景)
 11. [图片编辑命令（CHAT 场景）](#11-图片编辑命令chat-场景)
+12. [AI 清理命令（CHAT 场景）](#12-ai-清理命令chat-场景)
 
 ---
 
@@ -518,6 +519,43 @@ try {
 **参数说明**: `brightness` -100(暗)~100(亮)，0=不变；`contrast` 0~200，50=默认；`saturation` 0~200，100=默认；`temperature` 2000(冷蓝)~8000(暖黄)，5000=默认；未指定的参数留空串表示不调整。
 
 **说明**: `adjust_image` 是 `ChatToolService.adjustImage()` @Tool 暴露的 inline 工具，**不经 `CapabilityRegistry` 分发，无对应 AgentCommand/Capability**。LLM 侧约定：显式数值调整走 `adjust_image`，其余编辑意图（滤镜/美颜/多轮 delta）走 `edit_image`。
+
+---
+
+## 12. AI 清理命令（CHAT 场景）
+
+**Capability**: `chat_cleanup`（`ChatCleanupCapability`，经 CapabilityRegistry 分发，见 `CAPABILITY_REGISTRY.md` §16）  
+**活跃场景**: `CHAT`（意图 `CLEANUP_PHOTOS`，allowedTools = 以下三命令）  
+**新增**: 2026-11-29（AI 清理闭环 M2 对话路径）
+
+> **批准红线**：清理方案的批准与执行**只**发生在原生方案详情页的「批准清理」（`cleanup_plan/{planId}`）。这三个命令里没有一个会替用户批准——`prepare_cleanup_plan` 不删任何东西；`execute_cleanup_plan` 只续跑用户已批准的方案。卡片由端侧插入，LLM 只出文字引导。
+
+| 自然语言 | 解析命令 | 风险级 | 说明 |
+|---------|---------|--------|------|
+| "帮我清理相册" / "相册太乱了" / "删掉重复照片" / "空间不够了" | `PrepareCleanupPlan()` | READ_ONLY | 按当前相册生成 AI 清理方案（重复照片、过期截图、社交 App 转存、大文件照片），端侧把**方案摘要卡**（`data_cleanup_plan`）插进聊天；回给 LLM 的是计数 / 字节 / 类目名 / planId 与引导语。超过 8 s 没生成完先回「正在后台生成」，完成后自动出卡 |
+| "执行吧" / "继续清理" / "开始清理" | `ExecuteCleanupPlan(planId)` | **DESTRUCTIVE** | `planId` 传 `prepare_cleanup_plan` 返回的方案 id，空串 = 最近一份未结束的方案。只对**已批准**（或被中断 / 停止但批准过）的方案续跑；未批准的草稿拒绝并回引导（不删任何东西），作废的草稿同样拒绝 |
+| "空间被什么占了" / "存储不够了" / "相册占了多少" | `GetStorageStory()` | READ_ONLY | 查询存储空间叙事：照片 / 视频 / 截图各占多少、一年以上旧截图数、占用最多的来源、AI 清理口径预计可释放。只问空间情况时用它，不要顺手生成方案 |
+
+**参数说明**：仅 `ExecuteCleanupPlan` 有参——`planId: String`（空串 = `plans.latestOpenPlan()`，没有则回「还没有清理方案」）。
+
+**给 LLM 的结论**（`CleanupToolTexts`，中文，模型按用户语言转述；**不含任何 uri / 文件路径**，[PRIVACY]）：
+
+| 场景 | 结论要点 |
+|------|---------|
+| `prepare` 快路径成功 | 「清理方案已生成，方案卡已由端侧插入聊天、排在你的回复上方（planId …）。默认勾选 N 项，预计释放 X。分类：…」+ 受保护计数 / 大文件只列出说明 + 按去重分析状态多说一句（分析中 / 还没分析过 / 有新结果）+ 「下一步：请用户点方案卡上的「查看方案」，在方案页核对后点「批准清理」」；明令「不要再画卡片重复展示这些数字；不要替用户批准，也不要说已经开始清理」（卡的位置要告诉模型——真机：不说时它答「方案卡就在下面」） |
+| `prepare` 超预算 | 「清理方案正在生成，完成后方案卡会自动出现在聊天里。请告诉用户稍等片刻；不要重复调用本工具，也不要自己编造数字」；结局由后台补卡：失败 → 通知卡「清理方案生成失败」；没有可清理内容 → 放弃空草稿 + 通知卡「相册已经很干净了」 |
+| `prepare` 平台不支持 | 「当前设备不支持系统回收站（需要 Android 11 及以上）…建议在系统相册里手动整理」 |
+| `execute` 草稿 | 「方案还没有被批准，所以没有执行任何清理。清理只会在用户亲自确认后进行…不要替用户批准，也不要说已经开始清理」（并把方案卡重新插到当前会话） |
+| `execute` 作废草稿 | 「这份方案已经作废（用户放弃了它，且从未批准），不能执行…请重新调用 prepare_cleanup_plan」 |
+| `execute` 可续跑 | 「已开始执行清理方案（用户此前已批准），进度可以在任务中心查看，完成后会自动发送战报」 |
+| `execute` 执行中 / 无剩余 / 已完成 | 「已有清理任务正在进行…」/「这份方案没有剩余可清理的内容」/「这份方案已经清理完成：移入回收站 N 项，释放 X。战报卡已发在聊天里」 |
+| `storageStory` | 「存储概况（端侧统计）：相册共 …；照片 …、视频 …、截图 …。一年以上的旧截图 N 张。占用最多的来源：…。AI 清理口径预计可释放 …」 |
+
+**超时层级**：三工具 `dispatchCommand` 外层等待 `ChatToolService.CLEANUP_DISPATCH_TIMEOUT_MS` = 24 s（< registry 内层 25 s，`CommandTimeoutLayeringTest` 钉住）；`prepare` 的快路径预算 `ChatCleanupTools.PREPARE_BUDGET_MS` = 8 s 在执行面内。
+
+**云端 Agent 例外**：设置页实验开关「云端 Agent」开着时，清理类请求仍留在本地 agent loop（shared `ChatLocalOnlyRequests`）——云端会话没有这三个设备工具，送云端只会得到一段相册盘点建议、不出方案卡。
+
+**iOS**：未接入（`ChatToolManifest` 不含三工具、无 `CLEANUP_PHOTOS` 意图）。
 
 ---
 

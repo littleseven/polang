@@ -1,7 +1,7 @@
 # Chat 卡片目录（数据 · UI 样式 · 渲染技术 SSOT）
 
 > **定位**：聊天消息流中一切卡片/气泡的登记目录——每张卡片给出**协议实例**（入口 tool_call JSON + Room 落库 JSON）、**UI 样式**（Ardot 设计稿帧 + refs 图）、**渲染技术**（渲染组件与机制）。
-> **日期**：2026-09-27 建立；2026-11-29 随主聊天协议复核修订（BrowserLive 占位、AG-UI v2 默认路径、OpenUI parts 顺序与测高接缝）
+> **日期**：2026-09-27 建立；2026-11-29 随主聊天协议复核修订（BrowserLive 占位、AG-UI v2 默认路径、OpenUI parts 顺序与测高接缝）；2026-11-29 AI 清理闭环 M2 登记 `data_cleanup_report` / `data_cleanup_plan` 两卡（§4.11 / §4.12，值域 13 → 15）
 > **上游**：ADR-016（chat 消息内容模型与渲染架构，宪法级——已整合原 ADR-014）、`JS_ENGINE_TECH_SPEC.md` §7/§7.1（图表/HTML 卡实现 SSOT）、`2026-09-26-html-card-two-tier-design.md`（双形态 + 任务卡 HTML 化）
 > **维护规则**：① 新增卡片 = 同一原子提交内登记本目录（协议/UI/渲染三列齐）；② 卡片视觉改版 = 先改 Ardot 画布 → 快照 refs → 回写本目录 UI 列与状态标注；③ 本目录只做登记与索引，实现细节以各上游文档为准，禁止反向漂移；④ 协议演进（parts/回灌）须过 §0.3 OpenAI 兼容对照六条硬约束。
 
@@ -31,7 +31,7 @@
 }
 ```
 
-`type` part 鉴别值全集（**2026-11-08 终态，4+1 分类 13 值**；演进编年已出清，git 历史可查；命名规约立法全文——单数 snake_case 语义名/集合负载可复数/禁嵌技术名/前缀即分类/新增值过审查 + codec Tombstone 兜底钉——见 ADR-016 D1 末条）：
+`type` part 鉴别值全集（**2026-11-08 终态，4+1 分类 13 值；2026-11-29 AI 清理闭环 M2 增补两值 → 15 值**；演进编年已出清，git 历史可查；命名规约立法全文——单数 snake_case 语义名/集合负载可复数/禁嵌技术名/前缀即分类/新增值过审查 + codec Tombstone 兜底钉——见 ADR-016 D1 末条）：
 
 | 分类 | 值 | 语义 | 回灌 LLM |
 |---|---|---|---|
@@ -45,6 +45,8 @@
 | tool_ | `tool_browser` | 浏览器直播定格卡 | tool-call/result 对（摘要投影） |
 | data_ | `data_optimize_candidates` | AI 优化抽卡候选组 | ❌ 剥离 |
 | data_ | `data_genui_program` | GenUI 卡（OpenUI 程序；自 `data_ui_openui` 语义化改名） | ❌ 剥离 |
+| data_ | `data_cleanup_report` | AI 清理战报卡（2026-11-29；端侧生成，数字由引擎算；§4.11） | ❌ 剥离 |
+| data_ | `data_cleanup_plan` | AI 清理方案摘要卡（2026-11-29；端侧生成，只存 planId；§4.12） | ❌ 剥离 |
 | source_ | `source_url` | web_search 引用（url/title/sourceId；§4.10） | ❌ 剥离 |
 | source_ | `source_document` | 文档引用（mediaType/title/filename） | ❌ 剥离 |
 | tombstone（bare） | `tombstone` | 未知/退役 part 的可读占位（§0.4） | ❌ 剥离 |
@@ -57,7 +59,7 @@
 
 协议演进下旧版本读新版本数据的兜底机制，三铁律：**不崩溃、不丢消息、可感知（升级提示）**。
 
-- **`tombstone` 鉴别值**：`MessagePart.Tombstone(partId, originalType, summary?)`（sealed 13 子类型之一；category 归 DATA 属**特例**——仅按 category 过滤挡不住它，判型锚/剥离逻辑须显式类型排除；不回灌 LLM，bare 无前缀）。**读时合成，永不出现于生产写路径**（parts-first 写点不构造、流式瞬态不落库；例外 = 备份 v6 恢复对退役卡行落 Tombstone——粗映射表产物）；原始 payload 保留在 `partsJson` 原文，升级新版本后同一行自动恢复为正式卡片（解码幂等）。
+- **`tombstone` 鉴别值**：`MessagePart.Tombstone(partId, originalType, summary?)`（sealed 15 子类型之一；category 归 DATA 属**特例**——仅按 category 过滤挡不住它，判型锚/剥离逻辑须显式类型排除；不回灌 LLM，bare 无前缀）。**读时合成，永不出现于生产写路径**（parts-first 写点不构造、流式瞬态不落库；例外 = 备份 v6 恢复对退役卡行落 Tombstone——粗映射表产物）；原始 payload 保留在 `partsJson` 原文，升级新版本后同一行自动恢复为正式卡片（解码幂等）。
 - **part 级细粒度解码**（`MessagePartsCodec.decode`）：逐元素独立解码——未知 part 类型 / 已知类型字段损坏 → 原位合成 `Tombstone(originalType)` 占位（块序保住，同消息其余 part 正常渲染）；payload 携带可读摘要字段（`fallbackSummary`/`summary`/`text`/`markdown`）时提升为 `summary`；仅整体结构损坏（非 JSON 数组）才返回 null。前向兼容钉：伪造未来值 `data_future_x` 编解码往返 → `Tombstone(originalType="data_future_x")`（commonTest + iosTest 双钉）。
 - **Room 行级兜底**（`decodeParts`）：partsJson 损坏行降级原文 Text part，不丢消息（v28 重置后无 legacy 标量列回退路径）。
 - **iOS 同口径**：`ChatHistoryStoreCodec` parts 数组逐元素 `decodePartOrTombstone`；history 文件 envelope v6 门禁（version < 6 整体忽略）后无 legacy 格式读者。
@@ -67,7 +69,7 @@
 
 ### 0.1 协议一致性现状与 parts 重构（2026-09-27）
 
-**legacy 13-type 协议本身不统一**——这正是 ADR-016 parts 重构的动机（历史盘点，legacy 值域与迁移机器已随 Room v28 聊天表重置出清；下文各卡「落库协议」示例为**终态形态**——type 为 13 值值域内的投影值 + 独立 `role` 列）：
+**legacy 13-type 协议本身不统一**——这正是 ADR-016 parts 重构的动机（历史盘点，legacy 值域与迁移机器已随 Room v28 聊天表重置出清；下文各卡「落库协议」示例为**终态形态**——type 为 15 值值域内（13 值终态 + 2026-11-29 两张 AI 清理卡）的投影值 + 独立 `role` 列）：
 
 | 不统一点 | 现状 |
 |---|---|
@@ -76,9 +78,9 @@
 | `id` / `timestamp` 语义特例 | tool_task：id=taskId（REPLACE upsert）、timestamp=startedAtMs（锚定提交位置） |
 | serde 位置 | org.json 扩展在 androidApp shim（`ChatModelCommonMainShim.kt`），非 commonMain 纯 Kotlin |
 | 僵尸类型 | ✅ 已根治（2026-09-28 分类法重构）：~~`command` / `plan_preview` 主聊天流无专属渲染分支（真正消费者在平行浮动面板体系，§6）~~——两值删除并入 `text` |
-| type 值域混杂 | ✅ 已根治（2026-11-08 值域终态）：~~13 值扁平混杂，content/tool/data 不分，role 靠 user_/agent_ 前缀~~——4+1 分类 13 值 + `role` 独立列（见 §0 type 全集） |
+| type 值域混杂 | ✅ 已根治（2026-11-08 值域终态）：~~13 值扁平混杂，content/tool/data 不分，role 靠 user_/agent_ 前缀~~——4+1 分类 13 值 + `role` 独立列（见 §0 type 全集；2026-11-29 起为 15 值：AI 清理闭环 M2 增补两张 data 卡） |
 
-**parts 重构（✅ 终态，2026-11-08 值域一步到位）**：按 ADR-016 对齐 OpenAI Responses / Vercel parts 协议——一条消息 = 有序 parts 数组（`partsJson` 权威列，kotlinx JSON 鉴别字段 `type` 13 值 + `PartCategory` 五分类载体 getter，不进线格式；`ignoreUnknownKeys` 前向兼容 + `encodeDefaults=false` 紧凑落库）。**parts-first 持久化（D1a）**：写路径统一 `insertPartsMessage`/`insertPartsMessages`/`replacePartsMessage` 直建 parts，`type`/`content`/`metadata` 标量列由 `projectChatRow` 派生投影；读侧 `decodeParts` 直读（损坏行降级原文 Text 兜底）。legacy 转正机器（`LegacyChatTypeMigration`/`MessagePartsConverter`/双端回放过滤）已全删，v5 备份恢复粗映射只活在备份模块（§0.2 末表）。流式三件套（`domain/chat/streaming/`：TurnStreamEvent / ChatStreamTurnAdapter / TurnPartsReducer + `TaskCardOverlay`）：占位契约（`ToolInputStart` 即插占位 part，`draw_chart`/`render_html`/`browser_open` 分别产 Chart/HtmlCard/BrowserLive 类型化占位）→ 产物原位填充；错误双轨（持久化错误轨 = TaskCard，Chart/HtmlCard/脚本错误瞬态不落库，详见 §4.3）；reasoning 三段式事件族 + 三分区排序立法（reducer 中 reasoning 恒前 / source 恒尾；本地 OpenUI 终稿持久化为 reasoning + source + OpenUiCard 特例）已接线（§4.10）。正文 `AgentMarkdown`（§3.2）；渲染源 parts + Turn 聚合（§1.3）。落库线格式实例：
+**parts 重构（✅ 终态，2026-11-08 值域一步到位）**：按 ADR-016 对齐 OpenAI Responses / Vercel parts 协议——一条消息 = 有序 parts 数组（`partsJson` 权威列，kotlinx JSON 鉴别字段 `type` 15 值（2026-11-29 起；终态批次落地时 13 值）+ `PartCategory` 五分类载体 getter，不进线格式；`ignoreUnknownKeys` 前向兼容 + `encodeDefaults=false` 紧凑落库）。**parts-first 持久化（D1a）**：写路径统一 `insertPartsMessage`/`insertPartsMessages`/`replacePartsMessage` 直建 parts，`type`/`content`/`metadata` 标量列由 `projectChatRow` 派生投影；读侧 `decodeParts` 直读（损坏行降级原文 Text 兜底）。legacy 转正机器（`LegacyChatTypeMigration`/`MessagePartsConverter`/双端回放过滤）已全删，v5 备份恢复粗映射只活在备份模块（§0.2 末表）。流式三件套（`domain/chat/streaming/`：TurnStreamEvent / ChatStreamTurnAdapter / TurnPartsReducer + `TaskCardOverlay`）：占位契约（`ToolInputStart` 即插占位 part，`draw_chart`/`render_html`/`browser_open` 分别产 Chart/HtmlCard/BrowserLive 类型化占位）→ 产物原位填充；错误双轨（持久化错误轨 = TaskCard，Chart/HtmlCard/脚本错误瞬态不落库，详见 §4.3）；reasoning 三段式事件族 + 三分区排序立法（reducer 中 reasoning 恒前 / source 恒尾；本地 OpenUI 终稿持久化为 reasoning + source + OpenUiCard 特例）已接线（§4.10）。正文 `AgentMarkdown`（§3.2）；渲染源 parts + Turn 聚合（§1.3）。落库线格式实例：
 
 ```jsonc
 // partsJson 列（M1/M2 已落地；encodeDefaults=false → state="DONE"/saved=false 等缺省字段不写出）
@@ -101,7 +103,7 @@
 ]
 ```
 
-M1 期 partsJson 曾为标量列的纯函数双写，2026-11-08 值域终态批次反转为 **parts-first**：partsJson 权威、标量列单向派生（`projectChatRow`），流式以 parts 为权威装配（占位/瞬态不落 Room），渲染源 parts（`ChatListFlattener` 拍平，见 §1.3）。各卡「落库协议」示例为终态投影形态（type 13 值值域内 + `role` 列），parts 形态见 §0.2 与各卡「parts 协议」小节。
+M1 期 partsJson 曾为标量列的纯函数双写，2026-11-08 值域终态批次反转为 **parts-first**：partsJson 权威、标量列单向派生（`projectChatRow`），流式以 parts 为权威装配（占位/瞬态不落 Room），渲染源 parts（`ChatListFlattener` 拍平，见 §1.3）。各卡「落库协议」示例为终态投影形态（type 15 值值域内 + `role` 列），parts 形态见 §0.2 与各卡「parts 协议」小节。
 
 ### 0.2 目标协议（parts 形态）逐类型示例
 
@@ -264,7 +266,7 @@ ADR-016 对齐的「主流协议」中，OpenAI 是传输层实际采用的家�
 | `Text(markdown)` | `message`（content `output_text`/`input_text`） | `assistant`/`user` 消息 content |
 | `Reasoning(text)` | `reasoning` item | 无对应（回灌剥离——对齐 Vercel `convertToModelMessages` 丢弃规则） |
 | `Chart` / `HtmlCard` / `TaskCard` | `function_call` + `function_call_output` **对**（靠 `call_id` 关联） | `assistant.tool_calls[]` + `tool` 角色消息**对**（靠 `tool_call_id` 关联） |
-| `OptimizeCandidates` / `OpenUiCard` | 无对应（UI data，回灌剥离——对齐 Vercel `convertToModelMessages` 丢弃规则） | 不进上下文 |
+| `OptimizeCandidates` / `OpenUiCard` / `CleanupReport` / `CleanupPlan` | 无对应（UI data，回灌剥离——对齐 Vercel `convertToModelMessages` 丢弃规则；后两者 2026-11-29 端侧直建、无 LLM 入口） | 不进上下文 |
 | `SourceUrl` / `SourceDocument` | 无对应（UI source 引用，回灌剥离） | 不进上下文 |
 | `Tombstone` | 无对应（前向兼容占位，回灌剥离） | 不进上下文 |
 | `Image`(user 图) | 不映射 `input_image`——**媒体红线：本地 uri 不外发**（ADR-008） | 同左 |
@@ -324,7 +326,7 @@ ADR-016 对齐的「主流协议」中，OpenAI 是传输层实际采用的家�
 
 | 技术 | 机制 | 卡片 |
 |---|---|---|
-| **原生 Compose** | 直接组合，Coil 加载图 | 用户气泡、文本流、gacha 条、图片/编辑结果卡、确认弹窗（搜索结果横滑卡已随 2026-11-08 退役拆除） |
+| **原生 Compose** | 直接组合，Coil 加载图 | 用户气泡、文本流、gacha 条、图片/编辑结果卡、确认弹窗（搜索结果横滑卡已随 2026-11-08 退役拆除）、AI 清理方案摘要卡 / 战报卡（2026-11-29，端侧数据直渲染） |
 | **原生 SVG 栅格化** | androidsvg 渲染 ×2.5 位图 | 图表卡 |
 | **WebView · LLM HTML** | 零 JS 桥沙箱 + 清洗器 + 动态测高 | HTML 卡（inline/fullpage 双形态） |
 | **WebView · L1 端侧模板** | App 内模板 + 状态 JSON 组装，非 LLM 产物 | 工程师任务卡 |
@@ -339,11 +341,11 @@ ADR-016 对齐的「主流协议」中，OpenAI 是传输层实际采用的家�
 
 ### 1.3 ADR-016 parts 模型（✅ 终态；M4 真机验收待补）
 
-一条回复 = 有序 parts 数组（`MessagePart` sealed 13 子类型，§0 终态值域表），本目录卡片即 parts 的独立 block 清单。渲染源已切 parts（M4）+ 持久化已反转为 parts-first（2026-11-08 值域终态批次：partsJson 权威、标量列投影、legacy 机器全删，§0.1）。
+一条回复 = 有序 parts 数组（`MessagePart` sealed 15 子类型——13 值终态 + 2026-11-29 两张 AI 清理卡，§0 终态值域表），本目录卡片即 parts 的独立 block 清单。渲染源已切 parts（M4）+ 持久化已反转为 parts-first（2026-11-08 值域终态批次：partsJson 权威、标量列投影、legacy 机器全删，§0.1）。
 
 **M4 渲染源切 parts + Turn 聚合**（spec §7.2/§7.3/§8）：
 
-- **拍平粒度**：shared `domain/chat/ChatListFlattener` 纯函数——每个 MessagePart = LazyColumn 独立 item，**key = `"${messageId}:${partId}"`** + **contentType 复用桶**（`ChatListItem.TYPE_*`：user_message / legacy_message / agent_text / reasoning / source_chips / chart / html_card / task_card / optimize_candidates / openui_card / browser_live / tombstone / tool_placeholder / tool_error / tool_status；连续 source parts 聚合为单 chips item，多段 run 追加序号防 key 重复）。禁止「一条回复一个巨型 item 内部 Column 排段」（性能红线 ADR-016 §4）。
+- **拍平粒度**：shared `domain/chat/ChatListFlattener` 纯函数——每个 MessagePart = LazyColumn 独立 item，**key = `"${messageId}:${partId}"`** + **contentType 复用桶**（`ChatListItem.TYPE_*`：user_message / legacy_message / agent_text / reasoning / source_chips / chart / html_card / task_card / optimize_candidates / openui_card / browser_live / tombstone / tool_placeholder / tool_error / tool_status / cleanup_report / cleanup_plan（后两者 2026-11-29，值 = `cleanup_report` / `cleanup_plan`）；连续 source parts 聚合为单 chips item，多段 run 追加序号防 key 重复）。禁止「一条回复一个巨型 item 内部 Column 排段」（性能红线 ADR-016 §4）。
 - **拍平三分流/直通清单**：USER 消息整颗单 item（§5 图文同气泡不拆）；claude 气泡 / agent 结果图（IMAGE + role 守卫）/ EDIT_RESULT 整消息直通渲染；流式卡 part 三分流——已填充（OUTPUT_AVAILABLE）的 Chart/HtmlCard **跳过**（产物已落库为独立行，双显禁止）、未完成（INPUT_*）渲染占位 item、失败（OUTPUT_ERROR 瞬态轨）渲染失败 item；非卡片工具进行中合成 `ToolStatusChip` 状态 item（key `messageId:tool_status`）。
 - **Turn 聚合（纯视觉层）**：USER 消息开启新 turn（首条 AGENT 独立成 turn）；逐 item 顶距阶梯（无 spacedBy/嵌套容器）——turn 间回合分隔 `Spacing.lg`（16）· 同 turn 相邻 agent 文本 `Spacing.xs`（4，`mergeWithPrevious` 标记）· 卡片与相邻 part `Spacing.sm`（8）；token 阶梯取最近档，design-tokens.json 零变更。本屏无头像/无时间戳（2026-08-18 去头像定稿），回合分隔以间距承担。视觉规范 SSOT：`docs/08-UI-SPECS/screens/chat.yaml` §3.1/§3.2（渲染矩阵口径一致）。
 - **§8 性能收口**：`compose-stability.conf` 稳定性白名单（domain.chat 整包，shared 无 compose-runtime 依赖）、滚底/回锚改 flatItems item 粒度 + effect key 收窄、`rememberChatImageIsLive`（File.exists 移出组合期）、`collectAsStateWithLifecycle` 全量、isScrollInProgress 上移列表层。
@@ -370,6 +372,8 @@ ADR-016 对齐的「主流协议」中，OpenAI 是传输层实际采用的家�
 | OpenUI GenUI 卡 | `data_genui_program` | `OpenUiCardHost`（自研 Compose 渲染器，104 件组件库） | 原生（Compose，回合原生：终结回复即 OpenUI 程序，端上 OpenUiSession 求值 + local_handle 填槽 + 布局矫正/门禁；2026-11-24 起云端/本地回合双来源同渲染） | —（GenUI 生成物无固定帧；版式范式帧 `refs/ardot/pattern-*`） | ✅（2026-10-24 接入；2026-11-01 起回合原生；2026-11-05 起唯一 GenUI 线；2026-11-08 值语义化改名 `data_genui_program`；2026-11-24 起本地回合产出）；iOS ✅ 2026-11-12（SwiftUI 原生渲染 + 云端回合接线，见 data_genui_program 节 iOS 渲染 bullet） |
 | 思考过程折叠块 | `reasoning`（bare；永不作 type 投影源） | `ReasoningPartBlock`（Android）/ iOS `reasoningItem` | 原生 | —（跟随会话帧） | ✅（2026-11-08；默认折叠，生产开关默认关，§4.10） |
 | 引用 chips 行 | `source_url` / `source_document`（连续聚合单 item） | `SourceChipsRow`（Android）/ iOS `sourceChipsItem` | 原生 | —（跟随会话帧） | ✅（2026-11-08；web_search 结果 ≤5 条，§4.10） |
+| AI 清理方案摘要卡 | `data_cleanup_plan`（端侧直建，不经 LLM） | `CleanupPlanPartBlock`（按 planId 实时读方案） | 原生 | —（卡内视觉与整理首页同源：`surfaceContainer` 圆角 16） | ✅ Android（2026-11-29，AI 清理闭环 M2 对话路径；真机复核卡 + 文字回复）；iOS TODO（`ChatView.partBody` 走 default 空分支，§4.12） |
+| AI 清理战报卡 | `data_cleanup_report`（端侧直建，不经 LLM） | `CleanupReportPartBlock`（数字冻结在 part 里） | 原生 | —（同上） | ✅ Android（2026-11-29；仅单测——依赖方案执行完成，未在真机驱动）；iOS TODO（§4.11） |
 | Claude 步骤附加区 | `text`（+ role=agent）+ metadata `claude_agent_state` | `AgentMessageExtras` / `ClaudeAgentSteps` | 原生 | — | ✅ |
 | 流式卡片占位/工具状态/失败 item | （流式瞬态，不落 Room） | 占位骨架 / `ToolStatusChip` / 失败态（i18n `chat_card_generate_failed`） | 原生 | — | ✅（M4 拍平三分流，见 §1.3） |
 | 前向兼容兜底卡 | `tombstone`（bare；读时合成**永不写库**，例外 = 备份恢复退役卡行） | `TombstonePartCard`（Android `features/chat/components/`）/ iOS `tombstoneItem` | 原生 | —（兜底卡无固定帧） | ✅（2026-11-08 Unsupported 转正改名，见 §0.4） |
@@ -738,6 +742,8 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
 | 游客引导卡 | `chat_nudge_card` 438:357（r28 sheet + 注册主钮） | 游客态注册引导 | `ChatRegistrationSheet` + `GuestNudgeBanner` |
 | 写操作确认 | —（同确认卡皮） | JS `capability.dispatch` → `PendingWriteConfirmation`（120s 超时/串行互斥/source JS\|TOOL_CALL） | `WriteConfirmationController` + ChatScreen AlertDialog |
 
+> 勿与 **AI 清理闭环**（2026-11-29）的两张消息卡混淆：本节的「清理确认 / 完成」是 JS 写通路的一次性 AlertDialog 流程 UI（非消息、不落库）；AI 清理的方案摘要卡 / 战报卡是落库的 data part（§4.12 / §4.11），批准闸门在原生方案详情页（`organize.yaml` §2c），不在聊天里。
+
 ```jsonc
 // 写确认触发（脚本内 bridge 调用 → 端侧弹原生确认；用户拒绝/超时 → Promise reject 回传脚本）
 {
@@ -849,6 +855,117 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
 - **生产者**：`web_search` 工具结果由 `WebSearchCapability.extractWebSearchSources` 抽取前 ≤5 条 url 非空结果（只读 title/url，snippet/图链不进 chip）→ `ChatToolService.webSearchSources` 通道 → `TurnStreamEvent.SourcesAvailable` 直喂 reducer；正文 markdown 图链行为不变（图=配图，chip=来源列表，职责分工）。
 - **渲染**：连续 source parts 聚合为单 chips item（多段 run 追加序号防 key 重复）——Android `SourceChipsRow`（FlowRow 序号 11sp semibold + 域名 12sp、胶囊 surfaceVariant 16dp 圆角、http/https scheme 白名单、URL 点击 `Intent.ACTION_VIEW` 系统浏览器；SourceDocument 显 filename/title 不可点）/ iOS `sourceChipsItem`（FlowLayout + `openURL`）；item contentType `source_chips`。
 - **测试**：`TurnPartsReducerTest`（排序立法/尾区聚合/占位保序）+ `ChatStreamTurnAdapterTest`（reasoning 差分/双闭合）+ `WebSearchCapabilityTest`（≤5 截断/降级）+ `SourceChipsRowTest`（聚合/scheme 白名单/回退）+ `IosChatHistoryStoreCodecTest`（判型锚跳过 reasoning）。
+
+### 4.11 AI 清理战报卡（data_cleanup_report，2026-11-29）
+
+AI 清理闭环 M2 的回联卡：一份清理方案执行完成后，端侧向**当前**聊天会话插一条 agent 消息（单 part），数字由引擎算好冻结在 part 里（不经 LLM）。只在方案 `COMPLETED` 时回联——被停止 / 被放弃的方案由方案页与任务中心承接（`CleanupReportPublisher.publishIfCompleted`）。当前会话已删则静默跳过，只留任务中心历史。**仅单测覆盖**（`ChatCleanupReportPublisherTest` / `CleanupReportPartBlockTest`）；依赖方案执行完成，未在真机驱动。
+
+**入口协议**（无 LLM tool_call——生产者 = `CleanupPlanExecutor.onCompleted` → `ChatCleanupReportPublisher.publish(plan)` → `insertPartsMessage`，`modelUsed = "cleanup_plan"`）：
+
+```jsonc
+// partsJson（单 part；encodeDefaults=false：byCategory 为空时不写出）
+[
+  {
+    "type": "data_cleanup_report",
+    "partId": "p0",
+    "planId": "3f2a…",                 // → 「查看方案」navigate cleanup_plan/{planId}
+    "freedBytes": 734003200,           // 实际释放 = 已回收成员字节和（CleanupPlan.freedBytes）
+    "trashedCount": 42,                // = executedUris.size
+    "selectedCount": 45,               // = selectedUris.size（批准时的执行清单大小；≥ trashedCount，差值 = 跳过 / 未删除）
+    "byCategory": {                    // 键 = CleanupCategory.name；同类目多组求和；值为 0 的类目不写
+      "EXACT_DUP": 30,
+      "APP_NOISE": 9,
+      "STALE_SCREENSHOT": 3
+    },
+    "completedAt": 1790000000000       // 方案 completedAt（缺省回退 createdAt）
+  }
+]
+// Room 投影行：type = "data_cleanup_report"，content = ""，metadata = null（负载全在 partsJson，同 OptimizeCandidates 口径）
+```
+
+**parts 字段**（`MessagePart.CleanupReport`，category = DATA）：
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `partId` | String | 块级 id（持久轨 `p0`） |
+| `planId` | String | 方案 id，「查看方案」的路由参数 |
+| `freedBytes` | Long | 实际释放字节 |
+| `trashedCount` | Int | 移入回收站的项数 |
+| `selectedCount` | Int | 执行清单总数 |
+| `byCategory` | Map<String, Int> | 类目 → 已回收数（键 = `CleanupCategory.name`） |
+| `completedAt` | Long | 完成时间 |
+
+**UI**（`CleanupReportPartBlock`，`features/chat/components/`；卡底 `surfaceContainer` 圆角 16 内边距 16，与整理首页卡片同源；无专属 Ardot 帧）：
+
+| 行 | 内容 |
+|---|---|
+| 标题 | `cleanup_report_title`「AI 清理完成」（titleMedium SemiBold） |
+| 大数字 | `formatBytes(freedBytes)` 28sp Bold `primary`，顶距 8 |
+| 副文 | `org_cleaned_meta(trashedCount)`「N 项已移入回收站」（bodySmall onSurfaceVariant） |
+| 类目行 | 每类目一行：左 `cleanupCategoryLabelRes`（与首页清理建议行同文案）右「× N」；`byCategory` 空 / 键未识别 / 计数 ≤0 的行不画，全无则整段不占位（顶距 12，行距 4） |
+| 动作行 | 右对齐两个 TextButton：「查看方案」（`cleanup_report_open_plan` → `onOpenPlan(planId)`）/「分享战报」（`swipe_share_report` → `CleanupPlanReportCard.render` 1080×1350 PNG 落 IO 线程 + FileProvider 分享，与方案页完成态同款；失败只记日志） |
+
+**渲染组件**：`ChatListFlattener` → `ChatListItem.TYPE_CLEANUP_REPORT`（值 `cleanup_report`，独立复用桶，key `messageId:p0`）→ `ChatScreen` `when (item.contentType)` 分支 → `CleanupReportPartBlock(part, onOpenPlan = ChatScreen.onOpenCleanupPlan)`；`MainPagerHost` 在 Chat 页调用处接 `navController.navigate(Screen.CleanupPlan.createRoute(planId))`。整消息判型 `toUiModel` 防御性落 `ChatMessageType.TEXT`。数字冻结——本件不查方案仓库，方案被替换 / 删除后卡仍自洽（「查看方案」落到不存在的行由方案页提示「方案不存在或已被替换」）。
+
+**回灌** → `toModelInput` 剥离（data part 默认不回灌；模型从 `execute_cleanup_plan` 的文字结论里得知「已完成，战报卡已发」）。
+
+**iOS**：TODO——`ChatHistoryStoreCodec` 判型防御性落文本（与 Android 同口径），拍平 item 在 `ChatView.partBody` 走 default 空分支，暂不显示。
+
+### 4.12 AI 清理方案摘要卡（data_cleanup_plan，2026-11-29）
+
+AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」→ 意图 `CLEANUP_PHOTOS` → 助手调 `prepare_cleanup_plan` → 端侧把这张卡插进**发起请求的会话**（卡排在助手文字回复上方），助手只用一两句话引导。**part 只存 `planId`，数字不落库**——卡片按 planId 实时读方案（`ChatScreen.cleanupPlanFlow(planId)` → `cleanupPlanCoordinator.observePlan`），用户在方案页改勾选 / 执行完成，卡同步变化。真机复核：卡 + 文字回复；「执行吧」对未批准草稿被拒且未删任何东西。
+
+**入口协议**（LLM → App；卡本身由端侧插入，不由模型产出）：
+
+```jsonc
+// tool_call（ChatToolService @Tool；dispatch 外层超时 CLEANUP_DISPATCH_TIMEOUT_MS = 24 s）
+{ "name": "prepare_cleanup_plan", "arguments": "{}" }
+// observation（给 LLM 的文字结论，CleanupToolTexts.summary：只含计数 / 字节 / 类目名 / planId，不含任何 uri）
+"清理方案已生成，方案卡已由端侧插入聊天（planId: 3f2a…）。默认勾选 45 项，预计释放 712.5 MB。分类：完全重复的照片 30 项（…）、…。下一步：请用户点方案卡上的「查看方案」，在方案页核对后点「批准清理」——清理只在用户批准后执行。…"
+// 超过 ChatCleanupTools.PREPARE_BUDGET_MS（8 s）没生成完：先回 PREPARING「正在后台生成…」，结局（卡 / 失败 / 没有可清理内容）由后台补进会话
+```
+
+```jsonc
+// partsJson——三种形态（ChatCleanupPlanCardPublisher，一条 assistant 消息一个 part）
+// ① 方案卡（publishPlanCard；modelUsed = "cleanup_plan"）
+{ "type": "data_cleanup_plan", "partId": "p0", "planId": "3f2a…" }
+// ② 通知卡（publishNotice；后台慢路径的结局；planId 为空串；modelUsed = "cleanup_notice"）
+{ "type": "data_cleanup_plan", "partId": "p0", "planId": "", "notice": "FAILED" }          // 或 "NOTHING_TO_CLEAN"
+// ③ 「分析完成，方案已更新」卡（publishUpdated，D5；planId 非空；modelUsed = "cleanup_plan"）
+{ "type": "data_cleanup_plan", "partId": "p0", "planId": "3f2a…", "notice": "ANALYSIS_DONE" }
+// Room 投影行：type = "data_cleanup_plan"，content = ""，metadata = null；消息 id = "cleanup_plan_<毫秒>_<序号>"（同毫秒连发防主键碰撞被 REPLACE 覆盖）
+```
+
+**parts 字段**（`MessagePart.CleanupPlan`，category = DATA）：
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `partId` | String | 块级 id（持久轨 `p0`） |
+| `planId` | String | 方案 id；通知卡为空串 |
+| `notice` | `CleanupPlanNotice?` | 缺省 null 不写出。`FAILED` / `NOTHING_TO_CLEAN` = 后台生成方案的结局（纯文字通知卡）；`ANALYSIS_DONE` = 去重分析完成、方案已更新（照常按 planId 渲染方案 + 「已更新」说明行） |
+
+**UI 状态**（`CleanupPlanPartBlock` + 纯映射 `CleanupPlanCardUi.stateOf(notice, loaded, plan)`；卡底 `surfaceContainer` 圆角 16 内边距 16，行距 8；无专属 Ardot 帧）：
+
+| 态 | 触发 | 卡内 |
+|---|---|---|
+| Loading | Room 首帧未到（`notice != ANALYSIS_DONE`） | 标题行 + 18dp 转圈 |
+| Notice | `notice = FAILED` / `NOTHING_TO_CLEAN` | 标题行 + 一行说明（`cleanup_chat_prepare_failed` / `cleanup_chat_nothing_to_clean`），无入口 |
+| Missing | 已读到方案为 null（行不存在） | 标题行 + `cleanup_plan_not_found` |
+| Ready·草稿 | 方案 DRAFT | 标题行 → 「预计释放」标签 → `formatBytes(totalReclaimBytes)` 28sp Bold `primary` → 「已勾选 N 项 · 移入回收站，30 天内可恢复」→ 每类目一行（左类目名 13sp，右「N · 字节」13sp 次级色；只列**有勾选**的类目，同类目多组求和）→ `protectedCount > 0` 加「已自动排除 N 张受保护的照片」→ 草稿态且有大文件未勾选加「只列出来供你查看，默认不勾选」→ 通栏「查看方案」 |
+| Ready·执行中 | APPROVED / EXECUTING | 头条换「正在清理 · 已处理 a / b」+「预计释放 X」；类目行、「查看方案」照常 |
+| Ready·完成 | COMPLETED | 头条换「清理完成」+ `formatBytes(freedBytes)` 大数字 + 「已释放 X · 移入回收站 N 项」 |
+| Ready·已结束 | CANCELLED | 一行「方案已结束」；`everApproved = approvedAt != null` 时仍给「查看方案」（被停止的方案可从卡进方案页续跑），作废的草稿没有入口（`canOpen`） |
+| Ready·已更新 | `notice = ANALYSIS_DONE` 且方案已读到 | 标题行下先出一行「重复照片分析完成，方案已更新」（`cleanup_chat_dedup_updated`），其余照常；方案读不到 → Missing |
+
+标题行 = `CleaningServices` 图标 20dp `primary` + `cleanup_plan_title`「AI 清理方案」（titleSmall SemiBold）。
+
+**渲染组件**：`ChatListFlattener` → `ChatListItem.TYPE_CLEANUP_PLAN`（值 `cleanup_plan`，与战报卡分桶）→ `ChatScreen` 分支 → `CleanupPlanPartBlock(part, planFlow = cleanupPlanFlow, onOpenPlan = onOpenCleanupPlan)`；`MainActivity` 传 `cleanupPlanFlow = { planId -> cleanupPlanCoordinator.observePlan(planId) }`。整消息判型防御性落 `ChatMessageType.TEXT`。
+
+**回灌** → `toModelInput` 剥离（模型只看 `prepare_cleanup_plan` 的 observation）。
+
+**测试**：shared `MessagePartsCodecTest`（`cleanup report part round trips with category counts` / `cleanup plan part round trips with plan id and notice` + 分类法锁 15 值）/ `ChatListFlattenerTest`（两卡各自 content type）；androidApp `ChatCleanupPlanCardPublisherTest` / `ChatCleanupReportPublisherTest` / `CleanupPlanCardUiTest` / `CleanupReportPartBlockTest`；执行面 `ChatCleanupToolsTest`、`ChatCleanupCapabilityTest`（fake gateway）。
+
+**iOS**：TODO——`ChatToolManifest` 不含三个清理工具；`ChatView.partBody` 对两卡走 default 空分支（历史文件里若有则解码为 part、不显示）；见 `docs/01-PRODUCT/IOS_TASK_STATUS.md`。
 
 ---
 
@@ -1324,15 +1441,15 @@ DESTRUCTIVE 批量删除的聚合确认卡：数量 + 珍贵信号（收藏/老�
 
 ### 5.2 ADR-016 parts 模型现状（✅ 终态；M4 真机验收待补）
 
-一条回复 = parts 文档，卡片 = 独立 block；Turn 聚合渲染；markdown AST 管线换代。卡片 UI/渲染形态**不变**（ADR-016 D2）。里程碑：M1（`MessagePart.kt` sealed + `MessagePartsCodec.kt` partsJson 线格式）、M2（`domain/chat/streaming/` 三件套 + `TaskCardOverlay` + Chart/HtmlCard `state` 字段 + `"<messageId>:<partId>"` 命名空间 id + `RoundStarted` 显式轮边界）、M3（`AgentMarkdown` AST 正文）、M4（渲染源切 parts：`ChatListFlattener` 拍平 + Turn 聚合 + §8 性能收口；验收 `M4_CHAT_FLATTEN_ACCEPTANCE.md`，**真机冒烟/重组实测/截图基线待补**）、**2026-11-08 值域终态批次**（spec `2026-11-08-chat-value-domain-ideal-design.md`：4+1 分类 13 值一步到位——reasoning/source 新分类 + `tombstone` 转正 + `data_genui_program` 改名；parts-first 持久化（D1a，`projectChatRow`/`primaryPartOf` 立法）；`ChatMessageType` 纯 kind 化（D2a，9 值）；Room v28 聊天表重置 + iOS envelope v6 + 备份 v6 粗映射，legacy 机器全删）。线格式实例见 §0.1/§0.2，各卡 parts 协议见 §3/§4 各节，渲染矩阵见 §1.3 + chat.yaml §3.2。数据形态（已按实现校准）：
+一条回复 = parts 文档，卡片 = 独立 block；Turn 聚合渲染；markdown AST 管线换代。卡片 UI/渲染形态**不变**（ADR-016 D2）。里程碑：M1（`MessagePart.kt` sealed + `MessagePartsCodec.kt` partsJson 线格式）、M2（`domain/chat/streaming/` 三件套 + `TaskCardOverlay` + Chart/HtmlCard `state` 字段 + `"<messageId>:<partId>"` 命名空间 id + `RoundStarted` 显式轮边界）、M3（`AgentMarkdown` AST 正文）、M4（渲染源切 parts：`ChatListFlattener` 拍平 + Turn 聚合 + §8 性能收口；验收 `M4_CHAT_FLATTEN_ACCEPTANCE.md`，**真机冒烟/重组实测/截图基线待补**）、**2026-11-08 值域终态批次**（spec `2026-11-08-chat-value-domain-ideal-design.md`：4+1 分类 13 值一步到位——reasoning/source 新分类 + `tombstone` 转正 + `data_genui_program` 改名；parts-first 持久化（D1a，`projectChatRow`/`primaryPartOf` 立法）；`ChatMessageType` 纯 kind 化（D2a，9 值）；Room v28 聊天表重置 + iOS envelope v6 + 备份 v6 粗映射，legacy 机器全删）、**2026-11-29 AI 清理闭环 M2 增补**（`data_cleanup_report` / `data_cleanup_plan` 两值，值域 13 → 15；§4.11 / §4.12）。线格式实例见 §0.1/§0.2，各卡 parts 协议见 §3/§4 各节，渲染矩阵见 §1.3 + chat.yaml §3.2。数据形态（已按实现校准）：
 
 ```kotlin
-// shared commonMain（终态，13 子类型 = 4+1 分类）
+// shared commonMain（15 子类型 = 4+1 分类；2026-11-08 终态 13 + 2026-11-29 两张 AI 清理卡）
 sealed interface MessagePart { val partId: String }
 // content: Text(markdown, state: PartState) | Image(ref, saved)
 // reasoning: Reasoning(text, state: PartState)
 // tool: Chart(svg, state) | HtmlCard(html, meta, state) | TaskCard(toolCallId, state, task) | EditResult(ref, description, suggestions, saved) | BrowserLive(…)
-// data: OptimizeCandidates(group) | OpenUiCard(program, fallbackSummary, viewState?)
+// data: OptimizeCandidates(group) | OpenUiCard(program, fallbackSummary, viewState?) | CleanupReport(planId, freedBytes, trashedCount, selectedCount, byCategory, completedAt) | CleanupPlan(planId, notice: CleanupPlanNotice?)
 // source: SourceUrl(sourceId, url, title?) | SourceDocument(sourceId, mediaType, title, filename?)
 // tombstone: Tombstone(originalType, summary?)
 ```
@@ -1354,7 +1471,7 @@ v5 备份恢复粗映射（唯一残存 legacy 知识，只活在备份模块）
 
 ## 7. 测试与冒烟入口汇总
 
-- **单测**：见各卡片小节；DAO 层 `ChatMessageDaoTest`；shared `MarkdownSegmenterTest` / `StreamingPacingControllerTest` / `MessagePartsCodecTest`（13 值 round-trip + Tombstone 前向兼容钉）/ `ChatMessageProjectionTest`（type 投影零漂移 + `primaryPartOf`）/ `ChatListFlattenerTest`（拍平规则 + reasoning/source_chips 桶）+ streaming 包（adapter/reducer）；androidApp `ChatMessagePartsProjectionTest`（DAO 级 parts-first 往返）/ `Migration2728Test`（v28 重置钉）/ `BackupChatRestoreTest`（v5 粗映射 + v6 直通）；M3 `InlineHtmlAnnotatorTest` + `MarkdownStreamRobustnessTest`。
+- **单测**：见各卡片小节；DAO 层 `ChatMessageDaoTest`；shared `MarkdownSegmenterTest` / `StreamingPacingControllerTest` / `MessagePartsCodecTest`（15 值 round-trip——分类法锁 `sealed descriptor locks the 15-value terminal taxonomy`，2026-11-29 起 + Tombstone 前向兼容钉）/ `ChatMessageProjectionTest`（type 投影零漂移 + `primaryPartOf`）/ `ChatListFlattenerTest`（拍平规则 + reasoning/source_chips 桶 + 两张 AI 清理卡各自 content type）+ streaming 包（adapter/reducer）；androidApp `ChatMessagePartsProjectionTest`（DAO 级 parts-first 往返）/ `Migration2728Test`（v28 重置钉）/ `BackupChatRestoreTest`（v5 粗映射 + v6 直通）；M3 `InlineHtmlAnnotatorTest` + `MarkdownStreamRobustnessTest`；AI 清理卡 `ChatCleanupReportPublisherTest` / `ChatCleanupPlanCardPublisherTest` / `CleanupReportPartBlockTest` / `CleanupPlanCardUiTest`（§4.11 / §4.12）。
 - **ui-driver 冒烟**（DEV_ONLY，DEBUG 构建）：`/html` → `HtmlCardSmokeSamples`（十一卡含双形态/远程/ALL_IN_ONE）；`/task` → `EngineerTaskSmokeSamples`（五态 + 超屏展开）。⏳ M4 真机冒烟待补（设备离线，清单见 `M4_CHAT_FLATTEN_ACCEPTANCE.md` §3：流式/`/html`/`/chart`/`/task`/长列表滚动 + 重组实测 + Turn 聚合截图基线）。
 - **设计稿验收**：health-check（`scripts/ardot-health-check.py`）+ Light 双模（`scripts/ardot-light-verify.py`）+ refs 快照（`scripts/export-ardot-snapshot.py`）。
 
@@ -1364,7 +1481,7 @@ v5 备份恢复粗映射（唯一残存 legacy 知识，只活在备份模块）
 |---|---|
 | 渲染架构宪法 | `docs/02-ARCHITECTURE/ADR/ADR-016-chat-parts-model-mainstream-alignment.md`（+ 实施 spec 2026-09-27-chat-parts-rendering-design） |
 | 请求/回复全链路协议 | `docs/03-TECHNICAL-SPECS/CHAT_PROTOCOL_TECH_SPEC.md`（路由→组装→流式→落库→历史双轨；本目录管逐卡实例，链路级归该文档） |
-| type 值域分类法（终态 4+1 分类 13 值） | ADR-016 D1（2026-11-08 值域终态 + 命名规约立法全文；演进史 git 可查，`2026-09-28-chat-type-taxonomy-design.md` 为分类法时点 spec） |
+| type 值域分类法（终态 4+1 分类 13 值；2026-11-29 AI 清理闭环 M2 增补两值 → 15 值） | ADR-016 D1（2026-11-08 值域终态 + 命名规约立法全文；演进史 git 可查，`2026-09-28-chat-type-taxonomy-design.md` 为分类法时点 spec） |
 | 富内容渲染决策（原 ADR-014 D1~D6） | 已并入 ADR-016（D2 渲染 / D3 沙箱 / D4 iOS / D5 样式 / D6 不做；编号 014 永久留空） |
 | HTML/图表/脚本实现 SSOT | `docs/03-TECHNICAL-SPECS/JS_ENGINE_TECH_SPEC.md` §5/§7/§7.1 |
 | Turn 聚合 + 拍平渲染矩阵（视觉 SSOT） | `docs/08-UI-SPECS/screens/chat.yaml` §3.1 turn_aggregation / §3.2 parts_rendering（M4 已落地 ✅，iOS TODO 口径） |
