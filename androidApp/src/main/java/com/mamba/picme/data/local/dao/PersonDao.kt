@@ -397,6 +397,29 @@ interface PersonDao {
         """
     )
     suspend fun getPersonMediaIds(personId: Long, name: String): List<Long>
+
+    /**
+     * 已命名人物或「我」的人物聚类成员 uri（清理方案保护信号，Agent 清理 spec §15 D4）。
+     * `faceId` 是 `persons.personId` 的字符串形态，与 `MediaDao.getPersonPhotoCounts` 的 `GROUP BY faceId` 同源。
+     */
+    @Query(
+        """
+        SELECT DISTINCT m.uri FROM media_assets m
+        INNER JOIN persons p ON m.faceId = CAST(p.personId AS TEXT)
+        WHERE p.is_self = 1 OR (p.name IS NOT NULL AND p.name != '')
+        """
+    )
+    fun observeNamedOrSelfPersonUris(): Flow<List<String>>
+
+    /** [observeNamedOrSelfPersonUris] 的一次性读取（方案生成快照用）。 */
+    @Query(
+        """
+        SELECT DISTINCT m.uri FROM media_assets m
+        INNER JOIN persons p ON m.faceId = CAST(p.personId AS TEXT)
+        WHERE p.is_self = 1 OR (p.name IS NOT NULL AND p.name != '')
+        """
+    )
+    suspend fun getNamedOrSelfPersonUris(): List<String>
 }
 
 /** 人物 → 去重照片数（与 faceCount 不同，faceCount 是人脸 embedding 数）。 */

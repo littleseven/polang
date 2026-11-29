@@ -140,6 +140,9 @@ import com.mamba.picme.data.preferences.DataStoreMemoryHiddenStore
 import com.mamba.picme.data.preferences.DataStoreSwipeKeepHistoryStore
 import com.mamba.picme.domain.memories.MemoryHiddenStore
 import com.mamba.picme.domain.swipe.SwipeKeepHistoryStore
+import com.mamba.picme.domain.cleanup.CleanupProtectionSource
+import com.mamba.picme.data.local.cleanup.DataCleanupProtectionSource
+import com.mamba.picme.data.local.cleanup.PersonDaoNamedOrSelfUris
 import com.mamba.picme.domain.trash.DedupTrashBackend
 import com.mamba.picme.domain.trash.TrashBackend
 import com.mamba.picme.domain.trash.TrashGuidanceGate
@@ -219,6 +222,8 @@ class DedupViewModelFactory(
     private val settingsRepository: UserSettingsRepository,
     /** API < 30 无回收站授权接口，由调用方（MainActivity）注入旧删除流回调兜底。 */
     private val legacyDeleter: ((List<String>) -> Unit)?,
+    /** 清理建议的保护信号源（Agent 清理 M2）：hub 行与清理方案同一来源。 */
+    private val protectionSource: CleanupProtectionSource,
 ) : ViewModelProvider.Factory {
 
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -230,6 +235,7 @@ class DedupViewModelFactory(
                 organizeRepository = organizeRepository,
                 settingsRepository = settingsRepository,
                 legacyDeleter = legacyDeleter,
+                protectionSource = protectionSource,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
@@ -450,6 +456,9 @@ interface AppContainer {
 
     /** 整理中心（F1）：Room + MediaStore 按 uri 合并的类目数据源 */
     val organizeRepository: OrganizeRepository
+
+    /** 清理方案面保护信号源（Agent 清理 M2）：KEEP 抑制历史 + 已命名 / 「我」人物聚类；hub 清理建议与方案生成共用。 */
+    val cleanupProtectionSource: CleanupProtectionSource
 
     /** 后台预分析调度器（Agent 清理 M1）：hub「立即分析」手动入口接缝；与 Receiver/闲时闹钟链共享同实例。 */
     val preAnalysisScheduler: PreAnalysisScheduler
@@ -1195,6 +1204,14 @@ class AppContainerImpl(
         )
     }
 
+    override val cleanupProtectionSource: CleanupProtectionSource by lazy {
+        DataCleanupProtectionSource(
+            keepHistory = DataStoreSwipeKeepHistoryStore(context),
+            personUris = PersonDaoNamedOrSelfUris(personDao),
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
     /**
      * 后台预分析调度器（Agent 清理 M1）：单实例语义——backfiller/scope 复用 PoLangApplication
      * 处的既有 lazy（启动回填 × 预分析调度共享单例，Task 6 注释口径不变）；App 属性委托本
@@ -1315,6 +1332,7 @@ class AppContainerImpl(
             organizeRepository = organizeRepository,
             settingsRepository = userPreferencesRepository,
             legacyDeleter = legacyDeleter,
+            protectionSource = cleanupProtectionSource,
         )
     }
 

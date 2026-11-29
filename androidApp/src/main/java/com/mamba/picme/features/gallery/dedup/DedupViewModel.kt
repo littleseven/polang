@@ -4,6 +4,7 @@ import android.content.IntentSender
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mamba.picme.core.common.Logger
+import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.repository.OrganizeRepository
 import com.mamba.picme.domain.dedup.DedupGroup
 import com.mamba.picme.domain.dedup.DedupLevel
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -120,6 +122,8 @@ class DedupViewModel(
     private val legacyDeleter: ((List<String>) -> Unit)? = null,
     /** 测试注入作用域（避开 Dispatchers.Main）；生产为 null → viewModelScope。 */
     coroutineScope: CoroutineScope? = null,
+    /** 清理建议 / AI 清理方案的保护信号（M2）；默认空源，旧测试与旧调用方零改动。 */
+    private val protectionSource: CleanupProtectionSource = CleanupProtectionSource.NONE,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
@@ -131,22 +135,26 @@ class DedupViewModel(
     /**
      * 整理首页 hub 数据流（Config 态由 UI 订阅）：一次 [OrganizeRepository.observeItems] 发射派生全部产出
      * （hub 看板 + 存储叙事 + 清理建议 + 滑动整理封面 + 按月回顾月份共享一次 O(n²) 聚类）。
+     * 双上游：媒体库 items × 保护信号（[protectionSource]，Agent 清理 M2）——任一变化都用最新的另一路重算，
+     * 清理建议行与 AI 清理方案吃同一份保护信号（Hero 数字与方案对账）。
      * 单一 Room 订阅：媒体库任何写都会触发 observeItems 重算（后台打标扫描每隔几秒写一行），
      * 月份列表不再单开第二条订阅。投影抛错时降级为 [OrganizeHubData.EMPTY]（记日志）而非崩溃整个 hub，
      * 取消异常照常上抛。
      */
-    val organizeHub: StateFlow<OrganizeHubData> = organizeRepository.observeItems()
-        .map { items ->
-            val now = System.currentTimeMillis()
-            val board = OrganizeCategorizer.board(items, now)
-            OrganizeHubData(
-                board = board,
-                story = StorageStory.of(items, board, now),
-                suggestions = CleanupSuggestions.of(items, now),
-                quickTidyCover = OrganizeHubProjections.newestPhotoUri(items),
-                swipeMonths = SwipeMonths.availableMonths(items),
-            )
-        }
+    val organizeHub: StateFlow<OrganizeHubData> = combine(
+        organizeRepository.observeItems(),
+        protectionSource.observeProtections(),
+    ) { items, protections ->
+        val now = System.currentTimeMillis()
+        val board = OrganizeCategorizer.board(items, now)
+        OrganizeHubData(
+            board = board,
+            story = StorageStory.of(items, board, now),
+            suggestions = CleanupSuggestions.of(items, now, protections),
+            quickTidyCover = OrganizeHubProjections.newestPhotoUri(items),
+            swipeMonths = SwipeMonths.availableMonths(items),
+        )
+    }
         // 媒体库任何写都会触发 observeItems 重算，相同结果不下发（防抖重组）
         .distinctUntilChanged()
         .catch { error ->

@@ -2,9 +2,15 @@ package com.mamba.picme.data.preferences
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.mamba.picme.domain.swipe.SwipeKeepHistoryStore
+import java.io.IOException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * [SwipeKeepHistoryStore] 的 DataStore 生产实现：复用 user_preferences 存储，
@@ -21,4 +27,13 @@ class DataStoreSwipeKeepHistoryStore(private val context: Context) : SwipeKeepHi
     override suspend fun save(entries: Set<String>) {
         context.dataStore.edit { prefs -> prefs[key] = entries }
     }
+
+    /** 条目变化的响应式流（读失败按空集降级，与 UserPreferencesRepository 同款 catch）。 */
+    override fun observe(): Flow<Set<String>> =
+        context.dataStore.data
+            .catch { exception ->
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
+            }
+            .map { preferences -> preferences[key] ?: emptySet() }
+            .distinctUntilChanged()
 }
