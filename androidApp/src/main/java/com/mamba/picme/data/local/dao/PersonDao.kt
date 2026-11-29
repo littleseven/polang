@@ -400,12 +400,14 @@ interface PersonDao {
 
     /**
      * 已命名人物或「我」的人物聚类成员 uri（清理方案保护信号，Agent 清理 spec §15 D4）。
-     * `faceId` 是 `persons.personId` 的字符串形态，与 `MediaDao.getPersonPhotoCounts` 的 `GROUP BY faceId` 同源。
+     * 成员关系以 `face_embeddings`（人脸→人物的真实归属表，与人物页同源）为准：
+     * `media_assets.faceId` 是单值，多人合影只记下其中一个簇的 id，按它关联会漏掉合影里的命名人物 / 「我」。
      */
     @Query(
         """
         SELECT DISTINCT m.uri FROM media_assets m
-        INNER JOIN persons p ON m.faceId = CAST(p.personId AS TEXT)
+        INNER JOIN face_embeddings fe ON fe.mediaId = m.id AND fe.personId IS NOT NULL
+        INNER JOIN persons p ON p.personId = fe.personId
         WHERE p.is_self = 1 OR (p.name IS NOT NULL AND p.name != '')
         """
     )
@@ -415,7 +417,8 @@ interface PersonDao {
     @Query(
         """
         SELECT DISTINCT m.uri FROM media_assets m
-        INNER JOIN persons p ON m.faceId = CAST(p.personId AS TEXT)
+        INNER JOIN face_embeddings fe ON fe.mediaId = m.id AND fe.personId IS NOT NULL
+        INNER JOIN persons p ON p.personId = fe.personId
         WHERE p.is_self = 1 OR (p.name IS NOT NULL AND p.name != '')
         """
     )
