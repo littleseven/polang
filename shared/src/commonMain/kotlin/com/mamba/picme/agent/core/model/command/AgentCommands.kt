@@ -499,6 +499,27 @@ sealed class AgentCommand {
         val name: String
     ) : AgentCommand()
 
+    // ==================== AI 清理（Agent 清理 M2 对话路径） ====================
+
+    /** 生成（或复用 30 分钟内的）AI 清理方案并把方案卡插入聊天。不写媒体库。 */
+    data class PrepareCleanupPlan(
+        override val commandId: Int = AgentIdGenerator.nextId()
+    ) : AgentCommand()
+
+    /**
+     * 续跑一份清理方案：只对带批准凭据（用户在方案页点过「批准清理」）的方案生效；
+     * 草稿 / 作废的草稿一律拒绝——这个命令永远不替用户批准。
+     */
+    data class ExecuteCleanupPlan(
+        override val commandId: Int = AgentIdGenerator.nextId(),
+        val planId: String
+    ) : AgentCommand()
+
+    /** 存储空间叙事（Agent 清理 M1 账本）：照片 / 视频 / 截图占用、来源账本、预计可释放。 */
+    data class GetStorageStory(
+        override val commandId: Int = AgentIdGenerator.nextId()
+    ) : AgentCommand()
+
     // ==================== 记忆命令（人物关系 + 事实记忆） ====================
 
     /**
@@ -655,6 +676,9 @@ sealed class AgentCommand {
             is BrowserClose -> "browser_close"
             is WebSearch -> "web_search"
             is LoadSkill -> "load_skill"
+            is PrepareCleanupPlan -> "prepare_cleanup_plan"
+            is ExecuteCleanupPlan -> "execute_cleanup_plan"
+            is GetStorageStory -> "get_storage_story"
             is RememberPersonRelation -> "remember_person_relation"
             is ForgetPersonRelation -> "forget_person_relation"
             is QueryPersonRelation -> "query_person_relation"

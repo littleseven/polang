@@ -70,6 +70,22 @@ class IntentRouterTest {
     }
 
     @Test
+    fun `cleanup request passes gating and reaches the router`() = runTest {
+        var providerCalled = false
+        val router = IntentRouter {
+            providerCalled = true
+            null
+        }
+        // "清理一下"不带「相册」二字：必须靠强信号表（"清理"）放行，
+        // 否则被门控直通 OPEN_QA、进不了闭集分类（Agent 清理 M2 对话路径 C2）
+        val result = router.route("清理一下", state, "2026-11-29", traceId = null)
+        assertTrue(RoutePath.GATED_PASSTHROUGH != result.path, "清理诉求不得被门控直通：path=${result.path}")
+        // executor 为 null → 门控放行后的确定终点是 DEGRADED_NO_EXECUTOR，且 provider 必被触达
+        assertEquals(RoutePath.DEGRADED_NO_EXECUTOR, result.path)
+        assertTrue(providerCalled, "门控放行后应触达 executor provider")
+    }
+
+    @Test
     fun `null executor bundle degrades to OPEN_QA`() = runTest {
         val router = IntentRouter { null }
         val result = router.route("帮我分析一下去年照片的构图风格", state, "2026-09-26", traceId = null)

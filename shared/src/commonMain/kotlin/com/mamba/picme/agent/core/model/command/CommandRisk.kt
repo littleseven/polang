@@ -39,7 +39,10 @@ enum class CommandRisk {
          * 未列出的 method 一律视为 [READ_ONLY]。
          */
         fun ofMethod(method: String): CommandRisk = when (method) {
-            "delete_media", "share_media" -> DESTRUCTIVE
+            "delete_media", "share_media",
+            // AI 清理执行 = 移入系统回收站（删除类）。只对已批准的方案续跑；不进 JS capability.dispatch 白名单
+            "execute_cleanup_plan",
+            -> DESTRUCTIVE
             "favorite_media", "select_media",
             "remember_person_relation", "forget_person_relation",
             "remember_fact", "forget_fact" -> REVERSIBLE_WRITE

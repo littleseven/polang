@@ -48,6 +48,9 @@ enum class IntentId {
     /** 改设置（主题/语言/开关/模型）。 */
     SETTINGS,
 
+    /** 清理 / 整理相册、腾空间（交付物 = 端侧方案卡 + 文字引导；批准与执行在方案页）。 */
+    CLEANUP_PHOTOS,
+
     /** 其它一切（闲聊/知识问答/不确定）——兜底，走完整 agent loop。 */
     OPEN_QA,
 }
@@ -160,6 +163,13 @@ object ChatIntentContract {
                 "download_model", "switch_face_engine",
             ),
             ruleText = "设置变更直接调对应设置工具，结果如实告知",
+        ),
+        IntentDef(
+            id = IntentId.CLEANUP_PHOTOS,
+            uiContract = UiArtifact.TEXT_ONLY,
+            allowedTools = listOf("prepare_cleanup_plan", "execute_cleanup_plan", "get_storage_story"),
+            ruleText = "清理相册 = prepare_cleanup_plan 出方案卡（端侧插卡，数字引擎算）→ 引导用户进方案页批准；" +
+                "execute_cleanup_plan 只续跑已批准 / 被中断的方案，绝不代替用户批准",
         ),
         IntentDef(
             id = IntentId.OPEN_QA,

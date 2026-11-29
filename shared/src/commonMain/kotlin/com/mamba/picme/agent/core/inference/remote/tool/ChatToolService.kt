@@ -95,6 +95,13 @@ class ChatToolService private constructor() : TraceIdAware {
          */
         internal const val SKILL_DISPATCH_TIMEOUT_MS = 15_000L
 
+        /**
+         * AI 清理三工具（prepare_cleanup_plan / execute_cleanup_plan / get_storage_story）的外层 dispatch
+         * 等待超时（毫秒）。大库冷读全量媒体行可到十几秒：取 24s，仍 < registry 内层 25s（层叠不变式，
+         * `CommandTimeoutLayeringTest` 钉住）。方案生成另有自己的快路径预算，见 `ChatCleanupTools`。
+         */
+        internal const val CLEANUP_DISPATCH_TIMEOUT_MS = 24_000L
+
         // KMP commonMain 无 synchronized，lazy 默认 SYNCHRONIZED 模式保证同款线程安全单例语义
         private val singleton: ChatToolService by lazy { ChatToolService() }
         fun getInstance(): ChatToolService = singleton
@@ -448,6 +455,27 @@ class ChatToolService private constructor() : TraceIdAware {
         name: String,
     ): String =
         dispatchCommand(AgentCommand.LoadSkill(name = name), timeoutMillis = SKILL_DISPATCH_TIMEOUT_MS)
+
+    // ── AI 清理（Agent 清理 M2） ────────────────────────────────────
+
+    @Tool(customName = "prepare_cleanup_plan")
+    @LLMDescription("按当前相册生成 AI 清理方案（重复照片、过期截图、社交 App 转存、大文件照片），端侧会把方案卡插入聊天。用户想清理/整理相册、腾出空间、删除重复或旧截图时调用。不会删除任何照片——清理只会在用户于方案页亲自批准后执行。无需参数。")
+    suspend fun prepareCleanupPlan(): String =
+        dispatchCommand(AgentCommand.PrepareCleanupPlan(), timeoutMillis = CLEANUP_DISPATCH_TIMEOUT_MS)
+
+    @Tool(customName = "execute_cleanup_plan")
+    @LLMDescription("执行一份清理方案：只对用户已在方案页批准、或被中断/停止的方案续跑；方案未批准时不会删除任何内容并返回引导。用户说「执行/继续/开始清理」且已有方案时调用。planId 传 prepare_cleanup_plan 返回的方案 id，空串 = 最近一份未结束的方案。")
+    suspend fun executeCleanupPlan(
+        @LLMDescription("方案 id（prepare_cleanup_plan 返回的 planId）；空串 = 最近一份未结束的方案") planId: String
+    ): String = dispatchCommand(
+        AgentCommand.ExecuteCleanupPlan(planId = planId),
+        timeoutMillis = CLEANUP_DISPATCH_TIMEOUT_MS
+    )
+
+    @Tool(customName = "get_storage_story")
+    @LLMDescription("查询存储空间叙事：照片/视频/截图各占多少、一年以上旧截图数量、占用最多的来源 App、AI 清理口径的预计可释放空间。用户问空间不够、存储被什么占了、空间去哪了时调用；只问空间情况时用它，不要生成清理方案。无需参数。")
+    suspend fun getStorageStory(): String =
+        dispatchCommand(AgentCommand.GetStorageStory(), timeoutMillis = CLEANUP_DISPATCH_TIMEOUT_MS)
 
     // ── 记忆（人物关系 + 事实） ─────────────────────────────────────
 

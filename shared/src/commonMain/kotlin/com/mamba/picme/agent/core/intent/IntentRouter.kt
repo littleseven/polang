@@ -214,6 +214,7 @@ object IntentRouterCore {
 - DRAW_CHART：明确要求画图/图表/趋势图
 - EDIT_IMAGE：修图/美颜/调色/优化某张图片
 - RENDER_RICH_HTML：明确要求做 HTML 卡片/可交互组件/报告页
+- CLEANUP_PHOTOS：清理/整理相册、腾出空间（"帮我清理相册""相册太乱了""删掉重复照片""空间不够了"），交付物=清理方案卡（端侧生成，助手不直接删除）
 - MEMORY：记住/忘掉/查询事实或人物关系（"记住小宝是我儿子""我女儿是谁"）
 - NAVIGATE：明确口令跳转页面（"打开相机""去设置""返回"）
 - BROWSE_WEB：用浏览器打开/浏览网页或网站（交付物=浏览器直播卡+文字总结）
@@ -232,7 +233,8 @@ object IntentRouterCore {
 用户"看看照片里有没有糊的" → {"deliverable":"ANALYZE_STATS","confidence":0.8,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":"糊","constraint":null,"hasFace":null}
 用户"今天天气怎么样" → {"deliverable":"OPEN_QA","confidence":0.95,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}
 用户"用浏览器打开新浪体育" → {"deliverable":"BROWSE_WEB","confidence":0.95,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}
-用户"打开 https://example.com 看看" → {"deliverable":"BROWSE_WEB","confidence":0.95,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}"""
+用户"打开 https://example.com 看看" → {"deliverable":"BROWSE_WEB","confidence":0.95,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}
+用户"帮我清理相册腾点空间" → {"deliverable":"CLEANUP_PHOTOS","confidence":0.95,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}"""
 
     /** 路由器 user payload：当前日期 + 紧凑对话状态 + 用户原文。 */
     fun buildUserPayload(query: String, today: String, state: CompactChatState): String =
@@ -248,6 +250,9 @@ object IntentRouterCore {
         "统计", "盘点", "几张", "趋势", "分布", "记住", "忘掉", "忘记",
         "打开", "返回", "设置", "主题", "语言", "删除", "分享", "收藏",
         "优化", "美颜", "磨皮", "瘦脸", "美白", "滤镜", "调亮", "调暗",
+        // AI 清理（Agent 清理 M2 对话路径）："清理一下""空间不够了"不带「相册」二字，
+        // 不入强信号表就会被门控直通 OPEN_QA、进不了闭集分类
+        "清理", "空间",
     )
 
     // pattern 捷径的媒体名词与观看动词（最热句式）；弱信号层共用（需与媒体名词共现）

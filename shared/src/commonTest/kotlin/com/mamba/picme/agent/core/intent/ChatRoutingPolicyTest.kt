@@ -112,7 +112,7 @@ class ChatRoutingPolicyTest {
         listOf(
             IntentId.ANALYZE_STATS, IntentId.DRAW_CHART, IntentId.EDIT_IMAGE,
             IntentId.RENDER_RICH_HTML, IntentId.MEMORY, IntentId.NAVIGATE,
-            IntentId.SETTINGS, IntentId.OPEN_QA,
+            IntentId.SETTINGS, IntentId.CLEANUP_PHOTOS, IntentId.OPEN_QA,
         ).forEach { intent ->
             val decision = ChatRoutingPolicy.decide(
                 result(routerOutput(intent)),
@@ -185,6 +185,7 @@ class ChatRoutingPolicyTest {
             IntentId.SETTINGS to setOf(
                 "change_theme", "change_language", "toggle_setting", "download_model", "switch_face_engine",
             ),
+            IntentId.CLEANUP_PHOTOS to setOf("prepare_cleanup_plan", "execute_cleanup_plan", "get_storage_story"),
         )
         expected.forEach { (intent, tools) ->
             val decision = ChatRoutingPolicy.decide(
