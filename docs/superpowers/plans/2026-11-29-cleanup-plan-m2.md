@@ -2666,4 +2666,63 @@ XML 里 `%` 要写成 `%%`（本表没有裸 `%`）；`’` `“ ”` `« »` �
 
 ## 验证记录
 
-（Task 12 Step 4 追加）
+（Task 12。2026-11-29 至 11-30。）
+
+### 全量门禁（合并 main 之后，HEAD `7186ebd22`）
+
+| 门禁 | 命令 | 结果 |
+|------|------|------|
+| androidApp 单测 | `./gradlew :androidApp:testDebugUnitTest` | 2380 通过 / 0 失败 / 0 错误（1 条跳过是既有的 `CloudAgentChatViewModelTest`）；终审修复前（`5291a5043`）是 2329 |
+| shared 单测 + Kotlin/Native | `./gradlew :shared:jvmTest :shared:compileKotlinIosArm64` | 943 / 0 / 0（修复前 934）；K/N 编译通过 |
+| server 单测 | `./gradlew -p server test` | 733 / 0 / 0 |
+| detekt | `./gradlew :androidApp:detekt` + `python3 scripts/check_detekt_baseline.py main` | 加权条数 63（与分支起点相同）；基线对比 1190 → 1190，无新增豁免 |
+| 五语键集 | 脚本比对五份 `strings.xml` | 各 1805 个 `<string>`，无重复、无空值；四语相对英文 missing = 0、extra = 0 |
+| 文档一致性 | `python3 scripts/check_doc_sync.py` | exit 0 |
+| 命令镜像 | `./scripts/check-skill-sync.sh` | 无漂移 |
+
+### 整体评审与修复
+
+三个只读评审各审一块（删除安全与数据 / 对话路径·协议·D5·hub 快照 / 界面·五语·文档），逐条追代码。每轮修复先写失败测试再改；修完由评审复核，复核带出的新问题进下一轮。
+
+| 轮次 | 提交 | 修了什么 |
+|------|------|----------|
+| F1 | `9d409f1bb` | 对方案行的改动在 `CleanupPlanCoordinator` 里串行（`editDraft` / `rebuild` / `approve` / `retry` 同一把锁）——后台重建不再冲掉刚取消的勾选；协调器与执行器都并入去重结果页的用户保留项（此前重建后会变回默认勾选）；`CleanupPlanOps.applyLateProtections` 在复用 / 批准 / 执行器启动时补保护信号；`approve` 拒绝过期草稿（`EXPIRED`，`cleanup_plan_expired` 五语）；`retry` 对「没有剩余」不再直接返回 false（交给执行器补成 COMPLETED），加平台闸，启动抛异常时复原状态；作废同范围旧草稿改用 `discardDraft` |
+| F2 | `5824aeee8` | `openPlan` 复用草稿在锁内重读；清理对话：慢路径给等待的其它会话补卡，停止的方案能被 `execute` 找到并补记完成；`ChatLocalOnlyRequests` 扩词 + 接续指令规则；`startScan` 清掉过期的后台扫描结果；方案页「分享战报」移出主线程 |
+| F3 | `cc633b208` | 执行器的保护闸移进 `run`（读失败落 FAILED，不再占死运行槽）；`approve(planId, seen)` 只执行用户在页面上看过的候选；`rebuild` 读媒体库移到锁外（页面点按不排队）；方案页对「可续跑但没有剩余」的方案自动补记完成；`loaded` 首帧语义 |
+| F4 | `63c5c9f71` | 发起方在生成起飞时就登记（预算内被取消不再重复出卡）；空 planId 遇到被停止的方案先让模型向用户确认；接续指令判定改成中文整句、拉丁整词匹配；`hasCleanupCards` 按类型精确查；工具失败结论只带异常类名（[PRIVACY]）；自动补记每个页面只起一次 |
+
+复核结论：删除安全评审两轮复核后剩余问题全部 RESOLVED；对话路径与界面评审的原问题 RESOLVED。
+
+**已知、没有修的**（影响小，或属于设计取舍）：停止清理时「挂起等待 → 发系统确认请求」之间的几条指令窗口里弹窗仍可能弹出（只在弹窗里由用户确认，不会多删）；扫描服务起不来时 `scanStartedHere` 可能滞留，下一次后台扫描会接管整理页；英文等语言的计数没有用 plurals（沿用整理首页惯例）；审阅超过 30 分钟的草稿点「批准清理」会被判过期，要回整理页重新打开；续跑时在内存里剔除的迟到保护项不写回方案行（战报的「已选」会略大于「已回收」）。
+
+### 真机验证（Xiaomi M2002J9E，Android 12，debug 包；全程没有点过「批准清理」）
+
+下面是终审修复前（`8d1a32c4f`）的结果；修复后的装机复测见下一节。
+
+| 项 | 结果 |
+|----|------|
+| 生成耗时 | `plan prepared scope=all groups=244 selected=587 hook=1ms protections=10ms items=0ms build=740ms save=55ms cancelOtherDrafts=240ms snapshot=true`——hub 快照在计算 2 分钟后仍被复用（按上游存活判活） |
+| 首页入口 | Hero「让 AI 整理」与「方案详情 ›」都进整份方案；Hero 数字 293.5 MB 与方案页一致，「已自动排除 24 张受保护的照片」 |
+| 点行进单类方案 | 完全重复 47.2 MB / 92 项、视觉重复 77.6 MB / 144 项、过期截图 146.0 MB / 232 项，标题 = 类目名；各范围各留一份草稿，勾选改动互不影响 |
+| 方案页交互 | 节头取消勾选 591 → 499、294.2 → 247.0 MB；点一张重复缩略图 500；keeper 缩略图点不动；「展开全部 82 组」；底栏在系统导航栏之上 |
+| 草稿落库 | 返回首页再点「方案详情 ›」是同一份草稿；杀进程重开仍能打开；「放弃方案」后是中性「方案已结束」+「完成」，之后重新生成 |
+| 回滚开关 | 设置 → 远程模型关掉「整理首页 AI 整理入口」：主按钮与「方案详情」消失，建议行回到旧去向（完全重复 → 去重配置弹层）；打开后恢复 |
+| 对话路径 | 聊天「帮我清理相册」→ `prepare_cleanup_plan` → 方案卡排在回复上方；「执行吧」→ `execute_cleanup_plan` 被拒，零执行，并重新插入方案卡；云端 Agent 开着也走本地 |
+| D5 | 日志链 `dedup results stale, starting background analysis` → `pre-analysis [cleanup_plan]` → `DedupScanService` → `plan refreshed after dedup analysis`；聊天里出现「重复照片分析完成，方案已更新」的方案卡 |
+| 返回 | 触摸模式下方案页、类目详情页返回都回整理页；任务中心返回回聊天页（见下方「排查记录」） |
+
+真机测出并已修：方案页 `Key "EXACT_DUP" was already used` 崩溃（节改按类目 × 来源分桶）→ `b0a9c9433`；底栏压在系统导航栏下、节副标题把 keeper 算进去、已结束的方案仍显示绿色勾与「批准清理」→ R8；后台去重扫描接管整理首页 → `6cdd13d8f`；hub 快照 2 分钟后失效 → `48469a159`；云端开关开着时清理请求被云端编排接走 → `931301f4a`。
+
+### 合并 main 后的装机复测（2026-11-30）
+
+（装机复测进行中，结果在本节追加。）
+
+### 排查记录：方案页返回落到相册页
+
+真机上方案页按返回 8 次落到相册页而不是整理页，一度当成回归。鉴别结论：**不是本分支的问题，是自动化把窗口带出了触摸模式**。
+
+- 主界面是 `HorizontalPager`（`beyondViewportPageCount = 4`，五页常驻组合）。窗口不在触摸模式时（Android `isInTouchMode = false` → Compose 键盘输入模式），二级页弹回会把焦点迁到树的第一个可聚焦节点（在相册页），Pager 跟着焦点滚过去。
+- 最小复现：在整理页按 `KEYCODE_TAB` 立刻跳到相册页；此后从整理页进方案页或类目详情页再返回都落到相册页——与功能无关。
+- 发一次真实触摸即恢复：之后方案页返回 10 次以上都回整理页；冷启动、重装同包后也正常。自动化全程只用无障碍 `ACTION_CLICK` 和注入按键，没有真实触摸，所以窗口不会自己回到触摸模式。
+
+**没有在真机上验证的**：执行路径（批准 → 系统确认弹窗 → 分批进度 → 战报卡）只有单测；方案页 D5 横幅的三态（分析中 / 过旧 / 可更新）只有单测与映射测试；iOS 未实现。
