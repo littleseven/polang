@@ -22,6 +22,9 @@ interface TrashBackend {
      * 非 null 为实际回收成功集（空集 ≠ null：快路径已生效但全部写失败）。
      */
     suspend fun trySilentTrash(uris: List<String>): List<String>?
+
+    /** 静默回收当前是否可用（用户开关开 + 持 MANAGE_MEDIA）；默认 false。供执行器决定分批或单次授权形态。 */
+    suspend fun canSilentTrash(): Boolean = false
 }
 
 data class PendingTrashRequest(
