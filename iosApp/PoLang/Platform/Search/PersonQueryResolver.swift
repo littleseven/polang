@@ -3,15 +3,22 @@ import SQLite3
 
 // MARK: - 人物查询解析（双端契约 SSOT: contracts.md §7.1/§7.3）
 //
-// 逐字对齐 Android `PersonQueryResolver.kt:32-96`（原始 query → 人物 ID 集合）与
-// `PersonRepository.kt:214-239`（resolveByKinship / resolveByCustomLabels）。
-// 四级优先级：
+// 逐字对齐 Android `PersonQueryResolver.kt`（原始 query → 人物 ID 集合）与
+// `PersonRepository.kt`（resolveByKinship / resolveByCustomLabels）。
+// 五级优先级：
 // 1. 自定义称呼：query 包含指向"我"的关系的 customLabel（"二儿子""发小"）→ 命中 subject 人物
 //    （多个称呼可同时命中，按 label 长度降序）
-// 2. 已命名人物：query 包含某人名 → 命中（同名多人物取并集）
+// 2. 已命名人物：query 包含某人名 → 命中（同名多人物取并集）；
+//    self 人物除外——"我"作物主代词时若被当人名命中会与其他人物凑成假共现查询致 0 结果
+//    （Android 2026-11-07 真机实证，iOS 2026-11-24 对齐）
 // 3. 亲属称谓：KinshipLexicon.scan 命中 → 谓词族扩展反查 person_relations；
 //    已被更长 customLabel 包含的称谓跳过（"二儿子"命中后不再用"儿子"取并集）
 // 4. "我"：仅当已命中 ≥1 人物 且 query 含合拍 Pattern（我和/和我/与我/我跟/跟我）才计入
+// 5. 单人物主格"我"：前四步零命中时，query 含物主/自称 Pattern（"我的""我自己""本人""my"）
+//    或整句即自称（"我"/"自己"，chat person 槽位透传形态）→ 计入本人。
+//    与第 4 步互补：第 4 步管"我和X"合拍共现，本步管"我的自拍"单人物主格；
+//    已命中其他人物时跳过（"我的儿子的照片"只查儿子，不升级共现）
+//    （Android 2026-11-23，iOS 2026-11-24 对齐）
 //
 // 调用侧（contracts §2.7）：≥2 人 → getMediaByPersonsCooccurrence 共现查询；
 // =1 → getMediaByPerson 单人；=0 → findPersonByName LIKE 回落。
@@ -23,6 +30,12 @@ enum PersonQueryResolver {
 
     /// 合拍意图 Pattern："X 和我/我和 X/与我"（PersonQueryResolver.kt:95，逐字照抄）。
     private static let selfJoinPatterns = ["我和", "和我", "与我", "我跟", "跟我"]
+
+    /// 物主/自称 Pattern：子串命中即视为主格自拍引用（"我的自拍""我自己""本人"）。
+    private static let selfPossessivePatterns = ["我的", "我自己", "本人"]
+
+    /// 整句自称词（chat person 槽位透传形态："我"/"自己"；英文小写归一后比较）。
+    private static let selfExactTerms: Set<String> = ["我", "自己", "me", "myself"]
 
     /// 契约 §7：原始查询 → 人物 ID 列表（按命中优先级次序去重；空 = 无人物命中）。
     static func resolvePersonIds(query: String, lang: String, db: TagDatabase) -> [Int64] {
@@ -45,8 +58,10 @@ enum PersonQueryResolver {
         }
 
         // 2. 已命名人物命中：所有 name 非空人物，query contains(name) 即命中；同名取并集。
+        //    self 人物除外（"我"只经第 4/5 步计入，见文件头注释）。
         for person in db.allPersonRows() {
-            guard let name = person.name,
+            guard !person.isSelf,
+                  let name = person.name,
                   !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   query.contains(name) else { continue }
             add(person.personId)
@@ -65,7 +80,20 @@ enum PersonQueryResolver {
             add(selfId)
         }
 
+        // 5. 单人物主格"我"：前四步零命中时，物主/自称 Pattern 或整句自称 → 计入本人。
+        if personIds.isEmpty, Self.isSelfReference(query),
+           let selfId = db.selfPersonId() {
+            add(selfId)
+        }
+
         return personIds
+    }
+
+    /// 单人物主格"我"判定：物主/自称 Pattern 子串命中，或整句即自称词。
+    private static func isSelfReference(_ query: String) -> Bool {
+        if selfPossessivePatterns.contains(where: { query.contains($0) }) { return true }
+        if query.range(of: #"\bmy\b"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        return selfExactTerms.contains(query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }
 
     /// 契约 §7.3 resolveByKinship：称谓 → 谓词族扩展 →
