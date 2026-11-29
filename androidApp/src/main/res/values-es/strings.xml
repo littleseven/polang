@@ -1873,6 +1873,7 @@
     <string name="cleanup_plan_silent_hint">Activa «Eliminar sin preguntar» para que la limpieza no pida confirmación cada vez</string>
     <string name="cleanup_plan_silent_action">Activar</string>
     <string name="cleanup_plan_card_closed">Plan cerrado</string>
+    <string name="cleanup_plan_action_failed">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="cleanup_report_title">Limpieza con IA terminada</string>
     <string name="cd_user_task_card">Tarjeta de tarea: %1$s</string>
     <string name="user_task_status_pending">Pendiente</string>

@@ -75,7 +75,8 @@ class CleanupPlanCoordinator(
     /**
      * 唯一的写闸门：只有草稿、勾选非空、平台支持回收站、且没有别的方案在跑才会启动执行。
      * 批准 = 盖批准凭据（[CleanupPlanRepository.approve]，单语句、只对草稿行生效）；续跑与执行器都只认这张凭据。
-     * 启动失败（执行器被占）时把方案退回草稿，用户稍后可再试（凭据不必清：可续跑还要求已离开草稿态）。
+     * 启动失败（执行器被占）时把方案退回草稿，用户稍后可再试；退回草稿的那一笔同时作废批准凭据
+     * （[CleanupPlanRepository.updateStatus] 的规则）——之后哪怕被放弃，它也不会变成一份「可续跑」的清单。
      */
     suspend fun approve(planId: String): CleanupApproveResult {
         val plan = plans.getPlan(planId) ?: return CleanupApproveResult.Rejected(CleanupRejectReason.NOT_FOUND)
@@ -98,10 +99,9 @@ class CleanupPlanCoordinator(
         }
     }
 
-    /** 放弃草稿：置 CANCELLED（带完成时间）；非草稿不动。 */
+    /** 放弃草稿：置 CANCELLED（带完成时间）并作废批准凭据；写本身以「仍是草稿」为条件，非草稿行不动。 */
     suspend fun discard(planId: String) {
-        val plan = plans.getPlan(planId) ?: return
-        if (plan.status == CleanupPlanStatus.DRAFT) plans.updateStatus(planId, CleanupPlanStatus.CANCELLED)
+        plans.discardDraft(planId)
     }
 
     fun cancel(planId: String) = executor.cancel(planId)
@@ -139,6 +139,6 @@ class CleanupPlanCoordinator(
     companion object {
         /** 草稿保鲜期：媒体库在这期间大概率已变，超时重新生成。 */
         const val DRAFT_TTL_MS: Long = 30L * 60 * 1000
-        private const val TAG = "PoLang:CleanupPlan"
+        private const val TAG = "CleanupPlan"
     }
 }

@@ -2,6 +2,7 @@ package com.mamba.picme.features.gallery.cleanup
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mamba.picme.core.common.Logger
 import com.mamba.picme.domain.cleanup.CleanupApproveResult
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
@@ -11,6 +12,7 @@ import com.mamba.picme.domain.cleanup.CleanupRejectReason
 import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
 import com.mamba.picme.domain.usertask.UserTask
 import com.mamba.picme.domain.usertask.UserTaskRegistry
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -25,8 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** 方案页一次性提示（批准被拒的原因），界面映射为 snackbar 文案。 */
-enum class CleanupPlanEvent { BUSY, NOTHING_SELECTED, UNSUPPORTED, NOT_FOUND, NOT_DRAFT }
+/** 方案页一次性提示（批准被拒的原因 / 操作失败），界面映射为 snackbar 文案。 */
+enum class CleanupPlanEvent { BUSY, NOTHING_SELECTED, UNSUPPORTED, NOT_FOUND, NOT_DRAFT, FAILED }
 
 /** 方案详情审批页的 ViewModel：只做协调器转发与流投影，状态机在 [CleanupPlanCoordinator]。 */
 class CleanupPlanViewModel(
@@ -66,10 +68,23 @@ class CleanupPlanViewModel(
     fun toggleGroup(group: CleanupPlanGroup, selected: Boolean) =
         saveSelection { plan -> CleanupPlanOps.setGroupSelected(plan, group, selected) }
 
+    /**
+     * 批准排在已排队的勾选写入之后（[selectionMutex] 公平 / FIFO）：用户取消勾选后立刻点「批准清理」，
+     * 协调器必须读到取消之后的勾选集——否则批准先落上，那笔迟到的勾选写入会因「行已不是草稿」被丢弃，
+     * 用户刚取消勾选的照片照样被回收（删除红线）。
+     */
+    @Suppress("TooGenericExceptionCaught") // 删除路径兜底：协调器读方案失败只发失败事件，不得漏到 viewModelScope 炸掉应用
     fun approve() {
         scope.launch {
-            val result = coordinator.approve(planId)
-            if (result is CleanupApproveResult.Rejected) _events.send(result.reason.toEvent())
+            try {
+                val result = selectionMutex.withLock { coordinator.approve(planId) }
+                if (result is CleanupApproveResult.Rejected) _events.send(result.reason.toEvent())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                Logger.e(TAG, "approve failed plan=$planId", error)
+                _events.send(CleanupPlanEvent.FAILED)
+            }
         }
     }
 
@@ -110,5 +125,6 @@ class CleanupPlanViewModel(
     private companion object {
         /** WhileSubscribed 停留时长：页面重建（旋转）不掉订阅、不重读。 */
         const val SUBSCRIBE_TIMEOUT_MS = 5_000L
+        private const val TAG = "CleanupPlan"
     }
 }

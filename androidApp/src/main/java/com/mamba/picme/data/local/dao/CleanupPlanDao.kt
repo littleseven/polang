@@ -33,19 +33,34 @@ interface CleanupPlanDao {
     )
     suspend fun getLatestOpen(): CleanupPlanEntity?
 
+    /**
+     * 状态流转，顺带管批准凭据（`approvedAt`）：行变成 DRAFT、或从 DRAFT 变成别的状态，这一笔都把凭据清成 NULL；
+     * 不经过草稿的流转（APPROVED → EXECUTING、EXECUTING → CANCELLED 中途停止、CANCELLED → EXECUTING 续跑）保留它。
+     * `requireDraft = 1` 时写入以「行仍是草稿」为条件（放弃草稿用），否则任何行都可写；返回实际改动的行数。
+     */
     @Query(
-        "UPDATE cleanup_plan SET status = :status, updatedAt = :updatedAt, completedAt = :completedAt " +
-            "WHERE id = :id"
+        "UPDATE cleanup_plan SET status = :status, updatedAt = :updatedAt, completedAt = :completedAt, " +
+            "approvedAt = CASE WHEN :status = 'DRAFT' OR status = 'DRAFT' THEN NULL ELSE approvedAt END " +
+            "WHERE id = :id AND (:requireDraft = 0 OR status = 'DRAFT')"
     )
-    suspend fun updateStatus(id: String, status: String, updatedAt: Long, completedAt: Long?)
+    suspend fun updateStatus(
+        id: String,
+        status: String,
+        updatedAt: Long,
+        completedAt: Long?,
+        requireDraft: Int,
+    ): Int
 
     /** 执行期逐批追加：只动已执行集，不重写方案明细。 */
     @Query("UPDATE cleanup_plan SET executedJson = :executedJson, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateExecuted(id: String, executedJson: String, updatedAt: Long)
 
-    /** 同一时刻只保留一份待审方案；被作废的草稿即终态，盖上完成时间。 */
+    /**
+     * 同一时刻只保留一份待审方案；被作废的草稿即终态，盖上完成时间。
+     * 批准凭据一并清掉：退回草稿的行若还带着凭据，作废后会与「中途停止」分不出来，续跑就会执行一份用户明确放弃过的清单。
+     */
     @Query(
-        "UPDATE cleanup_plan SET status = 'CANCELLED', updatedAt = :now, completedAt = :now " +
+        "UPDATE cleanup_plan SET status = 'CANCELLED', updatedAt = :now, completedAt = :now, approvedAt = NULL " +
             "WHERE status = 'DRAFT' AND id != :keepId"
     )
     suspend fun cancelOtherDrafts(keepId: String, now: Long)

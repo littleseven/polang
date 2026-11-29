@@ -21,7 +21,7 @@ import org.json.JSONObject
  * 「勾选 ⊆ 可勾选」对每个解出的方案对象都成立；已执行集是续跑依据，不清洗。
  */
 object CleanupPlanCodec {
-    private const val TAG = "PoLang:CleanupPlan"
+    private const val TAG = "CleanupPlan"
 
     fun toEntity(plan: CleanupPlan, updatedAt: Long): CleanupPlanEntity = CleanupPlanEntity(
         id = plan.id,

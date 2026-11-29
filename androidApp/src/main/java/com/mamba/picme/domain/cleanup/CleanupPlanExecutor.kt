@@ -270,7 +270,13 @@ class CleanupPlanExecutor(
         onTrashed(hit)
     }
 
+    /**
+     * 收尾：先发布终态进度，再落方案状态。顺序不能反——进程若死在两步之间，任务卡已是 COMPLETED 而方案行还停在
+     * EXECUTING：方案页按「被中断」显示，续跑时没有剩余项、直接补完（自愈）。反过来的话任务卡会永远停在
+     * RUNNING / FAILED，而 RETRY 对已完成的方案是空操作。
+     */
     private suspend fun settle(planId: String, phase: CleanupExecutePhase, tally: Tally) {
+        publish(phase, tally, planId)
         val status = when (phase) {
             CleanupExecutePhase.COMPLETED -> CleanupPlanStatus.COMPLETED
             CleanupExecutePhase.CANCELLED -> CleanupPlanStatus.CANCELLED
@@ -279,9 +285,23 @@ class CleanupPlanExecutor(
             CleanupExecutePhase.FAILED,
             -> null
         }
-        if (status != null) plans.updateStatus(planId, status, clock())
-        publish(phase, tally, planId)
+        if (status != null) persistStatus(planId, status)
         if (phase == CleanupExecutePhase.COMPLETED) publishReport(planId)
+    }
+
+    /**
+     * 终态进度已发布之后的落库：写失败只记日志。漏回 [run] 会被兜底再次 settle 成 FAILED，
+     * 把刚发布的终态（照片其实都已回收）改写掉；行留在 EXECUTING 即可——方案页按被中断显示，续跑无事可做便补完。
+     */
+    @Suppress("TooGenericExceptionCaught") // 落库失败不得改写已发布的终态进度，也不得漏回作用域
+    private suspend fun persistStatus(planId: String, status: CleanupPlanStatus) {
+        try {
+            plans.updateStatus(planId, status, clock())
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Logger.e(TAG, "cannot persist terminal status plan=$planId status=$status", error)
+        }
     }
 
     /**

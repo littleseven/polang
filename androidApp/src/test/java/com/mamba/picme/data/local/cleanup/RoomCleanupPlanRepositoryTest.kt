@@ -276,6 +276,87 @@ class RoomCleanupPlanRepositoryTest {
         assertNull(db.cleanupPlanDao().getById("missing"))
     }
 
+    @Test
+    fun `停止执行保留凭据，退回草稿清凭据`() = runTest {
+        val repository = repository()
+        repository.save(plan("stopped"))
+        repository.save(plan("reverted"))
+        now = 1L
+        assertTrue(repository.approve("stopped", now = 1L))
+        assertTrue(repository.approve("reverted", now = 1L))
+
+        // APPROVED → EXECUTING：不经过草稿，凭据保留
+        repository.updateStatus("stopped", CleanupPlanStatus.EXECUTING)
+        assertEquals(1L, repository.getPlan("stopped")?.approvedAt)
+
+        // 中途停止：EXECUTING → CANCELLED，凭据保留——续跑只认它
+        repository.updateStatus("stopped", CleanupPlanStatus.CANCELLED)
+        val stopped = repository.getPlan("stopped")
+        assertEquals(CleanupPlanStatus.CANCELLED, stopped?.status)
+        assertEquals(1L, stopped?.approvedAt)
+
+        // 批准后输掉执行器退回草稿：这一笔作废凭据——之后放弃 / 被新草稿作废都不会变成「可续跑」
+        repository.updateStatus("reverted", CleanupPlanStatus.DRAFT)
+        val reverted = repository.getPlan("reverted")
+        assertEquals(CleanupPlanStatus.DRAFT, reverted?.status)
+        assertNull(reverted?.approvedAt)
+        assertNull(reverted?.completedAt)
+
+        // 草稿带着凭据离开草稿态（如直接作废）：同样作废凭据
+        db.cleanupPlanDao().upsert(db.cleanupPlanDao().getById("reverted")!!.copy(approvedAt = 7L))
+        repository.updateStatus("reverted", CleanupPlanStatus.CANCELLED)
+        assertNull(repository.getPlan("reverted")?.approvedAt)
+    }
+
+    @Test
+    fun `cancelOtherDrafts 清掉被作废草稿的凭据`() = runTest {
+        val repository = repository()
+        repository.save(plan("keep"))
+        repository.save(plan("stale"))
+        // 退回草稿时仍带着批准凭据的草稿（批准后输掉执行器的残留）：作废它时凭据必须一起走
+        db.cleanupPlanDao().upsert(db.cleanupPlanDao().getById("stale")!!.copy(approvedAt = 7L))
+
+        repository.cancelOtherDrafts(keepPlanId = "keep", now = 50L)
+
+        val stale = repository.getPlan("stale")
+        assertEquals(CleanupPlanStatus.CANCELLED, stale?.status)
+        assertNull(stale?.approvedAt)
+        // 保留的那份不在作废范围：整行不动
+        assertEquals(CleanupPlanStatus.DRAFT, repository.getPlan("keep")?.status)
+        assertNull(db.cleanupPlanDao().getById("keep")?.completedAt)
+    }
+
+    @Test
+    fun `放弃只对草稿生效`() = runTest {
+        val repository = repository()
+        repository.save(plan("d"))
+        repository.save(plan("approved", status = CleanupPlanStatus.APPROVED))
+        repository.save(plan("executing", status = CleanupPlanStatus.EXECUTING))
+        repository.save(plan("done", status = CleanupPlanStatus.COMPLETED))
+        repository.save(plan("gone", status = CleanupPlanStatus.CANCELLED))
+        // 草稿行带着凭据（批准后输掉执行器退回草稿）：放弃要连凭据一起清
+        db.cleanupPlanDao().upsert(db.cleanupPlanDao().getById("d")!!.copy(approvedAt = 7L))
+        val others = listOf("approved", "executing", "done", "gone")
+        val before = others.associateWith { id -> db.cleanupPlanDao().getById(id) }
+
+        now = 42L
+        assertTrue(repository.discardDraft("d"))
+        val discarded = repository.getPlan("d")
+        assertEquals(CleanupPlanStatus.CANCELLED, discarded?.status)
+        assertEquals(42L, discarded?.completedAt)
+        assertNull(discarded?.approvedAt)
+        assertEquals(42L, db.cleanupPlanDao().getById("d")?.updatedAt)
+
+        // 非草稿行：返回 false，整行一个字节都不动
+        for (id in others) {
+            assertFalse(repository.discardDraft(id))
+            assertEquals(before.getValue(id), db.cleanupPlanDao().getById(id))
+        }
+        // 行不存在
+        assertFalse(repository.discardDraft("missing"))
+        assertNull(db.cleanupPlanDao().getById("missing"))
+    }
+
     private fun TestScope.repository(): RoomCleanupPlanRepository =
         RoomCleanupPlanRepository(db.cleanupPlanDao(), StandardTestDispatcher(testScheduler), clock = { now })
 

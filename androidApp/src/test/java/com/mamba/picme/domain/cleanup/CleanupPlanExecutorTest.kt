@@ -107,6 +107,15 @@ class CleanupPlanExecutorTest {
         /** 非 null 时 getPlan 挂起等它完成：模拟慢 DB 读，用来在 start 挂起期间插入调用。 */
         var getPlanGate: CompletableDeferred<Unit>? = null
 
+        /** 每次 updateStatus 落笔时执行器已发布的进度阶段（钉「终态进度先于状态落库」的顺序）。 */
+        val phasesAtStatusWrite = mutableListOf<CleanupExecutePhase?>()
+
+        /** 读执行器当前进度阶段的探针（harness 里接上执行器）。 */
+        var progressPhase: () -> CleanupExecutePhase? = { null }
+
+        /** 这些状态的写入会抛异常（磁盘满 / DB 损坏），每个状态只炸一次。 */
+        var failStatusWrites: Set<CleanupPlanStatus> = emptySet()
+
         override fun observePlan(planId: String): Flow<CleanupPlan?> = flowOf(plans[planId])
 
         override suspend fun approve(planId: String, now: Long): Boolean {
@@ -130,6 +139,11 @@ class CleanupPlanExecutorTest {
         }
 
         override suspend fun updateStatus(planId: String, status: CleanupPlanStatus, completedAt: Long?) {
+            phasesAtStatusWrite += progressPhase()
+            if (status in failStatusWrites) {
+                failStatusWrites = failStatusWrites - status
+                error("db write failed")
+            }
             statusCalls += status
             val current = plans[planId] ?: return
             plans[planId] = current.copy(
@@ -146,6 +160,13 @@ class CleanupPlanExecutorTest {
             appendCalls += uris
             val current = plans[planId] ?: return
             plans[planId] = current.copy(executedUris = (current.executedUris + uris).distinct())
+        }
+
+        override suspend fun discardDraft(planId: String): Boolean {
+            val current = plans[planId] ?: return false
+            if (current.status != CleanupPlanStatus.DRAFT) return false
+            updateStatus(planId, CleanupPlanStatus.CANCELLED)
+            return true
         }
 
         override suspend fun latestOpenPlan(): CleanupPlan? =
@@ -206,6 +227,7 @@ class CleanupPlanExecutorTest {
             batchSize = batchSize,
             clock = { NOW },
         )
+        repository.progressPhase = { h.executor.progress.value?.phase }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             h.executor.progress.filterNotNull().collect { snapshot -> h.snapshots += snapshot }
         }
@@ -698,6 +720,45 @@ class CleanupPlanExecutorTest {
         assertTrue(h.completedPlans.isEmpty())
         // 终态里没有 FAILED：方案行停在 EXECUTING
         assertEquals(listOf(CleanupPlanStatus.EXECUTING), repository.statusCalls)
+        assertEquals(CleanupPlanStatus.EXECUTING, repository.plans.getValue(PLAN_ID).status)
+    }
+
+    // ── 终态：先发布进度，再落库（进程死在两步之间可自愈）──
+
+    @Test
+    fun `完成后先发布终态进度再落库`() = runTest {
+        val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(URIS))
+        val h = harness(backend, repository, batchSize = 2)
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        // 每次状态落库时执行器已发布的阶段：开跑写 EXECUTING 时还没有进度；写 COMPLETED 时终态进度已先发布
+        assertEquals(listOf(null, CleanupExecutePhase.COMPLETED), repository.phasesAtStatusWrite)
+        assertEquals(listOf(CleanupPlanStatus.EXECUTING, CleanupPlanStatus.COMPLETED), repository.statusCalls)
+        assertEquals(CleanupPlanStatus.COMPLETED, repository.plans.getValue(PLAN_ID).status)
+        assertEquals(listOf(repository.plans.getValue(PLAN_ID)), h.completedPlans)
+    }
+
+    @Test
+    fun `终态落库抛异常时已发布的终态进度不被改写`() = runTest {
+        val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+        // COMPLETED 那一笔落库就炸（磁盘满 / DB 损坏）
+        val repository = FakeRepository(plan(URIS)).apply { failStatusWrites = setOf(CleanupPlanStatus.COMPLETED) }
+        val h = harness(backend, repository, batchSize = 2)
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        // 照片确实都回收了：终态进度已发布，落库失败不得把它改写成 FAILED，也不得漏到作用域
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.COMPLETED, final.phase)
+        assertEquals(5, final.trashedCount)
+        assertFalse(final.isActive)
+        assertFalse(h.executor.isRunning)
+        assertTrue(h.uncaught.isEmpty())
+        assertEquals(URIS, repository.plans.getValue(PLAN_ID).executedUris)
+        assertEquals(listOf(repository.plans.getValue(PLAN_ID)), h.completedPlans) // 战报照常发布
+        // 只是状态那一笔没落下：行停在 EXECUTING → 方案页按「被中断」显示，续跑时无事可做即补完
         assertEquals(CleanupPlanStatus.EXECUTING, repository.plans.getValue(PLAN_ID).status)
     }
 

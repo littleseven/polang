@@ -469,6 +469,57 @@ class CleanupPlanCoordinatorTest {
     }
 
     @Test
+    fun `approve 输掉执行器后凭据清空，再放弃也不可续跑`() = runTest {
+        val base = InMemoryCleanupPlanRepository(
+            draft(id = "p", uris = listOf("a", "b")),
+            draft(id = "other", uris = listOf("c", "d"), status = CleanupPlanStatus.APPROVED, approvedAt = NOW),
+        )
+        lateinit var executor: CleanupPlanExecutor
+        // 批准落库的同一瞬间，别的入口抢先让另一份方案占住执行器：闸门检查时执行器还空着，start 时已被占
+        val racing = object : CleanupPlanRepository by base {
+            override suspend fun approve(planId: String, now: Long): Boolean {
+                val approved = base.approve(planId, now)
+                if (planId == "p") executor.start("other")
+                return approved
+            }
+        }
+        val h = harness(repository = base, decorate = { repo -> check(repo === base); racing })
+        executor = h.executor
+        h.backend.silentAvailable = false // other 会卡在系统确认，占住单授权通道
+
+        assertEquals(CleanupApproveResult.Rejected(CleanupRejectReason.BUSY), h.coordinator.approve("p"))
+        settle()
+
+        // 退回草稿的那一笔同时作废了批准凭据：这份清单用户没能批准成
+        val reverted = base.plans.getValue("p")
+        assertEquals(CleanupPlanStatus.DRAFT, reverted.status)
+        assertNull(reverted.approvedAt)
+        assertEquals(listOf("p"), base.approveCalls)
+
+        // 占着执行器的那份方案停下，执行器空出来——之后能否续跑只取决于凭据
+        h.controller.onTrashResult(ok = false)
+        settle()
+        assertFalse(h.executor.isRunning)
+        h.backend.silentAvailable = true
+
+        // 用户放弃这份草稿：走仅对草稿生效的单语句作废，CANCELLED 且没有凭据 → 续跑被拒，回收站一次都没碰
+        h.coordinator.discard("p")
+        assertEquals(listOf("p"), base.discardCalls)
+        val discarded = base.plans.getValue("p")
+        assertEquals(CleanupPlanStatus.CANCELLED, discarded.status)
+        assertNull(discarded.approvedAt)
+
+        val resumed = h.coordinator.retry("p")
+        settle()
+
+        assertFalse(resumed)
+        assertEquals(CleanupPlanStatus.CANCELLED, base.plans.getValue("p").status)
+        assertTrue(h.backend.silentBatches.isEmpty())
+        assertEquals(DEFAULT_LIBRARY, h.backend.library)
+        assertFalse(h.executor.isRunning)
+    }
+
+    @Test
     fun `cancel 与 control 转给执行器，未知动作只记日志`() = runTest {
         val h = harness(repository = InMemoryCleanupPlanRepository(draft(id = "p1", uris = listOf("a", "b"))))
         h.backend.silentAvailable = false

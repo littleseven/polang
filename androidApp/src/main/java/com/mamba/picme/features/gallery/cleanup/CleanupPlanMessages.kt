@@ -10,6 +10,7 @@ internal data class CleanupPlanMessages(
     val unsupported: String,
     val notFound: String,
     val notDraft: String,
+    val actionFailed: String,
 ) {
     fun text(event: CleanupPlanEvent): String = when (event) {
         CleanupPlanEvent.BUSY -> busy
@@ -17,6 +18,7 @@ internal data class CleanupPlanMessages(
         CleanupPlanEvent.UNSUPPORTED -> unsupported
         CleanupPlanEvent.NOT_FOUND -> notFound
         CleanupPlanEvent.NOT_DRAFT -> notDraft
+        CleanupPlanEvent.FAILED -> actionFailed
     }
 }
 

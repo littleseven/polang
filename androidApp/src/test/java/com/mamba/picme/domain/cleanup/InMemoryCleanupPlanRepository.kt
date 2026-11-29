@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.map
 /**
  * 内存方案表（协调器 / 方案页 ViewModel 测试共用）：照 Room 语义——
  * [save] 只改 DRAFT 的明细、[approve] 只批准草稿并盖批准凭据、终态带完成时间、非终态清空 completedAt、
+ * 批准凭据随进出草稿作废（同 DAO updateStatus 的 CASE，见 [transition]）、[discardDraft] 只对草稿生效、
  * [appendExecuted] 去重追加。
  */
 internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : CleanupPlanRepository {
@@ -18,6 +19,9 @@ internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : Clea
 
     /** 被批准成功的 planId（按调用顺序）。 */
     val approveCalls = mutableListOf<String>()
+
+    /** 经 [discardDraft] 作废成功的 planId（按调用顺序）。 */
+    val discardCalls = mutableListOf<String>()
 
     /** 终态盖完成时间用的钟点（默认 [COMPLETED_AT]）。 */
     var now: Long = COMPLETED_AT
@@ -53,14 +57,16 @@ internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : Clea
 
     override suspend fun updateStatus(planId: String, status: CleanupPlanStatus, completedAt: Long?) {
         val current = plans[planId] ?: return
-        statusCalls += planId to status
-        put(
-            planId,
-            current.copy(
-                status = status,
-                completedAt = if (CleanupPlanOps.isTerminal(status)) completedAt ?: now else null,
-            ),
-        )
+        transition(planId, current, status, completedAt)
+    }
+
+    /** 同 DAO discardDraft（requireDraft = 1）：只对草稿行生效，置终态 CANCELLED（带完成时间）。 */
+    override suspend fun discardDraft(planId: String): Boolean {
+        val current = plans[planId] ?: return false
+        if (current.status != CleanupPlanStatus.DRAFT) return false
+        discardCalls += planId
+        transition(planId, current, CleanupPlanStatus.CANCELLED, now)
+        return true
     }
 
     override suspend fun appendExecuted(planId: String, uris: List<String>) {
@@ -73,10 +79,30 @@ internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : Clea
         .filter { plan -> !CleanupPlanOps.isTerminal(plan.status) }
         .maxByOrNull { plan -> updatedAt.getValue(plan.id) }
 
+    /** 同 DAO cancelOtherDrafts：作废其它草稿，批准凭据一并清掉。 */
     override suspend fun cancelOtherDrafts(keepPlanId: String, now: Long) {
         plans.values
             .filter { plan -> plan.status == CleanupPlanStatus.DRAFT && plan.id != keepPlanId }
-            .forEach { plan -> put(plan.id, plan.copy(status = CleanupPlanStatus.CANCELLED, completedAt = now)) }
+            .forEach { plan ->
+                put(plan.id, plan.copy(status = CleanupPlanStatus.CANCELLED, completedAt = now, approvedAt = null))
+            }
+    }
+
+    /**
+     * 同 DAO updateStatus 的 CASE：行变成 DRAFT、或从 DRAFT 变成别的状态，这一笔作废批准凭据；
+     * 不经过草稿的流转（APPROVED → EXECUTING、EXECUTING → CANCELLED 中途停止、CANCELLED → EXECUTING 续跑）保留。
+     */
+    private fun transition(planId: String, current: CleanupPlan, status: CleanupPlanStatus, completedAt: Long?) {
+        val credentialKept = status != CleanupPlanStatus.DRAFT && current.status != CleanupPlanStatus.DRAFT
+        statusCalls += planId to status
+        put(
+            planId,
+            current.copy(
+                status = status,
+                approvedAt = if (credentialKept) current.approvedAt else null,
+                completedAt = if (CleanupPlanOps.isTerminal(status)) completedAt ?: now else null,
+            ),
+        )
     }
 
     private fun put(planId: String, plan: CleanupPlan) {

@@ -23,6 +23,7 @@ import com.mamba.picme.domain.usertask.TaskProgressSnapshot
 import com.mamba.picme.domain.usertask.UserTaskKind
 import com.mamba.picme.domain.usertask.UserTaskRegistry
 import com.mamba.picme.domain.usertask.UserTaskStatus
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +76,7 @@ class CleanupPlanViewModelTest {
     private class Harness(
         val repository: InMemoryCleanupPlanRepository,
         val backend: FakeCleanupTrashBackend,
+        val executor: CleanupPlanExecutor,
         val registry: UserTaskRegistry,
         val vm: CleanupPlanViewModel,
         val events: MutableList<CleanupPlanEvent>,
@@ -128,7 +130,7 @@ class CleanupPlanViewModelTest {
         backgroundScope.launch(collector) { vm.task.collect() }
         backgroundScope.launch(collector) { vm.silentTrashAvailable.collect() }
         settle()
-        return Harness(repository, backend, registry, vm, events)
+        return Harness(repository, backend, executor, registry, vm, events)
     }
 
     /** 排空调度器：backgroundScope / 独立 scope 里的协程要先推进 1ms 才会被跑（同 DedupViewModelTest.settle）。 */
@@ -276,6 +278,88 @@ class CleanupPlanViewModelTest {
         assertTrue(store.plans.getValue(PLAN_ID).selectedUris.isEmpty())
     }
 
+    /**
+     * 删除红线：取消勾选的落库还没完成（慢写）时用户点「批准清理」，批准必须排在它之后——
+     * 否则协调器读到取消之前的勾选集去批准，那笔迟到的勾选写入又因「行已不是草稿」被丢弃，
+     * 用户刚取消勾选的照片照样被回收。
+     */
+    @Test
+    fun `批准会等前面排队的勾选写入完成`() = runTest {
+        val store = InMemoryCleanupPlanRepository(draft(id = PLAN_ID))
+        val gated = GatedSaveRepository(store)
+        val h = harness(repository = store, coordinatorPlans = gated)
+        assertEquals(setOf("a", "b"), h.vm.plan.value?.selectedUris)
+
+        h.vm.toggleMember("a") // 取消 a：这笔落库挂在闸门上
+        h.vm.approve() // 用户紧接着点「批准清理」
+        settle()
+
+        // 闸门关着（取消还没落库）：批准不能先跑到仓库 / 执行器
+        assertTrue(gated.approveCalls.isEmpty())
+        assertTrue(store.approveCalls.isEmpty())
+        assertEquals(CleanupPlanStatus.DRAFT, store.plans.getValue(PLAN_ID).status)
+        assertFalse(h.executor.isRunning)
+        assertTrue(h.backend.silentBatches.isEmpty())
+
+        gated.saveGate.complete(Unit)
+        settle()
+
+        // 批准读到的是取消之后的勾选集：只有 b 被回收，a 原样在库
+        assertEquals(listOf(setOf("b")), gated.approveCalls)
+        assertEquals(CleanupPlanStatus.COMPLETED, store.plans.getValue(PLAN_ID).status)
+        assertEquals(listOf("b"), store.plans.getValue(PLAN_ID).executedUris)
+        assertEquals(setOf("a", "c", "d", "e"), h.backend.library)
+        assertTrue(h.events.isEmpty())
+    }
+
+    @Test
+    fun `批准过程抛异常时发失败事件而不崩`() = runTest {
+        val store = InMemoryCleanupPlanRepository(draft(id = PLAN_ID))
+        // 协调器读方案时 Room 抛异常（磁盘 / 游标损坏）：异常绝不能漏到 viewModelScope 炸掉应用
+        val broken = object : CleanupPlanRepository by store {
+            override suspend fun getPlan(planId: String): CleanupPlan? = error("db read failed")
+        }
+        val h = harness(repository = store, coordinatorPlans = broken)
+
+        h.vm.approve()
+        settle()
+
+        // 发失败事件让界面提示重试；零写操作
+        assertEquals(listOf(CleanupPlanEvent.FAILED), h.events)
+        assertEquals(CleanupPlanStatus.DRAFT, store.plans.getValue(PLAN_ID).status)
+        assertTrue(store.approveCalls.isEmpty())
+        assertFalse(h.executor.isRunning)
+        assertTrue(h.backend.silentBatches.isEmpty())
+        assertEquals(DEFAULT_LIBRARY, h.backend.library)
+    }
+
+    /** save 挂在闸门上的仓库替身：模拟慢写；并记下每次 approve 时仓库里的勾选集。其余读写落在同一张内存表。 */
+    private class GatedSaveRepository(private val inner: InMemoryCleanupPlanRepository) : CleanupPlanRepository {
+        val saveGate = CompletableDeferred<Unit>()
+
+        /** 每次 approve 落笔时行里的勾选集（按调用顺序）。 */
+        val approveCalls = mutableListOf<Set<String>>()
+
+        override suspend fun save(plan: CleanupPlan) {
+            saveGate.await()
+            inner.save(plan)
+        }
+
+        override suspend fun approve(planId: String, now: Long): Boolean {
+            approveCalls += inner.plans.getValue(planId).selectedUris
+            return inner.approve(planId, now)
+        }
+
+        override fun observePlan(planId: String): Flow<CleanupPlan?> = inner.observePlan(planId)
+        override suspend fun getPlan(planId: String): CleanupPlan? = inner.getPlan(planId)
+        override suspend fun updateStatus(planId: String, status: CleanupPlanStatus, completedAt: Long?) =
+            inner.updateStatus(planId, status, completedAt)
+        override suspend fun appendExecuted(planId: String, uris: List<String>) = inner.appendExecuted(planId, uris)
+        override suspend fun latestOpenPlan(): CleanupPlan? = inner.latestOpenPlan()
+        override suspend fun cancelOtherDrafts(keepPlanId: String, now: Long) = inner.cancelOtherDrafts(keepPlanId, now)
+        override suspend fun discardDraft(planId: String): Boolean = inner.discardDraft(planId)
+    }
+
     /** observePlan 只发首帧的仓库替身：模拟 Room 重发尚未到达的窗口；读写仍落在同一张内存表。 */
     private class StaleObserveRepository(
         private val inner: InMemoryCleanupPlanRepository,
@@ -289,6 +373,7 @@ class CleanupPlanViewModelTest {
         override suspend fun appendExecuted(planId: String, uris: List<String>) = inner.appendExecuted(planId, uris)
         override suspend fun latestOpenPlan(): CleanupPlan? = inner.latestOpenPlan()
         override suspend fun cancelOtherDrafts(keepPlanId: String, now: Long) = inner.cancelOtherDrafts(keepPlanId, now)
+        override suspend fun discardDraft(planId: String): Boolean = inner.discardDraft(planId)
     }
 
     companion object {

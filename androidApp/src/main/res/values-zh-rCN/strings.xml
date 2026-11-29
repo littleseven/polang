@@ -1909,6 +1909,7 @@
     <string name="cleanup_plan_silent_hint">开启「删除不再询问」后，清理无需逐次确认</string>
     <string name="cleanup_plan_silent_action">去开启</string>
     <string name="cleanup_plan_card_closed">方案已结束</string>
+    <string name="cleanup_plan_action_failed">操作失败，请重试</string>
     <string name="cleanup_report_title">AI 清理完成</string>
     <string name="cd_user_task_card">%1$s任务卡</string>
     <string name="user_task_status_pending">等待中</string>
