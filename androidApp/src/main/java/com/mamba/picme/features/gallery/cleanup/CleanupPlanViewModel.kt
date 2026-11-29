@@ -148,14 +148,23 @@ class CleanupPlanViewModel(
         launchReportingFailure("edit") { coordinator.editDraft(planId, transform) }
 
     /**
+     * 本次页面生命周期里是否已经起过自动补记（[closeOutIfExhausted]）：只起一次。补记自己会把行写成 EXECUTING
+     * （方案流因此再发帧）；补记失败时（如保护信号持续读不出来）行仍是「可续跑 + 没有剩余」——不设这个标记，
+     * 每次发帧都会再补一次，成了「写一行 → 再失败」的死循环。执行器正忙（别的清理在跑）时同理，重开页面会再试。
+     */
+    private var closeOutStarted = false
+
+    /**
      * 自动补记完成：被停止 / 被中断、但清单里的照片其实都已回收的方案（可续跑、未 COMPLETED、没有剩余项）——
      * 页面没有「继续清理剩余项」可点（`CleanupPlanUiMapper` 的 `canRetry` 要求有剩余项），不补就一直停在「已停止」、
-     * 也没有战报。交给 [CleanupPlanCoordinator.retry]：执行器对空清单直接补成 COMPLETED 并发战报；执行器忙时 retry
-     * 是空操作，行变成 COMPLETED 后方案流再发帧也不再触发。只起协程，不挂起方案流的收集。
+     * 也没有战报。交给 [CleanupPlanCoordinator.retry]：执行器对空清单直接补成 COMPLETED 并发战报；行变成 COMPLETED 后
+     * 方案流再发帧也不再触发。只起协程，不挂起方案流的收集；每次页面生命周期只起一次（[closeOutStarted]）。
      */
     private fun closeOutIfExhausted(current: CleanupPlan?) {
         if (current == null || current.status == CleanupPlanStatus.COMPLETED) return
+        if (closeOutStarted) return
         if (!CleanupPlanOps.isResumable(current) || CleanupPlanOps.remainingUris(current).isNotEmpty()) return
+        closeOutStarted = true
         launchReportingFailure("close out") { coordinator.retry(current.id) }
     }
 

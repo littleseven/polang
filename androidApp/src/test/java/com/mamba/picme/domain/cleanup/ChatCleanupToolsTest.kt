@@ -14,6 +14,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -28,8 +29,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 聊天清理工具面：prepare（快路径 / 超预算后台补卡 / 失败与空方案可见 / 不重复生成 / 平台不支持 / 保留项保护）、
- * execute（删除红线：草稿与作废的草稿一律拒绝、执行器零调用；只续跑带批准凭据的方案）、storageStory。
+ * 聊天清理工具面：prepare（快路径 / 超预算后台补卡 / 失败与空方案可见 / 不重复生成 / 发起方在预算内被取消 /
+ * 平台不支持 / 保留项保护）、execute（删除红线：草稿与作废的草稿一律拒绝、执行器零调用；只续跑带批准凭据的方案——
+ * 空串遇到被停止的方案先确认）、storageStory。
  * 协调器与执行器都是真实现（跑在 backgroundScope，搭建方式同 [CleanupPlanCoordinatorTest]），发布器是记录调用的替身。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -156,6 +158,15 @@ class ChatCleanupToolsTest {
         advanceUntilIdle()
     }
 
+    /**
+     * 只推进 1ms 并跑完当前时刻的任务（不推进虚拟时间过预算）：让发起方的 prepare 跑进预算等待、生成挂在 loadItems 上。
+     * 不能用 [settle]——advanceUntilIdle 会把虚拟时间推过 8 s 预算，发起方就拿到慢路径回复了。
+     */
+    private fun TestScope.enterBudgetWait() {
+        advanceTimeBy(1)
+        runCurrent()
+    }
+
     /** 零执行断言：静默 / 系统确认都没碰、媒体库原样、没被批准、没翻状态、执行器空闲。 */
     private fun assertNothingExecuted(h: Harness, planId: String) {
         assertTrue("静默回收零调用", h.backend.silentBatches.isEmpty())
@@ -258,6 +269,21 @@ class ChatCleanupToolsTest {
 
         assertEquals(listOf(SESSION to NEW_PLAN_ID), h.publisher.cards)
         assertTrue(h.publisher.notices.isEmpty())
+    }
+
+    @Test
+    fun `prepare 失败的结论不带原始异常信息`() = runTest {
+        // [PRIVACY]：媒体库查询抛的异常文本里可能有 content:// uri，而结论会进 LLM 上下文——只带异常类名
+        val h = harness(
+            organize = FakeOrganizeRepository(DUPLICATES, null, SecurityException("content://media/external/photo/42")),
+        )
+
+        val result = h.tools.prepare(SESSION)
+
+        val failure = result as CleanupToolResult.Failure
+        assertFalse("不得带原始 message：${failure.message}", failure.message.contains("content://"))
+        assertTrue(failure.message.contains("SecurityException"))
+        assertTrue("失败不落草稿", h.repository.plans.isEmpty())
     }
 
     @Test
@@ -371,6 +397,63 @@ class ChatCleanupToolsTest {
 
         assertEquals(listOf(SESSION to NEW_PLAN_ID), h.publisher.cards)
         assertTrue(h.publisher.notices.isEmpty())
+    }
+
+    @Test
+    fun `发起方在预算内被取消后同一会话再来问，不重复出卡`() = runTest {
+        // 大库：发起方的生成还没超 8 s 预算，用户就点了停止（工具调用被取消）——它等不到「正在生成」的回复，
+        // 生成却照常在后台跑。发起方必须在生成起飞时就登记在册：用户随后在同一会话再问一次，这一问不能再登记
+        // 第二个结局协程，否则生成完成后出两张一模一样的卡
+        val gate = CompletableDeferred<Unit>()
+        val h = harness(organize = FakeOrganizeRepository(DUPLICATES, gate))
+
+        val owner = launch { h.tools.prepare(SESSION) }
+        enterBudgetWait() // 发起方跑进预算等待（生成挂在 loadItems 上）
+        owner.cancel()
+        owner.join()
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), h.tools.prepare(SESSION))
+
+        gate.complete(Unit)
+        settle()
+
+        assertEquals(listOf(SESSION to NEW_PLAN_ID), h.publisher.cards)
+        assertTrue(h.publisher.notices.isEmpty())
+        assertEquals(1, h.organize.loadCalls)
+    }
+
+    @Test
+    fun `发起方在预算内被取消且生成失败，仍补失败通知并放弃空草稿`() = runTest {
+        // 生成失败：发起方被取消后没有别的协程在等这份结局，失败通知仍要补进它的会话（不许「说在生成然后没下文」）
+        val failingGate = CompletableDeferred<Unit>()
+        val failing = harness(organize = FakeOrganizeRepository(DUPLICATES, failingGate, IOException("db closed")))
+        val failingOwner = launch { failing.tools.prepare(SESSION) }
+        enterBudgetWait()
+        failingOwner.cancel()
+        failingOwner.join()
+
+        failingGate.complete(Unit)
+        settle()
+
+        assertEquals(listOf(SESSION to CleanupPlanNotice.FAILED), failing.publisher.notices)
+        assertTrue(failing.publisher.cards.isEmpty())
+        assertTrue("失败不落草稿", failing.repository.plans.isEmpty())
+
+        // 方案为空：同一会话再来问（PREPARING），生成结束后空草稿由发起方的结局协程放弃、只补一张通知卡
+        val emptyGate = CompletableDeferred<Unit>()
+        val empty = harness(organize = FakeOrganizeRepository(emptyList(), emptyGate))
+        val emptyOwner = launch { empty.tools.prepare(SESSION) }
+        enterBudgetWait()
+        emptyOwner.cancel()
+        emptyOwner.join()
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), empty.tools.prepare(SESSION))
+
+        emptyGate.complete(Unit)
+        settle()
+
+        assertEquals(listOf(SESSION to CleanupPlanNotice.NOTHING_TO_CLEAN), empty.publisher.notices)
+        assertTrue(empty.publisher.cards.isEmpty())
+        assertEquals(CleanupPlanStatus.CANCELLED, empty.repository.plans.getValue(NEW_PLAN_ID).status)
+        assertEquals(listOf(NEW_PLAN_ID), empty.repository.discardCalls)
     }
 
     @Test
@@ -488,9 +571,31 @@ class ChatCleanupToolsTest {
     }
 
     @Test
-    fun `execute 不带 planId 时能找到被停止的方案并续跑`() = runTest {
-        // 用户批准后中途停止（CANCELLED，凭据在）；之后还有更新的作废草稿与已完成方案。模型不带 planId 调 execute
-        // 时要找到那份可续跑的，而不是回「还没有清理方案」
+    fun `execute 空 planId 遇到被停止的方案先提示确认、不续跑`() = runTest {
+        // 用户批准后中途停止（CANCELLED，凭据在）；几周后在新对话里说一句「继续」——模型不带 planId 调 execute。
+        // 空串解析到的这份方案不是这次对话刚生成的：回复里点名它、让模型先向用户确认，不能悄悄接着回收
+        val stopped = draft(
+            id = "stopped",
+            uris = listOf("a", "b", "c"),
+            executed = listOf("a"),
+            status = CleanupPlanStatus.CANCELLED,
+            approvedAt = NOW,
+        )
+        val h = harness(repository = InMemoryCleanupPlanRepository(stopped))
+
+        val result = h.tools.execute("") as CleanupToolResult.Reply
+
+        assertTrue("回复点名这份方案与剩余数", result.text.contains("还剩 2 项未处理（planId: stopped）"))
+        assertEquals(CleanupToolOutcomeTexts.stoppedNeedsConfirmation(stopped), result.text)
+        assertNothingExecuted(h, "stopped")
+        assertEquals(CleanupPlanStatus.CANCELLED, h.repository.plans.getValue("stopped").status)
+        assertEquals(NOW, h.repository.plans.getValue("stopped").approvedAt) // 凭据保留：用户确认后带 planId 仍可续跑
+    }
+
+    @Test
+    fun `execute 带上被停止方案的 planId 才续跑`() = runTest {
+        // 用户批准后中途停止（CANCELLED，凭据在）；之后还有更新的作废草稿与已完成方案。模型带上它的 planId 调 execute
+        // （空串解析到被停止的方案时先确认，见上一条）时要找到那份可续跑的，而不是回「还没有清理方案」
         val h = harness(
             repository = InMemoryCleanupPlanRepository(
                 draft(
@@ -507,7 +612,7 @@ class ChatCleanupToolsTest {
         )
         h.backend.library.remove("a")
 
-        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.STARTED), h.tools.execute(""))
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.STARTED), h.tools.execute("stopped"))
         settle()
 
         val stopped = h.repository.plans.getValue("stopped")

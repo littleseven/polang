@@ -32,6 +32,16 @@ class CleanupToolTextsTest {
     }
 
     @Test
+    fun `失败结论只带异常类名，不带原始 message`() {
+        // 媒体库查询抛的 SecurityException 文本里可能有 content:// uri；结论会进 LLM 上下文，只能带类名
+        val text = CleanupToolOutcomeTexts.failed("生成清理方案", SecurityException("content://media/external/photo/42"))
+
+        assertFalse(text.contains("content://"))
+        assertTrue(text.contains("SecurityException"))
+        assertTrue(text.contains("稍后重试"))
+    }
+
+    @Test
     fun `summary 列出有勾选的类目与字节数`() {
         val plan = CleanupPlan(
             id = "p1",

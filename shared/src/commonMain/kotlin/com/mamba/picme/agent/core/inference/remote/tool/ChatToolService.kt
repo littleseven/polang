@@ -464,9 +464,9 @@ class ChatToolService private constructor() : TraceIdAware {
         dispatchCommand(AgentCommand.PrepareCleanupPlan(), timeoutMillis = CLEANUP_DISPATCH_TIMEOUT_MS)
 
     @Tool(customName = "execute_cleanup_plan")
-    @LLMDescription("执行一份清理方案：只对用户已在方案页批准、或被中断/停止的方案续跑；方案未批准时不会删除任何内容并返回引导。用户说「执行/继续/开始清理」且已有方案时调用。planId 传 prepare_cleanup_plan 返回的方案 id，空串 = 最近一份未结束的方案。")
+    @LLMDescription("执行一份清理方案：只对用户已在方案页批准、或被中断/停止的方案续跑；方案未批准时不会删除任何内容并返回引导。用户说「执行/继续/开始清理」且已有方案时调用。planId 传 prepare_cleanup_plan 返回的方案 id，空串 = 最近一份未结束的方案；被停止的方案要先向用户确认，确认后带 planId。")
     suspend fun executeCleanupPlan(
-        @LLMDescription("方案 id（prepare_cleanup_plan 返回的 planId）；空串 = 最近一份未结束的方案") planId: String
+        @LLMDescription("方案 id（prepare_cleanup_plan 返回的 planId）；空串 = 最近一份未结束的方案；被停止的方案要先向用户确认，确认后带 planId") planId: String
     ): String = dispatchCommand(
         AgentCommand.ExecuteCleanupPlan(planId = planId),
         timeoutMillis = CLEANUP_DISPATCH_TIMEOUT_MS

@@ -10,6 +10,7 @@ import com.mamba.picme.domain.cleanup.ChatCleanupGateway
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -122,7 +123,23 @@ class ChatCleanupCapabilityTest {
         val error = action as AgentAction.Error
         assertEquals(command.commandId, error.commandId)
         assertEquals(AgentErrorCode.INTERNAL_ERROR, error.errorCode)
-        assertTrue(error.message.contains("boom"))
+        // 只带异常类名：原始 message 可能含媒体 uri（[PRIVACY]），不进 LLM 上下文
+        assertTrue(error.message.contains("IllegalStateException"))
+        assertFalse(error.message.contains("boom"))
+    }
+
+    @Test
+    fun `执行面异常的原始 message 不进 Error`() = runTest {
+        val gateway = FakeGateway().apply { failure = SecurityException("content://media/external/photo/42") }
+        val capability = ChatCleanupCapability(gateway)
+        val command = AgentCommand.GetStorageStory(commandId = 5)
+
+        val action = capability.execute(command, context, null).getOrThrow()
+
+        val error = action as AgentAction.Error
+        assertEquals(AgentErrorCode.INTERNAL_ERROR, error.errorCode)
+        assertFalse("不得带原始 message：${error.message}", error.message.contains("content://"))
+        assertTrue(error.message.contains("SecurityException"))
     }
 
     @Test

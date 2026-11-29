@@ -1218,6 +1218,53 @@ class CleanupPlanCoordinatorTest {
     }
 
     @Test
+    fun `openPlan 等锁期间草稿已被放弃，重新生成读媒体库时不占着串行锁`() = runTest {
+        // 同上：等锁期间草稿被放弃 → 锁内重读到它已不是草稿 → 重新生成。重新生成要读媒体库（大库 1–3 s），这一段不在锁里：
+        // 别的范围的方案改勾选不必排在这一个重新生成后面，界面上没有任何反馈。别的方案取单类范围（整份方案重新生成时
+        // 不会作废它）
+        val base = InMemoryCleanupPlanRepository(
+            draft(id = "p1"),
+            draft(id = "scoped").copy(scopeCategory = CleanupCategory.APP_NOISE),
+        )
+        val lockedReadGate = CompletableDeferred<Unit>()
+        val gated = LockedReadGatedRepository(base, "p1", lockedReadGate)
+        val h = harness(repository = base, decorate = { repo -> check(repo === base); gated })
+        val rebuildJob = launch { h.coordinator.rebuild(base.plans.getValue("p1")) }
+        settle()
+        var opened: CleanupPlan? = null
+        val openJob = launch { opened = h.coordinator.openPlan() }
+        settle()
+        h.coordinator.discard("p1") // 等锁期间用户放弃了它（discard 不经串行锁）
+        // 接下来重新生成要读媒体库：挂在闸门上（大库冷读）
+        val loadGate = CompletableDeferred<Unit>()
+        h.organize.loadGate = loadGate
+
+        lockedReadGate.complete(Unit)
+        settle()
+        rebuildJob.join()
+        assertEquals(2, h.organize.loadCalls) // 重建读完一次；重新生成正挂在第二次读上
+        assertEquals("openPlan 还没返回", null, opened)
+
+        // 重新生成还在读媒体库：别的方案改勾选不必等它
+        val editJob = launch { h.coordinator.editDraft("scoped") { plan -> CleanupPlanOps.toggleMember(plan, "a") } }
+        settle()
+        assertTrue("改勾选不等重新生成", editJob.isCompleted)
+        assertEquals(setOf("b"), base.plans.getValue("scoped").selectedUris)
+
+        loadGate.complete(Unit)
+        settle()
+        openJob.join()
+        editJob.join()
+
+        assertEquals(NEW_PLAN_ID, opened?.id)
+        assertEquals(CleanupPlanStatus.DRAFT, opened?.status)
+        assertEquals(CleanupPlanStatus.CANCELLED, base.plans.getValue("p1").status)
+        assertNull(base.plans.getValue("p1").approvedAt)
+        assertEquals(CleanupPlanStatus.DRAFT, base.plans.getValue("scoped").status)
+        assertEquals(setOf("b"), base.plans.getValue("scoped").selectedUris)
+    }
+
+    @Test
     fun `editDraft 只在草稿态落库、变换返回同一实例不写`() = runTest {
         val base = InMemoryCleanupPlanRepository(
             draft(id = "d"),

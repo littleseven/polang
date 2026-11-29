@@ -132,7 +132,7 @@ private fun CleanupReportCategoryLines(part: MessagePart.CleanupReport) {
     }
 }
 
-/** 分享图渲染 + PNG 落盘放 IO 线程（1080×1350 位图），失败只记日志（不炸聊天页）。 */
+/** 分享图渲染 + PNG 落盘放 IO 线程（1080×1350 位图）；渲染 / 落盘与发起分享失败都只记日志（不炸聊天页）。 */
 private fun shareReport(context: Context, scope: CoroutineScope, part: MessagePart.CleanupReport) {
     scope.launch {
         val file: File? = runCatching {
@@ -146,7 +146,8 @@ private fun shareReport(context: Context, scope: CoroutineScope, part: MessagePa
             }
         }.onFailure { error -> Logger.w(TAG, "render cleanup report card failed", error) }.getOrNull()
         if (file != null) {
-            CleanupPlanReportCard.share(context, file)
+            runCatching { CleanupPlanReportCard.share(context, file) }
+                .onFailure { error -> Logger.w(TAG, "share cleanup report card failed", error) }
         }
     }
 }

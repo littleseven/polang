@@ -924,6 +924,8 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
 "清理方案已生成，方案卡已由端侧插入聊天（planId: 3f2a…）。默认勾选 45 项，预计释放 712.5 MB。分类：完全重复的照片 30 项（…）、…。下一步：请用户点方案卡上的「查看方案」，在方案页核对后点「批准清理」——清理只在用户批准后执行。…"
 // 超过 ChatCleanupTools.PREPARE_BUDGET_MS（8 s）没生成完：先回 PREPARING「正在后台生成…」，结局（卡 / 失败 / 没有可清理内容）由后台补进会话
 // 生成进行期间别的会话来问同样先回 PREPARING：这些会话被登记（outcomeSessions），生成完成后每个会话各补一份结局；同一会话只补一次
+// 发起方在生成起飞时就登记（不等超预算）：预算内被取消（用户点停止）结局照旧补进它的会话，同一会话再来问不重复出卡
+// 聊天里续跑被停止的方案（execute_cleanup_plan）：空 planId 解析到它时先回「先向用户确认」（stoppedNeedsConfirmation，点名剩余项数与 planId），带 planId 再调才续跑
 ```
 
 ```jsonc
@@ -964,7 +966,7 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
 
 **回灌** → `toModelInput` 剥离（模型只看 `prepare_cleanup_plan` 的 observation）。
 
-**慢路径的补发范围**：生成进行期间（`ChatCleanupTools` 的 `preparing` 未完成）任何一个会话来调 `prepare_cleanup_plan` 都先回 PREPARING 并被登记；生成完成后**每个登记的会话**各由一个后台协程补一份结局——有分组 → 方案卡、空方案 → 「相册已经很干净了」通知卡（空草稿只由发起方那条路径放弃）、失败 → 「清理方案生成失败」通知卡。同一会话重复来问只登记一次，不重复出卡。真机场景：大库生成超过 8 s，用户开了新聊天再问一次。
+**慢路径的补发范围**：生成进行期间（`ChatCleanupTools` 的 `preparing` 未完成）任何一个会话来调 `prepare_cleanup_plan` 都先回 PREPARING 并被登记；生成完成后**每个登记的会话**各由一个后台协程补一份结局——有分组 → 方案卡、空方案 → 「相册已经很干净了」通知卡（空草稿只由发起方那条路径放弃）、失败 → 「清理方案生成失败」通知卡。同一会话重复来问只登记一次，不重复出卡。**发起方在生成起飞时就登记**（`outcomeSessions`，`prepare` 里 `preparing.set` 之后，不等超预算；F4）：用户在预算内点停止（工具调用被取消）时它拿不到 PREPARING，但它的结局协程照常起——失败通知 / 放弃空草稿 + 通知卡照旧补进它的会话；同一会话再来问走「生成还在进行」的分支，不再登记第二个结局协程。真机场景：大库生成超过 8 s，用户开了新聊天再问一次。聊天里续跑一份被停止的方案（卡上「查看方案」进方案页点「继续清理剩余项」不受影响）：模型不带 planId 调 `execute_cleanup_plan` 而空串解析到它时，端侧回「先向用户确认」的文字（`CleanupToolOutcomeTexts.stoppedNeedsConfirmation`，点名剩余项数与 planId）、不续跑，用户确认后模型带 planId 再调才续跑。
 
 **测试**：shared `MessagePartsCodecTest`（`cleanup report part round trips with category counts` / `cleanup plan part round trips with plan id and notice` + 分类法锁 15 值）/ `ChatListFlattenerTest`（两卡各自 content type）；androidApp `ChatCleanupPlanCardPublisherTest` / `ChatCleanupReportPublisherTest` / `CleanupPlanCardUiTest` / `CleanupReportPartBlockTest`；执行面 `ChatCleanupToolsTest`、`ChatCleanupCapabilityTest`（fake gateway）。
 

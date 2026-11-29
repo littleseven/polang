@@ -1,5 +1,6 @@
 package com.mamba.picme.agent.core.intent
 
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.Test
@@ -72,39 +73,103 @@ class ChatLocalOnlyRequestsTest {
     }
 
     @Test
-    fun `short go-ahead replies count as follow-ups`() {
+    fun `chinese go-ahead replies count as follow-ups when the whole sentence is made of go-ahead words`() {
+        // 简体 / 繁体：整句都能被「判定词 ∪ 填充词」的词表切开，且至少一个判定词（整句匹配，不看首尾标点与空白）
         listOf(
             "执行吧",
+            "好的",
+            "可以",
+            "行",
+            "同意",
+            "就按这个方案来",
+            "删除吧",
+            "对，执行吧",
             "开始",
             "继续",
             "批准",
             "确认",
-            "好的",
-            "可以",
-            "去吧",
-            "来吧",
-            "行吧",
+            "清理",
+            "好",
+            "是",
+            "嗯",
+            "執行吧",
+            "開始",
+            "繼續",
+            "確認",
+            "刪除吧",
+            "  执行吧  ",
+            "好的！",
+            "～开始～",
+            "…继续…",
+            "执行吧。",
+            "同意—",
+        ).forEach { text -> assertTrue(ChatLocalOnlyRequests.isFollowUp(text), "应判为接续指令：$text") }
+    }
+
+    @Test
+    fun `chinese requests are not follow-ups even when they contain a go-ahead word`() {
+        // 「可以帮我P一下这张图吗」（13 字）是修图请求，不是对清理方案的放行；「可以吗」「执行了吗」是问句
+        listOf(
+            "可以帮我P一下这张图吗",
+            "可以吗",
+            "执行了吗",
+            "好的，帮我把这张图调亮一点",
+            "帮我找一下去年夏天在海边拍的照片",
+            "把这张照片调亮一点然后裁成正方形",
+        ).forEach { text -> assertFalse(ChatLocalOnlyRequests.isFollowUp(text), "不应判为接续指令：$text") }
+    }
+
+    @Test
+    fun `latin go-ahead replies count as follow-ups only as whole words`() {
+        // 英 / 西 / 法：按词整段匹配，不分大小写；「yes please, do it」17 个字符、「OK, go ahead with it」都要算
+        listOf(
             "Go ahead",
             "do it",
             "run it",
             "proceed",
             "start",
             "continue",
+            "confirm",
+            "approve",
             "yes",
             "OK",
             "okay",
             "sure",
+            "looks good",
+            "sounds good",
+            "delete them",
+            "go",
+            "yes please, do it",
+            "OK, go ahead with it",
             "adelante",
             "hazlo",
             "sí",
             "vale",
             "sigue",
+            "continúa",
+            "limpia",
+            "borra",
             "vas-y",
             "fais-le",
             "oui",
             "d'accord",
-            "  执行吧  ",
+            "nettoie",
+            "allez-y",
         ).forEach { text -> assertTrue(ChatLocalOnlyRequests.isFollowUp(text), "应判为接续指令：$text") }
+    }
+
+    @Test
+    fun `latin text that merely contains go-ahead letters is not a follow-up`() {
+        // 旧规则 contains 子串：「book a flight」命中 ok、「adjust exposure」命中 sure、「yesterday」命中 yes、
+        // 「Valencia photos」命中 vale——这些是完整请求，不是接续指令
+        listOf(
+            "book a flight",
+            "adjust exposure",
+            "yesterday",
+            "Valencia photos",
+            "measure this",
+            "can you make this photo brighter",
+        ).forEach { text -> assertFalse(ChatLocalOnlyRequests.isFollowUp(text), "不应判为接续指令：$text") }
     }
 
     @Test
@@ -113,9 +178,29 @@ class ChatLocalOnlyRequestsTest {
             "",
             "   ",
             "好的好的好的好的好的好的好的好的好的好的好的好的好的好的好的", // 30 字：是完整的一句话，不是一句接续指令
-            "帮我找一下去年夏天在海边拍的照片",
-            "把这张照片调亮一点然后裁成正方形",
         ).forEach { text -> assertFalse(ChatLocalOnlyRequests.isFollowUp(text), "不应判为接续指令：$text") }
+    }
+
+    @Test
+    fun `follow-ups are cut off by the length caps`() {
+        // 中文 ≤ 12 个字：「执行」×6 正好 12 字，加一个「吧」13 字就超了
+        val twelveChars = "执行执行执行执行执行执行"
+        val thirteenChars = "执行执行执行执行执行执行吧"
+        assertEquals(12, twelveChars.length)
+        assertEquals(13, thirteenChars.length)
+        assertTrue(ChatLocalOnlyRequests.isFollowUp(twelveChars))
+        assertFalse(ChatLocalOnlyRequests.isFollowUp(thirteenChars))
+
+        // 拉丁 ≤ 5 个词、≤ 30 个字符：6 个词超了；5 个词但 31 个字符也超了
+        val sixWords = "yes please do it right now"
+        val thirtyOneChars = "please go ahead immediately now"
+        assertEquals(6, sixWords.split(" ").size)
+        assertTrue(ChatLocalOnlyRequests.isFollowUp("yes please do it right"))
+        assertEquals(5, thirtyOneChars.split(" ").size)
+        assertEquals(31, thirtyOneChars.length)
+        assertTrue(ChatLocalOnlyRequests.isFollowUp("please go ahead immediately"))
+        assertFalse(ChatLocalOnlyRequests.isFollowUp(sixWords))
+        assertFalse(ChatLocalOnlyRequests.isFollowUp(thirtyOneChars))
     }
 
     @Test

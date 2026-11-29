@@ -22,6 +22,7 @@ import com.mamba.picme.domain.cleanup.InMemoryCleanupPlanRepository
 import com.mamba.picme.domain.cleanup.NOW
 import com.mamba.picme.domain.cleanup.draft
 import com.mamba.picme.domain.cleanup.wx
+import com.mamba.picme.domain.organize.CleanupProtections
 import com.mamba.picme.domain.organize.OrganizeItem
 import com.mamba.picme.domain.repository.BackfillBatchResult
 import com.mamba.picme.domain.repository.OrganizeRepository
@@ -124,6 +125,7 @@ class CleanupPlanViewModelTest {
     // 注册表 stateIn(Eagerly) 的收集协程需即时跑完才能让 .value 断言同步可见：用共享 testScheduler 的
     // Unconfined scope；VM 挂独立 TestScope（WhileSubscribed 的订阅是永活收集，不挂 runTest 子作用域，
     // 避免 teardown 等待——同 OrganizeCategoryViewModelTest 先例）。
+    @Suppress("LongParameterList") // 测试夹具工厂：每个参数对应协调器 / 执行器的一个注入点（含保护信号源）
     private fun TestScope.harness(
         repository: InMemoryCleanupPlanRepository = InMemoryCleanupPlanRepository(draft(id = PLAN_ID)),
         backend: FakeCleanupTrashBackend = FakeCleanupTrashBackend(DEFAULT_LIBRARY.toMutableSet()),
@@ -137,6 +139,8 @@ class CleanupPlanViewModelTest {
         clock: () -> Long = { NOW },
         /** 协调器探测静默回收可用性的口（默认问后端替身）；探测失败用例让它抛异常。 */
         silentTrash: suspend () -> Boolean = { backend.canSilentTrash() },
+        /** 保护信号源（协调器与执行器共用）：默认无保护数据；自动补记失败用例换成读取即抛的替身。 */
+        protectionSource: CleanupProtectionSource = CleanupProtectionSource.NONE,
     ): Harness {
         val controller = TrashSessionController(backend.consentView, backgroundScope, StandardTestDispatcher(testScheduler))
         val executor = CleanupPlanExecutor(
@@ -146,11 +150,12 @@ class CleanupPlanViewModelTest {
             ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = backgroundScope,
             clock = clock,
+            protectionSource = protectionSource,
         )
         val coordinator = CleanupPlanCoordinator(
             plans = coordinatorPlans,
             organizeRepository = organize,
-            protectionSource = CleanupProtectionSource.NONE,
+            protectionSource = protectionSource,
             executor = executor,
             silentTrash = silentTrash,
             supported = { true },
@@ -630,6 +635,33 @@ class CleanupPlanViewModelTest {
         assertEquals(DEFAULT_LIBRARY, h.backend.library)
         assertFalse(h.executor.isRunning)
         assertTrue(h.events.isEmpty())
+    }
+
+    /**
+     * 自动补记只起一次：补记时执行器读保护信号失败（DataStore / Room 读不出来）→ 落 FAILED、行停在 EXECUTING，
+     * 方案流再发帧时它仍是「可续跑 + 没有剩余」。若每次发帧都再补一次，就是「写一行 → 再失败」的死循环。
+     */
+    @Test
+    fun `自动补记只起一次，保护信号持续读失败时不随发帧反复重试`() = runTest {
+        val stopped = draft(
+            id = PLAN_ID,
+            executed = listOf("a", "b"),
+            status = CleanupPlanStatus.CANCELLED,
+            approvedAt = NOW,
+        )
+        val store = InMemoryCleanupPlanRepository(stopped)
+        val brokenSource = object : CleanupProtectionSource {
+            override fun observeProtections(): Flow<CleanupProtections> = flowOf(CleanupProtections.NONE)
+
+            override suspend fun snapshot(): CleanupProtections = error("datastore")
+        }
+        val h = harness(repository = store, protectionSource = brokenSource)
+
+        repeat(4) { settle() }
+
+        assertEquals(1, store.statusCalls.count { call -> call.second == CleanupPlanStatus.EXECUTING })
+        assertTrue(h.backend.silentBatches.isEmpty()) // 没有剩余项：任何一次都不碰媒体库
+        assertEquals(DEFAULT_LIBRARY, h.backend.library)
     }
 
     @Test

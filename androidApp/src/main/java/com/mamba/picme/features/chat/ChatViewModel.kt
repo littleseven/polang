@@ -1905,16 +1905,19 @@ class ChatViewModel(
 
                 // 云端 Agent 实验分支（设置页开关，ADR-018）：复用上方用户消息落库与占位消息，
                 // 跳过本地编排（pacing/记忆/ReAct/能力分发）；带图消息降级为纯文本（开关副文案已声明）。
-                // 例外：AI 清理是端侧能力（云端会话没有清理设备工具），清理类请求一律留在本地循环，见 ChatLocalOnlyRequests；
-                // 清理对话里的接续指令（「执行吧」「继续」这类短句）也一样——但只在本会话已有清理方案卡 / 战报卡时才算
-                //（没有那张卡，「继续」可能在说别的事，照常上云）。只在像是接续指令时才查会话，普通消息不多一次数据库读。
-                val sessionHasCleanupCards = ChatLocalOnlyRequests.isFollowUp(text) &&
-                    chatMessageDao.hasCleanupCards(sessionId)
+                // 云端回合真的可能发生（开关开着、依赖齐全）才往下判要不要让给本地；开关关着时连会话都不查。
                 val cloudTurnReady = cloudAgentApi != null && deviceToolExecutor != null &&
                     userSettingsRepository.cloudAgentEnabledFlow.first()
-                if (cloudTurnReady && !ChatLocalOnlyRequests.staysLocal(text, sessionHasCleanupCards)) {
-                    runCloudTurn(sessionId, text)
-                    return@launchChatRound
+                if (cloudTurnReady) {
+                    // 例外：AI 清理是端侧能力（云端会话没有清理设备工具），清理类请求一律留在本地循环，见 ChatLocalOnlyRequests；
+                    // 清理对话里的接续指令（「执行吧」「继续」这类短句）也一样——但只在本会话已有清理方案卡 / 战报卡时才算
+                    //（没有那张卡，「继续」可能在说别的事，照常上云）。只在像是接续指令时才查会话，普通消息不多一次数据库读。
+                    val sessionHasCleanupCards = ChatLocalOnlyRequests.isFollowUp(text) &&
+                        chatMessageDao.hasCleanupCards(sessionId)
+                    if (!ChatLocalOnlyRequests.staysLocal(text, sessionHasCleanupCards)) {
+                        runCloudTurn(sessionId, text)
+                        return@launchChatRound
+                    }
                 }
 
                 pacingController.start()

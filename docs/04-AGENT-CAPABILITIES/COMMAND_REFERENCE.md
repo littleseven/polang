@@ -533,17 +533,19 @@ try {
 | 自然语言 | 解析命令 | 风险级 | 说明 |
 |---------|---------|--------|------|
 | "帮我清理相册" / "相册太乱了" / "删掉重复照片" / "空间不够了" | `PrepareCleanupPlan()` | READ_ONLY | 按当前相册生成 AI 清理方案（重复照片、过期截图、社交 App 转存、大文件照片），端侧把**方案摘要卡**（`data_cleanup_plan`）插进聊天；回给 LLM 的是计数 / 字节 / 类目名 / planId 与引导语。超过 8 s 没生成完先回「正在后台生成」，完成后自动出卡 |
-| "执行吧" / "继续清理" / "开始清理" | `ExecuteCleanupPlan(planId)` | **DESTRUCTIVE** | `planId` 传 `prepare_cleanup_plan` 返回的方案 id，空串 = 最近一份聊天可以继续的方案（未结束的，或被停止但批准过的——带 `approvedAt` 的 CANCELLED；作废的草稿与已完成的除外）。只对**已批准**（或被中断 / 停止但批准过）的方案续跑；没有剩余项的照常交给续跑，由执行器补记为已完成并发战报；未批准的草稿拒绝并回引导（不删任何东西），作废的草稿同样拒绝 |
+| "执行吧" / "继续清理" / "开始清理" | `ExecuteCleanupPlan(planId)` | **DESTRUCTIVE** | `planId` 传 `prepare_cleanup_plan` 返回的方案 id，空串 = 最近一份聊天可以继续的方案（未结束的，或被停止但批准过的——带 `approvedAt` 的 CANCELLED；作废的草稿与已完成的除外）。只对**已批准**（或被中断 / 停止但批准过）的方案续跑；没有剩余项的照常交给续跑，由执行器补记为已完成并发战报；未批准的草稿拒绝并回引导（不删任何东西），作废的草稿同样拒绝。空串解析到的是**被停止**的方案时不直接续跑（F4）——它不是这次对话刚生成的，回 `CleanupToolOutcomeTexts.stoppedNeedsConfirmation`（点名剩余项数与 planId）让模型先向用户确认，用户确认后带 `planId` 再调才续跑；带 `planId` 的被停止方案照旧直接续跑 |
 | "空间被什么占了" / "存储不够了" / "相册占了多少" | `GetStorageStory()` | READ_ONLY | 查询存储空间叙事：照片 / 视频 / 截图各占多少、一年以上旧截图数、占用最多的来源、AI 清理口径预计可释放。只问空间情况时用它，不要顺手生成方案 |
 
-**参数说明**：仅 `ExecuteCleanupPlan` 有参——`planId: String`（空串 = `plans.latestOpenPlan()` = 最近一份聊天可以继续的方案：未终态，或带批准凭据 `approvedAt` 的 CANCELLED——用户批准后中途停止的方案；作废的草稿与 COMPLETED 不算，没有则回「还没有清理方案」）。
+**参数说明**：仅 `ExecuteCleanupPlan` 有参——`planId: String`（空串 = `plans.latestOpenPlan()` = 最近一份聊天可以继续的方案：未终态，或带批准凭据 `approvedAt` 的 CANCELLED——用户批准后中途停止的方案；作废的草稿与 COMPLETED 不算，没有则回「还没有清理方案」；解析到被停止的方案时先回确认文字、不续跑，带 `planId` 再调才续跑）。
 
 **给 LLM 的结论**（`CleanupToolTexts`，中文，模型按用户语言转述；**不含任何 uri / 文件路径**，[PRIVACY]）：
 
 | 场景 | 结论要点 |
 |------|---------|
 | `prepare` 快路径成功 | 「清理方案已生成，方案卡已由端侧插入聊天、排在你的回复上方（planId …）。默认勾选 N 项，预计释放 X。分类：…」+ 受保护计数 / 大文件只列出说明 + 按去重分析状态多说一句（分析中 / 还没分析过 / 有新结果）+ 「下一步：请用户点方案卡上的「查看方案」，在方案页核对后点「批准清理」」；明令「不要再画卡片重复展示这些数字；不要替用户批准，也不要说已经开始清理」（卡的位置要告诉模型——真机：不说时它答「方案卡就在下面」） |
-| `prepare` 超预算 | 「清理方案正在生成，完成后方案卡会自动出现在聊天里。请告诉用户稍等片刻；不要重复调用本工具，也不要自己编造数字」；结局由后台补卡：失败 → 通知卡「清理方案生成失败」；没有可清理内容 → 放弃空草稿 + 通知卡「相册已经很干净了」 |
+| `prepare` 超预算 | 「清理方案正在生成，完成后方案卡会自动出现在聊天里。请告诉用户稍等片刻；不要重复调用本工具，也不要自己编造数字」；结局由后台补卡：失败 → 通知卡「清理方案生成失败」；没有可清理内容 → 放弃空草稿 + 通知卡「相册已经很干净了」。发起方在生成**起飞时**就登记（`outcomeSessions`，不等超预算）：预算内被取消（用户点停止、工具调用被取消）时拿不到这段回复，但结局照旧由后台补进它的会话，同一会话再来问也不重复出卡 |
+| `execute` 空串解析到被停止的方案 | 「有一份之前被停止的清理方案还剩 N 项未处理（planId …）。它不是这次对话刚生成的方案：请先向用户确认是否继续；用户确认后带上这个 planId 再调用 execute_cleanup_plan。确认之前不要执行，也不要说已经开始清理」（`stoppedNeedsConfirmation`，F4）——不续跑、不碰回收站，批准凭据保留 |
+| `prepare` 预算内失败 / 执行面抛异常 | 工具错误观察「生成清理方案失败（异常类名）。请让用户稍后重试；不要编造结果，也不要说已经完成」（`CleanupToolOutcomeTexts.failed`，F4）；执行面抛出的其它异常同样映射成「AI 清理失败（异常类名）…」。结论与错误观察**只带异常类名、不带原始 message**（[PRIVACY]：媒体库查询异常的文本里可能有 `content://` uri，而错误观察会进 LLM 上下文）；完整堆栈只进本地日志 |
 | `prepare` 平台不支持 | 「当前设备不支持系统回收站（需要 Android 11 及以上）…建议在系统相册里手动整理」 |
 | `execute` 草稿 | 「方案还没有被批准，所以没有执行任何清理。清理只会在用户亲自确认后进行…不要替用户批准，也不要说已经开始清理」（并把方案卡重新插到当前会话） |
 | `execute` 作废草稿 | 「这份方案已经作废（用户放弃了它，且从未批准），不能执行…请重新调用 prepare_cleanup_plan」 |
@@ -553,7 +555,7 @@ try {
 
 **超时层级**：三工具 `dispatchCommand` 外层等待 `ChatToolService.CLEANUP_DISPATCH_TIMEOUT_MS` = 24 s（< registry 内层 25 s，`CommandTimeoutLayeringTest` 钉住）；`prepare` 的快路径预算 `ChatCleanupTools.PREPARE_BUDGET_MS` = 8 s 在执行面内。
 
-**云端 Agent 例外**：设置页实验开关「云端 Agent」开着时，清理类请求仍留在本地 agent loop（shared `ChatLocalOnlyRequests`：`isLocalOnly` 认「清理 / 整理相册 / 腾空间 / 释放空间」及路由器、工具描述里引用的说法——「相册太乱」「删掉重复 / 重复照片」「空间去哪」「被什么占」「存储被」与英 / 西 / 法对应说法，不分大小写）——云端会话没有这三个设备工具，送云端只会得到一段相册盘点建议、不出方案卡。清理对话里的**接续指令**（「执行吧」「开始」「继续」「好的」…「go ahead」「do it」等 ≤ 16 字的短句，`isFollowUp`）只在本会话已有清理方案卡 / 战报卡时才留下（`staysLocal`；`ChatViewModel` 云端回合闸经 `ChatMessageDao.hasCleanupCards(sessionId)` 查 `partsJson LIKE '%data_cleanup_%'`，且只对像是接续指令的消息才查）——云端没有 `execute_cleanup_plan`，送上去只会得到一段无关回答；没有清理卡时「继续」可能在说别的事，照常上云。
+**云端 Agent 例外**：设置页实验开关「云端 Agent」开着时，清理类请求仍留在本地 agent loop（shared `ChatLocalOnlyRequests`：`isLocalOnly` 认「清理 / 整理相册 / 腾空间 / 释放空间」及路由器、工具描述里引用的说法——「相册太乱」「删掉重复 / 重复照片」「空间去哪」「被什么占」「存储被」与英 / 西 / 法对应说法，不分大小写）——云端会话没有这三个设备工具，送云端只会得到一段相册盘点建议、不出方案卡。清理对话里的**接续指令**（「执行吧」「开始」「繼續」「就按这个方案来」…「go ahead」「do it」「yes please, do it」，`isFollowUp`）只在本会话已有清理方案卡 / 战报卡时才留下（`staysLocal`；`ChatViewModel` 云端回合闸经 `ChatMessageDao.hasCleanupCards(sessionId)` 按投影列 `type IN ('data_cleanup_plan', 'data_cleanup_report')` 精确查——不扫 `partsJson`，LIKE 会连正文里恰好含那串字符的普通文本一起算上、`_` 还是通配符；只对像是接续指令的消息、且只在云端开关开着时才查）——云端没有 `execute_cleanup_plan`，送上去只会得到一段无关回答；没有清理卡时「继续」可能在说别的事，照常上云。`isFollowUp` 去首尾空白与标点后：含汉字的按**整句**匹配（去标点 ≤ 12 字，每个词都出自放行词表、至少一个判定词——「可以帮我P一下这张图吗」「可以吗」「执行了吗」不算），拉丁文字按**整词**匹配（≤ 5 个词、≤ 30 个字符，词序列含 `go ahead` / `do it` / `confirm` / `approve` / `yes` / `ok` / `looks good` / `adelante` / `limpia` / `d'accord` … 之一——「book a flight」「adjust exposure」「yesterday」「Valencia photos」不算）。
 
 **iOS**：未接入（`ChatToolManifest` 不含三工具、无 `CLEANUP_PHOTOS` 意图）。
 

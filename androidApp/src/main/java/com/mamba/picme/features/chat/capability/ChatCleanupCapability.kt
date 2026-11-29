@@ -10,6 +10,7 @@ import com.mamba.picme.agent.core.model.context.PageContext
 import com.mamba.picme.agent.core.runtime.state.SceneManager
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.domain.cleanup.ChatCleanupGateway
+import com.mamba.picme.domain.cleanup.CleanupToolOutcomeTexts
 import com.mamba.picme.domain.cleanup.CleanupToolResult
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -30,7 +31,7 @@ class ChatCleanupCapability(private val tools: ChatCleanupGateway) : BaseCapabil
 
     override fun getCommandDescription(command: String): String = when (command) {
         METHOD_PREPARE -> "生成（或复用 30 分钟内的）AI 清理方案并把方案卡插入聊天。不删除任何照片。"
-        METHOD_EXECUTE -> "续跑已批准 / 被中断的清理方案。参数: plan_id（空串 = 最近一份未结束的方案）"
+        METHOD_EXECUTE -> "续跑已批准 / 被中断的清理方案。参数: plan_id（空串 = 最近一份未结束的方案；被停止的方案要先向用户确认，确认后带 plan_id）"
         METHOD_STORY -> "查询存储空间叙事（照片 / 视频 / 截图占用、来源账本、预计可释放）"
         else -> "未知命令"
     }
@@ -49,7 +50,8 @@ class ChatCleanupCapability(private val tools: ChatCleanupGateway) : BaseCapabil
             AgentAction.Error(
                 commandId = command.commandId,
                 errorCode = AgentErrorCode.INTERNAL_ERROR,
-                message = "AI 清理失败：${e.message ?: "未知错误"}",
+                // 错误观察会进 LLM 上下文：只带异常类名，不带原始 message（可能含 content:// uri，[PRIVACY]）
+                message = CleanupToolOutcomeTexts.failed("AI 清理", e),
             )
         }
         return Result.success(action)

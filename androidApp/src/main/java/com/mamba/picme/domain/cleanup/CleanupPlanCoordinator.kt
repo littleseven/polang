@@ -29,7 +29,7 @@ enum class CleanupRejectReason { NOT_FOUND, NOT_DRAFT, EXPIRED, NOTHING_SELECTED
  * 分析完成后 [rebuild] 把新结果并进**同一份**草稿（观察者 = `CleanupDedupRefresher`）。
  *
  * 对方案行的改动一律经 [edits] 串行（改勾选 / 原地重建的落笔 / 补保护信号 / 批准 / 续跑）：方案页与应用级观察者
- * 共用本协调器，两边都是读整行、写整行，不串行就是 last-writer-wins。重建读媒体库在锁外（[rebuild]）。
+ * 共用本协调器，两边都是读整行、写整行，不串行就是 last-writer-wins。重建与重新生成读媒体库都在锁外（[rebuild] / [openPlan]）。
  */
 // 第 10、11 个构造参数带默认值（D5 的去重分析钩子 / 去重结果页用户保留项的读取口）；其余 9 个是方案页 / 对话路径
 // 共用的既有依赖，不为凑数分组
@@ -54,7 +54,7 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
      * 串行化对方案行的改动：改勾选 / 原地重建（D5）的落笔 / 补保护信号 / 批准，以及续跑的状态流转。
      * 去重分析在应用级作用域里重建草稿，方案页同一时刻可能在改勾选——两边都是读整行、写整行
      * （last-writer-wins），不串行就会把用户刚取消的勾选冲回去。页面与后台观察者共用协调器，锁只能放在这里；
-     * 重建读媒体库的那 1–3 s 不在锁里（见 [rebuild]），锁只罩住落笔。
+     * 重建 / 重新生成读媒体库的那 1–3 s 不在锁里（见 [rebuild] / [openPlan]），锁只罩住落笔。
      */
     private val edits = Mutex()
 
@@ -142,17 +142,16 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
         return if (draft != null && now - draft.createdAt <= DRAFT_TTL_MS) {
             // D5：复用草稿同样先看去重结果——这份草稿可能就是在没有去重结果时生成的
             dedupHook.ensureAnalysis()
-            // 这份草稿开着期间用户可能又保留了别的照片（滑动整理 KEEP / 去重结果改保留项）：按现在的信号补一次
-            edits.withLock {
+            // 这份草稿开着期间用户可能又保留了别的照片（滑动整理 KEEP / 去重结果改保留项）：按现在的信号补一次。
+            // 锁里只做「重读 → 补信号 → 返回」；重读到行已不存在 / 已不是草稿就返回 null，重新生成放到锁外
+            val reused = edits.withLock {
                 // 行在锁内重读：等锁期间（如 D5 重建正握着锁落笔）它可能已被整份改写，拿锁外读到的旧行补信号
                 // 再写回会把重建结果冲掉；已不存在 / 已不是草稿（被批准、被放弃）就按重新生成处理
                 val latest = plans.getPlan(draft.id)
-                if (latest == null || latest.status != CleanupPlanStatus.DRAFT) {
-                    prepareDraft(userKeptUris, category, itemsSnapshot)
-                } else {
-                    recheckProtections(latest)
-                }
+                if (latest == null || latest.status != CleanupPlanStatus.DRAFT) null else recheckProtections(latest)
             }
+            // 重新生成要读媒体库（大库 1–3 s），不能握着串行锁读：别的方案的改勾选与「批准清理」会排在这一个生成后面
+            reused ?: prepareDraft(userKeptUris, category, itemsSnapshot)
         } else {
             prepareDraft(userKeptUris, category, itemsSnapshot)
         }

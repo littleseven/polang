@@ -313,6 +313,23 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
     }
 
     @Test
+    fun `云端开关关着时不查会话里的清理卡`() = runTest {
+        // 「有没有清理卡」只为「云端回合要不要让给本地」这一个判断服务：开关关着时没有云端回合可让，
+        // 哪怕消息像接续指令也不多这一次数据库读
+        every { userSettingsRepository.cloudAgentEnabledFlow } returns flowOf(false)
+        stubLocalRound()
+        val vm = newViewModel()
+        advanceUntilIdle()
+
+        vm.sendMessage("执行吧")
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { chatMessageDao.hasCleanupCards(any()) }
+        assertEquals(0, cloudAgentApi.v2CallCount)
+        coVerify(exactly = 1) { orchestrator.remoteChatEngine.streamChat(any(), any(), any()) } // 照常走本地循环
+    }
+
+    @Test
     fun `cloud step replaces thinking placeholder with empty answer`() = runTest {
         stubCloudSettings()
         every { context.getString(any()) } returns "思考中…"

@@ -494,26 +494,26 @@
 
 | 命令 | 参数 | 风险级 | 描述 | 示例 |
 |------|------|--------|------|------|
-| `prepare_cleanup_plan` | 无 | READ_ONLY | 走 `CleanupPlanCoordinator.openPlan`（复用 30 分钟内同一范围的草稿）生成 / 复用整份方案，`data_cleanup_plan` 卡由端侧插进**发起请求的会话**（`context.memorySessionId`）；不写媒体库。工具调用内只等 `ChatCleanupTools.PREPARE_BUDGET_MS` = 8 s，没好先回「正在后台生成」、结局（卡 / 失败通知卡 / 没有可清理内容通知卡）由后台补进会话；生成进行期间**别的会话**来问同样先回「正在后台生成」并被登记，生成完成后每个登记的会话各补一份结局（同一会话只补一次，不重复出卡）；平台不支持（API < 30）回不支持文案且不触达协调器 | "帮我清理相册" |
-| `execute_cleanup_plan` | `planId: String`（空串 = 最近一份聊天可以继续的方案：未终态，或带批准凭据的 CANCELLED——被停止的；作废的草稿与 COMPLETED 不算） | **DESTRUCTIVE** | **永不批准**：只对 `CleanupPlanOps.isResumable(plan)`（带批准凭据 `approvedAt` 且已离开草稿态）的方案调 `coordinator.retry` 续跑；草稿 / 作废的草稿一律拒绝并回引导文字（草稿且带会话 id 时把方案卡重新插到当前会话，作废的草稿不出卡）；已完成回完成数字、执行中回「进行中」、没有剩余回「没有剩余」并照常交给续跑（执行器把空清单补成 COMPLETED 并发战报） | "执行吧" / "继续清理" |
+| `prepare_cleanup_plan` | 无 | READ_ONLY | 走 `CleanupPlanCoordinator.openPlan`（复用 30 分钟内同一范围的草稿）生成 / 复用整份方案，`data_cleanup_plan` 卡由端侧插进**发起请求的会话**（`context.memorySessionId`）；不写媒体库。工具调用内只等 `ChatCleanupTools.PREPARE_BUDGET_MS` = 8 s，没好先回「正在后台生成」、结局（卡 / 失败通知卡 / 没有可清理内容通知卡）由后台补进会话；生成进行期间**别的会话**来问同样先回「正在后台生成」并被登记，生成完成后每个登记的会话各补一份结局（同一会话只补一次，不重复出卡）；发起方在生成**起飞时**就登记（`outcomeSessions`，不等超预算）——预算内被取消（用户点停止、工具调用被取消）时拿不到「正在后台生成」的回复，但结局照旧由后台补进它的会话，同一会话再来问也不重复出卡（F4）；平台不支持（API < 30）回不支持文案且不触达协调器 | "帮我清理相册" |
+| `execute_cleanup_plan` | `planId: String`（空串 = 最近一份聊天可以继续的方案：未终态，或带批准凭据的 CANCELLED——被停止的；作废的草稿与 COMPLETED 不算；解析到被停止的方案时先确认、不续跑） | **DESTRUCTIVE** | **永不批准**：只对 `CleanupPlanOps.isResumable(plan)`（带批准凭据 `approvedAt` 且已离开草稿态）的方案调 `coordinator.retry` 续跑；草稿 / 作废的草稿一律拒绝并回引导文字（草稿且带会话 id 时把方案卡重新插到当前会话，作废的草稿不出卡）；已完成回完成数字、执行中回「进行中」、没有剩余回「没有剩余」并照常交给续跑（执行器把空清单补成 COMPLETED 并发战报）；空串解析到**被停止**的方案回「先向用户确认」（`CleanupToolOutcomeTexts.stoppedNeedsConfirmation`：点名剩余项数与 planId——它不是这次对话刚生成的，几周前停止的方案不能被新对话里一句「继续」悄悄续跑；用户确认后模型带 `planId` 再调才续跑，批准凭据保留，F4） | "执行吧" / "继续清理" |
 | `get_storage_story` | 无 | READ_ONLY | 同步算账本（`StorageStory.of`）：照片 / 视频 / 截图三段占用、一年以上旧截图、占用最多的来源、AI 清理口径预计可释放——只问空间情况时用它，不生成方案 | "空间被什么占了" |
 
 ### 16.2 关键设计
 
 - **构造注入，无 delegate**：`ChatCleanupCapability(tools: ChatCleanupGateway)` 由 `AppContainer.chatCleanupCapability`（`by lazy`）构建，直接持有执行面——它是应用级对象，不像 `ChatViewModel` delegate 那样绑着页面生命周期，所以不用 `WeakReference`。方案卡由执行面直接写进会话，不经 `ChatViewModel`。
-- **执行面与协调器同源**：`ChatCleanupTools` 持有 `cleanupPlanCoordinator` / `cleanupPlanExecutor` / `cleanupPlanRepository` / `organizeRepository` / `cleanupPlanCardPublisher` / `cleanupDedupRefresher`，与整理首页入口走**同一个** `openPlan(userKeptUris, category = null)`（无 hub 快照时自己读媒体库）；去重结果里用户手动保留的项经容器镜像 `dedupUserKeptUris` 并进保护信号。同一时刻只起一个方案生成（`preparing` + `Mutex`），进行中再次调用直接回「正在生成」、不出第二张卡；进行期间**别的会话**来问也被登记（`outcomeSessions`），生成完成后由各自的后台协程补一份结局（卡 / 失败通知卡 / 没有可清理内容通知卡）——大库生成超过 8 s、用户开了新聊天再问时，那个会话同样能拿到卡。
-- **结果映射**：`CleanupToolResult.Reply` → `AgentAction.TextReply`（给 LLM 的事实与引导，中文，模型按用户语言转述）；`Failure` → `AgentAction.Error(INTERNAL_ERROR)`；不支持的命令 → `METHOD_NOT_FOUND`；执行面抛异常 → `INTERNAL_ERROR`（`CancellationException` 原样上抛）。
+- **执行面与协调器同源**：`ChatCleanupTools` 持有 `cleanupPlanCoordinator` / `cleanupPlanExecutor` / `cleanupPlanRepository` / `organizeRepository` / `cleanupPlanCardPublisher` / `cleanupDedupRefresher`，与整理首页入口走**同一个** `openPlan(userKeptUris, category = null)`（无 hub 快照时自己读媒体库）；去重结果里用户手动保留的项经容器镜像 `dedupUserKeptUris` 并进保护信号。同一时刻只起一个方案生成（`preparing` + `Mutex`），进行中再次调用直接回「正在生成」、不出第二张卡；进行期间**别的会话**来问也被登记（`outcomeSessions`），生成完成后由各自的后台协程补一份结局（卡 / 失败通知卡 / 没有可清理内容通知卡）——大库生成超过 8 s、用户开了新聊天再问时，那个会话同样能拿到卡。发起方在生成**起飞时**就登记（`prepare` 里 `preparing.set` 之后，不等超预算；F4）：预算内被取消（用户点停止、工具调用被取消）时它的结局协程照常起——失败通知 / 放弃空草稿 + 通知卡不会丢，同一会话再来问走「生成还在进行」的分支、不再登记第二个结局协程，不重复出卡。
+- **结果映射**：`CleanupToolResult.Reply` → `AgentAction.TextReply`（给 LLM 的事实与引导，中文，模型按用户语言转述）；`Failure` → `AgentAction.Error(INTERNAL_ERROR)`；不支持的命令 → `METHOD_NOT_FOUND`；执行面抛异常 → `INTERNAL_ERROR`（`CancellationException` 原样上抛）；错误文案 = `CleanupToolOutcomeTexts.failed("AI 清理", e)`，**只带异常类名、不带原始 message**（F4，[PRIVACY]：媒体库查询异常的文本里可能有 `content://` uri，而错误观察会进 LLM 上下文）。
 - **[PRIVACY]**：给 LLM 的 observation 只含计数、字节、类目名与 planId（`CleanupToolTexts`，单测钉住 `summary 不含任何 uri`）；uri / 文件路径 / 缩略图永不进模型上下文，方案明细只在端侧卡片与方案页。
 - **失败可见**：后台生成方案的任何结局都在聊天里留一条可见消息（卡或通知卡），不允许「说在生成然后没下文」；后台协程里的一切非取消异常只记日志（`Logger` tag `CleanupChat`），不漏进无异常处理器的应用级作用域。
 - **意图契约**：`ChatIntentContract` 的 `CLEANUP_PHOTOS`（`UiArtifact.TEXT_ONLY`）allowedTools = 上述三命令；`ChatRoutingPolicy.toolSubsetFor` 据此收窄本轮工具子集。
-- **云端例外**：云端 Agent 会话（ADR-018 实验开关）没有这三个设备工具，清理类请求经 shared `ChatLocalOnlyRequests.isLocalOnly` 留在本地 agent loop——真机 2026-11-29 实证送云端会被当成相册盘点只回一段建议、不出方案卡。清理对话里的接续指令（「执行吧」「继续」等短句，`isFollowUp`）只在本会话已有清理方案卡 / 战报卡时留下（`staysLocal`；`ChatViewModel` 云端回合闸经 `ChatMessageDao.hasCleanupCards(sessionId)` 查，只对像是接续指令的消息查）——云端没有 `execute_cleanup_plan`，没有清理卡时「继续」可能在说别的事、照常上云。「写类设备工具入云端」是待决产品项（ADR-018 决策 1a 层面）。
+- **云端例外**：云端 Agent 会话（ADR-018 实验开关）没有这三个设备工具，清理类请求经 shared `ChatLocalOnlyRequests.isLocalOnly` 留在本地 agent loop——真机 2026-11-29 实证送云端会被当成相册盘点只回一段建议、不出方案卡。清理对话里的接续指令（「执行吧」「继续」等短句，`isFollowUp`：含汉字的整句匹配、拉丁文字整词匹配，见 shared `AGENTS.md` `intent/` 行）只在本会话已有清理方案卡 / 战报卡时留下（`staysLocal`；`ChatViewModel` 云端回合闸经 `ChatMessageDao.hasCleanupCards(sessionId)` 按投影列 `type IN ('data_cleanup_plan', 'data_cleanup_report')` 精确查，只对像是接续指令的消息、且只在云端开关开着时查，F4）——云端没有 `execute_cleanup_plan`，没有清理卡时「继续」可能在说别的事、照常上云。「写类设备工具入云端」是待决产品项（ADR-018 决策 1a 层面）。
 - **iOS 未接入**：`ChatToolManifest` 手工清单不含这三个工具，`CLEANUP_PHOTOS` 意图与两张卡均未镜像（见 `docs/01-PRODUCT/IOS_TASK_STATUS.md`）。
 
 ### 16.3 生命周期
 
 - **应用级**：`PoLangApplication.initializeCapabilities()` 注册（`orchestrator.registerCapability(container.chatCleanupCapability)`，在 `ChatHistoryRecallCapability` 之后），CHAT 场景常驻可用；无 delegate 绑定 / 解绑。
 - 耗时层级：`@Tool` → `dispatchCommand` 外层 `ChatToolService.CLEANUP_DISPATCH_TIMEOUT_MS` = 24 s < registry 内层 `CommandExecutor.REGISTRY_COMMAND_TIMEOUT_MS` = 25 s（`CommandTimeoutLayeringTest` 钉住层叠不变式）；方案生成的快路径预算 8 s 在执行面内。
-- 测试：`ChatCleanupCapabilityTest`（fake gateway：三命令路由 / 会话 id 与 planId 透传 / Reply·Failure·METHOD_NOT_FOUND·INTERNAL_ERROR·取消上抛）、`ChatCleanupToolsTest`（真协调器 + 真执行器：快慢路径出卡 / 拒绝草稿 / 续跑已批准 / 空串取最近 / 账本文案）、`CleanupToolTextsTest`、`ChatToolCapabilityCoverageTest`（三命令登记为例外——由本 Capability 经容器注入执行，不走 delegate）。
+- 测试：`ChatCleanupCapabilityTest`（fake gateway：三命令路由 / 会话 id 与 planId 透传 / Reply·Failure·METHOD_NOT_FOUND·INTERNAL_ERROR·取消上抛）、`ChatCleanupToolsTest`（真协调器 + 真执行器：快慢路径出卡 / 拒绝草稿 / 续跑已批准 / 空串取最近、空串遇到被停止的方案先确认 / 发起方在预算内被取消不重复出卡且结局不丢 / 账本文案）、`CleanupToolTextsTest`、`ChatToolCapabilityCoverageTest`（三命令登记为例外——由本 Capability 经容器注入执行，不走 delegate）。
 
 ---
 

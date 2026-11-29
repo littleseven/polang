@@ -220,7 +220,8 @@ private fun CleanupPlanDoneBar(bar: CleanupPlanBottomBar.Done, onNavigateBack: (
 
 /**
  * 分享图渲染 + PNG 落盘放 IO 线程（1080×1350 位图，同聊天战报卡 `CleanupReportPartBlock.shareReport`）：
- * 失败只记日志（不炸方案页），出了文件才发起分享；无论成败最后回调 [onFinished] 恢复按钮。
+ * 渲染 / 落盘与发起分享（`FileProvider` / `startActivity`）失败都只记日志（不炸方案页），出了文件才发起分享；
+ * 无论成败最后回调 [onFinished] 恢复按钮。
  */
 private fun shareReport(
     context: Context,
@@ -239,7 +240,13 @@ private fun shareReport(
                 if (error is CancellationException) throw error
                 Logger.w(TAG, "render cleanup report card failed", error)
             }.getOrNull()
-            if (file != null) CleanupPlanReportCard.share(context, file)
+            if (file != null) {
+                runCatching { CleanupPlanReportCard.share(context, file) }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Logger.w(TAG, "share cleanup report card failed", error)
+                    }
+            }
         } finally {
             onFinished()
         }
