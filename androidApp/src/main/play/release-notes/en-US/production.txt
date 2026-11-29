@@ -1,6 +1,6 @@
-- Redesigned Clean-up home: see reclaimable space at a glance, with cleanup suggestions, Quick tidy and recent activity
-- More polished AI cards: refined layout, colors and hierarchy for album stats and charts
-- Fixed text getting cut off in some AI cards
+- Redesigned Clean-up home: reclaimable space at a glance, with cleanup suggestions, Quick tidy and recent activity
+- Polished AI cards: refined layout, colors and hierarchy for stats and charts
+- Fixed text getting cut off in some AI cards, and duplicate cards in some replies
 - Cloud AI: stop a running task anytime and follow its steps as a timeline
 - Delete, share and ID-photo actions on photos in chat work again; swipe-up to delete is easier
 - App language now loads correctly on cold start
