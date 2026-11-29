@@ -15,8 +15,8 @@ struct ChatView: View {
     var onOpenTaskCenter: (() -> Void)? = nil
 
     @StateObject private var viewModel = ChatViewModel()
-    /// 全屏图片预览（chat 内联图点击打开）
-    @State private var previewImage: UIImage?
+    @State private var mediaPreview: ChatMediaPreviewTarget?
+    @State private var showMediaPreviewUnavailable = false
     @EnvironmentObject private var container: AppContainer
     @State private var inputText = ""
     @FocusState private var inputFocused: Bool
@@ -101,7 +101,8 @@ struct ChatView: View {
                 HtmlFullpageViewer(
                     payload: payload,
                     onClose: { htmlFullpage = nil },
-                    onOpenLink: { url in htmlLinkURL = url }
+                    onOpenLink: { url in htmlLinkURL = url },
+                    onOpenMedia: openHtmlMedia
                 )
                 .zIndex(10)
             }
@@ -295,8 +296,10 @@ struct ChatView: View {
                     ForEach(items, id: \.key) { item in
                         ChatListItemView(
                             item: item,
-                            onImageTap: { img in
-                                if let img { previewImage = img }
+                            onMediaPreview: { uri, editable in
+                                mediaPreview = ChatMediaPreviewResolver.target(
+                                    uris: [uri], clicked: uri,
+                                    editableResultUris: editable ? [uri] : [])
                             },
                             gachaInteractive: viewModel.isGachaInteractive(item.message.id),
                             gachaSelectedIndex: viewModel.gachaSelections[item.message.id],
@@ -318,26 +321,34 @@ struct ChatView: View {
                                     id: item.message.id, html: html, summary: summary)
                             },
                             onOpenHtmlLink: { url in htmlLinkURL = url },
+                            onOpenHtmlMedia: openHtmlMedia,
                             onHtmlDisplayFinalized: { messageId, mode, measured in
                                 viewModel.updateHtmlCardDisplay(
                                     messageId: messageId,
                                     displayMode: mode,
                                     measuredHeightPx: measured)
+                                scrollToBottom(proxy)
                             },
                             onOpenUiViewStateChange: { messageId, viewState in
                                 viewModel.persistOpenUiViewState(
                                     messageId: messageId, viewState: viewState)
                             },
-                            onOpenUiPhotoTap: { localIdentifier in
-                                // OpenUI 卡照片点击看大图：localIdentifier → 大图解码 →
-                                // 复用 chat 全屏预览（单页形态——Android 多页横滑翻页预览
-                                // 为 iOS 后续项，平台差异台账登记）
+                            onOpenUiPhotoTap: { clicked, uris in
+                                mediaPreview = ChatMediaPreviewResolver.target(
+                                    uris: uris, clicked: clicked)
+                            },
+                            onOpenUiCustomAction: { name, argument in
+                                guard name == "scan_photos" else { return }
                                 Task { @MainActor in
-                                    let image = await ThumbnailLoader.shared.thumbnail(
-                                        for: localIdentifier, size: CGSize(width: 1800, height: 1800))
-                                    if let image { previewImage = image }
+                                    if let target = await ChatMediaPreviewResolver.target(
+                                        handleId: argument ?? "") {
+                                        mediaPreview = target
+                                    } else {
+                                        showMediaPreviewUnavailable = true
+                                    }
                                 }
                             },
+                            onOpenUiReady: { scrollToBottom(proxy) },
                             onOpenUiToAssistant: { text in
                                 viewModel.send(text)
                             }
@@ -352,13 +363,14 @@ struct ChatView: View {
             }
             .scrollDismissesKeyboard(.interactively)  // 下滑消息列表收起键盘
             .onTapGesture { inputFocused = false }  // 点消息/空白收键盘（tap 与 scroll 手势不冲突）
-            .fullScreenCover(isPresented: Binding(
-                get: { previewImage != nil },
-                set: { if !$0 { previewImage = nil } }
-            )) {
-                if let previewImage {
-                    ChatImagePreview(image: previewImage)
-                }
+            .fullScreenCover(item: $mediaPreview) { target in
+                MediaPagerView(
+                    items: target.items,
+                    initial: target.initial,
+                    editableResultUris: target.editableResultUris)
+            }
+            .alert(L("chat_scan_photos_unavailable"), isPresented: $showMediaPreviewUnavailable) {
+                Button(L("OK"), role: .cancel) {}
             }
             .onChange(of: viewModel.messages.count) { _ in scrollToBottom(proxy) }
             .onChange(of: viewModel.displayMessages.count) { _ in scrollToBottom(proxy) }
@@ -369,9 +381,13 @@ struct ChatView: View {
             // -chatMdDemoTop：锚定 torture 消息顶部（截标题/段落区验证图）
             .task {
                 let args = ProcessInfo.processInfo.arguments
-                guard args.contains("-chatMdDemo") || args.contains("-chatMdDemoTop") else { return }
+                let scrollProbe = args.contains("-chatScrollBottom")
+                guard args.contains("-chatMdDemo") || args.contains("-chatMdDemoTop") || scrollProbe else { return }
                 let anchor: UnitPoint = args.contains("-chatMdDemoTop") ? .top : .bottom
-                for ns: UInt64 in [300_000_000, 1_000_000_000, 2_000_000_000] {
+                let delays: [UInt64] = scrollProbe
+                    ? [300_000_000, 1_000_000_000, 2_000_000_000, 4_000_000_000, 8_000_000_000, 16_000_000_000]
+                    : [300_000_000, 1_000_000_000, 2_000_000_000]
+                for ns in delays {
                     try? await Task.sleep(nanoseconds: ns)
                     guard !Task.isCancelled else { return }
                     if let lastKey = flattenedItems.last?.key {
@@ -383,11 +399,21 @@ struct ChatView: View {
         }
     }
 
-    /// 抽卡候选卡全屏预览（chat.yaml §17：512px 候选缩略图落盘路径直接解码；
-    /// 复用 ChatImagePreview——本入口无保存按钮，rejected 卡不可点已由卡条拒）。
+    /// 抽卡候选卡全屏预览（chat.yaml §17）：与其他聊天图片统一走 MediaPager；
+    /// rejected 卡不可点由卡条保证。
     private func openGachaPreview(thumbPath: String?) {
-        guard let thumbPath, let image = UIImage(contentsOfFile: thumbPath) else { return }
-        previewImage = image
+        guard let thumbPath else { return }
+        mediaPreview = ChatMediaPreviewResolver.target(uris: [thumbPath], clicked: thumbPath)
+    }
+
+    private func openHtmlMedia(id: Int64) {
+        Task { @MainActor in
+            guard let uri = try? await IosAgentComposition.shared.openUiMediaSeam?.resolveUri(id: id) else {
+                showMediaPreviewUnavailable = true
+                return
+            }
+            mediaPreview = ChatMediaPreviewResolver.target(uris: [uri], clicked: uri)
+        }
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
@@ -644,7 +670,7 @@ struct MarkdownText: View {
 /// 由 `ChatListItemView` 分桶渲染。媒体卡与 chart/gacha 载荷不再挂在气泡上。
 private struct MessageBubble: View {
     let message: ChatMessage
-    var onImageTap: ((UIImage?) -> Void)? = nil
+    var onMediaPreview: (String, Bool) -> Void = { _, _ in }
     @Environment(\.colorScheme) private var cs
     private var s: SchemeColors { appScheme(cs) }
 
@@ -653,26 +679,32 @@ private struct MessageBubble: View {
             if message.role == .user { Spacer(minLength: 40) }
 
             VStack(alignment: .leading, spacing: 0) {
+                if !message.agentSteps.isEmpty {
+                    CloudAgentStepsTimeline(steps: message.agentSteps)
+                        .padding(.bottom, message.content.isEmpty ? 0 : 6)
+                }
                 if message.isThinking {
-                    // 思考态：3 点动画（首 token 前）
+                    // 思考态：3 点动画（首个已知步骤到达前）
                     ThinkingIndicator()
                 } else if !message.content.isEmpty || message.imageUri != nil {
                     // IMAGE_TEXT：上图下文（图在文本上方，对齐 Android）
                     if message.type == .imageText, let uri = message.imageUri {
-                        UserImageAttachment(localIdentifier: uri, onTap: { onImageTap?($0) })
+                        UserImageAttachment(localIdentifier: uri, onTap: { _ in
+                            onMediaPreview(uri, false)
+                        })
                             .padding(.bottom, 6)
                     }
 
                     // IMAGE（agent 单发结果图，gacha 确认/降级；FillWidth 240 完整显示，
                     // chat.yaml §5 image_content.agent_image——role 守卫保 agent 口径）
                     if message.type == .image && message.role != .user, let path = message.imageUri {
-                        AgentImageAttachment(imagePath: path, onTap: { onImageTap?($0) })
+                        AgentImageAttachment(imagePath: path, onTap: { _ in onMediaPreview(path, true) })
                             .padding(.bottom, 6)
                     }
 
                     // EDIT_RESULT：编辑结果图卡（文件路径 + 失效占位），说明文字走下方文本渲染
                     if message.type == .editResult, let path = message.imageUri {
-                        ChatEditImageCard(imagePath: path, onTap: { onImageTap?($0) })
+                        ChatEditImageCard(imagePath: path, onTap: { _ in onMediaPreview(path, true) })
                             .padding(.bottom, 6)
                     }
 
@@ -778,7 +810,7 @@ private struct MessageBubble: View {
 
 private struct ChatListItemView: View {
     let item: ChatListItem
-    var onImageTap: ((UIImage?) -> Void)? = nil
+    var onMediaPreview: (String, Bool) -> Void = { _, _ in }
     var gachaInteractive: Bool = false
     var gachaSelectedIndex: Int? = nil
     var gachaRerolling: Bool = false
@@ -790,18 +822,21 @@ private struct ChatListItemView: View {
     var onOpenHtmlFullpage: (String, String?) -> Void = { _, _ in }
     /// HTML 卡内非页内导航链接 → 外链浮层
     var onOpenHtmlLink: (URL) -> Void = { _ in }
+    var onOpenHtmlMedia: (Int64) -> Void = { _ in }
     /// INLINE/FULLPAGE 终判回写（测高完成或首测超一屏；persist 到消息 metadata）
     var onHtmlDisplayFinalized: (String, HtmlCardDisplayMode, Int32?) -> Void = { _, _, _ in }
     /// OpenUI 卡（2026-11-12 云端回合批次）：viewState 持久化（messageId + viewState）
     var onOpenUiViewStateChange: (String, String) -> Void = { _, _ in }
-    /// OpenUI 卡照片点击看大图（localIdentifier）
-    var onOpenUiPhotoTap: (String) -> Void = { _ in }
+    /// OpenUI 卡照片点击看大图（被点击项 + 全量自然顺序集合）
+    var onOpenUiPhotoTap: (String, [String]) -> Void = { _, _ in }
+    var onOpenUiCustomAction: (String, String?) -> Void = { _, _ in }
+    var onOpenUiReady: () -> Void = {}
     /// OpenUI 卡内回话入口（@ToAssistant 以用户消息发进会话）
     var onOpenUiToAssistant: (String) -> Void = { _ in }
 
     var body: some View {
         if item.part == nil {
-            MessageBubble(message: item.message, onImageTap: { img in onImageTap?(img) })
+            MessageBubble(message: item.message, onMediaPreview: onMediaPreview)
         } else {
             partBody
         }
@@ -841,7 +876,9 @@ private struct ChatListItemView: View {
                             onOpenUiViewStateChange(item.message.id, viewState)
                         },
                         onPhotoTap: onOpenUiPhotoTap,
-                        onToAssistant: onOpenUiToAssistant)
+                        onToAssistant: onOpenUiToAssistant,
+                        onCustomAction: onOpenUiCustomAction,
+                        onReady: onOpenUiReady)
                 }
                 if item.isLastPartOfMessage, let perf = item.message.performance {
                     OpenUiPerformanceRow(performance: perf)
@@ -857,24 +894,29 @@ private struct ChatListItemView: View {
     private var agentTextItem: some View {
         let part = item.part as? MessagePartText
         let markdown = item.textOverride ?? part?.markdown ?? ""
-        return HStack {
-            HStack(alignment: .bottom, spacing: 2) {
-                AgentTextView(content: markdown)
-                    .font(.system(size: ChatBubbleTokens.textSize))
-                    .lineSpacing(ChatBubbleTokens.textLineHeight - ChatBubbleTokens.textSize)
-                    .foregroundColor(Color(.label))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("chat_ai_bubble")
-                if item.showCursor {
-                    BlinkCursor()
-                        .padding(.bottom, 3)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                HStack(alignment: .bottom, spacing: 2) {
+                    AgentTextView(content: markdown)
+                        .font(.system(size: ChatBubbleTokens.textSize))
+                        .lineSpacing(ChatBubbleTokens.textLineHeight - ChatBubbleTokens.textSize)
+                        .foregroundColor(Color(.label))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("chat_ai_bubble")
+                    if item.showCursor {
+                        BlinkCursor()
+                            .padding(.bottom, 3)
+                    }
                 }
+                .agentBubbleChrome()
+                .onLongPressGesture {
+                    UIPasteboard.general.string = markdown
+                }
+                Spacer(minLength: 40)
             }
-            .agentBubbleChrome()
-            .onLongPressGesture {
-                UIPasteboard.general.string = markdown
+            if item.isLastPartOfMessage, let perf = item.message.performance {
+                OpenUiPerformanceRow(performance: perf)
             }
-            Spacer(minLength: 40)
         }
     }
 
@@ -930,6 +972,7 @@ private struct ChatListItemView: View {
                     meta: meta,
                     onOpenFullpage: onOpenHtmlFullpage,
                     onOpenLink: onOpenHtmlLink,
+                    onOpenMedia: onOpenHtmlMedia,
                     onDisplayFinalized: { mode, measured in
                         onHtmlDisplayFinalized(item.message.id, mode, measured)
                     }

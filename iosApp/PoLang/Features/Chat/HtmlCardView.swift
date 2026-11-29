@@ -20,6 +20,7 @@ struct HtmlCardView: View {
     let meta: HtmlCardMeta
     var onOpenFullpage: (String, String?) -> Void
     var onOpenLink: (URL) -> Void
+    var onOpenMedia: (Int64) -> Void = { _ in }
     var onDisplayFinalized: (HtmlCardDisplayMode, Int32?) -> Void
     /// INLINE 整卡点击（工程师任务卡折叠/展开触控层，chat.yaml §13 task_card）：
     /// 非 nil 时 WebView 关交互、上叠透明触控层（模板无 a 链接，吞触控无副作用）；
@@ -61,6 +62,7 @@ struct HtmlCardView: View {
         meta: HtmlCardMeta,
         onOpenFullpage: @escaping (String, String?) -> Void,
         onOpenLink: @escaping (URL) -> Void,
+        onOpenMedia: @escaping (Int64) -> Void = { _ in },
         onDisplayFinalized: @escaping (HtmlCardDisplayMode, Int32?) -> Void,
         onTap: (() -> Void)? = nil
     ) {
@@ -69,6 +71,7 @@ struct HtmlCardView: View {
         self.meta = meta
         self.onOpenFullpage = onOpenFullpage
         self.onOpenLink = onOpenLink
+        self.onOpenMedia = onOpenMedia
         self.onDisplayFinalized = onDisplayFinalized
         self.onTap = onTap
         // 初判：display 声明 fullpage 直判预览；displayMode 已终判（持久化重渲染）从其值
@@ -255,6 +258,7 @@ struct HtmlCardView: View {
             allowNavigation: false,
             onHeight: onHeight,
             onLink: onOpenLink,
+            onOpenMedia: onOpenMedia,
             onFail: { renderFailed = true }
         )
     }
@@ -282,6 +286,7 @@ struct HtmlCardWebView: UIViewRepresentable {
     var allowNavigation: Bool
     var onHeight: ((CGFloat) -> Void)? = nil
     var onLink: ((URL) -> Void)? = nil
+    var onOpenMedia: ((Int64) -> Void)? = nil
     var onFail: (() -> Void)? = nil
     /// main-frame 加载完成（落地页标题随导航更新用）
     var onFinish: ((URL?) -> Void)? = nil
@@ -301,6 +306,14 @@ struct HtmlCardWebView: UIViewRepresentable {
         // 声明式注入是唯一通路，见 LocalWebViewLibs）
         config.setURLSchemeHandler(
             LocalLibSchemeHandler.shared, forURLScheme: LocalWebViewLibs.urlScheme)
+        config.setURLSchemeHandler(
+            LocalMediaSchemeHandler.shared, forURLScheme: LocalMediaWebViewAssets.urlScheme)
+        if loadURL == nil {
+            config.userContentController.addUserScript(WKUserScript(
+                source: LocalMediaWebViewAssets.mediaScript,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true))
+        }
 
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.scrollView.isScrollEnabled = scrollEnabled
@@ -375,6 +388,14 @@ struct HtmlCardWebView: UIViewRepresentable {
             preferences: WKWebpagePreferences,
             decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
         ) {
+            if let url = navigationAction.request.url,
+               url.scheme?.lowercased() == LocalMediaWebViewAssets.previewScheme {
+                if let id = LocalMediaWebViewAssets.mediaId(from: url) {
+                    parent.onOpenMedia?(id)
+                }
+                decisionHandler(.cancel, preferences)
+                return
+            }
             let type = navigationAction.navigationType
             if type == .linkActivated {
                 // 链接落地页（allowNavigation）：http/https 页内自由导航，其余 scheme 拒

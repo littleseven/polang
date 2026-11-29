@@ -90,36 +90,42 @@ struct CloudAgentClient {
         }
         req.httpBody = try JSONSerialization.data(withJSONObject: ["content": content])
 
-        // 连接 15s 门：race bytes(for:) 建连+首响 vs 15s 定时；超时取消底层请求。
-        let (bytes, response) = try await withConnectTimeout(seconds: 15) {
-            try await self.sseSession.bytes(for: req)
-        }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-        guard (200..<300).contains(status) else {
-            var bodyText = ""
-            for try await line in bytes.lines { bodyText += line; if bodyText.count > 2000 { break } }
-            throw CloudAgentClientError.http(status, bodyText)
-        }
-
-        // SSE 读循环：空行 = 块边界；块聚合后交 shared AgUiSseParser（未知 type 容错 nil）。
-        var blockLines: [String] = []
-        for try await line in bytes.lines {
-            if Task.isCancelled { break }
-            if line.isEmpty {
-                if !blockLines.isEmpty {
-                    if let frame = AgUiSseParser.shared.parseBlock(block: blockLines.joined(separator: "\n")) {
-                        onFrame(frame)
-                    }
-                    blockLines = []
-                }
-            } else {
-                blockLines.append(line)
+        do {
+            // 连接 15s 门：race bytes(for:) 建连+首响 vs 15s 定时；超时取消底层请求。
+            let (bytes, response) = try await withConnectTimeout(seconds: 15) {
+                try await self.sseSession.bytes(for: req)
             }
-        }
-        // 流尾无空行收尾的兜底块
-        if !blockLines.isEmpty,
-           let frame = AgUiSseParser.shared.parseBlock(block: blockLines.joined(separator: "\n")) {
-            onFrame(frame)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            guard (200..<300).contains(status) else {
+                var bodyText = ""
+                for try await line in bytes.lines { bodyText += line; if bodyText.count > 2000 { break } }
+                throw CloudAgentClientError.http(status, bodyText)
+            }
+
+            // SSE 读循环：空行 = 块边界；块聚合后交 shared AgUiSseParser（未知 type 容错 nil）。
+            var blockLines: [String] = []
+            for try await line in bytes.lines {
+                try Task.checkCancellation()
+                if line.isEmpty {
+                    if !blockLines.isEmpty {
+                        if let frame = AgUiSseParser.shared.parseBlock(block: blockLines.joined(separator: "\n")) {
+                            onFrame(frame)
+                        }
+                        blockLines = []
+                    }
+                } else {
+                    blockLines.append(line)
+                }
+            }
+            try Task.checkCancellation()
+            // 流尾无空行收尾的兜底块
+            if !blockLines.isEmpty,
+               let frame = AgUiSseParser.shared.parseBlock(block: blockLines.joined(separator: "\n")) {
+                onFrame(frame)
+            }
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            throw CloudRoundCancellation.normalized(error)
         }
     }
 

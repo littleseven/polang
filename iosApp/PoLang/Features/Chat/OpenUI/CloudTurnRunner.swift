@@ -63,7 +63,7 @@ final class CloudFramePipe: @unchecked Sendable {
 enum CloudTurnReducerFactory {
     static func make() -> CloudTurnReducer {
         CloudTurnReducer(
-            stepLabel: nil,
+            stepLabel: { tool in CloudAgentStepLabels.key(for: tool).map(L) },
             clock: { KotlinLong(longLong: Int64(Date().timeIntervalSince1970 * 1000)) })
     }
 }

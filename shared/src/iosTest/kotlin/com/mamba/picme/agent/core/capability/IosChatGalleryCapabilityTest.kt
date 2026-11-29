@@ -11,12 +11,14 @@ import com.mamba.picme.data.IosChatSearchBridge
 import com.mamba.picme.data.IosMediaItem
 import com.mamba.picme.data.IosMediaRepository
 import com.mamba.picme.data.IosMediaRepositoryBridge
+import com.mamba.picme.data.IosLocalHandleStore
 import com.mamba.picme.data.IosSearchResultItem
 import com.mamba.picme.domain.repository.AccessState
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 private class FakeBridge(
@@ -110,6 +112,22 @@ class IosChatGalleryCapabilityTest {
         assertTrue(reply.message.contains("3 个媒体"), "应含总数：${reply.message}")
         assertTrue(reply.message.contains("2 张照片"), "应含照片数：${reply.message}")
         assertTrue(reply.message.contains("1 个视频"), "应含视频数：${reply.message}")
+    }
+
+    @Test
+    fun summaryRegistersFullMediaHandleWhenStoreIsInjected() = runTest {
+        val bridge = FakeBridge(ITEMS)
+        val store = IosLocalHandleStore()
+        val cap = IosChatGalleryCapability(IosMediaRepository(bridge), bridge, handleStore = store)
+
+        val action = cap.execute(AgentCommand.GetGallerySummary(), context, null).getOrThrow()
+        val message = assertIs<AgentAction.TextReply>(action).message
+        val handle = assertNotNull(
+            Regex("handle: scan/([0-9a-f]{12})").find(message)?.groupValues?.get(1),
+            "应附全库句柄：$message")
+        val payload = store.payloadOf("scan", handle)
+        assertTrue(payload?.contains("\"id\":${idOf("L-1")}") == true, payload.orEmpty())
+        assertTrue(payload?.contains("\"id\":${idOf("L-3")}") == true, payload.orEmpty())
     }
 
     // ── 搜索 / 细化（降级路径；横滑卡退役后回执 = TextReply 计数 + 前 24 个媒体 id）────
@@ -365,5 +383,29 @@ class IosChatGalleryCapabilityEngineTest {
         assertEquals(AgentErrorCode.INVALID_PARAMS, error.errorCode)
         assertTrue(error.message.contains("没有上一轮搜索结果可细化"), "应引导改用 search_media：${error.message}")
         assertTrue(search.searchCalls.isEmpty(), "无基数时不得调引擎")
+    }
+
+    @Test
+    fun searchAndRefineRegisterTheirFullResultHandles() = runTest {
+        val search = FakeSearchBridge(twoPhotos)
+        val bridge = FakeBridge(emptyList())
+        val store = IosLocalHandleStore()
+        val cap = IosChatGalleryCapability(
+            IosMediaRepository(bridge), bridge, search, handleStore = store)
+
+        val searchReply = assertIs<AgentAction.TextReply>(
+            cap.execute(AgentCommand.SearchMedia(query = "照片"), context, null).getOrThrow())
+        val searchHandle = assertNotNull(Regex("handle: scan/([0-9a-f]{12})").find(searchReply.message)
+            ?.groupValues?.get(1), searchReply.message)
+        assertTrue(store.payloadOf("scan", searchHandle)?.contains(idOf("S-2").toString()) == true)
+
+        search.results = listOf(twoPhotos[1])
+        val refineReply = assertIs<AgentAction.TextReply>(
+            cap.execute(AgentCommand.RefineMediaSearch(constraint = "夜景"), context, null).getOrThrow())
+        val refineHandle = assertNotNull(Regex("handle: scan/([0-9a-f]{12})").find(refineReply.message)
+            ?.groupValues?.get(1), refineReply.message)
+        val payload = store.payloadOf("scan", refineHandle)
+        assertTrue(payload?.contains(idOf("S-2").toString()) == true, payload.orEmpty())
+        assertTrue(payload?.contains(idOf("S-1").toString()) != true, payload.orEmpty())
     }
 }

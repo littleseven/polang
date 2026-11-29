@@ -1,5 +1,13 @@
 import SwiftUI
 
+/// 字号 / 行高对（v14 卡内外字阶切换的可测纯值）。
+struct OpenUiTypeScale: Equatable {
+    let size: CGFloat
+    let lineHeight: CGFloat
+
+    var font: Font { .system(size: size) }
+}
+
 // MARK: - OpenUI 卡内视觉 token（对齐 androidApp OpenUiCardTokens，PARITY 双端同刻度）
 
 /// 字阶 / 间距阶梯 / 图表色板 / 分隔线 / 圆角 / tone 色板 / 图标 SF Symbols 映射。
@@ -55,6 +63,112 @@ enum OpenUiTokens {
     static let avatarRowSize: CGFloat = 56
     static let timelineThumbSize: CGFloat = 48
     static let listLeadingImageSize: CGFloat = 48
+
+    // ── v14 卡内皮肤 token（设计语言 OPENUI_CARD_DESIGN_LANGUAGE.md §2 / §3.1 / §5，Android OpenUiCardTokens 镜像） ──
+
+    static let cardPadding: CGFloat = 16
+    /// 分区起头（SUBHEAD 字阶 Text / 图表 / Table）前距升到至少 16。
+    static let sectionMinGap: CGFloat = 16
+    /// 卡内次级文字 = onSurface × 0.62（onSurfaceVariant 落在 surfaceContainer 卡底仅 3.49:1 读不清）。
+    static let secondaryTextAlpha: Double = 0.62
+    static let calloutCornerRadius: CGFloat = 12
+    static let calloutRailWidth: CGFloat = 3
+    static let calloutIconSize: CGFloat = 18
+    static let calloutTitleGap: CGFloat = 6
+    static let calloutBodyGap: CGFloat = 4
+    static let calloutNoTitleGap: CGFloat = 8
+    static let calloutBodyAlpha: Double = 0.8
+    static let progressHeight: CGFloat = 6
+    static let progressCornerRadius: CGFloat = 3
+    static let progressTrackAlpha: Double = 0.12
+    static let statValueLineHeight: CGFloat = 34
+    static let statAutoSizeMin: CGFloat = 20
+    static let statAutoSizeStep: CGFloat = 2
+    static let statDividerHeight: CGFloat = 36
+    static let statDividerThickness: CGFloat = 1
+    static let statCellPaddingH: CGFloat = 8
+    static let statVerticalPadding: CGFloat = 2
+    static let statLabelGap: CGFloat = 2
+    static let barPlotHeight: CGFloat = 72
+    static let barLabelHeight: CGFloat = A2uiCardTokens.barLabelHeight
+    static let barGap: CGFloat = A2uiCardTokens.barGap
+    static let barUnselectedAlpha: Double = A2uiCardTokens.barUnselectedAlpha
+    /// 轴标签定宽（单行不折行）；首尾按越界量向图表内收。
+    static let barLabelWidth: CGFloat = 68
+    /// 标签抽稀：桶数 > 12 时按 ceil(count / 8) 间隔抽稀（A2UI 时代沿用规则），选中桶与末桶恒显示。
+    static let barLabelThinThreshold = 12
+    static let barLabelTargetCount = 8
+
+    // ── v14 字阶 / 规则纯函数 ──
+
+    /// StatRow / StatItem 数字 28 Bold tnum（不再走 DISPLAY 32）。
+    static func statValueScale() -> OpenUiTypeScale {
+        OpenUiTypeScale(size: 28, lineHeight: statValueLineHeight)
+    }
+
+    /// CAPTION 字阶：卡外 12/16，卡内 13/17（§2.1）。
+    static func captionScale(inCard: Bool) -> OpenUiTypeScale {
+        inCard ? OpenUiTypeScale(size: 13, lineHeight: 17) : OpenUiTypeScale(size: 12, lineHeight: 16)
+    }
+
+    /// Markdown 正文字阶：卡外 16/24，卡内 15/22（§2）。
+    static func markdownScale(inCard: Bool) -> OpenUiTypeScale {
+        inCard ? OpenUiTypeScale(size: 15, lineHeight: 22) : OpenUiTypeScale(size: 16, lineHeight: 24)
+    }
+
+    /// 卡内 CAPTION 升档规则只命中「role = CAPTION 且未声明 colorRole」；ON_SURFACE 是 colorRole 缺省值 = 未声明。
+    static func isSecondaryCaption(role: String?, colorRole: String?) -> Bool {
+        role == "CAPTION" && (colorRole == nil || colorRole == "ON_SURFACE")
+    }
+
+    /// 柱图选中态：selected 非空且命中某桶才算有选中（state 残留 / 预选写错 → 视同无选中，全部实色）。
+    static func hasBarChartSelection(selected: String?, labels: [String]) -> Bool {
+        guard let selected, !selected.isEmpty else { return false }
+        return labels.contains(selected)
+    }
+
+    static func barChartLabelInterval(count: Int) -> Int {
+        guard count > barLabelThinThreshold else { return 1 }
+        return max(1, Int((Double(count) / Double(barLabelTargetCount)).rounded(.up)))
+    }
+
+    /// 实际抽稀间隔 = max(文档规则, 定宽标签在当前槽位宽下不重叠所需间隔)。
+    static func barChartEffectiveLabelInterval(count: Int, slotWidth: CGFloat) -> Int {
+        let documented = barChartLabelInterval(count: count)
+        guard slotWidth > 0 else { return documented }
+        return max(documented, Int((barLabelWidth / slotWidth).rounded(.up)), 1)
+    }
+
+    static func barChartVisibleLabelIndices(count: Int, interval: Int, selectedIndex: Int?) -> [Int] {
+        guard count > 0 else { return [] }
+        let step = max(1, interval)
+        return (0..<count).filter { $0 % step == 0 || $0 == count - 1 || $0 == selectedIndex }
+    }
+
+    /// 首尾标签越界量：正值右移、负值左移、中间桶 0。
+    static func barChartLabelEdgeInset(centerX: CGFloat, labelWidth: CGFloat, chartWidth: CGFloat) -> CGFloat {
+        let half = labelWidth / 2
+        let leftOverflow = half - centerX
+        if leftOverflow > 0 { return leftOverflow }
+        let rightOverflow = (centerX + half) - chartWidth
+        if rightOverflow > 0 { return -rightOverflow }
+        return 0
+    }
+
+    /// 分区起头判定：SUBHEAD 字阶的 Text / 图表族 / Table（CardHeader 不在此列）。
+    static func isSectionStart(type: String, role: String?) -> Bool {
+        if type == "Text" { return role == "SUBHEAD" }
+        return sectionStartTypes.contains(type)
+    }
+
+    private static let sectionStartTypes: Set<String> = [
+        "BarChart", "PieChart", "LineChart", "AreaChart", "HorizontalBarChart", "RadarChart",
+        "RadialChart", "SingleStackedBarChart", "ScatterChart", "ChartGrid", "Table",
+    ]
+
+    static func sectionGap(base: CGFloat) -> CGFloat { max(base, sectionMinGap) }
+
+    static func sectionTopPadding(base: CGFloat) -> CGFloat { max(0, sectionMinGap - base) }
 
     /// 图表 6 色相离散色板（蓝/橙/绿/紫/红/青，Material 300 系 tone——深底可读）。
     static let chartPalette: [Color] = [

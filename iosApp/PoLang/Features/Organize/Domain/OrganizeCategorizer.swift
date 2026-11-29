@@ -27,7 +27,12 @@ enum OrganizeCategorizer {
     /// 六类目全量产卡（含零命中类目：计数/字节全零、coverage 正常计算），
     /// NEEDS_SCAN 引导卡与空卡是否渲染由 UI 层决定（spec P3/AC-R2-4：类目不再静默消失）。
     static func board(_ items: [OrganizeItem], now: Int64) -> OrganizeBoard {
-        let classified = classifyAll(items, now: now)
+        board(classified: classifyAll(items, now: now), items: items)
+    }
+
+    /// 同一次 classifyAll 产物建看板（首页 v3：board / CleanupSuggestions / SwipeMonths 共用一份快照，
+    /// 不二次分类；organize.yaml §2 data_sources.hero_and_suggestions）。
+    static func board(classified: [ClassifiedItem], items: [OrganizeItem]) -> OrganizeBoard {
         let entriesByCategory = Dictionary(grouping: classified, by: { $0.category })
         let cards = OrganizeCategory.allCases.enumerated()
             .map { index, category -> (Int, CategoryBoard) in

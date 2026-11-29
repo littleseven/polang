@@ -250,7 +250,7 @@ data: [DONE]
 
 **stream/evt 去重**：stream-* END 先存 pendingFinal；evt-* START 取代候选；程序候选遇工具边界作废；其他后续帧通常先 flush。ProgramGuard 纠正回环另有未覆盖风险，见 §5。
 
-**并发与取消**：服务端 AgentRoundGate per-user 并发=1，占用返回 409 `round_in_flight`。`POST /agent/round/cancel` 显式取消并等待租约释放，不置会话 ERROR、不退配额。Android 主/调试页与 iOS 调试页在取消时 best-effort 调用；409 时端侧自动取消旧轮并重发一次。iOS 主聊天的取消通知缺口见 §5。
+**并发与取消**：服务端 AgentRoundGate per-user 并发=1，占用返回 409 `round_in_flight`。`POST /agent/round/cancel` 显式取消并等待租约释放，不置会话 ERROR、不退配额。Android 主/调试页与 iOS 主/调试页在取消时 best-effort 调用；409 时端侧自动取消旧轮并重发一次。iOS 主聊天把 Task 取消与 URLError.cancelled 统一为 CancellationError，同时取消 consumer，并以本地 sessionId+generation 拒绝旧回合写入；本地回合同一入口调用 ChatAgentBridge.cancelCurrent。
 
 **落库与性能**：共享 CloudTurnProjection 输出有序 Text/OpenUiCard parts；Android 写 Room，iOS 写 envelope v6。v1 done usage 或 v2 RUN_FINISHED metadata 统一归一为 CloudTurnEvent.Done，用于性能元数据。
 
@@ -268,6 +268,8 @@ data: [DONE]
 | 清理 | 成功、失败、取消和未预期异常均清预览；取消时半截程序不落库 |
 | 回滚 | 开关 off 恢复一次性请求、无 OpenUI 契约、文本终稿落库 |
 | 用量 | TurnUsageAccumulator 分别覆盖流式 End 与非流式完成事件，避免双计 |
+
+iOS 由 AppContainer 把 LocalTurnOpenUiProjection.enabled 注入 provider；ChatAgentBridge.onComplete 以三参携带 StreamMetrics，Swift 映射 LlmPerformance，普通文本与 OpenUI 均渲染性能行。render_html 先落卡再恢复 Agent，保证卡片先于终结总结；HTML 卡 media:// 由 LocalMediaSchemeHandler 加载本地缩略图，禁 iCloud 网络，点击回统一预览。
 
 搜索、细化、相册摘要的回执注册 LocalHandleStore，程序以 `local://scan/<id>#photos` 等形态绑定投影。当前本地视频搜索仍有 PHOTO 硬过滤，Video #videos 不可达；run_gallery_script 的复合命中集也尚不注册句柄。这些是实现限制，不应写成已支持。
 
@@ -329,11 +331,10 @@ Android 以 DataStore `koog_memory_<sessionId>` 保存。`KoogSessionHistoryProv
 | 滚动压缩触发 | store.save 先裁到 8000/10，下轮 maybeCompact 再读取裁后历史并判断是否超预算；常规路径因此难以产生候选 | 滚动摘要通常不可达，实际主要依赖老化与裁剪；现有 FakeStore 测试未覆盖该生产顺序 |
 | OpenUI 历史盲区 | 本地终稿的 OpenUiCard/reasoning/source 均被 toModelInput 剥离；recall 又只查 text | 冷重建与主动召回都看不到 assistant 的 OpenUI 终稿；不能直接改为整颗 data part 回灌 |
 | AG-UI 纠正回环 | 新 stream-* 程序块 START 会按通用规则 flush 上一个 pendingFinal，中间没有工具边界 | 静态路径存在草稿与纠正稿双卡风险；未真机复现 |
-| iOS 主聊天取消 | CancellationError 分支只清占位，cancelRound 仅用于 409 抢占 | 旧轮可能继续占用服务端闸；新消息仍有 409 抢占兜底 |
 | 本地视频/脚本句柄 | 视频搜索受 PHOTO 硬过滤；复合脚本结果不注册 handle | Video #videos 与精确复合集展示不可达 |
 | prompt 缓存 | cached_tokens 已有端云观测；主动缓存优化未做 | OpenAI 官方流式观测依赖 stream_options；非流式和 Anthropic 键名不在当前采集面 |
 | Koog 外部边界 | tool schema 的 OpenAI 转换位于 AbstractOpenAILLMClient | schema 缺陷修复依赖 Koog 版本或上游 |
-| 双端范围 | iOS 本地工具仅 10 件、无 recall，本地 turn-native 尚未镜像；云端仅 v2 | 本文以 Android 本地链路为主；云端共享逻辑不表示本地能力完全对等 |
+| 双端范围 | iOS 本地工具 11 件、无 recall；本地 turn-native 已接 provider、流式预览与终结落卡；云端仅 v2 | 本文以 Android 本地链路为主；云端共享逻辑不表示本地能力完全对等 |
 
 ---
 

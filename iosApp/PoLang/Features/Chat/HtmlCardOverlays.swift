@@ -17,6 +17,7 @@ struct HtmlFullpageViewer: View {
     let payload: HtmlFullpagePayload
     var onClose: () -> Void
     var onOpenLink: (URL) -> Void
+    var onOpenMedia: (Int64) -> Void = { _ in }
 
     @Environment(\.colorScheme) private var cs
     private var s: SchemeColors { appScheme(cs) }
@@ -34,6 +35,7 @@ struct HtmlFullpageViewer: View {
                     scrollEnabled: true, showIndicators: true, interactive: true,
                     measure: false, allowNavigation: false,
                     onLink: onOpenLink,
+                    onOpenMedia: onOpenMedia,
                     onFail: { renderFailed = true }
                 )
             }

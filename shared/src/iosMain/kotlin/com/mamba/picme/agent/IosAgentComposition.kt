@@ -6,6 +6,7 @@ import com.mamba.picme.agent.core.capability.IosChartCapability
 import com.mamba.picme.agent.core.capability.IosChatGalleryCapability
 import com.mamba.picme.agent.core.capability.IosCloudAgentToolBridge
 import com.mamba.picme.agent.core.capability.IosNavigationCapability
+import com.mamba.picme.agent.core.capability.IosModelDownloadCapability
 import com.mamba.picme.agent.core.capability.IosRenderHtmlCapability
 import com.mamba.picme.agent.core.capability.IosRunScriptCapability
 import com.mamba.picme.agent.core.facade.AgentDependencies
@@ -28,6 +29,7 @@ import com.mamba.picme.data.IosChatSearchBridge
 import com.mamba.picme.data.IosLocalHandleStore
 import com.mamba.picme.data.IosMediaRepository
 import com.mamba.picme.data.IosMediaRepositoryBridge
+import com.mamba.picme.data.IosModelDownloadBridge
 import com.mamba.picme.data.IosNavigationBridge
 import com.mamba.picme.data.IosRenderHtmlBridge
 import com.mamba.picme.data.IosRunScriptBridge
@@ -48,7 +50,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * - `chatMemoryStore` → [IosKoogMessageMemoryStore]（T1，NSUserDefaults）
  * - `chatHistoryCleaner` → no-op lambda（iOS 无旧 `memory_` 键空间需清理）
  * - `imageEngineProvider` → [IosUnavailableImageInferenceEngine]（T1 stub，AgentConfigurator 构造期 eager 调用）
- * - `chatToolDescriptors/Registry` → [ChatToolManifest]（T2，手工 9 工具：8 相册/优化 + render_html）
+ * - `chatToolDescriptors/Registry` → [ChatToolManifest]（T2，手工 11 工具，含 download_model）
  * - `cameraToolDescriptors/Registry` → 空（相机 AI 指令不在 Chat 范围，plan §1 不进第一版）
  * - `remoteImToolRegistryProvider` → 空 ToolRegistry（飞书 RPA 不在 iOS 范围）
  * - `chatPromptBuilder` → [IosChatPrompt.build]（T3，精简版 prompt）
@@ -156,6 +158,7 @@ object IosAgentComposition {
         runScriptBridge: IosRunScriptBridge? = null,
         aiOptimizeBridge: IosAiOptimizeBridge? = null,
         navigationBridge: IosNavigationBridge? = null,
+        modelDownloadBridge: IosModelDownloadBridge? = null,
         skillTransportBridge: IosSkillTransportBridge? = null,
         skillCacheBridge: IosSkillCacheBridge? = null,
         debugBuild: Boolean = false
@@ -213,7 +216,8 @@ object IosAgentComposition {
         )
 
         // 注册 iOS chat 相册能力（T4），使 ChatToolService.dispatchCommand → CapabilityRegistry(CHAT) 路由可达
-        val chatGalleryCapability = IosChatGalleryCapability(mediaRepository, bridge, searchBridge)
+        val chatGalleryCapability = IosChatGalleryCapability(
+            mediaRepository, bridge, searchBridge, openUiHandleStore)
         orchestrator.registerCapability(chatGalleryCapability)
 
         // 云端 Agent 工具桥（ADR-018 M2）：自有能力实例，绕过场景注册表（调试页 UNKNOWN 场景
@@ -239,6 +243,8 @@ object IosAgentComposition {
 
         // 注册 iOS 导航能力（2026-09-16 主导航统一：navigate_to 执行端 → Swift 真实切页/弹出）
         orchestrator.registerCapability(IosNavigationCapability(navigationBridge))
+
+        orchestrator.registerCapability(IosModelDownloadCapability(modelDownloadBridge))
 
         // 注册 skill 加载能力（2026-11-08 端侧执行器）：chat load_skill 执行端 →
         // SkillRepository 本地缓存 + 单点穿透；资产同步由 RemoteChatEngine 每轮跑 agent 前按 TTL 触发。

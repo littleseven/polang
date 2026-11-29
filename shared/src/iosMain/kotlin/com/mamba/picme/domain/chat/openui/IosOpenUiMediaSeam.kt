@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.first
  * Swift 渲染层经 ThumbnailLoader/localIdentifier 加载图像。faceFocusY / aspectRatio
  * iOS 媒体桥不携带（nil → 渲染层回落组件缺省 4:3，平台差异台账项）。
  *
- * 快照缓存：单卡生命周期只 fetch 一次（PHPhotoLibrary 全量枚举是重操作，
- * Android 逐 id 查 Room DAO 的对等优化）；媒体库变更期间重建卡即刷新。
+ * 快照缓存：进程内非空快照只 fetch 一次（PHPhotoLibrary 全量枚举是重操作）；
+ * 权限未开等空快照不缓存；已有缓存未命中目标 id 时重取，覆盖新增媒体。
  */
 class IosOpenUiMediaSeam(private val repository: MediaRepository) {
 
@@ -23,17 +23,22 @@ class IosOpenUiMediaSeam(private val repository: MediaRepository) {
     /** 批量解析（顺序对齐 [ids]，失配跳过——Android resolveAllUrisInOrder 的 mapNotNull 语义）。 */
     suspend fun resolveUris(ids: List<Long>): List<String> {
         if (ids.isEmpty()) return emptyList()
-        val cache = ensureCache()
-        return ids.mapNotNull { id -> cache[id] }
+        idToUriCache?.let { cache ->
+            if (ids.all(cache::containsKey)) return ids.mapNotNull(cache::get)
+        }
+        val refreshed = refreshCache()
+        return ids.mapNotNull(refreshed::get)
     }
 
     /** 单 id 解析（Image/Video/Banner 等单图组件）。 */
-    suspend fun resolveUri(id: Long): String? = ensureCache()[id]
+    suspend fun resolveUri(id: Long): String? {
+        idToUriCache?.let { cache -> cache[id]?.let { return it } }
+        return refreshCache()[id]
+    }
 
-    private suspend fun ensureCache(): Map<Long, String> {
-        idToUriCache?.let { return it }
+    private suspend fun refreshCache(): Map<Long, String> {
         val cache = repository.allMedia.first().associate { asset -> asset.id to asset.uri }
-        idToUriCache = cache
+        if (cache.isNotEmpty()) idToUriCache = cache
         return cache
     }
 }

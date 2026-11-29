@@ -9,19 +9,27 @@ struct OpenUiBarChartComponent: View {
     let node: IosOpenUiNodeMirror
     let ctx: OpenUiRenderContext
 
+    @Environment(\.openUiInCard) private var inCard
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         let props = OpenUiPropsBag(node: node)
         let title = ouText(props.raw("title"))
         let buckets = ouItems(props.raw("buckets")).map { ouObject($0) }
         let labels = ouItems(props.raw("labels")).compactMap { ouText($0) }
         let series = ouItems(props.raw("series")).map { ouObject($0) }
+        let isBucketForm = !buckets.isEmpty
         return VStack(alignment: .leading, spacing: 8) {
             if let title {
-                Text(title)
-                    .font(OpenUiTokens.font(role: "SUBHEAD"))
-                    .foregroundColor(Color(.label))
+                if isBucketForm {
+                    OpenUiSecondaryCaptionText(text: title) // §3.1：单系列标题 = 卡内 CAPTION 规则（卡外弱色）
+                } else {
+                    Text(title)
+                        .font(OpenUiTokens.font(role: "SUBHEAD"))
+                        .foregroundColor(Color(.label))
+                }
             }
-            if !buckets.isEmpty {
+            if isBucketForm {
                 bucketBars(buckets: buckets, props: props)
             } else if !labels.isEmpty && !series.isEmpty {
                 seriesBars(labels: labels, series: series,
@@ -33,46 +41,70 @@ struct OpenUiBarChartComponent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 单系列桶形（selected 绑定点选 → @Set，Android BarChart 统计卡主形态）。
+    /// 单系列桶形（v14 §3.1）：primary 竖柱、无柱道、绘图区 72 + 轴标签带 20 = 定高 92；
+    /// selected 非空且命中某桶才算有选中（只压暗未选中柱，失配视同无选中）；点击 @Set 回写 selected 绑定。
     @ViewBuilder private func bucketBars(buckets: [[String: IosOpenUiVal]], props: OpenUiPropsBag) -> some View {
+        let labels = buckets.map { ouText($0["label"]) ?? "" }
+        let counts = buckets.map { ouNumber($0["count"]) ?? 0 }
+        let maxCount = counts.max() ?? 1
         let selectedBinding = ouBindingName(props.raw("selected"))
         let selected = ouText(props.raw("selected"), ctx.state)
-        let maxCount = buckets.compactMap { ouNumber($0["count"]) }.max() ?? 1
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(buckets.enumerated()), id: \.offset) { _, obj in
-                let label = ouText(obj["label"]) ?? ""
-                let count = ouNumber(obj["count"]) ?? 0
-                let isSelected = selected != nil && selected == label
-                Button {
-                    guard let selectedBinding, !label.isEmpty else { return }
-                    ctx.onAction([ouSetAction(target: selectedBinding, string: label)])
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(label)
-                            .font(OpenUiTokens.font(role: "CAPTION"))
-                            .foregroundColor(Color(.secondaryLabel))
-                            .frame(width: 44, alignment: .leading)
-                            .lineLimit(1)
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color(.label).opacity(OpenUiTokens.barTrackAlpha))
-                                Capsule()
-                                    .fill(isSelected ? Color.accentColor : OpenUiTokens.chartSingleSeries)
-                                    .frame(width: max(4, geo.size.width * CGFloat(count / max(maxCount, 1))))
-                            }
-                        }
-                        .frame(height: 14)
-                        Text("\(Int(count))")
-                            .font(OpenUiTokens.font(role: "CAPTION"))
-                            .foregroundColor(isSelected ? Color.accentColor : Color(.secondaryLabel))
-                            .frame(width: 40, alignment: .trailing)
-                            .monospacedDigit()
-                    }
+        let selectedIndex = OpenUiTokens.hasBarChartSelection(selected: selected, labels: labels)
+            ? labels.firstIndex(of: selected ?? "") : nil
+        let axisColor = OpenUiTokens.secondaryText(inCard: inCard, scheme: appScheme(colorScheme))
+        GeometryReader { geo in
+            let slot = geo.size.width / CGFloat(max(buckets.count, 1))
+            let interval = OpenUiTokens.barChartEffectiveLabelInterval(count: buckets.count, slotWidth: slot)
+            let visible = Set(OpenUiTokens.barChartVisibleLabelIndices(
+                count: buckets.count, interval: interval, selectedIndex: selectedIndex))
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(buckets.indices, id: \.self) { index in
+                    bucketColumn(index: index, label: labels[index], count: counts[index], maxCount: maxCount,
+                                 selectedIndex: selectedIndex, showsLabel: visible.contains(index),
+                                 slot: slot, chartWidth: geo.size.width, axisColor: axisColor,
+                                 selectedBinding: selectedBinding)
                 }
-                .buttonStyle(.plain)
-                .disabled(selectedBinding == nil)
             }
+        }
+        .frame(height: OpenUiTokens.barPlotHeight + OpenUiTokens.barLabelHeight)
+    }
+
+    private func bucketColumn(index: Int, label: String, count: Double, maxCount: Double,
+                              selectedIndex: Int?, showsLabel: Bool, slot: CGFloat, chartWidth: CGFloat,
+                              axisColor: Color, selectedBinding: String?) -> some View {
+        let isSelected = selectedIndex == index
+        let alpha = (selectedIndex != nil && !isSelected) ? OpenUiTokens.barUnselectedAlpha : 1
+        let barHeight = max(0, OpenUiTokens.barPlotHeight * CGFloat(count / max(maxCount, 1)))
+        // 标签中心 = 槽位中心；首尾按越界量向图表内收（定宽 68 单行不折行）
+        let inset = OpenUiTokens.barChartLabelEdgeInset(
+            centerX: slot * (CGFloat(index) + 0.5), labelWidth: OpenUiTokens.barLabelWidth, chartWidth: chartWidth)
+        return VStack(spacing: 0) {
+            UnevenRoundedRectangle(topLeadingRadius: OpenUiTokens.barCornerRadius,
+                                   bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                                   topTrailingRadius: OpenUiTokens.barCornerRadius)
+                .fill(appScheme(colorScheme).primary.opacity(alpha))
+                .frame(width: max(4, slot - OpenUiTokens.barGap), height: barHeight)
+                .frame(maxWidth: .infinity)
+                .frame(height: OpenUiTokens.barPlotHeight, alignment: .bottom)
+            Group {
+                if showsLabel {
+                    Text(label)
+                        .font(.system(size: 12))
+                        .foregroundColor(axisColor)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(width: OpenUiTokens.barLabelWidth)
+                        .offset(x: inset)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: OpenUiTokens.barLabelHeight)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard let selectedBinding, !label.isEmpty else { return }
+            ctx.onAction([ouSetAction(target: selectedBinding, string: label)])
         }
     }
 

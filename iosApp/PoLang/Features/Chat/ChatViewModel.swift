@@ -146,6 +146,9 @@ final class ChatViewModel: ObservableObject {
     func unstageImage() { stagedImage = nil }
 
     private var bridge: ChatAgentBridge?
+    #if DEBUG
+    private var didRunAutoPrompt = false
+    #endif
     /// 流式吐字节奏器（commonMain StreamingPacingController，经 SharedKit 工厂创建）
     private var pacing: StreamingPacingController?
     private var actionWatcher: FlowWatcher?
@@ -207,6 +210,29 @@ final class ChatViewModel: ObservableObject {
         RenderHtmlBridge.onRenderHtml = { [weak self] outcome in
             Task { @MainActor in self?.handleRenderHtmlOutcome(outcome) }
         }
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if !didRunAutoPrompt,
+           let index = args.firstIndex(of: "-chatAutoPrompt"),
+           args.indices.contains(index + 1) {
+            didRunAutoPrompt = true
+            let prompt = args[index + 1]
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if args.contains("-chatClearBeforeAutoPrompt") { clearHistory() }
+                send(prompt)
+                if let switchIndex = args.firstIndex(of: "-chatAutoSwitchAfterMs"),
+                   args.indices.contains(switchIndex + 1),
+                   let delayMs = UInt64(args[switchIndex + 1]) {
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: delayMs * 1_000_000)
+                        guard !Task.isCancelled else { return }
+                        self.newSession()
+                    }
+                }
+            }
+        }
+        #endif
     }
 
     // MARK: - Send (对齐 Android sendMessage 流程)
@@ -334,14 +360,16 @@ final class ChatViewModel: ObservableObject {
             role: .assistant, isStreaming: true, isThinking: true
         ))
         isProcessing = true
+        resetLocalOpenUiPreview()
 
         // 云端 Agent 实验分支（设置页开关，对齐 Android sendMessage 拦截策略）：复用用户消息
         // 落库与占位消息，跳过本地编排（pacing/记忆/ReAct/能力分发）；带图消息降级为纯文本
         // （暂存图已随用户消息上屏，云端只收文本——开关副文案声明）。
         if UserDefaults.standard.bool(forKey: "cloud_agent_enabled"),
            IosAgentComposition.shared.cloudAgentToolBridge != nil {
-            Task { @MainActor in
-                await runCloudTurn(text: trimmed, placeholderId: placeholderId)
+            let identity = cloudRoundGuard.begin(sessionId: currentSessionId)
+            cloudTurnTask = Task { @MainActor [weak self] in
+                await self?.runCloudTurn(text: trimmed, placeholderId: placeholderId, identity: identity)
             }
             return
         }
@@ -372,10 +400,12 @@ final class ChatViewModel: ObservableObject {
                     self?.handleStreamEvent(event, placeholderId: placeholderId)
                 }
             },
-            onComplete: { [weak self] summary, errorMessage in
+            onComplete: { [weak self] summary, errorMessage, metrics in
                 Task { @MainActor in
                     self?.pacing?.finish()
-                    self?.completeMessage(id: placeholderId, summary: summary, errorMessage: errorMessage)
+                    self?.completeMessage(
+                        id: placeholderId, summary: summary,
+                        errorMessage: errorMessage, metrics: metrics)
                     self?.isProcessing = false
                 }
             }
@@ -390,6 +420,10 @@ final class ChatViewModel: ObservableObject {
 
     /// openui_delta 流式预览 program 前缀（瞬态内存轨，不落库；正式卡落库后让位）。
     @Published private(set) var openUiStreamProgram: String? = nil
+    private var localOpenUiPreviewLatched = false
+    private var localOpenUiPreviewTask: Task<Void, Never>?
+    private var localOpenUiPreviewLastAt = Date.distantPast
+    private var localOpenUiPreviewLastCount = 0
 
     /// UI 实际展示消息源：已持久化消息 + 流式预览合成消息（Android displayMessages 同构）。
     var displayMessages: [ChatMessage] {
@@ -411,21 +445,29 @@ final class ChatViewModel: ObservableObject {
     }
 
     private var cloudSessionsByLocal: [String: CloudSessionMapping] = [:]
+    private var cloudTurnTask: Task<Void, Never>?
+    private let cloudRoundGuard = CloudRoundGuard()
 
     /// 云端回合（对齐 Android runCloudTurn 语义）：占位消息整条粒度更新，SSE 收尾统一落库；
     /// 取消经 Task 取消穿透断流（半截文本由收尾语义保留/丢弃随错误分支）。
-    private func runCloudTurn(text: String, placeholderId: String) async {
+    private func runCloudTurn(
+        text: String, placeholderId: String, identity: CloudRoundIdentity
+    ) async {
         defer {
-            isProcessing = false
-            openUiStreamProgram = nil // 取消/异常/收尾路径统一兜底清流（openui P2）
+            if cloudRoundGuard.isCurrent(identity) {
+                isProcessing = false
+                openUiStreamProgram = nil
+                cloudRoundGuard.invalidate()
+            }
         }
+        guard cloudRoundGuard.isCurrent(identity) else { return }
         openUiStreamProgram = nil // 防上回合异常残留（openui P2）
         do {
-            var outcome = try await runCloudTurnOnce(text: text, placeholderId: placeholderId)
+            var outcome = try await runCloudTurnOnce(text: text, placeholderId: placeholderId, identity: identity)
             // 会话失效（404/session_not_found）→ 丢弃映射、重建一次重试
             if let failure = outcome.failure, isCloudSessionInvalid(failure) {
-                cloudSessionsByLocal.removeValue(forKey: currentSessionId)
-                outcome = try await runCloudTurnOnce(text: text, placeholderId: placeholderId)
+                cloudSessionsByLocal.removeValue(forKey: identity.sessionId)
+                outcome = try await runCloudTurnOnce(text: text, placeholderId: placeholderId, identity: identity)
             }
             // per-user 跑轮占用（M2.8，对齐 Android）：发新消息即作废旧轮——显式取消
             // （服务端等租约释放后返回）并同会话重发一次；仍 409 才由 finishCloudTurn 提示稍候
@@ -434,13 +476,21 @@ final class ChatViewModel: ObservableObject {
                 if !token.isEmpty {
                     try? await CloudAgentClient.shared.cancelRound(token: token)
                 }
-                outcome = try await runCloudTurnOnce(text: text, placeholderId: placeholderId)
+                outcome = try await runCloudTurnOnce(text: text, placeholderId: placeholderId, identity: identity)
             }
-            finishCloudTurn(outcome: outcome, placeholderId: placeholderId)
+            finishCloudTurn(outcome: outcome, placeholderId: placeholderId, identity: identity)
         } catch is CancellationError {
-            // 停止按钮断流：占位气泡保留半截内容（外层 with 不再更新）
-            removeStreamingPlaceholder(placeholderId, keepIfHasContent: true)
+            let token = UserDefaults.standard.string(forKey: "server_auth_token") ?? ""
+            Task.detached {
+                await CloudRoundCancellation.notify(token: token) { value in
+                    try await CloudAgentClient.shared.cancelRound(token: value)
+                }
+            }
+            if currentSessionId == identity.sessionId {
+                removeStreamingPlaceholder(placeholderId, keepIfHasContent: true)
+            }
         } catch {
+            guard cloudRoundGuard.isCurrent(identity) else { return }
             let text = (error as? CloudAgentClientError)?.errorDescription
                 ?? error.localizedDescription
             appendAgentError(cloudErrorText(text))
@@ -454,7 +504,11 @@ final class ChatViewModel: ObservableObject {
         var failure: Error? = nil
     }
 
-    private func runCloudTurnOnce(text: String, placeholderId: String) async throws -> CloudTurnOutcome {
+    private func runCloudTurnOnce(
+        text: String, placeholderId: String, identity: CloudRoundIdentity
+    ) async throws -> CloudTurnOutcome {
+        try Task.checkCancellation()
+        guard cloudRoundGuard.isCurrent(identity) else { throw CancellationError() }
         let token = UserDefaults.standard.string(forKey: "server_auth_token") ?? ""
         guard !token.isEmpty else {
             throw CloudTurnGate.loginRequired
@@ -476,15 +530,17 @@ final class ChatViewModel: ObservableObject {
             channel = "gateway"; model = ""; baseUrl = ""; apiKey = ""
         }
         // 会话懒建（每本地会话一条；失效由外层重建）
-        var mapping = cloudSessionsByLocal[currentSessionId]
+        var mapping = cloudSessionsByLocal[identity.sessionId]
         if mapping == nil {
             let resp = try await CloudAgentClient.shared.createSession(
                 token: token, channel: channel, model: model, byokBaseUrl: baseUrl)
+            try Task.checkCancellation()
+            guard cloudRoundGuard.isCurrent(identity) else { throw CancellationError() }
             guard let sessionId = resp["session_id"] as? String, !sessionId.isEmpty else {
                 throw CloudAgentClientError.badResponse("bad_session_response")
             }
             mapping = CloudSessionMapping(sessionId: sessionId, channel: channel, byokApiKey: apiKey)
-            cloudSessionsByLocal[currentSessionId] = mapping
+            cloudSessionsByLocal[identity.sessionId] = mapping
         }
         let session = mapping!
 
@@ -498,7 +554,7 @@ final class ChatViewModel: ObservableObject {
         let consumer = Task { @MainActor [weak self] in
             while let frame = await pipe.next() {
                 self?.handleCloudFrame(frame, translator: translator, sessionId: sessionId, token: token,
-                                       outcome: outcome, placeholderId: placeholderId)
+                                       outcome: outcome, placeholderId: placeholderId, identity: identity)
             }
         }
         do {
@@ -511,10 +567,12 @@ final class ChatViewModel: ObservableObject {
             }
             pipe.finish()
         } catch {
-            pipe.finish() // 断流也排空已缓冲帧（半截内容保留语义）
+            pipe.finish()
+            consumer.cancel()
             throw error
         }
         _ = await consumer.value
+        try Task.checkCancellation()
         return outcome
     }
 
@@ -525,15 +583,19 @@ final class ChatViewModel: ObservableObject {
         sessionId: String,
         token: String,
         outcome: CloudTurnOutcome,
-        placeholderId: String
+        placeholderId: String,
+        identity: CloudRoundIdentity
     ) {
+        guard cloudRoundGuard.isCurrent(identity) else { return }
         translator.onFrame(
             frame: frame,
             onEvent: { [weak self] (event: CloudTurnEvent) in
-                guard let self else { return }
+                guard let self, self.cloudRoundGuard.isCurrent(identity) else { return }
                 outcome.reducer.onEvent(event: event)
                 if event is CloudTurnEventAssistantText {
                     updateStreamingPlaceholder(placeholderId, content: outcome.reducer.state.answer)
+                } else if event is CloudTurnEventStepStarted || event is CloudTurnEventStepFinished {
+                    updateCloudSteps(placeholderId, steps: outcome.reducer.state.steps)
                 } else if event is CloudTurnEventOpenUiCardDelta {
                     openUiStreamProgram = outcome.reducer.openUiPreviewOrNull // 瞬态内存轨；正式卡落库后让位
                 } else if let e = event as? CloudTurnEventHtmlCard {
@@ -541,12 +603,14 @@ final class ChatViewModel: ObservableObject {
                 }
             },
             onToolRequest: { [weak self] (request: CloudDeviceToolRequest) in
-                self?.executeCloudTool(
+                guard let self, self.cloudRoundGuard.isCurrent(identity) else { return }
+                self.executeCloudTool(
                     requestId: request.requestId,
                     tool: request.tool,
                     args: CloudDeviceToolArgs.decode(request.argsJson),
                     sessionId: sessionId,
-                    token: token)
+                    token: token,
+                    identity: identity)
             }
         )
     }
@@ -556,9 +620,10 @@ final class ChatViewModel: ObservableObject {
     /// 不阻塞收帧循环，Android toolScope.launch 同构）。
     private func executeCloudTool(
         requestId: String, tool: String, args: [String: String],
-        sessionId: String, token: String
+        sessionId: String, token: String, identity: CloudRoundIdentity
     ) {
         Task { @MainActor in
+            guard cloudRoundGuard.isCurrent(identity) else { return }
             let result: String
             if tool == "run_gallery_script" {
                 result = await CloudAgentScriptRunner.shared.runScript(
@@ -573,6 +638,7 @@ final class ChatViewModel: ObservableObject {
             } else {
                 result = "error: tool_bridge_unavailable"
             }
+            guard cloudRoundGuard.isCurrent(identity) else { return }
             var uplink = result
             if let artifact = CloudAgentScriptRunner.parseHtmlArtifact(result) {
                 for card in artifact.cards {
@@ -591,6 +657,7 @@ final class ChatViewModel: ObservableObject {
                     uplink = text
                 }
             }
+            guard cloudRoundGuard.isCurrent(identity) else { return }
             try? await CloudAgentClient.shared.postToolResult(
                 token: token, sessionId: sessionId, requestId: requestId,
                 ok: !result.hasPrefix("error:"), result: uplink)
@@ -609,7 +676,10 @@ final class ChatViewModel: ObservableObject {
     }
 
     /// SSE 收尾：shared Reducer 产出有序最终消息，原生只负责数组更新与文件持久化。
-    private func finishCloudTurn(outcome: CloudTurnOutcome, placeholderId: String) {
+    private func finishCloudTurn(
+        outcome: CloudTurnOutcome, placeholderId: String, identity: CloudRoundIdentity
+    ) {
+        guard cloudRoundGuard.isCurrent(identity) else { return }
         removeStreamingPlaceholder(placeholderId, keepIfHasContent: false)
         let state = outcome.reducer.state
         let includeTrailingText = outcome.failure == nil && state.serverError == nil
@@ -637,6 +707,13 @@ final class ChatViewModel: ObservableObject {
         messages[idx] = messages[idx].with(content: content, showCursor: true, isThinking: false)
     }
 
+    private func updateCloudSteps(_ placeholderId: String, steps: [AgentStepUi]) {
+        guard let idx = messages.firstIndex(where: { $0.id == placeholderId }) else { return }
+        messages[idx] = messages[idx].with(
+            isThinking: steps.isEmpty ? nil : false,
+            agentSteps: steps)
+    }
+
     /// 移除流式占位（保留语义：取消路径已有半截内容则保留正文转持久）。
     private func removeStreamingPlaceholder(_ placeholderId: String, keepIfHasContent: Bool) {
         guard let idx = messages.firstIndex(where: { $0.id == placeholderId }) else { return }
@@ -644,11 +721,12 @@ final class ChatViewModel: ObservableObject {
         if keepIfHasContent, !message.content.isEmpty {
             messages[idx] = message.with(
                 content: message.content, isStreaming: false, showCursor: false, isThinking: false,
-                parts: [MessagePartText(partId: "p0", markdown: message.content, state: .done)])
+                parts: [MessagePartText(partId: "p0", markdown: message.content, state: .done)],
+                agentSteps: [])
         } else {
             messages.remove(at: idx)
         }
-        if !keepIfHasContent { persist() }
+        persist()
     }
 
     private func appendAssistantText(_ text: String, modelUsed: String?, performance: LlmPerformance?) {
@@ -729,7 +807,20 @@ final class ChatViewModel: ObservableObject {
     /// ③ ToolInputStart → pendingToolName 透出（flattener 合成工具状态 item）+ 节奏器
     /// 清缓冲（工具调用后旧全文不得覆盖后续轮次文本）。
     private func handleStreamEvent(_ event: ChatStreamEvent, placeholderId: String) {
+        if event is ChatStreamEventRoundStarted || event is ChatStreamEventToolCallStarted {
+            resetLocalOpenUiPreview()
+        }
         if let snapshot = event as? ChatStreamEventTextSnapshot {
+            if localOpenUiPreviewLatched || LocalTurnOpenUiProjection.shouldPreview(
+                text: snapshot.text, enabled: LocalTurnOpenUiProjection.enabled) {
+                localOpenUiPreviewLatched = true
+                pendingToolName = nil
+                if let idx = messages.firstIndex(where: { $0.id == placeholderId }) {
+                    messages[idx] = messages[idx].with(isThinking: false)
+                }
+                updateLocalOpenUiPreview(snapshot.text)
+                return
+            }
             pacing?.onTextSnapshot(fullText: snapshot.text)
             // 文本恢复 → 工具状态行收口（对齐 Android ChatViewModel.kt:1793-1796）
             pendingToolName = nil
@@ -749,6 +840,35 @@ final class ChatViewModel: ObservableObject {
             }
         }
         writeStreamingParts(placeholderId: placeholderId)
+    }
+
+    private func updateLocalOpenUiPreview(_ text: String) {
+        localOpenUiPreviewTask?.cancel()
+        let now = Date()
+        let elapsedMs = now.timeIntervalSince(localOpenUiPreviewLastAt) * 1000
+        let added = text.count - localOpenUiPreviewLastCount
+        if localOpenUiPreviewLastCount == 0 || (added >= 48 && elapsedMs >= 80) {
+            openUiStreamProgram = text
+            localOpenUiPreviewLastAt = now
+            localOpenUiPreviewLastCount = text.count
+            return
+        }
+        localOpenUiPreviewTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            guard let self, !Task.isCancelled, self.localOpenUiPreviewLatched else { return }
+            self.openUiStreamProgram = text
+            self.localOpenUiPreviewLastAt = Date()
+            self.localOpenUiPreviewLastCount = text.count
+        }
+    }
+
+    private func resetLocalOpenUiPreview() {
+        localOpenUiPreviewTask?.cancel()
+        localOpenUiPreviewTask = nil
+        localOpenUiPreviewLatched = false
+        localOpenUiPreviewLastAt = .distantPast
+        localOpenUiPreviewLastCount = 0
+        openUiStreamProgram = nil
     }
 
     /// reducer 当前 parts 快照写回流式消息（SKIE class 引用语义：with 复制 + 重赋值触发 @Published）。
@@ -773,9 +893,19 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - 会话管理（对齐 Android switchSession/newSession/renameSession/deleteSession）
 
+    func cancelCloudTurn() {
+        cloudRoundGuard.invalidate()
+        cloudTurnTask?.cancel()
+        cloudTurnTask = nil
+        bridge?.cancelCurrent()
+        isProcessing = false
+        openUiStreamProgram = nil
+    }
+
     /// 切换会话：换 UI 消息 + 换 bridge memory ID，持久化当前会话
     func switchSession(_ sessionId: String) {
         guard sessionId != currentSessionId else { return }
+        cancelCloudTurn()
         persist()
         // 切会话：旧会话 pending 卡组过期（dismiss 反馈落库）
         gachaController.discardPending(sessionId: currentSessionId)
@@ -810,6 +940,7 @@ final class ChatViewModel: ObservableObject {
 
     /// 删除会话：删消息 + 会话记录 + 该会话 LLM 记忆；删除当前会话回退 default
     func deleteSession(_ sessionId: String) {
+        if sessionId == currentSessionId { cancelCloudTurn() }
         finishCloudSession(localSessionId: sessionId) // 会话卫生：尽力通知服务端 close（防 running 僵尸堆积）
         ChatHistoryStore.shared.deleteThread(sessionId: sessionId)
         bridge?.clearHistory(sessionId: sessionId) { }
@@ -830,6 +961,7 @@ final class ChatViewModel: ObservableObject {
     func clearHistory() {
         guard let bridge else { return }
         let sessionId = currentSessionId
+        cancelCloudTurn()
         // 清空 = 语境重置：云端会话一并终结（下回合懒建新会话，Android 同口径）
         finishCloudSession(localSessionId: sessionId)
         // 清空：本会话 pending 卡组过期（dismiss 反馈落库）
@@ -844,6 +976,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     deinit {
+        cloudTurnTask?.cancel()
         actionWatcher?.cancel()
     }
 
@@ -854,8 +987,16 @@ final class ChatViewModel: ObservableObject {
 
     /// 推理完成：一次 with 定稿正文 + 瞬态 parts 转持久轨——
     /// item key 由 whole 重建为 part 级，流式光标随之消失
-    private func completeMessage(id: String, summary: String, errorMessage: String?) {
+    private func completeMessage(
+        id: String,
+        summary: String,
+        errorMessage: String?,
+        metrics: StreamMetrics? = nil
+    ) {
         guard let idx = messages.firstIndex(where: { $0.id == id }) else { return }
+        #if DEBUG
+        DebugBypass.log("ChatMetrics", "prompt=\(metrics?.promptTokens?.int64Value ?? -1) completion=\(metrics?.completionTokens?.int64Value ?? -1) latency=\(metrics?.latencyMs ?? -1)")
+        #endif
         let finalText: String
         if let errorMessage, !errorMessage.isEmpty {
             // 错误正文直接承载 content（commonMain 无独立 error 字段）
@@ -868,12 +1009,35 @@ final class ChatViewModel: ObservableObject {
         } else {
             finalText = summary.isEmpty ? String(localized: "(No response)") : summary
         }
-        messages[idx] = messages[idx].with(
-            content: finalText, isStreaming: false, showCursor: false, isThinking: false,
-            parts: persistedParts(fallbackText: finalText))
+        let existing = messages[idx]
+        let performance = LocalTurnOpenUiProjection.performance(metrics: metrics) ?? existing.performance
+        let openUiParts = errorMessage == nil
+            ? LocalTurnOpenUiProjection.finalParts(
+                summary: finalText,
+                enabled: LocalTurnOpenUiProjection.enabled,
+                existingParts: turnReducer.parts)
+            : nil
+        if let openUiParts {
+            let card = openUiParts.compactMap { $0 as? MessagePartOpenUiCard }.first
+            messages[idx] = ChatMessage.make(
+                id: existing.id,
+                type: .openuiCard,
+                content: finalText,
+                role: existing.role,
+                modelUsed: existing.modelUsed,
+                timestamp: existing.timestamp,
+                performance: performance,
+                parts: openUiParts)
+            touchThread(preview: card?.fallbackSummary ?? finalText)
+        } else {
+            messages[idx] = existing.with(
+                content: finalText, isStreaming: false, showCursor: false, isThinking: false,
+                parts: persistedParts(fallbackText: finalText), performance: performance)
+            touchThread(preview: finalText)
+        }
         // turn 收尾：非卡片工具进行中的合成状态 item 随之消失
         pendingToolName = nil
-        touchThread(preview: finalText)
+        resetLocalOpenUiPreview()
         persist()
     }
 
@@ -913,6 +1077,7 @@ final class ChatViewModel: ObservableObject {
             touchThread(preview: text)
             persist()
         case "success":
+            if dto.message == "download_model" { break }
             // 对齐 Android describeCommandResult（ChatViewModel.kt:1409）：✅ 已执行 {command}
             let text = String(format: String(localized: "chat.command_executed"), dto.message)
             messages.append(ChatMessage.make(

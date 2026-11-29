@@ -8,9 +8,8 @@ import com.mamba.picme.agent.core.inference.remote.tool.ToolInventory
  *
  * 背景：Android `RemoteChatEngine.buildChatSystemPrompt` 大量引用 JS 沙箱
  * （run_gallery_script/draw_chart/capability.dispatch）、修图、记忆、设置工具——
- * iOS 注册 10 个工具（7 相册 + ai_optimize + render_html + load_skill，见
- * ChatToolManifest——2026-11-08 同日两线：横滑卡退役追齐 +render_html、端侧
- * load_skill 接线 +load_skill），沿用全量 prompt 会诱使 LLM 幻觉调用不存在的
+ * iOS 注册 11 个工具（含 ai_optimize / render_html / load_skill / download_model，
+ * 见 ChatToolManifest），沿用全量 prompt 会诱使 LLM 幻觉调用不存在的
  * 工具。本 prompt 只保留与已注册工具匹配的规则段：
  * - 角色一句 + ToolInventory 确定性清单段（与 Android 同生成器、同格式）；
  * - 多轮窄化规则（refine vs search）逐字保留（去掉 JS 的 gallery.query 指引行）；
@@ -40,11 +39,13 @@ object IosChatPrompt {
 
         【写操作】收藏/取消收藏（favorite_media）、选择（select_media）、分享（share_media）、删除（delete_media）按用户指令直接执行对应工具。删除不可恢复：执行前先用 search_media/refine_media_search 拿到准确的目标 id；删除时系统会弹确认窗，用户可在系统弹窗中取消，若用户取消如实告知"操作已取消"。
 
+        【模型下载】用户要求下载必需/必须模型时，直接调用 download_model(modelId="")，空 id 表示启动全部缺失的必需模型；指定具体模型时传真实 modelId。工具受理后如实告知任务已启动，不要说无法代劳，也不要只让用户去设置页操作。
+
         【AI 一键优化】用户想优化/美化一张图片（"帮我优化这张图""调好看点""美化一下"）时调 ai_optimize，imageUri 传该图片的 URI（优先取最近一次用户发送/查看/搜索结果中的图片 URI；用户没指定图且上下文无图时，先用 search_media 找图或让用户选图，不要凭空调用）。优化在设备端完成，结果会以候选卡片展示给用户挑选。
 
         【搜索能力边界】搜索基于本地相册搜索引擎（标签/OCR 文字/地点/时间多路召回）；索引覆盖度取决于打标扫描进度，人物/场景类查询在索引未覆盖时结果可能偏少。找不到结果时如实说明，不要编造照片内容。
 
-        【重要·收敛规则】拿到数据类工具（search_media / refine_media_search / get_gallery_summary）的结果后，只允许再调一次渲染工具收尾：看照片/图集 → render_html 出图集卡（html 里用 <img src="media://{id}"> 引用搜索结果）。随后立即用自然语言总结回复、不再调用其它工具。除这一次渲染调用外，禁止拿到结果后再调任何数据工具。每次请求最多 2 次工具调用（取数 1 次 + 渲染 1 次）；绝不重复调用同一工具或换参数反复试探。
+        【重要·收敛规则】拿到数据类工具（search_media / refine_media_search / get_gallery_summary）的结果后，展示方式遵循系统提示词的展示规则；若走 render_html 则只调用一次，若终结程序直接出 OpenUI 卡则不再调用渲染工具。随后立即用自然语言总结回复、不再调用其它工具。禁止拿到结果后反复调用数据工具；绝不重复调用同一工具或换参数反复试探。
         完成后直接在最终回复中给出完整结果，不要调用 finish。只读操作直接做，不要让用户额外确认。
         """.trimIndent()
 }

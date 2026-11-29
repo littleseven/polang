@@ -27,6 +27,7 @@ struct ModelCenterView: View {
                 AssistantPersonaSection()
                 CloudAgentMainChatSection()
                 CloudAgentByokSection()
+                LocalTurnOpenUiSection()
             }
             .padding(.horizontal, Spacing.md)
             .padding(.vertical, Spacing.sm)
@@ -293,6 +294,22 @@ private struct CloudAgentByokSection: View {
                 icon: .sf("cloud"),
                 iconBlock: .vibrantBlue,
                 isOn: $consent
+            )
+        }
+    }
+}
+
+private struct LocalTurnOpenUiSection: View {
+    @AppStorage(LocalTurnOpenUiProjection.rollbackKey) private var enabled = true
+
+    var body: some View {
+        SettingsListSection {
+            SettingsIconToggleRow(
+                title: L("local_turn_openui_title"),
+                subtitle: L("local_turn_openui_subtitle"),
+                icon: .sf("rectangle.on.rectangle"),
+                iconBlock: .vibrantPurple,
+                isOn: $enabled
             )
         }
     }

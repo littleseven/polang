@@ -46,6 +46,9 @@ struct OrganizeItem {
     let similarDupGroupSize: Int
     /// 精确组标识（组内共享 MD5，仅 exactDupGroupSize ≥ 2 时非空）；hub 聚合按组扣 keeper 用。
     let exactDupGroupKey: String?
+    /// 视觉相似簇标识（pHash 簇共享键，仅 similarDupGroupSize ≥ 2 时非空）；清理建议 VISUAL_DUP
+    /// 行按簇扣 keeper 用（organize.yaml §2 row_semantics.VISUAL_DUP）。iOS 去重数据面 T8 落地前恒 nil。
+    let similarDupGroupKey: String?
     // ── iOS 截图/录屏信号（替代 Android 路径关键词口径，已登记 platform_differences）──
     /// PHAsset.mediaSubtypes 含 .photoScreenshot（由 T2 数据源层填充，本批预留）。
     let isScreenshot: Bool
@@ -72,6 +75,7 @@ struct OrganizeItem {
         exactDupGroupSize: Int = 0,
         similarDupGroupSize: Int = 0,
         exactDupGroupKey: String? = nil,
+        similarDupGroupKey: String? = nil,
         isScreenshot: Bool = false,
         isScreenRecording: Bool = false
     ) {
@@ -94,6 +98,7 @@ struct OrganizeItem {
         self.exactDupGroupSize = exactDupGroupSize
         self.similarDupGroupSize = similarDupGroupSize
         self.exactDupGroupKey = exactDupGroupKey
+        self.similarDupGroupKey = similarDupGroupKey
         self.isScreenshot = isScreenshot
         self.isScreenRecording = isScreenRecording
     }

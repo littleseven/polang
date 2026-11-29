@@ -214,6 +214,27 @@ struct OpenUiChildItem: View {
             EmptyView()
         }
     }
+
+    /// 分区起头（§5 spacing 行）：SUBHEAD 字阶的 Text / 图表族 / Table——纵排容器对其升 ≥16 前距。
+    static func isSectionStart(_ item: IosOpenUiVal) -> Bool {
+        guard let nodeVal = item as? IosOpenUiValNodeVal else { return false }
+        let props = OpenUiPropsBag(node: nodeVal.node)
+        return OpenUiTokens.isSectionStart(type: nodeVal.node.type, role: ouText(props.raw("role")))
+    }
+}
+
+/// 纵排容器子级（Column / Card / 纵向 List·Stack）：分区起头前距升到 `sectionGap(base:)`（容器 spacing 不变，
+/// 以 top padding 补差）；Card 传 `inCard: true` 为子级提供卡内上下文。
+@ViewBuilder
+func OpenUiStackedChildren(_ children: [IosOpenUiVal], ctx: OpenUiRenderContext,
+                           spacing: CGFloat, inCard: Bool = false) -> some View {
+    let sectionPadding = OpenUiTokens.sectionTopPadding(base: spacing)
+    ForEach(Array(children.enumerated()), id: \.offset) { index, item in
+        let extra = index > 0 && sectionPadding > 0 && OpenUiChildItem.isSectionStart(item) ? sectionPadding : 0
+        OpenUiChildItem(item: item, ctx: ctx)
+            .padding(.top, extra)
+            .modifier(OpenUiInCardIfModifier(inCard: inCard))
+    }
 }
 
 // MARK: - 布局原语
@@ -226,12 +247,19 @@ private struct OpenUiTextComponent: View {
         let props = OpenUiPropsBag(node: node)
         if let text = ouText(props.raw("text"), ctx.state) {
             let role = ouText(props.raw("role")) ?? "BODY"
-            Text(text)
-                .font(OpenUiTokens.font(role: role))
-                .lineSpacing(OpenUiTokens.lineHeight(role: role) - fontSize(of: role))
-                .foregroundColor(OpenUiTokens.colorRole(ouText(props.raw("colorRole"))))
-                .fixedSize(horizontal: false, vertical: true)
-                .lineLimit(ouNumber(props.raw("maxLines")).map(Int.init))
+            let colorRole = ouText(props.raw("colorRole"))
+            let maxLines = ouNumber(props.raw("maxLines")).map(Int.init)
+            if role == "CAPTION" {
+                // 卡内 13/17 次级色（显式 colorRole 胜出）——唯一执行点 OpenUiSecondaryCaptionText
+                OpenUiSecondaryCaptionText(text: text, colorRole: colorRole, maxLines: maxLines)
+            } else {
+                Text(text)
+                    .font(OpenUiTokens.font(role: role))
+                    .lineSpacing(OpenUiTokens.lineHeight(role: role) - fontSize(of: role))
+                    .foregroundColor(OpenUiTokens.colorRole(colorRole))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(maxLines)
+            }
         } else {
             EmptyView() // 绑定解析不出丢组件不炸卡（Android 同口径）
         }
@@ -424,9 +452,9 @@ struct OpenUiColumnComponent: View {
     var body: some View {
         let props = OpenUiPropsBag(node: node)
         let align = OpenUiHAlign(ouText(props.raw("align")))
-        return VStack(alignment: align.vStackAlignment,
-                      spacing: OpenUiTokens.spacing(ouText(props.raw("spacing")))) {
-            OpenUiChildren(ouChildren(props), ctx: ctx)
+        let spacing = OpenUiTokens.spacing(ouText(props.raw("spacing")))
+        return VStack(alignment: align.vStackAlignment, spacing: spacing) {
+            OpenUiStackedChildren(ouChildren(props), ctx: ctx, spacing: spacing)
         }
         .frame(maxWidth: .infinity, alignment: align == .stretch ? .leading : align.frameAlignment())
     }
@@ -446,23 +474,27 @@ struct OpenUiCardComponent: View {
     let node: IosOpenUiNodeMirror
     let ctx: OpenUiRenderContext
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         let props = OpenUiPropsBag(node: node)
         let align = OpenUiHAlign(ouText(props.raw("align")))
-        return VStack(alignment: align.vStackAlignment,
-                      spacing: OpenUiTokens.spacing(ouText(props.raw("spacing")))) {
-            if let title = ouText(props.raw("title")) {
+        let spacing = OpenUiTokens.spacing(ouText(props.raw("spacing")))
+        let title = ouText(props.raw("title"))
+        return VStack(alignment: align.vStackAlignment, spacing: spacing) {
+            if let title {
                 Text(title)
                     .font(OpenUiTokens.font(role: "SUBHEAD"))
                     .foregroundColor(Color(.label))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            OpenUiChildren(ouChildren(props), ctx: ctx)
+            // Card 自身在外、只包子级提供卡内上下文（§2.1）；容器色 surfaceContainer（v14，原 secondarySystemBackground）
+            OpenUiStackedChildren(ouChildren(props), ctx: ctx, spacing: spacing, inCard: true)
         }
-        .padding(12)
+        .padding(OpenUiTokens.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .background(appScheme(colorScheme).surfaceContainer)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg))
     }
 }
 
@@ -546,7 +578,7 @@ struct OpenUiStackComponent: View {
                 .frame(maxWidth: .infinity, alignment: justifyAlignment(props))
             } else {
                 VStack(alignment: align.vStackAlignment, spacing: gap) {
-                    OpenUiChildren(children, ctx: ctx)
+                    OpenUiStackedChildren(children, ctx: ctx, spacing: gap)
                 }
                 .frame(maxWidth: .infinity, alignment: align == .stretch ? .leading : align.frameAlignment())
             }
@@ -581,7 +613,7 @@ struct OpenUiListComponent: View {
             // VERTICAAL 限高 ~320 纵滚（对齐 Android maxHeight 护栏，防嵌套滚动事故）
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: spacing) {
-                    OpenUiChildren(children, ctx: ctx)
+                    OpenUiStackedChildren(children, ctx: ctx, spacing: spacing)
                 }
             }
             .frame(maxHeight: 320)
@@ -621,11 +653,20 @@ struct OpenUiMarkdownComponent: View {
     let node: IosOpenUiNodeMirror
     let ctx: OpenUiRenderContext
 
+    @Environment(\.openUiInCard) private var inCard
+
     var body: some View {
         let props = OpenUiPropsBag(node: node)
         let text = ouText(props.raw(node.type == "Markdown" ? "text" : "textMarkdown"), ctx.state) ?? ""
-        return MarkdownText(text: text)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        // 卡内正文 15/22（v14），卡外沿用对话气泡 MarkdownText 16/24
+        Group {
+            if inCard {
+                OpenUiInCardMarkdown(text: text)
+            } else {
+                MarkdownText(text: text)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -662,10 +703,7 @@ struct OpenUiLabelComponent: View {
     let node: IosOpenUiNodeMirror
 
     var body: some View {
-        Text(ouText(OpenUiPropsBag(node: node).raw("text")) ?? "")
-            .font(.system(size: 13))
-            .foregroundColor(Color(.secondaryLabel))
-            .lineLimit(1)
+        OpenUiSecondaryCaptionText(text: ouText(OpenUiPropsBag(node: node).raw("text")) ?? "", maxLines: 1)
     }
 }
 
@@ -702,11 +740,19 @@ struct OpenUiTextContentComponent: View {
             default: return "BODY"
             }
         }()
-        return Text(ouText(props.raw("text"), ctx.state) ?? "")
-            .font(OpenUiTokens.font(role: role))
-            .foregroundColor(Color(.label))
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        return Group {
+            if role == "CAPTION" {
+                // 小号 TextContent 卡内同走 13/17 次级色规则（v14）
+                OpenUiSecondaryCaptionText(text: ouText(props.raw("text"), ctx.state) ?? "")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(ouText(props.raw("text"), ctx.state) ?? "")
+                    .font(OpenUiTokens.font(role: role))
+                    .foregroundColor(Color(.label))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 }
 
@@ -715,22 +761,10 @@ struct OpenUiTextCalloutComponent: View {
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
-        let tone = OpenUiTokens.tone(ouText(props.raw("variant")))
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(ouText(props.raw("title")) ?? "")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(tone.fg)
-            if let description = ouText(props.raw("description")) {
-                Text(description)
-                    .font(.system(size: 13))
-                    .foregroundColor(tone.fg.opacity(0.85))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tone.bg)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        // v14：与 Callout 共用左导轨表面；variant 小写 → 同组语义色与图标（danger→error、neutral/缺省→次级色）
+        OpenUiCalloutSurface(title: ouText(props.raw("title")),
+                             bodyText: ouText(props.raw("description")) ?? "",
+                             tone: OpenUiCalloutTone(ouText(props.raw("variant"))))
     }
 }
 
@@ -739,22 +773,9 @@ struct OpenUiCalloutComponent: View {
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
-        let tone = OpenUiTokens.tone(ouText(props.raw("tone")))
-        return VStack(alignment: .leading, spacing: 4) {
-            if let title = ouText(props.raw("title")) {
-                Text(title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(tone.fg)
-            }
-            Text(ouText(props.raw("text")) ?? "")
-                .font(.system(size: 14))
-                .foregroundColor(tone.fg.opacity(0.9))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tone.bg)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        OpenUiCalloutSurface(title: ouText(props.raw("title")),
+                             bodyText: ouText(props.raw("text")) ?? "",
+                             tone: OpenUiCalloutTone(ouText(props.raw("tone"))))
     }
 }
 
@@ -770,9 +791,7 @@ struct OpenUiCardHeaderComponent: View {
                     .font(OpenUiTokens.font(role: "SUBHEAD"))
                     .foregroundColor(Color(.label))
                 if let subtitle = ouText(props.raw("subtitle")) {
-                    Text(subtitle)
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(.secondaryLabel))
+                    OpenUiSecondaryCaptionText(text: subtitle)
                 }
             }
             Spacer(minLength: 8)
@@ -807,10 +826,7 @@ struct OpenUiInlineHeaderComponent: View {
                 .font(OpenUiTokens.font(role: "SUBHEAD"))
                 .foregroundColor(Color(.label))
             if let description = ouText(props.raw("description")) {
-                Text(description)
-                    .font(.system(size: 13))
-                    .foregroundColor(Color(.secondaryLabel))
-                    .fixedSize(horizontal: false, vertical: true)
+                OpenUiSecondaryCaptionText(text: description)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -988,50 +1004,61 @@ struct OpenUiEntityListComponent: View {
     }
 }
 
+/// StatRow（§4.1 固化件，v14 单元皮肤）：items 等分，格间 1 × 36 `outlineVariant` 细分隔线随行垂直居中。
 struct OpenUiStatRowComponent: View {
     let node: IosOpenUiNodeMirror
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        let items = ouItems(OpenUiPropsBag(node: node).raw("items")).prefix(6)
-        return HStack(alignment: .top, spacing: 8) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+        let items = Array(ouItems(OpenUiPropsBag(node: node).raw("items")).prefix(6))
+        return HStack(alignment: .center, spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                if index > 0 {
+                    Rectangle()
+                        .fill(appScheme(colorScheme).outlineVariant)
+                        .frame(width: OpenUiTokens.statDividerThickness, height: OpenUiTokens.statDividerHeight)
+                        .accessibilityHidden(true)
+                }
                 let obj = ouObject(item)
                 OpenUiStatTile(value: ouText(obj["value"]) ?? "", label: ouText(obj["label"]))
-                    .frame(maxWidth: .infinity)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 }
 
+/// StatItem 独立 = 同一单元皮肤、不画分隔线。
 struct OpenUiStatItemComponent: View {
     let node: IosOpenUiNodeMirror
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
         OpenUiStatTile(value: ouText(props.raw("value")) ?? "", label: ouText(props.raw("label")))
-            .frame(maxWidth: .infinity)
     }
 }
 
+/// v14 统计单元：28 Bold tnum 数字（超宽自动缩到 20 仍单行）+ 13 次级色标签居中（间隙 2），格内左右 8、上下 2。
 struct OpenUiStatTile: View {
     let value: String
     let label: String?
 
     var body: some View {
-        VStack(spacing: 2) {
+        let scale = OpenUiTokens.statValueScale()
+        VStack(spacing: OpenUiTokens.statLabelGap) {
             Text(value)
-                .font(OpenUiTokens.font(role: "DISPLAY"))
+                .font(.system(size: scale.size, weight: .bold).monospacedDigit())
+                .lineSpacing(scale.lineHeight - scale.size)
                 .foregroundColor(Color(.label))
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(OpenUiTokens.statAutoSizeMin / scale.size)
+                .frame(maxWidth: .infinity)
             if let label, !label.isEmpty {
-                Text(label)
-                    .font(OpenUiTokens.font(role: "CAPTION"))
-                    .foregroundColor(Color(.secondaryLabel))
-                    .lineLimit(1)
+                OpenUiSecondaryCaptionText(text: label, maxLines: 1)
             }
         }
+        .padding(.horizontal, OpenUiTokens.statCellPaddingH)
+        .padding(.vertical, OpenUiTokens.statVerticalPadding)
         .frame(maxWidth: .infinity)
     }
 }

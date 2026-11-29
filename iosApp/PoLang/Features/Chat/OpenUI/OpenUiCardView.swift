@@ -11,8 +11,10 @@ import SharedKit
 struct OpenUiCardView: View {
     let part: MessagePartOpenUiCard
     var onViewStateChange: (String) -> Void = { _ in }
-    var onPhotoTap: (String) -> Void = { _ in }
+    var onPhotoTap: (String, [String]) -> Void = { _, _ in }
     var onToAssistant: (String) -> Void = { _ in }
+    var onCustomAction: (String, String?) -> Void = { _, _ in }
+    var onReady: () -> Void = {}
     @Environment(\.openURL) private var openURL
 
     @StateObject private var host = OpenUiCardHostModel()
@@ -29,11 +31,15 @@ struct OpenUiCardView: View {
                     .foregroundColor(Color(.secondaryLabel))
             }
         }
+        .onChange(of: host.isReady) { ready in
+            if ready { onReady() }
+        }
         .task(id: "\(part.partId):\(part.program.hashValue)") {
             await host.prepare(part: part, handlers: .init(
                 onViewStateChange: onViewStateChange,
                 onPhotoTap: onPhotoTap,
                 onToAssistant: onToAssistant,
+                onCustomAction: onCustomAction,
                 openURL: { url in openURL(url) }))
         }
     }
@@ -59,7 +65,13 @@ struct OpenUiCardView: View {
                     onAction: { actions in
                         Task { @MainActor in await host.dispatch(actions) }
                     },
-                    onPhotoTap: onPhotoTap,
+                    onPhotoTap: { clicked in
+                        Task { @MainActor in
+                            await host.dispatch([OpenUiAction(
+                                name: OpenUiContract.Actions.shared.OPEN_PHOTO,
+                                args: [OpenUiValueStr(v: clicked)], target: nil)])
+                        }
+                    },
                     resolvePhoto: { photoId in
                         try? await IosAgentComposition.shared.openUiMediaSeam?.resolveUri(id: photoId)
                     }))
@@ -72,8 +84,9 @@ struct OpenUiCardView: View {
 /// 宿主动作出口（prepare 时注入；OpenUrl/OpenPhoto/ToAssistant/持久化均由此落地）。
 struct OpenUiCardHandlers {
     var onViewStateChange: (String) -> Void = { _ in }
-    var onPhotoTap: (String) -> Void = { _ in }
+    var onPhotoTap: (String, [String]) -> Void = { _, _ in }
     var onToAssistant: (String) -> Void = { _ in }
+    var onCustomAction: (String, String?) -> Void = { _, _ in }
     var openURL: (URL) -> Void = { _ in }
 }
 
@@ -94,6 +107,11 @@ final class OpenUiCardHostModel: ObservableObject {
     private var preparedKey: String? = nil
     private var lastEmittedViewState: String? = nil
     private var handlers = OpenUiCardHandlers()
+
+    var isReady: Bool {
+        if case .ready = phase { return true }
+        return false
+    }
 
     func prepare(part: MessagePartOpenUiCard, handlers newHandlers: OpenUiCardHandlers) async {
         let key = "\(part.partId):\(part.program.hashValue)"
@@ -149,15 +167,18 @@ final class OpenUiCardHostModel: ObservableObject {
         case .openUrl(let e):
             if let url = URL(string: e.url) { handlers.openURL(url) }
         case .openPhoto(let e):
-            if let first = e.uris.first { handlers.onPhotoTap(first) }
+            if let clicked = e.clickedUri ?? e.uris.first {
+                handlers.onPhotoTap(clicked, e.uris)
+            }
         case .toAssistant(let e):
             handlers.onToAssistant(e.text)
         case .runFailed:
             showActionFailedToast = true
-        case .custom:
-            // Navigate 等 App 内路由 iOS M1 不接线（Android onOpenUiNavigate 对位缺口，
-            // 平台差异台账登记）；未知自定义动作告警不穿透
-            break
+        case .custom(let e):
+            let values = e.args.compactMap { ($0 as? IosOpenUiValTextVal)?.v }
+            if let name = values.first {
+                handlers.onCustomAction(name, values.dropFirst().first)
+            }
         }
     }
 
@@ -186,23 +207,25 @@ struct OpenUiCardLoadingView: View {
 
 /// 降级占位卡（US-6 对偶）：handle 缺失/prepare 失败时顶替整张卡。
 /// 两条静态 label 五语；fallbackSummary 为云端动态内容（LLM 句子），[I18N] 豁免。
+/// 卡面与 Card 同档（surfaceContainer + 16 内边距），兜底文案走卡内 CAPTION 唯一执行点（v14）。
 struct OpenUiCardDegradedView: View {
     let summary: String
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(String(localized: "openui.card_unavailable"))
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(Color(.label))
-            Text(degradedBody)
-                .font(.system(size: 14))
-                .foregroundColor(Color(.secondaryLabel))
-                .fixedSize(horizontal: false, vertical: true)
+        OpenUiInCardScope {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(String(localized: "openui.card_unavailable"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Color(.label))
+                OpenUiSecondaryCaptionText(text: degradedBody)
+            }
+            .padding(OpenUiTokens.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(appScheme(colorScheme).surfaceContainer)
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg))
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
     private var degradedBody: String {

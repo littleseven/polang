@@ -83,6 +83,7 @@ final class AppContainer: ObservableObject {
             runScriptBridge: runScriptBridge,
             aiOptimizeBridge: aiOptimizeBridge,
             navigationBridge: navigationBridge,
+            modelDownloadBridge: ModelDownloadBridge.shared,
             // skill 资产双桥（2026-11-08 端侧 load_skill 执行器 iOS 接线）：
             // transport = /v1/skills 鉴权 GET（token 调用时读 server_auth_token），
             // cache = Documents/skill_cache/snapshot.json；两者经 iosMain 工厂组装成
@@ -91,6 +92,9 @@ final class AppContainer: ObservableObject {
             skillCacheBridge: SkillCacheBridge(),
             debugBuild: isDebugBuild   // 诊断日志 captureContent：DEBUG 记全文 / Release 仅指标
         )
+        AgentOrchestrator.companion.getInstance().setOpenUiTurnNativeProvider {
+            KotlinBoolean(bool: LocalTurnOpenUiProjection.enabled)
+        }
         chatBridge = IosAgentComposition.shared.chatBridge
         // 应用用户保存的模型配置（有自定义模型则覆盖访客默认，无则保持 PICME_SERVER_DEFAULT）
         ModelConfigStore.shared.applyToOrchestrator()
