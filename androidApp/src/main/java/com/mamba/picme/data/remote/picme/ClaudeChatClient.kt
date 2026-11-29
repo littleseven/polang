@@ -14,6 +14,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+/**
+ * 服务端鉴权拒绝（HTTP 401）：X-App-Token 已失效——同账号在其他设备登录被轮换，或账号被停用。
+ * 调用方应引导重新登录，而非当一般网络/服务错误展示。
+ */
+class ClaudeUnauthorizedException(message: String) : RuntimeException(message)
+
 /** SSE 文本 → ClaudeEvent 解析（spec §6）。纯逻辑，单测覆盖。 */
 object ClaudeSseParser {
     fun parse(sse: String): List<ClaudeEvent> {
@@ -123,7 +129,7 @@ class ClaudeChatClient(private val baseUrl: String = DEFAULT_BASE_URL) {
             // use：无论成败都关闭 Response，让连接归还连接池（对齐 postToolResult 先例）
             call.execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    throw RuntimeException("HTTP ${resp.code}: ${resp.body?.string().orEmpty()}")
+                    throw httpFailure(resp.code, resp.body?.string().orEmpty())
                 }
                 val source = resp.body?.byteStream() ?: throw RuntimeException("empty body")
                 val sb = StringBuilder()
@@ -168,7 +174,7 @@ class ClaudeChatClient(private val baseUrl: String = DEFAULT_BASE_URL) {
                     .build()
                 val resp = deliverClient.newCall(req).execute()
                 val text = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) throw RuntimeException("HTTP ${resp.code}: $text")
+                if (!resp.isSuccessful) throw httpFailure(resp.code, text)
                 JSONObject(text)
             }
         }
@@ -186,7 +192,7 @@ class ClaudeChatClient(private val baseUrl: String = DEFAULT_BASE_URL) {
                 .build()
             val resp = deliverClient.newCall(req).execute()
             val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw RuntimeException("HTTP ${resp.code}: $text")
+            if (!resp.isSuccessful) throw httpFailure(resp.code, text)
             JSONObject(text).optBoolean("canDeliver", false)
         }
     }
@@ -211,7 +217,7 @@ class ClaudeChatClient(private val baseUrl: String = DEFAULT_BASE_URL) {
                 // use：无论成败都 close，让连接归还连接池（错误路径 body.string() 本身会关闭）
                 resp.use {
                     if (!it.isSuccessful) {
-                        throw RuntimeException("HTTP ${it.code}: ${it.body?.string().orEmpty()}")
+                        throw httpFailure(it.code, it.body?.string().orEmpty())
                     }
                 }
                 Unit
@@ -220,5 +226,10 @@ class ClaudeChatClient(private val baseUrl: String = DEFAULT_BASE_URL) {
 
     companion object {
         private const val DEFAULT_BASE_URL = "https://api.polang.net"
+
+        /** 401 = 账号 token 失效（轮换/停用）→ 类型化异常供调用方引导重新登录；其余非 2xx 原样。 */
+        private fun httpFailure(code: Int, body: String): RuntimeException =
+            if (code == 401) ClaudeUnauthorizedException("HTTP 401: $body")
+            else RuntimeException("HTTP $code: $body")
     }
 }

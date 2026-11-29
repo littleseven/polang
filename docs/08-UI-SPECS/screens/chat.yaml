@@ -594,7 +594,7 @@ interaction_model:
     MEDIA_RESULTS: "❌ 已退役（2026-11-08 横滑图集卡退役；存量行回放整行跳过）"
     CHART: "separate full-width message (SVG card)"
     OPTIMIZE_CANDIDATES: "separate full-width message (GachaCandidateStrip §17)，伴随 agent 文本气泡（content=场景解释句）"
-    error: "⚠️ 同 agent 正常气泡（无特殊错误色），content='推理出错：...'"
+    error: "⚠️ 同 agent 正常气泡（无特殊错误色），content='推理出错：...'；token 失效（HTTP 401，多端登录轮换/账号停用）→ content='chat_session_expired_relogin' 重新登录引导 + 拉起注册/登录 sheet（2026-11-09）"
 
   # 媒体结果：独立消息项
   media_results_as_separate_message: false  # ❌ 已退役（2026-11-08 横滑图集卡删除，无媒体结果卡消息形态）

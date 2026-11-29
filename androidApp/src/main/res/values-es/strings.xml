@@ -1465,6 +1465,7 @@
     <!-- Claude-tunnel chat (AI engineer toggle) -->
     <string name="claude_icon_desc">Ingeniero de IA</string>
     <string name="claude_login_required">El ingeniero de IA requiere iniciar sesión primero (Ajustes → Cuenta).</string>
+    <string name="chat_session_expired_relogin">Tu sesión ha caducado (la cuenta inició sesión en otro dispositivo). Vuelve a iniciar sesión.</string>
     <string name="claude_deliver_choose">Guardar cambios como</string>
     <string name="claude_deliver_mode_push">Enviar rama</string>
     <string name="claude_deliver_mode_pr">Crear PR</string>
