@@ -1,6 +1,7 @@
 package com.mamba.picme.domain.cleanup
 
 import com.mamba.picme.core.common.Logger
+import com.mamba.picme.domain.organize.OrganizeItem
 import com.mamba.picme.domain.repository.OrganizeRepository
 import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
 import java.util.UUID
@@ -42,17 +43,23 @@ class CleanupPlanCoordinator(
      * 别的范围（整份 / 别的类目）的草稿连同用户的勾选原样保留，各自 30 分钟后过期。
      * [userKeptUris] = 去重结果页里用户手动改过的保留项，并进保护信号后永不默认勾选。
      * [category] 非 null = 只含这一类的方案（整理首页点某条清理建议行进来；批准只清理这一类）。
+     * [itemsSnapshot] = 整理首页 hub 保鲜期内刚算过的媒体清单：非 null 时不再读媒体库（hub 的 observeItems 与
+     * loadItems 走同一条 mergeRows 管线，方案与首页 Hero 数字同源）；null = 自己加载（对话路径等无界面调用方）。
      */
     suspend fun prepareDraft(
         userKeptUris: Set<String> = emptySet(),
         category: CleanupCategory? = null,
+        itemsSnapshot: List<OrganizeItem>? = null,
     ): CleanupPlan = withContext(ioDispatcher) {
         val started = clock()
         val now = started
         val base = protectionSource.snapshot()
         val protectedAt = clock()
+        // 首页 hub 刚算过同一份清单就直接复用：省掉一次全量 mergeRows（大库 1–2 s、几十 MB 临时垃圾）
+        val items = itemsSnapshot ?: organizeRepository.loadItems()
+        val loadedAt = clock()
         val plan = CleanupPlanBuilder.build(
-            items = organizeRepository.loadItems(),
+            items = items,
             now = now,
             protections = base.copy(userKeptUris = base.userKeptUris + userKeptUris),
             id = newId(),
@@ -61,6 +68,7 @@ class CleanupPlanCoordinator(
         )
         val builtAt = clock()
         plans.save(plan)
+        val savedAt = clock()
         // 先存新草稿再作废同范围的旧草稿：两步之间进程死掉只会多出一份同范围草稿，取数时按最近更新优先。
         // 作废走 updateStatus(CANCELLED)：终态带完成时间，批准凭据随离开草稿态一并作废。
         plans.openPlans()
@@ -68,12 +76,16 @@ class CleanupPlanCoordinator(
                 other.status == CleanupPlanStatus.DRAFT && other.scopeCategory == category && other.id != plan.id
             }
             .forEach { other -> plans.updateStatus(other.id, CleanupPlanStatus.CANCELLED) }
-        // 分段耗时：真机上从点「让 AI 整理」到方案页出来要好几秒，先量出慢在哪一段
+        // 分段耗时：真机上从点「让 AI 整理」到方案页出来要好几秒，逐段量出慢在哪一段。
+        // items= 取清单（复用快照时≈0）/ build= 分组 / save= 新草稿落库 / cancelOtherDrafts= 作废同范围旧草稿；
+        // snapshot= 清单是否来自首页 hub（false = 自己读了媒体库）
         Logger.i(
             TAG,
             "plan prepared scope=${plan.scopeCategory?.name ?: "all"} groups=${plan.groups.size} " +
                 "selected=${plan.selectedUris.size} protections=${protectedAt - started}ms " +
-                "items+build=${builtAt - protectedAt}ms save=${clock() - builtAt}ms",
+                "items=${loadedAt - protectedAt}ms build=${builtAt - loadedAt}ms " +
+                "save=${savedAt - builtAt}ms cancelOtherDrafts=${clock() - savedAt}ms " +
+                "snapshot=${itemsSnapshot != null}",
         )
         plan
     }
@@ -81,9 +93,14 @@ class CleanupPlanCoordinator(
     /**
      * 首页入口：30 分钟内已有**同一范围**的草稿则复用，否则重新生成。
      * 整份方案（主按钮 /「方案详情」）与每个类目的单类方案（点建议行）各留一份草稿、互不顶替；
-     * 绝不把只含一类的草稿当成整份方案给用户。
+     * 绝不把只含一类的草稿当成整份方案给用户。[itemsSnapshot] 只在重新生成时用上（见 [prepareDraft]），
+     * 复用草稿的分支不取数、也不看它。
      */
-    suspend fun openPlan(userKeptUris: Set<String> = emptySet(), category: CleanupCategory? = null): CleanupPlan {
+    suspend fun openPlan(
+        userKeptUris: Set<String> = emptySet(),
+        category: CleanupCategory? = null,
+        itemsSnapshot: List<OrganizeItem>? = null,
+    ): CleanupPlan {
         val now = clock()
         val draft = plans.openPlans().firstOrNull { plan ->
             plan.status == CleanupPlanStatus.DRAFT && plan.scopeCategory == category
@@ -91,7 +108,7 @@ class CleanupPlanCoordinator(
         return if (draft != null && now - draft.createdAt <= DRAFT_TTL_MS) {
             draft
         } else {
-            prepareDraft(userKeptUris, category)
+            prepareDraft(userKeptUris, category, itemsSnapshot)
         }
     }
 

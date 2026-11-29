@@ -90,6 +90,7 @@ import com.mamba.picme.features.search.SearchTestScreen
 import com.mamba.picme.features.gallery.MediaViewModel
 import com.mamba.picme.features.camera.CameraScreen
 import com.mamba.picme.features.gallery.dedup.DedupViewModel
+import com.mamba.picme.features.gallery.dedup.hubItemsSnapshot
 import com.mamba.picme.features.translation.SentencePieceTestScreen
 import com.mamba.picme.features.tagviewer.TagViewerTestScreen
 import com.mamba.picme.features.settings.DataPrivacyScreen
@@ -293,10 +294,11 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // AI 清理（Agent 清理 M2）：主按钮「让 AI 整理」与「方案详情 ›」进整份方案（类目 null）；点某条
-                    // 清理建议行进只含这一类的方案（批准也只清理这一类）。复用 30 分钟内同一范围的草稿，否则按当前
-                    // 媒体库快照生成；去重结果里用户改过的保留项并进保护信号。
-                    // openPlan 要读全量媒体行（大库 1–3 s，冷启动更久）：点击同步置 opening 让主按钮立刻转圈
-                    // （<100ms 反馈），拿到方案 / 出错 / 取消都复位（runCatching 必返回，等价 finally）；
+                    // 清理建议行进只含这一类的方案（批准也只清理这一类）。复用 30 分钟内同一范围的草稿，否则重新生成：
+                    // 媒体清单优先复用整理首页 hub 保鲜期内的快照（hub 与 loadItems 同一条 mergeRows 管线，省掉一次
+                    // 全量取数），快照过期再自己读媒体库；去重结果里用户改过的保留项并进保护信号。
+                    // openPlan 可能要读全量媒体行（快照过期时；大库 1–3 s，冷启动更久）：点击同步置 opening 让主按钮
+                    // 立刻转圈（<100ms 反馈），拿到方案 / 出错 / 取消都复位（runCatching 必返回，等价 finally）；
                     // 异常不漏进协程作用域：记日志 + Toast 提示重试，取消异常照常上抛
                     var cleanupPlanOpening by remember { mutableStateOf(false) }
                     val cleanupFailedMessage = stringResource(R.string.org_ai_cleanup_failed)
@@ -306,7 +308,11 @@ class MainActivity : ComponentActivity() {
                             scope.launch {
                                 val opened = runCatching {
                                     val kept = dedupViewModel.currentUserKeptUris()
-                                    val plan = app.container.cleanupPlanCoordinator.openPlan(kept, category)
+                                    val plan = app.container.cleanupPlanCoordinator.openPlan(
+                                        userKeptUris = kept,
+                                        category = category,
+                                        itemsSnapshot = dedupViewModel.hubItemsSnapshot(),
+                                    )
                                     navController.navigate(
                                         Screen.CleanupPlan.createRoute(plan.id),
                                         navOptions { launchSingleTop = true },

@@ -629,6 +629,45 @@ class CleanupPlanCoordinatorTest {
     }
 
     @Test
+    fun `openPlan 传入快照时不再加载媒体库`() = runTest {
+        // 仓库给的是空库：方案若来自仓库就一定没有成员——有成员只能来自快照
+        val snapshot = listOf(wx("hub1"), wx("hub2"), wx("hub3"))
+        val h = harness(items = emptyList())
+
+        val plan = h.coordinator.openPlan(itemsSnapshot = snapshot)
+
+        assertEquals(NEW_PLAN_ID, plan.id)
+        assertEquals(
+            setOf("hub1", "hub2", "hub3"),
+            plan.groups.flatMap { group -> group.members }.map { member -> member.uri }.toSet(),
+        )
+        assertEquals(0, h.organize.loadCalls)
+        assertEquals(plan, h.repository.plans.getValue(NEW_PLAN_ID))
+        // 生成草稿零写操作：没碰媒体库
+        assertTrue(h.backend.silentBatches.isEmpty())
+        assertEquals(DEFAULT_LIBRARY, h.backend.library)
+
+        // 复用草稿的分支不看快照：30 分钟内已有同范围草稿就直接返回它，同样不取数
+        val reused = harness(repository = InMemoryCleanupPlanRepository(draft(id = "old")))
+        assertEquals("old", reused.coordinator.openPlan(itemsSnapshot = snapshot).id)
+        assertEquals(0, reused.organize.loadCalls)
+    }
+
+    @Test
+    fun `openPlan 不传快照时回退自己加载`() = runTest {
+        val h = harness()
+        val plan = h.coordinator.openPlan()
+        assertEquals(NEW_PLAN_ID, plan.id)
+        assertEquals(setOf("b"), plan.selectedUris) // 方案来自仓库的 DUPLICATES（a=30 是 keeper，b=10 默认勾选）
+        assertEquals(1, h.organize.loadCalls)
+
+        // 显式传 null 同样回退
+        val explicit = harness()
+        assertEquals(setOf("b"), explicit.coordinator.openPlan(itemsSnapshot = null).selectedUris)
+        assertEquals(1, explicit.organize.loadCalls)
+    }
+
+    @Test
     fun `saveSelection 只在草稿态落库`() = runTest {
         val h = harness(
             repository = InMemoryCleanupPlanRepository(

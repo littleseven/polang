@@ -19,6 +19,7 @@ import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeBoard
 import com.mamba.picme.domain.organize.OrganizeCategorizer
 import com.mamba.picme.domain.organize.OrganizeHubProjections
+import com.mamba.picme.domain.organize.OrganizeItem
 import com.mamba.picme.domain.organize.StorageStory
 import com.mamba.picme.domain.repository.UserSettingsRepository
 import com.mamba.picme.domain.swipe.SwipeMonth
@@ -88,6 +89,8 @@ data class PendingTrash(
  * 整理首页 hub 一次 items 发射的全部产出：看板、存储叙事、清理建议、滑动整理封面兜底、按月回顾月份
  * 共享同一份 items 快照（不二次聚类；Task 7 合并派生，整理首页 v3 增后三项），hub 只订阅
  * [DedupViewModel.organizeHub] 这一条流。
+ * 值上还随带这一次计算所用的清单与钟点（[items] / [computedAt]）：只供 AI 清理方案复用清单
+ * （[hubItemsSnapshot]），不参与相等比较。
  */
 data class OrganizeHubData(
     val board: OrganizeBoard,
@@ -99,7 +102,22 @@ data class OrganizeHubData(
     val quickTidyCover: String?,
     /** 按月回顾可用月份（新→旧，与建队同口径只统计非视频）；空 = 无可回顾月份（不出「按月回顾」瓷贴）。 */
     val swipeMonths: List<SwipeMonth>,
+    /** 这一次 hub 计算所用的媒体清单快照（AI 清理方案生成复用它，省掉一次 mergeRows）。 */
+    val items: List<OrganizeItem> = emptyList(),
+    /** hub 计算开始的时刻（毫秒）；0 = 还没算过（EMPTY）。 */
+    val computedAt: Long = 0L,
 ) {
+    /**
+     * 相等只看五个投影（board / story / suggestions / quickTidyCover / swipeMonths），[items] 与 [computedAt] 不参与：
+     * hub 下游靠 `distinctUntilChanged()` 的相等比较把「结果没变」的重算挡掉（防抖重组），而每次重算的钟点都不同、
+     * 媒体库任何写都会换一份 items——它们若参与相等比较，防抖就失效了（后台打标每隔几秒写一行都会重组整个首页）。
+     */
+    override fun equals(other: Any?): Boolean = other is OrganizeHubData && other.projections() == projections()
+
+    override fun hashCode(): Int = projections().hashCode()
+
+    private fun projections(): List<Any?> = listOf(board, story, suggestions, quickTidyCover, swipeMonths)
+
     companion object {
         /** stateIn 初值 / 投影失败降级值（hub 未加载态）：Hero、清理建议、瓷贴不渲染防 0 假数据；索引带与最近区块不依赖本值。 */
         val EMPTY = OrganizeHubData(
@@ -162,9 +180,12 @@ class DedupViewModel(
             suggestions = CleanupSuggestions.of(items, now, protections),
             quickTidyCover = OrganizeHubProjections.newestPhotoUri(items),
             swipeMonths = SwipeMonths.availableMonths(items),
+            items = items,
+            computedAt = now,
         )
     }
-        // 媒体库任何写都会触发 observeItems 重算，相同结果不下发（防抖重组）
+        // 媒体库任何写都会触发 observeItems 重算，相同结果不下发（防抖重组）；判等只比五个投影，
+        // 随值携带的 items / computedAt 不参与（见 OrganizeHubData.equals），否则每次重算的钟点都不同、防抖失效
         .distinctUntilChanged()
         .catch { error ->
             if (error is CancellationException) throw error
@@ -589,4 +610,19 @@ class DedupViewModel(
         /** 永久失败行排除集容量：只保留最近 500 个失败 uri（防无界增长；逐出行重试一次后仍败再入集）。 */
         const val BACKFILL_FAILED_URIS_CAP = 500
     }
+}
+
+/** hub 媒体清单快照的保鲜期：首页算完清单超过这么久就当它已旧（媒体库大概率已变），调用方回退自己加载。 */
+internal const val HUB_SNAPSHOT_MAX_AGE_MS: Long = 2L * 60 * 1000
+
+/**
+ * hub 最近一次计算用的媒体清单；超过 [HUB_SNAPSHOT_MAX_AGE_MS] 或还没算过返回 null（调用方回退自己加载）。
+ * 用它生成方案 = 方案与首页 Hero 数字同源（同一份清单、同一份分组），也省掉一次全量 mergeRows
+ * （observeItems 与 loadItems 走同一条 mergeRows 管线）。写成本文件内的顶层扩展而不是成员：
+ * [DedupViewModel] 的函数数早已超出 detekt 的类上限（基线里的 TooManyFunctions），不再往类里加。
+ */
+internal fun DedupViewModel.hubItemsSnapshot(now: Long = System.currentTimeMillis()): List<OrganizeItem>? {
+    val hub = organizeHub.value
+    if (hub.computedAt <= 0L || now - hub.computedAt > HUB_SNAPSHOT_MAX_AGE_MS) return null
+    return hub.items.takeIf { list -> list.isNotEmpty() }
 }

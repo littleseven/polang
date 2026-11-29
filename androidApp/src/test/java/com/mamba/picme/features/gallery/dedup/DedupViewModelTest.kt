@@ -1242,6 +1242,79 @@ class DedupViewModelTest {
         assertEquals(setOf("b", "d"), received.last())
     }
 
+    @Test
+    fun `hubItemsSnapshot 在保鲜期内给出清单，过期或未加载给 null`() = runTest {
+        val now = System.currentTimeMillis()
+        val items = listOf(
+            item(
+                uri = "content://media/1",
+                isVideo = false,
+                captureDate = now,
+                sizeBytes = 100L,
+                relativePath = "DCIM/Camera/a.jpg",
+            ),
+            item(
+                uri = "content://media/2",
+                isVideo = false,
+                captureDate = now,
+                sizeBytes = 200L,
+                relativePath = "DCIM/Camera/b.jpg",
+            ),
+        )
+        val vm = viewModel(
+            session = FakeSession(),
+            organizeRepository = mockk<OrganizeRepository> {
+                every { observeItems() } returns flowOf(items)
+                coEvery { backfillQualitySignals(any(), any()) } returns BackfillBatchResult(attempted = 0, written = 0)
+            },
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        // hub 还没发射（没订阅）：EMPTY 的 computedAt = 0 → null，调用方回退自己加载
+        assertNull(vm.hubItemsSnapshot())
+
+        val job = launch { vm.organizeHub.collect { } }
+        settle()
+        val computedAt = vm.organizeHub.value.computedAt
+        assertTrue(computedAt > 0L)
+        // 保鲜期内：给的就是 hub 这一次计算所用的那份清单（方案与首页 Hero 数字同源）
+        assertEquals(items, vm.hubItemsSnapshot())
+        // 刚好到保鲜期末仍可用；再晚 1ms 就过期 → null
+        assertEquals(items, vm.hubItemsSnapshot(now = computedAt + HUB_SNAPSHOT_MAX_AGE_MS))
+        assertNull(vm.hubItemsSnapshot(now = computedAt + HUB_SNAPSHOT_MAX_AGE_MS + 1))
+        job.cancel()
+
+        // 空媒体库：hub 发射了（computedAt > 0）但清单为空，不算可用快照 → null
+        val empty = viewModel(
+            FakeSession(),
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        val emptyJob = launch { empty.organizeHub.collect { } }
+        settle()
+        assertTrue(empty.organizeHub.value.computedAt > 0L)
+        assertNull(empty.hubItemsSnapshot())
+        emptyJob.cancel()
+    }
+
+    @Test
+    fun `OrganizeHubData 相等只看五个投影，items 与 computedAt 不参与`() {
+        val only = item(
+            uri = "content://media/1",
+            isVideo = false,
+            captureDate = 1L,
+            sizeBytes = 100L,
+            relativePath = null,
+        )
+        val base = OrganizeHubData.EMPTY.copy(items = listOf(only), computedAt = 1L)
+        // 同一份投影、另一次计算（新的 items 实例与钟点）→ 相等：hub 下游 distinctUntilChanged 靠它防抖重组
+        val recomputed = base.copy(items = base.items.toList(), computedAt = 2L)
+        assertEquals(base, recomputed)
+        assertEquals(base.hashCode(), recomputed.hashCode())
+        // 投影变了才不等
+        assertFalse(base == recomputed.copy(quickTidyCover = "content://media/9"))
+    }
+
     private fun item(
         uri: String,
         isVideo: Boolean,

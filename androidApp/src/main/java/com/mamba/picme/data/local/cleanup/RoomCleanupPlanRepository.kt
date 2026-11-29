@@ -36,13 +36,43 @@ class RoomCleanupPlanRepository(
     }
 
     override suspend fun save(plan: CleanupPlan) = withContext(ioDispatcher) {
+        // 分段计时走系统钟而非注入的 clock（测试里是固定钟点）；真机上单行落库曾要 2–3 s，超过阈值就把慢在哪一步打出来
+        val startedAt = System.currentTimeMillis()
         val existing = dao.getById(plan.id)
+        val lookedUpAt = System.currentTimeMillis()
         if (existing == null) {
-            dao.upsert(CleanupPlanCodec.toEntity(plan, clock()))
+            val entity = CleanupPlanCodec.toEntity(plan, clock())
+            val encodedAt = System.currentTimeMillis()
+            dao.upsert(entity)
+            logSlowSave(plan, startedAt, lookedUpAt, encodedAt, System.currentTimeMillis())
         } else {
-            val rows = dao.updateDraftPayload(plan.id, CleanupPlanCodec.encodePayload(plan), clock())
+            val payload = CleanupPlanCodec.encodePayload(plan)
+            val encodedAt = System.currentTimeMillis()
+            val rows = dao.updateDraftPayload(plan.id, payload, clock())
             if (rows == 0) Logger.w(TAG, "plan not a draft, selection not saved id=${plan.id}")
+            logSlowSave(plan, startedAt, lookedUpAt, encodedAt, System.currentTimeMillis())
         }
+    }
+
+    /**
+     * 落库总耗时超过 [SLOW_SAVE_MS] 才打一行分段耗时：查行 / 编码 payload / 写行；rows = payload 里的成员行数。
+     * Room 挂起 DAO 调用排队等执行器的时间算在对应那一段里——「写」段很长多半是执行器被大查询占住，而不是这条写入本身。
+     */
+    private fun logSlowSave(
+        plan: CleanupPlan,
+        startedAt: Long,
+        lookedUpAt: Long,
+        encodedAt: Long,
+        finishedAt: Long,
+    ) {
+        val total = finishedAt - startedAt
+        if (total <= SLOW_SAVE_MS) return
+        val rows = plan.groups.sumOf { group -> group.members.size }
+        Logger.i(
+            TAG,
+            "plan save slow total=${total}ms lookup=${lookedUpAt - startedAt}ms " +
+                "encode=${encodedAt - lookedUpAt}ms write=${finishedAt - encodedAt}ms rows=$rows",
+        )
     }
 
     override suspend fun updateStatus(planId: String, status: CleanupPlanStatus, completedAt: Long?) {
@@ -90,5 +120,8 @@ class RoomCleanupPlanRepository(
 
     companion object {
         private const val TAG = "CleanupPlan"
+
+        /** 落库超过这个总时长才打 `plan save slow` 分段耗时行（info）。 */
+        private const val SLOW_SAVE_MS = 200L
     }
 }
