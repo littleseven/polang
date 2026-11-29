@@ -29,6 +29,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mamba.picme.R
+import com.mamba.picme.agent.core.intent.ChatLocalOnlyRequests
 import com.mamba.picme.agent.core.model.command.AgentCommand
 import com.mamba.picme.agent.core.model.context.AgentAction
 import com.mamba.picme.agent.core.model.context.AgentContext
@@ -1904,9 +1905,10 @@ class ChatViewModel(
 
                 // 云端 Agent 实验分支（设置页开关，ADR-018）：复用上方用户消息落库与占位消息，
                 // 跳过本地编排（pacing/记忆/ReAct/能力分发）；带图消息降级为纯文本（开关副文案已声明）。
-                if (cloudAgentApi != null && deviceToolExecutor != null &&
+                // 例外：AI 清理是端侧能力（云端会话没有清理设备工具），清理类请求一律留在本地循环，见 ChatLocalOnlyRequests。
+                val cloudTurnReady = cloudAgentApi != null && deviceToolExecutor != null &&
                     userSettingsRepository.cloudAgentEnabledFlow.first()
-                ) {
+                if (cloudTurnReady && !ChatLocalOnlyRequests.isLocalOnly(text)) {
                     runCloudTurn(sessionId, text)
                     return@launchChatRound
                 }
