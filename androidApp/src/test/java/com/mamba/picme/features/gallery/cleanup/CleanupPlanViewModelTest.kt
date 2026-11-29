@@ -1,0 +1,259 @@
+package com.mamba.picme.features.gallery.cleanup
+
+import com.mamba.picme.data.local.RoomUserTaskStore
+import com.mamba.picme.data.local.dao.UserTaskDao
+import com.mamba.picme.data.local.entity.UserTaskEntity
+import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
+import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
+import com.mamba.picme.domain.cleanup.CleanupPlanStatus
+import com.mamba.picme.domain.cleanup.CleanupProtectionSource
+import com.mamba.picme.domain.cleanup.DEFAULT_LIBRARY
+import com.mamba.picme.domain.cleanup.FakeCleanupTrashBackend
+import com.mamba.picme.domain.cleanup.InMemoryCleanupPlanRepository
+import com.mamba.picme.domain.cleanup.NOW
+import com.mamba.picme.domain.cleanup.draft
+import com.mamba.picme.domain.organize.OrganizeItem
+import com.mamba.picme.domain.repository.BackfillBatchResult
+import com.mamba.picme.domain.repository.OrganizeRepository
+import com.mamba.picme.domain.trash.TrashSessionController
+import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
+import com.mamba.picme.domain.usertask.TaskProgressSnapshot
+import com.mamba.picme.domain.usertask.UserTaskKind
+import com.mamba.picme.domain.usertask.UserTaskRegistry
+import com.mamba.picme.domain.usertask.UserTaskStatus
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 方案页 ViewModel：勾选落库、批准事件、plan / task 流按 planId 取数。协调器与执行器都用真实现
+ * （执行器跑在 backgroundScope），仓库与媒体库是内存替身。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class CleanupPlanViewModelTest {
+
+    private class FakeDao : UserTaskDao {
+        val rows = MutableStateFlow<List<UserTaskEntity>>(emptyList())
+        override suspend fun upsert(task: UserTaskEntity) {
+            rows.value = rows.value.filterNot { row -> row.id == task.id } + task
+        }
+        override fun observeAll(): Flow<List<UserTaskEntity>> = rows
+        override suspend fun getById(id: String): UserTaskEntity? = rows.value.firstOrNull { row -> row.id == id }
+        override suspend fun activeIdsOfKind(kind: String): List<String> =
+            rows.value.filter { row -> row.kind == kind && row.status in setOf("PENDING", "RUNNING", "PAUSED") }.map { row -> row.id }
+        override suspend fun trimHistory(keep: Int) = Unit
+    }
+
+    /** 整理仓库替身（ViewModel 不生成草稿，取数不该发生）。 */
+    private class UnusedOrganizeRepository : OrganizeRepository {
+        override fun observeItems(): Flow<List<OrganizeItem>> = flowOf(emptyList())
+
+        override suspend fun loadItems(): List<OrganizeItem> = error("ViewModel must not regenerate the plan")
+
+        override suspend fun backfillQualitySignals(batchLimit: Int, excludeUris: Set<String>) =
+            BackfillBatchResult(attempted = 0, written = 0)
+    }
+
+    /** 一次测试的全部替身与产物。 */
+    private class Harness(
+        val repository: InMemoryCleanupPlanRepository,
+        val backend: FakeCleanupTrashBackend,
+        val registry: UserTaskRegistry,
+        val vm: CleanupPlanViewModel,
+        val events: MutableList<CleanupPlanEvent>,
+    )
+
+    // 注册表 stateIn(Eagerly) 的收集协程需即时跑完才能让 .value 断言同步可见：用共享 testScheduler 的
+    // Unconfined scope；VM 挂独立 TestScope（WhileSubscribed 的订阅是永活收集，不挂 runTest 子作用域，
+    // 避免 teardown 等待——同 OrganizeCategoryViewModelTest 先例）。
+    private fun TestScope.harness(
+        repository: InMemoryCleanupPlanRepository = InMemoryCleanupPlanRepository(draft(id = PLAN_ID)),
+        backend: FakeCleanupTrashBackend = FakeCleanupTrashBackend(DEFAULT_LIBRARY.toMutableSet()),
+    ): Harness {
+        val controller = TrashSessionController(backend.consentView, backgroundScope, StandardTestDispatcher(testScheduler))
+        val executor = CleanupPlanExecutor(
+            plans = repository,
+            backend = backend,
+            consent = controller,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            scope = backgroundScope,
+            clock = { NOW },
+        )
+        val coordinator = CleanupPlanCoordinator(
+            plans = repository,
+            organizeRepository = UnusedOrganizeRepository(),
+            protectionSource = CleanupProtectionSource.NONE,
+            executor = executor,
+            silentTrash = { backend.canSilentTrash() },
+            supported = { true },
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            clock = { NOW },
+        )
+        val registry = UserTaskRegistry(
+            store = RoomUserTaskStore(FakeDao()),
+            scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+            clock = { NOW },
+        )
+        val vmScope = TestScope(testScheduler)
+        val vm = CleanupPlanViewModel(
+            planId = PLAN_ID,
+            coordinator = coordinator,
+            registry = registry,
+            coroutineScope = vmScope,
+        )
+        val events = mutableListOf<CleanupPlanEvent>()
+        val collector = UnconfinedTestDispatcher(testScheduler)
+        backgroundScope.launch(collector) { vm.events.collect { event -> events += event } }
+        // WhileSubscribed：要有订阅者上游才启动
+        backgroundScope.launch(collector) { vm.plan.collect() }
+        backgroundScope.launch(collector) { vm.task.collect() }
+        backgroundScope.launch(collector) { vm.silentTrashAvailable.collect() }
+        settle()
+        return Harness(repository, backend, registry, vm, events)
+    }
+
+    /** 排空调度器：backgroundScope / 独立 scope 里的协程要先推进 1ms 才会被跑（同 DedupViewModelTest.settle）。 */
+    private fun TestScope.settle() {
+        advanceTimeBy(1)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `plan 与 task 流按 planId 取数`() = runTest {
+        val h = harness(repository = InMemoryCleanupPlanRepository(draft(id = PLAN_ID), draft(id = "p2")))
+        assertEquals(PLAN_ID, h.vm.plan.value?.id)
+        assertNull(h.vm.task.value) // 还没有任务行
+
+        // 另一个方案的任务行不得串进来
+        h.registry.upsertStatus(CleanupExecuteTaskAdapter.taskIdFor("p2"), UserTaskKind.CLEANUP_EXECUTE, null, UserTaskStatus.RUNNING)
+        h.registry.upsertStatus(CleanupExecuteTaskAdapter.taskIdFor(PLAN_ID), UserTaskKind.CLEANUP_EXECUTE, null, UserTaskStatus.RUNNING)
+        h.registry.updateProgress(CleanupExecuteTaskAdapter.taskIdFor(PLAN_ID), TaskProgressSnapshot(0.5f, "1/2", null))
+        settle()
+
+        assertEquals(CleanupExecuteTaskAdapter.taskIdFor(PLAN_ID), h.vm.task.value?.id)
+        assertEquals(UserTaskStatus.RUNNING, h.vm.task.value?.status)
+        assertEquals("1/2", h.vm.task.value?.progressText)
+        assertEquals(0.5f, h.vm.task.value?.progress!!, 1e-5f)
+    }
+
+    @Test
+    fun `toggleMember 在草稿态落库、非草稿态忽略`() = runTest {
+        val h = harness()
+        assertEquals(setOf("a", "b"), h.vm.plan.value?.selectedUris)
+
+        h.vm.toggleMember("a")
+        settle()
+        assertEquals(setOf("b"), h.repository.plans.getValue(PLAN_ID).selectedUris)
+        assertEquals(setOf("b"), h.vm.plan.value?.selectedUris)
+
+        // 进入执行后（这里是进程重启后残留的 EXECUTING）：改勾选被忽略
+        h.repository.updateStatus(PLAN_ID, CleanupPlanStatus.EXECUTING)
+        settle()
+        assertEquals(CleanupPlanStatus.EXECUTING, h.vm.plan.value?.status)
+        h.vm.toggleMember("b")
+        settle()
+        assertEquals(setOf("b"), h.repository.plans.getValue(PLAN_ID).selectedUris)
+    }
+
+    @Test
+    fun `toggleGroup 在草稿态整组增删勾选`() = runTest {
+        val h = harness()
+        val group = h.vm.plan.value!!.groups.single()
+
+        h.vm.toggleGroup(group, selected = false)
+        settle()
+        assertTrue(h.repository.plans.getValue(PLAN_ID).selectedUris.isEmpty())
+        h.vm.toggleGroup(group, selected = true)
+        settle()
+        assertEquals(setOf("a", "b"), h.repository.plans.getValue(PLAN_ID).selectedUris)
+    }
+
+    @Test
+    fun `方案流为空时改勾选不崩也不落库`() = runTest {
+        val h = harness(repository = InMemoryCleanupPlanRepository())
+        assertNull(h.vm.plan.value)
+        h.vm.toggleMember("a")
+        settle()
+        assertTrue(h.repository.plans.isEmpty())
+    }
+
+    @Test
+    fun `approve 被拒时发事件，通过时不发`() = runTest {
+        val empty = harness(repository = InMemoryCleanupPlanRepository(draft(id = PLAN_ID, uris = emptyList())))
+        empty.vm.approve()
+        settle()
+        assertEquals(listOf(CleanupPlanEvent.NOTHING_SELECTED), empty.events)
+        assertEquals(CleanupPlanStatus.DRAFT, empty.repository.plans.getValue(PLAN_ID).status)
+        assertEquals(DEFAULT_LIBRARY, empty.backend.library)
+
+        val ok = harness()
+        ok.vm.approve()
+        settle()
+        assertTrue(ok.events.isEmpty())
+        assertEquals(CleanupPlanStatus.COMPLETED, ok.repository.plans.getValue(PLAN_ID).status)
+        assertEquals(setOf("c", "d", "e"), ok.backend.library) // 方案外的照片不碰
+    }
+
+    @Test
+    fun `approve 对不存在的方案发 NOT_FOUND，非草稿发 NOT_DRAFT`() = runTest {
+        val gone = harness(repository = InMemoryCleanupPlanRepository())
+        gone.vm.approve()
+        settle()
+        assertEquals(listOf(CleanupPlanEvent.NOT_FOUND), gone.events)
+
+        val done = harness(repository = InMemoryCleanupPlanRepository(draft(id = PLAN_ID, status = CleanupPlanStatus.COMPLETED)))
+        done.vm.approve()
+        settle()
+        assertEquals(listOf(CleanupPlanEvent.NOT_DRAFT), done.events)
+    }
+
+    @Test
+    fun `discard 作废草稿，cancel 停止执行，retry 续跑`() = runTest {
+        val discarded = harness()
+        discarded.vm.discard()
+        settle()
+        assertEquals(CleanupPlanStatus.CANCELLED, discarded.repository.plans.getValue(PLAN_ID).status)
+
+        // 批准后卡在系统确认（静默关）→ cancel 撤回请求并停止；之后静默可用 → retry 续跑完成
+        val h = harness()
+        h.backend.silentAvailable = false
+        h.vm.approve()
+        settle()
+        assertEquals(CleanupPlanStatus.EXECUTING, h.repository.plans.getValue(PLAN_ID).status)
+        h.vm.cancel()
+        settle()
+        assertEquals(CleanupPlanStatus.CANCELLED, h.repository.plans.getValue(PLAN_ID).status)
+        assertEquals(DEFAULT_LIBRARY, h.backend.library)
+
+        h.backend.silentAvailable = true
+        h.vm.retry()
+        settle()
+        assertEquals(CleanupPlanStatus.COMPLETED, h.repository.plans.getValue(PLAN_ID).status)
+        assertEquals(setOf("c", "d", "e"), h.backend.library)
+    }
+
+    @Test
+    fun `silentTrashAvailable 订阅时读一次协调器`() = runTest {
+        assertTrue(harness().vm.silentTrashAvailable.value)
+        val quiet = FakeCleanupTrashBackend(DEFAULT_LIBRARY.toMutableSet()).apply { silentAvailable = false }
+        assertFalse(harness(backend = quiet).vm.silentTrashAvailable.value)
+    }
+
+    companion object {
+        private const val PLAN_ID = "p1"
+    }
+}

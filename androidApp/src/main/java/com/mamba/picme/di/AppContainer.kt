@@ -131,6 +131,7 @@ import com.mamba.picme.features.idphoto.IDPhotoViewModelFactory
 import com.mamba.picme.features.gallery.MediaViewModel
 import com.mamba.picme.features.gallery.dedup.DedupMediaSource
 import com.mamba.picme.features.gallery.dedup.DedupViewModel
+import com.mamba.picme.features.gallery.cleanup.CleanupPlanViewModel
 import com.mamba.picme.features.gallery.dedup.MediaStoreDedupMediaSource
 import com.mamba.picme.features.gallery.organize.OrganizeCategoryViewModel
 import com.mamba.picme.features.gallery.organize.OrganizeSourceViewModel
@@ -140,14 +141,25 @@ import com.mamba.picme.data.preferences.DataStoreMemoryHiddenStore
 import com.mamba.picme.data.preferences.DataStoreSwipeKeepHistoryStore
 import com.mamba.picme.domain.memories.MemoryHiddenStore
 import com.mamba.picme.domain.swipe.SwipeKeepHistoryStore
+import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
+import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
+import com.mamba.picme.domain.cleanup.CleanupPlanRepository
 import com.mamba.picme.domain.cleanup.CleanupProtectionSource
+import com.mamba.picme.domain.cleanup.CleanupReportPublisher
+import com.mamba.picme.domain.cleanup.NoopCleanupReportPublisher
+import com.mamba.picme.domain.cleanup.publishIfCompleted
 import com.mamba.picme.data.local.cleanup.DataCleanupProtectionSource
+import com.mamba.picme.data.local.cleanup.RoomCleanupPlanRepository
 import com.mamba.picme.data.local.cleanup.PersonDaoNamedOrSelfUris
 import com.mamba.picme.domain.trash.DedupTrashBackend
 import com.mamba.picme.domain.trash.TrashBackend
 import com.mamba.picme.domain.trash.TrashGuidanceGate
+import com.mamba.picme.domain.trash.TrashPlatform
+import com.mamba.picme.domain.trash.TrashSessionController
 import com.mamba.picme.features.common.trash.SilentTrashGuidanceController
 import com.mamba.picme.domain.usertask.DedupScanControl
+import com.mamba.picme.domain.usertask.CleanupExecuteControl
+import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
 import com.mamba.picme.domain.usertask.DedupScanTaskAdapter
 import com.mamba.picme.domain.usertask.ModelDownloadControl
 import com.mamba.picme.domain.usertask.ModelDownloadTaskAdapter
@@ -367,6 +379,26 @@ class TaskCenterViewModelFactory(
     }
 }
 
+/** AI 清理方案详情页 VM 工厂（Agent 清理 M2）：按方案 id 参数化；协调器与任务注册表由容器注入。 */
+class CleanupPlanViewModelFactory(
+    private val planId: String,
+    private val coordinator: CleanupPlanCoordinator,
+    private val userTaskRegistry: UserTaskRegistry,
+) : ViewModelProvider.Factory {
+
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(CleanupPlanViewModel::class.java)) {
+            @Suppress("UNCHECKED_CAST")
+            return CleanupPlanViewModel(
+                planId = planId,
+                coordinator = coordinator,
+                registry = userTaskRegistry,
+            ) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class")
+    }
+}
+
 @Suppress("TooManyFunctions") // 组合根门面：VM/工厂方法 + 单点接线成员为同一职责族（组合根装配），不按数量拆分
 interface AppContainer {
     val repository: AndroidMediaRepository
@@ -460,6 +492,17 @@ interface AppContainer {
     /** 清理方案面保护信号源（Agent 清理 M2）：KEEP 抑制历史 + 已命名 / 「我」人物聚类；hub 清理建议与方案生成共用。 */
     val cleanupProtectionSource: CleanupProtectionSource
 
+    /** AI 清理方案（Agent 清理 M2）：方案落库仓库（`cleanup_plan` 表）。 */
+    val cleanupPlanRepository: CleanupPlanRepository
+    /** 静默回收用的后端（带用户开关）；执行器直接调它分批。 */
+    val cleanupSilentBackend: TrashBackend
+    /** 系统确认用的控制器：后端关闭静默，只走「系统弹窗」一条路；界面宿主在 MainActivity 根挂授权拉起。 */
+    val cleanupConsentController: TrashSessionController
+    val cleanupPlanExecutor: CleanupPlanExecutor
+    val cleanupPlanCoordinator: CleanupPlanCoordinator
+    /** 方案执行完成后的回联口（Task 10 前为空实现，之后换成聊天战报卡实现）。 */
+    val cleanupReportPublisher: CleanupReportPublisher
+
     /** 后台预分析调度器（Agent 清理 M1）：hub「立即分析」手动入口接缝；与 Receiver/闲时闹钟链共享同实例。 */
     val preAnalysisScheduler: PreAnalysisScheduler
 
@@ -488,6 +531,9 @@ interface AppContainer {
 
     /** 任务中心页 ViewModel 工厂（无参数：跨会话任务卡聚合，DAO 由容器注入） */
     fun createTaskCenterViewModelFactory(): ViewModelProvider.Factory
+
+    /** AI 清理方案详情页 ViewModel 工厂（Agent 清理 M2；按方案 id 参数化） */
+    fun createCleanupPlanViewModelFactory(planId: String): ViewModelProvider.Factory
 
     /** 云端 Agent 最小聊天页 ViewModel 工厂（调试入口实验页；每次进入新建 VM，消息仅内存态） */
     fun createCloudAgentChatViewModelFactory(): ViewModelProvider.Factory
@@ -961,6 +1007,16 @@ class AppContainerImpl(
                 scope = userTaskScope,
             )
         )
+        // AI 清理执行（Agent 清理 M2）：一个方案一个任务（cleanup:<planId>），进度取自执行器；
+        // 动词（取消 / 续跑）转给协调器。启动即订阅执行器进度流：进程重启后残留的 RUNNING 行由其对账为 FAILED
+        userTaskRegistry.registerAdapter(
+            CleanupExecuteTaskAdapter(
+                registry = userTaskRegistry,
+                control = CleanupExecuteControl { action, planId -> cleanupPlanCoordinator.control(action, planId) },
+                scope = userTaskScope,
+                progressFlow = cleanupPlanExecutor.progress,
+            )
+        )
     }
 
     // ── 本地回合 OpenUI 回滚闸（spec《本地回合 OpenUI 统一》U2-8） ──
@@ -1212,6 +1268,52 @@ class AppContainerImpl(
         )
     }
 
+    // ---------- AI 清理方案（Agent 清理 M2） ----------
+
+    override val cleanupPlanRepository: CleanupPlanRepository by lazy {
+        RoomCleanupPlanRepository(database.cleanupPlanDao(), ioDispatcher = Dispatchers.IO)
+    }
+
+    override val cleanupSilentBackend: TrashBackend by lazy {
+        DedupTrashBackend(dedupTrashManager, silentTrashEnabled = { userPreferencesRepository.mediaManageSilentTrashFlow.first() })
+    }
+
+    /** 系统确认兜底：后端关闭静默、无引导门（引导只在用户主动删除现场弹），只剩「系统弹窗」一条路。 */
+    override val cleanupConsentController: TrashSessionController by lazy {
+        TrashSessionController(
+            backend = DedupTrashBackend(dedupTrashManager, silentTrashEnabled = { false }),
+            scope = userTaskScope,
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
+    override val cleanupReportPublisher: CleanupReportPublisher by lazy { NoopCleanupReportPublisher }
+
+    override val cleanupPlanExecutor: CleanupPlanExecutor by lazy {
+        CleanupPlanExecutor(
+            plans = cleanupPlanRepository,
+            backend = cleanupSilentBackend,
+            consent = cleanupConsentController,
+            ioDispatcher = Dispatchers.IO,
+            scope = userTaskScope,
+            // 被回收的项从本地媒体缓存剔除（Room 行 + Coil 缓存 + 重发射），否则会留在清理建议里
+            onTrashed = { uris -> repository.removeTrashedFromLocalCache(uris) },
+            onCompleted = { plan -> cleanupReportPublisher.publishIfCompleted(plan) },
+        )
+    }
+
+    override val cleanupPlanCoordinator: CleanupPlanCoordinator by lazy {
+        CleanupPlanCoordinator(
+            plans = cleanupPlanRepository,
+            organizeRepository = organizeRepository,
+            protectionSource = cleanupProtectionSource,
+            executor = cleanupPlanExecutor,
+            silentTrash = { cleanupSilentBackend.canSilentTrash() },
+            supported = { TrashPlatform.current.supportsTrashRequest },
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
     /**
      * 后台预分析调度器（Agent 清理 M1）：单实例语义——backfiller/scope 复用 PoLangApplication
      * 处的既有 lazy（启动回填 × 预分析调度共享单例，Task 6 注释口径不变）；App 属性委托本
@@ -1385,6 +1487,14 @@ class AppContainerImpl(
         return TaskCenterViewModelFactory(
             chatMessageDao = database.chatMessageDao(),
             chatSessionDao = database.chatSessionDao(),
+            userTaskRegistry = userTaskRegistry,
+        )
+    }
+
+    override fun createCleanupPlanViewModelFactory(planId: String): ViewModelProvider.Factory {
+        return CleanupPlanViewModelFactory(
+            planId = planId,
+            coordinator = cleanupPlanCoordinator,
             userTaskRegistry = userTaskRegistry,
         )
     }

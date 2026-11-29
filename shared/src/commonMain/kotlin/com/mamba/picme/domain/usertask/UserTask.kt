@@ -15,13 +15,14 @@ data class UserTask(
     /** 不变量：仅 FAILED、或 COMPLETED + PARTIAL_FAILURES 时非空（spec §4.1「N 张失败附在 COMPLETED」） */
     val errorCode: UserTaskErrorCode?,
     val errorDetail: String?,
-    /** 体系可收窄、不得超出 UserTaskMapping.actionsFor(status) 推导集 */
+    /** 体系可收窄、不得超出 UserTaskMapping.actionsFor(status) 推导集（收窄规则见 `actionsFor(kind, status)`） */
     val supportedActions: Set<UserTaskAction>,
     val destination: UserTaskDestination,
     val updatedAt: Long,
 )
 
-enum class UserTaskKind { TAG_SCAN, MODEL_DOWNLOAD, DEDUP_SCAN }
+/** `CLEANUP_EXECUTE`：AI 清理方案执行（Agent 清理 M2），一个方案一个任务（`cleanup:<planId>`）。 */
+enum class UserTaskKind { TAG_SCAN, MODEL_DOWNLOAD, DEDUP_SCAN, CLEANUP_EXECUTE }
 enum class UserTaskStatus { PENDING, RUNNING, PAUSED, COMPLETED, FAILED, CANCELLED }
 enum class UserTaskAction { PAUSE, RESUME, CANCEL, RETRY }
 enum class UserTaskErrorCode {
@@ -30,7 +31,8 @@ enum class UserTaskErrorCode {
     /** 模型已下架或下载源不可用 */
     MODEL_UNAVAILABLE,
 }
-enum class UserTaskDestination { TAG_SCAN_CONTROL, MODEL_CENTER, ORGANIZE_HUB }
+/** `CLEANUP_PLAN`：AI 清理方案详情页（路由 `cleanup_plan/{planId}`；iOS 随 /ios-follow）。 */
+enum class UserTaskDestination { TAG_SCAN_CONTROL, MODEL_CENTER, ORGANIZE_HUB, CLEANUP_PLAN }
 
 /** 高频进度快照（仅内存，不落库——spec §5 混合注册表）。 */
 data class TaskProgressSnapshot(

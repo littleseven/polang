@@ -15,6 +15,19 @@ object UserTaskMapping {
         UserTaskStatus.COMPLETED, UserTaskStatus.CANCELLED -> emptySet()
     }
 
+    /**
+     * 体系可收窄动词集（不超出 [actionsFor]）：一次性清理任务只承诺取消（进行中）与重试（失败后续跑），
+     * 没有可恢复的暂停中间态（spec《2026-11-22-agent-cleanup-design》§9）。
+     */
+    fun actionsFor(kind: UserTaskKind, status: UserTaskStatus): Set<UserTaskAction> {
+        val base = actionsFor(status)
+        return if (kind == UserTaskKind.CLEANUP_EXECUTE) {
+            base - UserTaskAction.PAUSE - UserTaskAction.RESUME
+        } else {
+            base
+        }
+    }
+
     fun isActive(status: UserTaskStatus): Boolean =
         status == UserTaskStatus.PENDING || status == UserTaskStatus.RUNNING || status == UserTaskStatus.PAUSED
 
@@ -22,5 +35,6 @@ object UserTaskMapping {
         UserTaskKind.TAG_SCAN -> UserTaskDestination.TAG_SCAN_CONTROL
         UserTaskKind.MODEL_DOWNLOAD -> UserTaskDestination.MODEL_CENTER
         UserTaskKind.DEDUP_SCAN -> UserTaskDestination.ORGANIZE_HUB
+        UserTaskKind.CLEANUP_EXECUTE -> UserTaskDestination.CLEANUP_PLAN
     }
 }

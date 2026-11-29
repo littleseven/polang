@@ -44,6 +44,20 @@ class OrganizeHubProjectionsTest {
     }
 
     @Test
+    fun `recent tasks include cleanup execution, active first`() {
+        val tasks = listOf(
+            task("cleanup-done", UserTaskKind.CLEANUP_EXECUTE, UserTaskStatus.COMPLETED, updatedAt = 9L),
+            task("dedup-done", UserTaskKind.DEDUP_SCAN, UserTaskStatus.COMPLETED, updatedAt = 5L),
+            task("cleanup-running", UserTaskKind.CLEANUP_EXECUTE, UserTaskStatus.RUNNING, updatedAt = 1L),
+        )
+        // 进行中优先（哪怕最旧），其余按更新时间降序：清理任务与扫描任务同一套排序
+        assertEquals(
+            listOf("cleanup-running", "cleanup-done", "dedup-done"),
+            OrganizeHubProjections.recentOrganizeTasks(tasks).map { task -> task.id },
+        )
+    }
+
+    @Test
     fun `shares are proportional and empty on zero total`() {
         assertEquals(
             listOf(0.5f, 0.25f, 0.25f),

@@ -45,7 +45,6 @@ import com.mamba.picme.domain.chat.EngineerTaskState
 import com.mamba.picme.domain.chat.EngineerTaskStatus
 import com.mamba.picme.domain.usertask.UserTask
 import com.mamba.picme.domain.usertask.UserTaskAction
-import com.mamba.picme.domain.usertask.UserTaskDestination
 import com.mamba.picme.domain.usertask.UserTaskMapping
 import com.mamba.picme.features.chat.ChatViewModel
 import com.mamba.picme.features.chat.components.EngineerTaskErrorBlock
@@ -67,7 +66,8 @@ import com.mamba.picme.features.common.topbar.AppTopBar
  * 用户任务 Tab：`UserTask` 卡片列表（UserTaskCard），动作经 `performUserTaskAction`。
  *
  * @param onOpenTaskInChat 回 chat 锚定对应任务卡（US-15）：(sessionId, taskId) → 由 Activity 层驱动切页+滚动
- * @param onOpenUserTaskDestination 用户任务卡片点击 → destination 导航（Task 9 接线；默认空实现保底）
+ * @param onOpenUserTaskDestination 用户任务卡片点击 → destination 导航（Task 9 接线；默认空实现保底）。
+ * 传整个 [UserTask]：`CLEANUP_PLAN` 目的地要从任务 id 反推方案 id（`cleanup:<planId>`）。
  */
 @Composable
 fun TaskCenterScreen(
@@ -75,7 +75,7 @@ fun TaskCenterScreen(
     chatViewModel: ChatViewModel,
     onNavigateBack: () -> Unit,
     onOpenTaskInChat: (sessionId: String, taskId: String) -> Unit,
-    onOpenUserTaskDestination: (UserTaskDestination) -> Unit = {},
+    onOpenUserTaskDestination: (UserTask) -> Unit = {},
 ) {
     val taskList by taskCenterViewModel.taskList.collectAsStateWithLifecycle()
     val isProcessing by chatViewModel.isProcessing.collectAsStateWithLifecycle()
@@ -231,7 +231,7 @@ private fun EngineerTaskTab(
 private fun UserTaskTab(
     userTasks: List<UserTask>,
     onAction: (String, UserTaskAction) -> Unit,
-    onOpenDestination: (UserTaskDestination) -> Unit,
+    onOpenDestination: (UserTask) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val (active, history) = userTasks.partition { task -> UserTaskMapping.isActive(task.status) }
@@ -262,7 +262,7 @@ private fun UserTaskTab(
                 UserTaskCard(
                     task = task,
                     onAction = { action -> onAction(task.id, action) },
-                    onOpenDestination = { onOpenDestination(task.destination) },
+                    onOpenDestination = { onOpenDestination(task) },
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
@@ -275,7 +275,7 @@ private fun UserTaskTab(
                 UserTaskCard(
                     task = task,
                     onAction = { action -> onAction(task.id, action) },
-                    onOpenDestination = { onOpenDestination(task.destination) },
+                    onOpenDestination = { onOpenDestination(task) },
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }

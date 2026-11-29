@@ -1,0 +1,95 @@
+package com.mamba.picme.features.gallery.cleanup
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mamba.picme.domain.cleanup.CleanupApproveResult
+import com.mamba.picme.domain.cleanup.CleanupPlan
+import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
+import com.mamba.picme.domain.cleanup.CleanupPlanGroup
+import com.mamba.picme.domain.cleanup.CleanupPlanOps
+import com.mamba.picme.domain.cleanup.CleanupRejectReason
+import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
+import com.mamba.picme.domain.usertask.UserTask
+import com.mamba.picme.domain.usertask.UserTaskRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** 方案页一次性提示（批准被拒的原因），界面映射为 snackbar 文案。 */
+enum class CleanupPlanEvent { BUSY, NOTHING_SELECTED, UNSUPPORTED, NOT_FOUND, NOT_DRAFT }
+
+/** 方案详情审批页的 ViewModel：只做协调器转发与流投影，状态机在 [CleanupPlanCoordinator]。 */
+class CleanupPlanViewModel(
+    private val planId: String,
+    private val coordinator: CleanupPlanCoordinator,
+    registry: UserTaskRegistry,
+    coroutineScope: CoroutineScope? = null,
+) : ViewModel() {
+
+    private val scope: CoroutineScope = coroutineScope ?: viewModelScope
+    private val _events = Channel<CleanupPlanEvent>(Channel.BUFFERED)
+    val events: Flow<CleanupPlanEvent> = _events.receiveAsFlow()
+
+    val plan: StateFlow<CleanupPlan?> = coordinator.observePlan(planId)
+        .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), null)
+
+    /** 本方案对应的用户任务（任务中心同一条），用于读实时进度。 */
+    val task: StateFlow<UserTask?> = registry.tasks
+        .map { tasks -> tasks.firstOrNull { task -> task.id == CleanupExecuteTaskAdapter.taskIdFor(planId) } }
+        .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), null)
+
+    val silentTrashAvailable: StateFlow<Boolean> = flow { emit(coordinator.silentTrashAvailable()) }
+        .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), true)
+
+    fun toggleMember(uri: String) = saveSelection { plan -> CleanupPlanOps.toggleMember(plan, uri) }
+
+    fun toggleGroup(group: CleanupPlanGroup, selected: Boolean) =
+        saveSelection { plan -> CleanupPlanOps.setGroupSelected(plan, group, selected) }
+
+    fun approve() {
+        scope.launch {
+            val result = coordinator.approve(planId)
+            if (result is CleanupApproveResult.Rejected) _events.send(result.reason.toEvent())
+        }
+    }
+
+    fun discard() {
+        scope.launch { coordinator.discard(planId) }
+    }
+
+    fun cancel() {
+        coordinator.cancel(planId)
+    }
+
+    fun retry() {
+        scope.launch { coordinator.retry(planId) }
+    }
+
+    private fun saveSelection(transform: (CleanupPlan) -> CleanupPlan) {
+        scope.launch {
+            val current = plan.value ?: return@launch
+            coordinator.saveSelection(transform(current))
+        }
+    }
+
+    private fun CleanupRejectReason.toEvent(): CleanupPlanEvent = when (this) {
+        CleanupRejectReason.NOT_FOUND -> CleanupPlanEvent.NOT_FOUND
+        CleanupRejectReason.NOT_DRAFT -> CleanupPlanEvent.NOT_DRAFT
+        CleanupRejectReason.NOTHING_SELECTED -> CleanupPlanEvent.NOTHING_SELECTED
+        CleanupRejectReason.UNSUPPORTED -> CleanupPlanEvent.UNSUPPORTED
+        CleanupRejectReason.BUSY -> CleanupPlanEvent.BUSY
+    }
+
+    private companion object {
+        /** WhileSubscribed 停留时长：页面重建（旋转）不掉订阅、不重读。 */
+        const val SUBSCRIBE_TIMEOUT_MS = 5_000L
+    }
+}

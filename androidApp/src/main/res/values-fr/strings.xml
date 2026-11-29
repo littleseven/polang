@@ -1846,6 +1846,7 @@
     <string name="user_task_title_tag_scan">Analyse des tags</string>
     <string name="user_task_title_model_download">Téléchargement du modèle</string>
     <string name="user_task_title_dedup_scan">Recherche de doublons</string>
+    <string name="user_task_title_cleanup_execute">Tri par IA</string>
     <string name="cd_user_task_card">Carte de tâche : %1$s</string>
     <string name="user_task_status_pending">En attente</string>
     <string name="user_task_status_running">En cours</string>

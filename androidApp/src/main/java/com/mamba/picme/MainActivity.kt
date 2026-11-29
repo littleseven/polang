@@ -50,6 +50,7 @@ import com.mamba.picme.domain.model.AppLanguage
 import com.mamba.picme.domain.model.ThemeMode
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeCategory
+import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
 import com.mamba.picme.domain.usertask.UserTaskDestination
 import com.mamba.picme.features.common.avatar.AvatarCaptureController
 import com.mamba.picme.features.common.avatar.AvatarCaptureOrigin
@@ -918,8 +919,8 @@ class MainActivity : ComponentActivity() {
                                         )
                                         switchMainPage(MAIN_PAGE_CHAT)
                                     },
-                                    onOpenUserTaskDestination = { destination ->
-                                        when (destination) {
+                                    onOpenUserTaskDestination = { task ->
+                                        when (task.destination) {
                                             UserTaskDestination.TAG_SCAN_CONTROL -> {
                                                 organizeTabRequest = OrganizeTab.SCAN
                                                 switchMainPage(MAIN_PAGE_DEDUP)
@@ -931,6 +932,15 @@ class MainActivity : ComponentActivity() {
                                             UserTaskDestination.ORGANIZE_HUB -> {
                                                 organizeTabRequest = OrganizeTab.ORGANIZE
                                                 switchMainPage(MAIN_PAGE_DEDUP)
+                                            }
+                                            // AI 清理执行任务 → 方案详情页；方案 id 从任务 id（cleanup:<planId>）反推
+                                            UserTaskDestination.CLEANUP_PLAN -> {
+                                                CleanupExecuteTaskAdapter.planIdOf(task.id)?.let { planId ->
+                                                    navController.navigate(
+                                                        Screen.CleanupPlan.createRoute(planId),
+                                                        navOptions { launchSingleTop = true }
+                                                    )
+                                                }
                                             }
                                         }
                                     }

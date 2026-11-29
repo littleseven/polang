@@ -235,4 +235,29 @@ class UserTaskRegistryTest {
         assertEquals(listOf("tagscan:main"), registry.tasks.value.map { task -> task.id })
         assertEquals(1, registry.activeCount.value)
     }
+
+    @Test
+    fun `CLEANUP_EXECUTE 行的 supportedActions 不含 PAUSE`() = runTest {
+        val store = FakeStore()
+        val registry = registry(store, testScheduler)
+        registry.upsertStatus("cleanup:p1", UserTaskKind.CLEANUP_EXECUTE, null, UserTaskStatus.RUNNING)
+        registry.upsertStatus("dedupscan:main", UserTaskKind.DEDUP_SCAN, null, UserTaskStatus.RUNNING)
+
+        val cleanup = registry.tasks.value.first { task -> task.id == "cleanup:p1" }
+        assertEquals(setOf(UserTaskAction.CANCEL), cleanup.supportedActions)
+        assertEquals(UserTaskDestination.CLEANUP_PLAN, cleanup.destination)
+        // 其它 kind 不受影响
+        val dedup = registry.tasks.value.first { task -> task.id == "dedupscan:main" }
+        assertEquals(setOf(UserTaskAction.PAUSE, UserTaskAction.CANCEL), dedup.supportedActions)
+    }
+
+    @Test
+    fun `CLEANUP_EXECUTE 行按 kind 收窄动词集：PAUSED 只剩 CANCEL，FAILED 只剩 RETRY`() = runTest {
+        val store = FakeStore()
+        val registry = registry(store, testScheduler)
+        registry.upsertStatus("cleanup:p1", UserTaskKind.CLEANUP_EXECUTE, null, UserTaskStatus.PAUSED)
+        assertEquals(setOf(UserTaskAction.CANCEL), registry.tasks.value.single().supportedActions)
+        registry.upsertStatus("cleanup:p1", UserTaskKind.CLEANUP_EXECUTE, null, UserTaskStatus.FAILED)
+        assertEquals(setOf(UserTaskAction.RETRY), registry.tasks.value.single().supportedActions)
+    }
 }

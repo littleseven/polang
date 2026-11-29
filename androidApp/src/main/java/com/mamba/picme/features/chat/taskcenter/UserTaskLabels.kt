@@ -18,6 +18,7 @@ internal fun userTaskTitleRes(kind: UserTaskKind): Int = when (kind) {
     // 不会走到：下载必有 displayName（modelId）；兜底语义独立成串，不复用扫描标题
     UserTaskKind.MODEL_DOWNLOAD -> R.string.user_task_title_model_download
     UserTaskKind.DEDUP_SCAN -> R.string.user_task_title_dedup_scan
+    UserTaskKind.CLEANUP_EXECUTE -> R.string.user_task_title_cleanup_execute
 }
 
 @StringRes
