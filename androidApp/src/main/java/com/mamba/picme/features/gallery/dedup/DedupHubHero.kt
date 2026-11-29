@@ -176,7 +176,7 @@ private fun SuggestionRow(suggestion: CleanupSuggestion, onClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = stringResource(suggestionTitleRes(suggestion.kind)),
+                text = stringResource(cleanupCategoryLabelRes(suggestion.kind)),
                 style = organizeItemTitleStyle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -204,8 +204,9 @@ private fun SuggestionRow(suggestion: CleanupSuggestion, onClick: () -> Unit) {
     }
 }
 
+/** 清理类目 → 文案（首页清理建议行与 AI 清理方案页分组头共用）。 */
 @StringRes
-private fun suggestionTitleRes(kind: CleanupSuggestionKind): Int = when (kind) {
+internal fun cleanupCategoryLabelRes(kind: CleanupSuggestionKind): Int = when (kind) {
     CleanupSuggestionKind.EXACT_DUP -> R.string.org_suggest_exact_dup
     CleanupSuggestionKind.VISUAL_DUP -> R.string.org_suggest_visual_dup
     CleanupSuggestionKind.STALE_SCREENSHOT -> R.string.org_suggest_stale

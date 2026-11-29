@@ -56,6 +56,8 @@ import com.mamba.picme.features.common.avatar.AvatarCaptureController
 import com.mamba.picme.features.common.avatar.AvatarCaptureOrigin
 import com.mamba.picme.features.common.avatar.AvatarCaptureTarget
 import com.mamba.picme.features.common.trash.SilentTrashGuidanceDialog
+import com.mamba.picme.features.gallery.components.TrashConsentLauncher
+import com.mamba.picme.features.gallery.cleanup.CleanupPlanRoute
 import com.mamba.picme.service.organize.PreAnalysisScheduler
 import com.mamba.picme.features.chat.ChatViewModel
 import com.mamba.picme.features.chat.ChatTaskAnchor
@@ -220,6 +222,9 @@ class MainActivity : ComponentActivity() {
                 PoLangTheme(themeMode = themeMode, dynamicColor = false) {
                     // 「删除不再询问」删除现场一次性引导（全宿主共享单例，根级弹窗覆盖所有页面）
                     SilentTrashGuidanceDialog(app.container.silentTrashGuidance)
+                    // AI 清理的系统回收站确认（Agent 清理 M2）：只负责拉起弹窗，结局由后台执行器消费并结算；
+                    // 不能用 TrashAuthEffects——它会抢着消费 errorEvent，可能让执行器永远等不到确认的结局
+                    TrashConsentLauncher(controller = app.container.cleanupConsentController)
                     val navController = rememberNavController()
                     // 主页面 Pager 状态：提升到此层，保证导航到二级页再返回后页位与滚动状态保留
                     val pagerState = rememberPagerState(
@@ -553,6 +558,22 @@ class MainActivity : ComponentActivity() {
                                         organizeTabRequest = OrganizeTab.SCAN
                                     },
                                 )
+                            }
+                            // AI 清理方案详情审批页（Agent 清理 M2）：唯一的批准闸门；planId 为空直接不渲染（不崩溃）
+                            composable(Screen.CleanupPlan.route) { entry ->
+                                val planId = entry.arguments?.getString("planId").orEmpty()
+                                if (planId.isNotEmpty()) {
+                                    CleanupPlanRoute(
+                                        planId = planId,
+                                        viewModel = viewModel(
+                                            factory = app.container.createCleanupPlanViewModelFactory(planId)
+                                        ),
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onOpenSettings = {
+                                            navController.navigate(Screen.Settings.route, navOptions { launchSingleTop = true })
+                                        },
+                                    )
+                                }
                             }
                             composable(
                                 route = Screen.SwipeReview.route,

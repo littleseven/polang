@@ -34,6 +34,9 @@ class CleanupPlanCoordinator(
 
     fun observePlan(planId: String): Flow<CleanupPlan?> = plans.observePlan(planId)
 
+    /** 方案页改勾选用：在互斥区里读仓库最新行（StateFlow 快照可能落后于上一次写入）。 */
+    suspend fun latestPlan(planId: String): CleanupPlan? = plans.getPlan(planId)
+
     /**
      * 按当前媒体库快照生成待审方案；同一时刻只保留一份草稿（其余作废）。
      * [userKeptUris] = 去重结果页里用户手动改过的保留项，并进保护信号后永不默认勾选。

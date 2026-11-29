@@ -3,8 +3,10 @@ package com.mamba.picme.features.gallery.cleanup
 import com.mamba.picme.data.local.RoomUserTaskStore
 import com.mamba.picme.data.local.dao.UserTaskDao
 import com.mamba.picme.data.local.entity.UserTaskEntity
+import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
 import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
+import com.mamba.picme.domain.cleanup.CleanupPlanRepository
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
 import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.cleanup.DEFAULT_LIBRARY
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -83,6 +86,8 @@ class CleanupPlanViewModelTest {
     private fun TestScope.harness(
         repository: InMemoryCleanupPlanRepository = InMemoryCleanupPlanRepository(draft(id = PLAN_ID)),
         backend: FakeCleanupTrashBackend = FakeCleanupTrashBackend(DEFAULT_LIBRARY.toMutableSet()),
+        /** 协调器看到的仓库（默认就是 [repository]）：给 observePlan 不重发的替身用。 */
+        coordinatorPlans: CleanupPlanRepository = repository,
     ): Harness {
         val controller = TrashSessionController(backend.consentView, backgroundScope, StandardTestDispatcher(testScheduler))
         val executor = CleanupPlanExecutor(
@@ -94,7 +99,7 @@ class CleanupPlanViewModelTest {
             clock = { NOW },
         )
         val coordinator = CleanupPlanCoordinator(
-            plans = repository,
+            plans = coordinatorPlans,
             organizeRepository = UnusedOrganizeRepository(),
             protectionSource = CleanupProtectionSource.NONE,
             executor = executor,
@@ -251,6 +256,39 @@ class CleanupPlanViewModelTest {
         assertTrue(harness().vm.silentTrashAvailable.value)
         val quiet = FakeCleanupTrashBackend(DEFAULT_LIBRARY.toMutableSet()).apply { silentAvailable = false }
         assertFalse(harness(backend = quiet).vm.silentTrashAvailable.value)
+    }
+
+    /**
+     * 连续两次快速切换不丢更新：仓库 observePlan 在 save 后不重发（Room 重发有几毫秒延迟），
+     * 第二次切换若读的是 StateFlow 里的旧快照，第一次的改动会被整份覆盖掉。
+     */
+    @Test
+    fun `连续两次快速切换不丢更新`() = runTest {
+        val store = InMemoryCleanupPlanRepository(draft(id = PLAN_ID))
+        val h = harness(repository = store, coordinatorPlans = StaleObserveRepository(store))
+        assertEquals(setOf("a", "b"), h.vm.plan.value?.selectedUris)
+
+        h.vm.toggleMember("a") // 取消 a
+        h.vm.toggleMember("b") // 取消 b（StateFlow 仍是旧快照 a+b）
+        settle()
+
+        // 旧实现：第二次读到 a+b，整份覆盖 → 只剩 a（丢了第一次）；新实现两笔都落库
+        assertTrue(store.plans.getValue(PLAN_ID).selectedUris.isEmpty())
+    }
+
+    /** observePlan 只发首帧的仓库替身：模拟 Room 重发尚未到达的窗口；读写仍落在同一张内存表。 */
+    private class StaleObserveRepository(
+        private val inner: InMemoryCleanupPlanRepository,
+    ) : CleanupPlanRepository {
+        override fun observePlan(planId: String): Flow<CleanupPlan?> = inner.observePlan(planId).take(1)
+        override suspend fun getPlan(planId: String): CleanupPlan? = inner.getPlan(planId)
+        override suspend fun save(plan: CleanupPlan) = inner.save(plan)
+        override suspend fun updateStatus(planId: String, status: CleanupPlanStatus, completedAt: Long?) =
+            inner.updateStatus(planId, status, completedAt)
+        override suspend fun approve(planId: String, now: Long): Boolean = inner.approve(planId, now)
+        override suspend fun appendExecuted(planId: String, uris: List<String>) = inner.appendExecuted(planId, uris)
+        override suspend fun latestOpenPlan(): CleanupPlan? = inner.latestOpenPlan()
+        override suspend fun cancelOtherDrafts(keepPlanId: String, now: Long) = inner.cancelOtherDrafts(keepPlanId, now)
     }
 
     companion object {
