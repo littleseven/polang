@@ -220,16 +220,16 @@ class ClaudeChatClient(private val baseUrl: String = DEFAULT_BASE_URL) {
                         throw httpFailure(it.code, it.body?.string().orEmpty())
                     }
                 }
-                Unit
             }
         }
 
     companion object {
         private const val DEFAULT_BASE_URL = "https://api.polang.net"
+        private const val HTTP_UNAUTHORIZED = 401
 
         /** 401 = 账号 token 失效（轮换/停用）→ 类型化异常供调用方引导重新登录；其余非 2xx 原样。 */
         private fun httpFailure(code: Int, body: String): RuntimeException =
-            if (code == 401) ClaudeUnauthorizedException("HTTP 401: $body")
+            if (code == HTTP_UNAUTHORIZED) ClaudeUnauthorizedException("HTTP $HTTP_UNAUTHORIZED: $body")
             else RuntimeException("HTTP $code: $body")
     }
 }
