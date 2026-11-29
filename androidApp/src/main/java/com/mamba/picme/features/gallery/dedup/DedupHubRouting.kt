@@ -11,16 +11,26 @@ import com.mamba.picme.domain.organize.SignalCoverage
  * [suggestionTargetOpener] = 清理建议行点击出口，[tileOpener] = 「自己整理」瓷贴点击出口。
  */
 
-/** 清理建议行点击 → 出口回调；聊天转存行 = 展开来源列表并滚到空间卡来源列表块（[expandSources]，由调用方组合实现）。 */
+/**
+ * 清理建议行点击 → 出口回调。[planEnabled] = AI 清理入口开启：行点击一律进方案详情
+ * （spec《2026-11-28-organize-home-redesign-design》§8「行点击改进方案详情」）；
+ * 关闭时沿用旧去向（聊天转存行 = 展开来源列表并滚到空间卡来源列表块，[expandSources] 由调用方组合实现）。
+ */
 internal fun suggestionTargetOpener(
     onOpenDedupSheet: () -> Unit,
     onOpenCategory: (OrganizeCategory) -> Unit,
     expandSources: () -> Unit,
+    onOpenPlan: () -> Unit,
+    planEnabled: Boolean,
 ): (CleanupSuggestionTarget) -> Unit = { target ->
-    when (target) {
-        CleanupSuggestionTarget.DedupSheet -> onOpenDedupSheet()
-        is CleanupSuggestionTarget.Category -> onOpenCategory(target.category)
-        CleanupSuggestionTarget.SourceList -> expandSources()
+    if (planEnabled) {
+        onOpenPlan()
+    } else {
+        when (target) {
+            CleanupSuggestionTarget.DedupSheet -> onOpenDedupSheet()
+            is CleanupSuggestionTarget.Category -> onOpenCategory(target.category)
+            CleanupSuggestionTarget.SourceList -> expandSources()
+        }
     }
 }
 

@@ -67,6 +67,7 @@ class UserPreferencesRepository(private val context: Context) : UserSettingsRepo
         val FACE_DETECT_INTERVAL_PROFILE = stringPreferencesKey("face_detect_interval_profile")
         val GL_ENGINE_RECOVERY_AVAILABLE_AT_MS = longPreferencesKey("gl_engine_recovery_available_at_ms")
         val ORGANIZE_PRE_ANALYSIS_RAN_AT_MS = longPreferencesKey("organize_pre_analysis_ran_at_ms")
+        val ORGANIZE_AI_CLEANUP_ENABLED = booleanPreferencesKey("organize_ai_cleanup_enabled")
         val DEBUG_SHADER_MODE = intPreferencesKey("debug_shader_mode")
 
         // 阶段独立配置（ROI / Landmark）
@@ -345,6 +346,24 @@ class UserPreferencesRepository(private val context: Context) : UserSettingsRepo
     override suspend fun updateOrganizePreAnalysisRanAt(nowMs: Long) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.ORGANIZE_PRE_ANALYSIS_RAN_AT_MS] = nowMs
+        }
+    }
+
+    override val organizeAiCleanupEnabledFlow: Flow<Boolean> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.ORGANIZE_AI_CLEANUP_ENABLED] ?: true
+        }
+
+    override suspend fun updateOrganizeAiCleanupEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.ORGANIZE_AI_CLEANUP_ENABLED] = enabled
         }
     }
 

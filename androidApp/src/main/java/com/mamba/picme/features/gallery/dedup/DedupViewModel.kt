@@ -35,7 +35,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -124,6 +126,12 @@ class DedupViewModel(
     coroutineScope: CoroutineScope? = null,
     /** 清理建议 / AI 清理方案的保护信号（M2）；默认空源，旧测试与旧调用方零改动。 */
     private val protectionSource: CleanupProtectionSource = CleanupProtectionSource.NONE,
+    /**
+     * 去重结果里用户改过的保留项（[DedupGroup.userOverride]）的出口（保护信号镜像，Agent 清理 M2）：
+     * 每次变化推一次，初值空集。生产由容器接 AppContainer.dedupUserKeptUris，
+     * 供拿不到本 VM 的无界面调用方（对话路径 prepare_cleanup_plan）读；默认丢弃，旧调用方零改动。
+     */
+    private val userKeptUrisSink: (Set<String>) -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
@@ -178,7 +186,22 @@ class DedupViewModel(
     val preAnalysisRanAt: StateFlow<Long> = settingsRepository.organizePreAnalysisRanAtMsFlow
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), 0L)
 
+    /**
+     * 「让 AI 整理」入口是否显示：开关开 且 设备支持系统回收站（API 30+，同 [trashManager.isSupported]）。
+     * 关 = 回滚闸（整理首页不渲染主按钮与「方案详情」，行点击回到旧去向）；平台不支持时恒 false。
+     */
+    val aiCleanupEnabled: StateFlow<Boolean> = settingsRepository.organizeAiCleanupEnabledFlow
+        .map { enabled -> enabled && trashManager.isSupported }
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), false)
+
     init {
+        // 去重保留项镜像（保护信号）：Results 态里用户改过的保留项一变就推给 sink（容器镜像给无界面调用方）
+        _uiState
+            .map { state -> userKeptUrisOf(state) }
+            .distinctUntilChanged()
+            .onEach { kept -> userKeptUrisSink(kept) }
+            .launchIn(scope)
+
         // 整理中心 v2：后台分批补算模糊/曝光分（缺分即 LOW 覆盖，hub 引导态承接；补算回写经 Room Flow 自动刷新）
         scope.launch(ioDispatcher) {
             runCatching {
@@ -301,6 +324,16 @@ class DedupViewModel(
         if (group.id != groupId || group.members.none { member -> member.uri == uri }) return group
         return group.copy(keepUri = uri, userOverride = true)
     }
+
+    /** 去重结果页里用户手动改过的保留项（`DedupGroup.userOverride`）；生成方案时并进保护信号。 */
+    fun currentUserKeptUris(): Set<String> = userKeptUrisOf(_uiState.value)
+
+    /** [DedupUiState.Results] 里 userOverride 组的 keepUri；其它态为空。[currentUserKeptUris] 与 init 里的 sink 推送共用。 */
+    private fun userKeptUrisOf(state: DedupUiState): Set<String> = (state as? DedupUiState.Results)
+        ?.groups
+        .orEmpty()
+        .filter { group -> group.userOverride }
+        .mapTo(mutableSetOf()) { group -> group.keepUri }
 
     /** Config/Results 均生效：先更新 VM 级策略；Results 态同时对 !userOverride 组重算默认保留。 */
     fun applyPolicy(policy: KeepPolicy) {

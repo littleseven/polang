@@ -28,11 +28,19 @@ class DedupHubRoutingTest {
         }
     }
 
-    /** 组装清理建议 opener：五路回调全部进记录器（expandSources = 生产里展开来源列表并滚入视口的那一路）。 */
-    private fun Recorder.suggestionOpener(): (CleanupSuggestionTarget) -> Unit = suggestionTargetOpener(
+    /**
+     * 组装清理建议 opener：回调全部进记录器（expandSources = 生产里展开来源列表并滚入视口的那一路）。
+     * [planEnabled] 默认 false = 方案入口关闭时的旧去向，原用例零改动；[onOpenPlan] = 方案详情出口。
+     */
+    private fun Recorder.suggestionOpener(
+        onOpenPlan: () -> Unit = unit("plan"),
+        planEnabled: Boolean = false,
+    ): (CleanupSuggestionTarget) -> Unit = suggestionTargetOpener(
         onOpenDedupSheet = unit("dedupSheet"),
         onOpenCategory = category("category"),
         expandSources = unit("expandSources"),
+        onOpenPlan = onOpenPlan,
+        planEnabled = planEnabled,
     )
 
     /** 组装瓷贴 opener：六路回调全部进记录器。 */
@@ -78,6 +86,30 @@ class DedupHubRoutingTest {
         val recorder = Recorder()
         recorder.suggestionOpener()(CleanupSuggestionTarget.SourceList)
         assertEquals(listOf("expandSources"), recorder.calls)
+    }
+
+    @Test
+    fun `plan enabled sends every suggestion target to the plan and never to the old exits`() {
+        val recorder = Recorder()
+        val open = recorder.suggestionOpener(planEnabled = true)
+        // 五种建议行落到的全部 target 形态：重复 → 去重弹层；旧截图 / 大文件 → 类目；转存 → 来源列表
+        open(CleanupSuggestionTarget.DedupSheet)
+        open(CleanupSuggestionTarget.Category(OrganizeCategory.SCREEN_CONTENT))
+        open(CleanupSuggestionTarget.Category(OrganizeCategory.LARGE_FILES))
+        open(CleanupSuggestionTarget.SourceList)
+
+        assertEquals(listOf("plan", "plan", "plan", "plan"), recorder.calls)
+    }
+
+    @Test
+    fun `plan disabled keeps the old exits and never calls the plan`() {
+        val recorder = Recorder()
+        val open = recorder.suggestionOpener(planEnabled = false)
+        open(CleanupSuggestionTarget.DedupSheet)
+        open(CleanupSuggestionTarget.Category(OrganizeCategory.LARGE_FILES))
+        open(CleanupSuggestionTarget.SourceList)
+
+        assertEquals(listOf("dedupSheet", "category:LARGE_FILES", "expandSources"), recorder.calls)
     }
 
     @Test

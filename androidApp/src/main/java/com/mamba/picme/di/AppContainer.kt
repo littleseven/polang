@@ -187,6 +187,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -236,6 +237,8 @@ class DedupViewModelFactory(
     private val legacyDeleter: ((List<String>) -> Unit)?,
     /** 清理建议的保护信号源（Agent 清理 M2）：hub 行与清理方案同一来源。 */
     private val protectionSource: CleanupProtectionSource,
+    /** 去重保留项镜像出口（Agent 清理 M2）：VM 每次变化推一次，容器侧落到 dedupUserKeptUris。 */
+    private val userKeptUrisSink: (Set<String>) -> Unit = {},
 ) : ViewModelProvider.Factory {
 
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -248,6 +251,7 @@ class DedupViewModelFactory(
                 settingsRepository = settingsRepository,
                 legacyDeleter = legacyDeleter,
                 protectionSource = protectionSource,
+                userKeptUrisSink = userKeptUrisSink,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
@@ -491,6 +495,9 @@ interface AppContainer {
 
     /** 清理方案面保护信号源（Agent 清理 M2）：KEEP 抑制历史 + 已命名 / 「我」人物聚类；hub 清理建议与方案生成共用。 */
     val cleanupProtectionSource: CleanupProtectionSource
+
+    /** 去重结果里用户改过的保留项的进程内镜像（保护信号；去重结果本身不落库，随进程消失）。 */
+    val dedupUserKeptUris: MutableStateFlow<Set<String>>
 
     /** AI 清理方案（Agent 清理 M2）：方案落库仓库（`cleanup_plan` 表）。 */
     val cleanupPlanRepository: CleanupPlanRepository
@@ -1268,6 +1275,9 @@ class AppContainerImpl(
         )
     }
 
+    /** 去重保留项镜像：DedupViewModel 推、方案构建方读；进程内单例，不落库。 */
+    override val dedupUserKeptUris: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet())
+
     // ---------- AI 清理方案（Agent 清理 M2） ----------
 
     override val cleanupPlanRepository: CleanupPlanRepository by lazy {
@@ -1435,6 +1445,8 @@ class AppContainerImpl(
             settingsRepository = userPreferencesRepository,
             legacyDeleter = legacyDeleter,
             protectionSource = cleanupProtectionSource,
+            // 去重保留项镜像进容器：拿不到 DedupViewModel 的方案构建方（对话路径）读同一份保护信号
+            userKeptUrisSink = { kept -> dedupUserKeptUris.value = kept },
         )
     }
 

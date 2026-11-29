@@ -100,6 +100,12 @@ fun MainPagerHost(
     onTaskAnchorConsumed: () -> Unit = {},
     /** 后台用户任务活跃数（用户任务协议 §7）：透传 ChatScreen 合并顶栏角标 */
     activeUserTaskCount: Int = 0,
+    /** AI 清理入口开启 / 正在打开方案（Agent 清理 M2，透传 OrganizeHomeRoute → DedupHomeRoute）。 */
+    aiCleanupEnabled: Boolean = false,
+    aiCleanupOpening: Boolean = false,
+    /** 整理首页 Hero 主按钮「让 AI 整理」与「方案详情 ›」出口（MainActivity 打开 cleanup_plan 路由）。 */
+    onStartAiCleanup: () -> Unit = {},
+    onOpenPlan: () -> Unit = {},
 ) {
     var gallerySwipeEnabled by remember { mutableStateOf(true) }
     var chatSwipeEnabled by remember { mutableStateOf(true) }
@@ -199,6 +205,10 @@ fun MainPagerHost(
                 onOpenTaskCenter = {
                     navController.navigate(Screen.TaskCenter.route, navOptions { launchSingleTop = true })
                 },
+                aiCleanupEnabled = aiCleanupEnabled,
+                aiCleanupOpening = aiCleanupOpening,
+                onStartAiCleanup = onStartAiCleanup,
+                onOpenPlan = onOpenPlan,
                 onNavigateToTagViewer = onNavigateToTagViewer,
                 onRequestGalleryView = onRequestGalleryView,
                 onSwitchMainPage = onBarSwitchPage

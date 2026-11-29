@@ -160,9 +160,10 @@ class DedupViewModelTest {
         coEvery { backfillQualitySignals(any(), any()) } returns BackfillBatchResult(attempted = 0, written = 0)
     }
 
-    /** 预分析落点替身：hub 新鲜度行数据源，恒 0（从未分析）。 */
+    /** 预分析落点 / AI 清理开关替身：hub 新鲜度行恒 0（从未分析），AI 清理入口开关默认开（生产默认值）。 */
     private fun fakeSettingsRepository(): UserSettingsRepository = mockk {
         every { organizePreAnalysisRanAtMsFlow } returns flowOf(0L)
+        every { organizeAiCleanupEnabledFlow } returns flowOf(true)
     }
 
     private fun viewModel(
@@ -170,6 +171,7 @@ class DedupViewModelTest {
         trashManager: DedupTrashManager = fakeTrashManager(),
         organizeRepository: OrganizeRepository = fakeOrganizeRepository(),
         settingsRepository: UserSettingsRepository = fakeSettingsRepository(),
+        userKeptUrisSink: (Set<String>) -> Unit = {},
         scope: CoroutineScope,
         ioDispatcher: CoroutineDispatcher,
     ) = DedupViewModel(
@@ -177,6 +179,7 @@ class DedupViewModelTest {
         trashManager = trashManager,
         organizeRepository = organizeRepository,
         settingsRepository = settingsRepository,
+        userKeptUrisSink = userKeptUrisSink,
         coroutineScope = scope,
         ioDispatcher = ioDispatcher,
     )
@@ -1050,6 +1053,7 @@ class DedupViewModelTest {
             organizeRepository = organizeRepository,
             settingsRepository = mockk {
                 every { organizePreAnalysisRanAtMsFlow } returns flowOf(123L)
+                every { organizeAiCleanupEnabledFlow } returns flowOf(true)
             },
             scope = backgroundScope,
             ioDispatcher = StandardTestDispatcher(testScheduler),
@@ -1104,6 +1108,7 @@ class DedupViewModelTest {
             session = FakeSession(),
             settingsRepository = mockk {
                 every { organizePreAnalysisRanAtMsFlow } returns flowOf(0L)
+                every { organizeAiCleanupEnabledFlow } returns flowOf(true)
             },
             scope = backgroundScope,
             ioDispatcher = StandardTestDispatcher(testScheduler),
@@ -1142,6 +1147,99 @@ class DedupViewModelTest {
         // 投影抛错：hub 降级为未加载态（Hero / 建议 / 瓷贴 / 空间卡不渲染），异常不冒泡到 scope
         assertEquals(OrganizeHubData.EMPTY, vm.organizeHub.value)
         job.cancel()
+    }
+
+    @Test
+    fun `aiCleanupEnabled follows the switch and stays false when the platform cannot trash`() = runTest {
+        val switch = MutableStateFlow(true)
+        val settings = mockk<UserSettingsRepository> {
+            every { organizePreAnalysisRanAtMsFlow } returns flowOf(0L)
+            every { organizeAiCleanupEnabledFlow } returns switch
+        }
+        // 平台支持系统回收站（API 30+，trashManager.isSupported）：入口跟随开关
+        val supported = viewModel(
+            FakeSession(),
+            settingsRepository = settings,
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        // WhileSubscribed 流：有订阅者才会上游取值
+        val job = launch { supported.aiCleanupEnabled.collect { } }
+        settle()
+        assertTrue(supported.aiCleanupEnabled.value)
+
+        switch.value = false
+        settle()
+        assertFalse(supported.aiCleanupEnabled.value)
+
+        switch.value = true
+        settle()
+        assertTrue(supported.aiCleanupEnabled.value)
+        job.cancel()
+
+        // 平台不支持（API < 30）：开关开着也恒 false
+        val unsupported = viewModel(
+            FakeSession(),
+            trashManager = fakeTrashManager(supported = false),
+            settingsRepository = settings,
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        val unsupportedJob = launch { unsupported.aiCleanupEnabled.collect { } }
+        settle()
+        assertFalse(unsupported.aiCleanupEnabled.value)
+        unsupportedJob.cancel()
+    }
+
+    @Test
+    fun `currentUserKeptUris only takes keepUri of userOverride groups in Results`() = runTest {
+        val g1 = group("g1", DedupLevel.EXACT, listOf(member("a"), member("b")))
+        val g2 = group("g2", DedupLevel.EXACT, listOf(member("c"), member("d")))
+        val session = FakeSession()
+        val vm = viewModel(session, scope = backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        // Config 态：空
+        assertEquals(emptySet<String>(), vm.currentUserKeptUris())
+
+        vm.startScan(DedupScanConfig())
+        session.progress.value = completedProgress(listOf(g1, g2))
+        settle()
+        // Results 态但没人改过保留：默认 keep 不算用户保留项
+        assertEquals(emptySet<String>(), vm.currentUserKeptUris())
+
+        vm.setKeep("g1", "b")
+
+        // 只取 userOverride 组的 keepUri；g2 仍按默认保留
+        assertEquals(setOf("b"), vm.currentUserKeptUris())
+    }
+
+    @Test
+    fun `user kept uris of dedup results are pushed to the sink on change`() = runTest {
+        val g1 = group("g1", DedupLevel.EXACT, listOf(member("a"), member("b")))
+        val g2 = group("g2", DedupLevel.EXACT, listOf(member("c"), member("d")))
+        val session = FakeSession()
+        val received = mutableListOf<Set<String>>()
+        val vm = viewModel(
+            session,
+            scope = backgroundScope,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            userKeptUrisSink = { kept -> received += kept },
+        )
+        settle()
+
+        vm.startScan(DedupScanConfig())
+        session.progress.value = completedProgress(listOf(g1, g2))
+        settle()
+        // Results 态无人改过保留：与初值相同，不重复推
+        assertEquals(listOf(emptySet<String>()), received.toList())
+
+        vm.setKeep("g1", "b") // 用户手动保留 b
+        settle()
+        assertEquals(setOf("b"), received.last())
+
+        vm.setKeep("g2", "d") // 第二个覆盖
+        settle()
+        assertEquals(setOf("b", "d"), received.last())
     }
 
     private fun item(

@@ -324,6 +324,14 @@ class SettingsViewModel(
             initialValue = true
         )
 
+    /** 整理首页「让 AI 整理」入口（Agent 清理 M2 回滚闸，默认开；关=首页不出主按钮与「方案详情」，行点击回旧去向） */
+    val organizeAiCleanupEnabled: StateFlow<Boolean> = repository.organizeAiCleanupEnabledFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = true
+        )
+
     val localAsrModel: StateFlow<String> = repository.localAsrModelFlow
         .stateIn(
             scope = viewModelScope,
@@ -1138,6 +1146,13 @@ class SettingsViewModel(
         viewModelScope.launch {
             Logger.d("UX", "Local-turn OpenUI toggle changed: $enabled")
             repository.updateLocalTurnOpenUiEnabled(enabled)
+        }
+    }
+
+    fun setOrganizeAiCleanupEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            Logger.d("UX", "Organize AI cleanup entry changed: $enabled")
+            repository.updateOrganizeAiCleanupEnabled(enabled)
         }
     }
 

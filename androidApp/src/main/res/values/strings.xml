@@ -514,7 +514,10 @@
     <string name="org_cleanup_safe_label">Safe to clean up</string>
     <string name="org_cleanup_trust">Redundant items only · Restorable within 30 days</string>
     <string name="org_cleanup_empty">Nothing safe to clean up yet</string>
+    <string name="org_ai_cleanup_cta">Let AI tidy up</string>
+    <string name="org_ai_cleanup_failed">Couldn’t open the cleanup plan. Please try again.</string>
     <string name="org_suggest_title">Cleanup suggestions</string>
+    <string name="org_plan_details">Plan details ›</string>
     <string name="org_suggest_exact_dup">Exact duplicates</string>
     <string name="org_suggest_visual_dup">Look-alike shots</string>
     <string name="org_suggest_stale">Old screenshots</string>
@@ -1102,6 +1105,8 @@
     <string name="dev_preview_debug">Camera Preview Debug</string>
     <string name="dev_diagnostics_log">Diagnostics &amp; Logs</string>
     <string name="dev_test_tools">Developer Tools</string>
+    <string name="dev_organize_ai_cleanup_title">AI cleanup on Organize home</string>
+    <string name="dev_organize_ai_cleanup_summary">When off, the Organize home hides “Let AI tidy up” and the plan link</string>
     <string name="face_detection_models_desc">Choose face detection models and device; tune landmarks and cadence.</string>
     <string name="photo_tagging">Photo Tagging</string>
     <string name="photo_tagging_desc">Auto-detect photo content into tags (scene, objects, people, activity, aesthetic) for search and grouping.</string>

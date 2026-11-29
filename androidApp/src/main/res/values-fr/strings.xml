@@ -501,7 +501,10 @@
     <string name="org_cleanup_safe_label">À supprimer sans risque</string>
     <string name="org_cleanup_trust">Contenu redondant uniquement · restaurable pendant 30 jours</string>
     <string name="org_cleanup_empty">Rien à supprimer sans risque pour l\'instant</string>
+    <string name="org_ai_cleanup_cta">Laisser l’IA trier</string>
+    <string name="org_ai_cleanup_failed">Impossible d’ouvrir le plan de tri. Réessayez.</string>
     <string name="org_suggest_title">Suggestions de nettoyage</string>
+    <string name="org_plan_details">Voir le plan ›</string>
     <string name="org_suggest_exact_dup">Doublons exacts</string>
     <string name="org_suggest_visual_dup">Photos quasi identiques</string>
     <string name="org_suggest_stale">Captures obsolètes</string>
@@ -1065,6 +1068,8 @@
     <string name="dev_preview_debug">Débogage de l\'aperçu de l\'appareil photo</string>
     <string name="dev_diagnostics_log">Diagnostics et journaux</string>
     <string name="dev_test_tools">Outils pour les développeurs</string>
+    <string name="dev_organize_ai_cleanup_title">Tri par IA sur Organiser</string>
+    <string name="dev_organize_ai_cleanup_summary">Désactivé, Organiser masque « Laisser l’IA trier » et le lien vers le plan</string>
     <string name="face_detection_models_desc">Choisissez les modèles et l\'appareil de détection de visage ; réglez les points clés et la cadence.</string>
     <string name="photo_tagging">Étiquetage des photos</string>
     <string name="photo_tagging_desc">Détecte automatiquement le contenu des photos et le convertit en étiquettes (scène, objets, personnes, activité, esthétique) pour la recherche et le regroupement.</string>

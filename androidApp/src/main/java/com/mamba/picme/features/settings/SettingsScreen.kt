@@ -225,6 +225,7 @@ fun SettingsScreen(
     val cloudAgentByokConsent by viewModel.cloudAgentByokConsent.collectAsState()
     val cloudAgentEnabled by viewModel.cloudAgentEnabled.collectAsState()
     val localTurnOpenUiEnabled by viewModel.localTurnOpenUiEnabled.collectAsState()
+    val organizeAiCleanupEnabled by viewModel.organizeAiCleanupEnabled.collectAsState()
     val localAsrModel by viewModel.localAsrModel.collectAsState()
     val localKwsModel by viewModel.localKwsModel.collectAsState()
     val logModuleConfig by viewModel.logModuleConfig.collectAsState()
@@ -357,6 +358,8 @@ fun SettingsScreen(
             onCloudAgentEnabledChange = { viewModel.setCloudAgentEnabled(it) },
             localTurnOpenUiEnabled = localTurnOpenUiEnabled,
             onLocalTurnOpenUiEnabledChange = { viewModel.setLocalTurnOpenUiEnabled(it) },
+            organizeAiCleanupEnabled = organizeAiCleanupEnabled,
+            onOrganizeAiCleanupEnabledChange = { enabled -> viewModel.setOrganizeAiCleanupEnabled(enabled) },
             localAsrModel = localAsrModel,
             onLocalAsrModelChange = { viewModel.setLocalAsrModel(it) },
             localKwsModel = localKwsModel,
@@ -441,6 +444,8 @@ private fun SettingsContent(
     onCloudAgentEnabledChange: (Boolean) -> Unit = {},
     localTurnOpenUiEnabled: Boolean = true,
     onLocalTurnOpenUiEnabledChange: (Boolean) -> Unit = {},
+    organizeAiCleanupEnabled: Boolean = true,
+    onOrganizeAiCleanupEnabledChange: (Boolean) -> Unit = {},
     localAsrModel: String,
     onLocalAsrModelChange: (String) -> Unit,
     localKwsModel: String,
@@ -566,6 +571,15 @@ private fun SettingsContent(
                         onCheckedChange = onCloudAgentEnabledChange,
                         icon = Icons.Rounded.Cloud,
                         iconBlockColor = AppColors.vibrantBlue
+                    )
+                    // 整理首页 AI 清理入口回滚闸（Agent 清理 M2）：图标复用设置里「相册整理」入口的整理页图标
+                    DebugOptionRow(
+                        title = stringResource(R.string.dev_organize_ai_cleanup_title),
+                        subtitle = stringResource(R.string.dev_organize_ai_cleanup_summary),
+                        checked = organizeAiCleanupEnabled,
+                        onCheckedChange = onOrganizeAiCleanupEnabledChange,
+                        icon = Icons.Rounded.BurstMode,
+                        iconBlockColor = AppColors.vibrantGreen
                     )
                     DebugOptionRow(
                         title = stringResource(R.string.cloud_agent_byok_consent_title),

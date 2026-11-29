@@ -127,6 +127,7 @@ class DedupViewModelHubProtectionTest {
         }
         val settingsRepository = mockk<UserSettingsRepository> {
             every { organizePreAnalysisRanAtMsFlow } returns flowOf(0L)
+            every { organizeAiCleanupEnabledFlow } returns flowOf(true)
         }
         return DedupViewModel(
             session = IdleSession(),

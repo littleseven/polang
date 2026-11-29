@@ -498,7 +498,10 @@
     <string name="org_cleanup_safe_label">可安全清理</string>
     <string name="org_cleanup_trust">僅冗餘內容 · 30 天內可恢復</string>
     <string name="org_cleanup_empty">沒有可安全清理的內容</string>
+    <string name="org_ai_cleanup_cta">讓 AI 整理</string>
+    <string name="org_ai_cleanup_failed">開啟清理方案失敗，請重試</string>
     <string name="org_suggest_title">清理建議</string>
+    <string name="org_plan_details">方案詳情 ›</string>
     <string name="org_suggest_exact_dup">完全重複</string>
     <string name="org_suggest_visual_dup">視覺重複</string>
     <string name="org_suggest_stale">過期截圖</string>
@@ -1089,6 +1092,8 @@
     <string name="dev_preview_debug">相機預覽除錯</string>
     <string name="dev_diagnostics_log">診斷與日誌</string>
     <string name="dev_test_tools">開發測試工具</string>
+    <string name="dev_organize_ai_cleanup_title">整理首頁 AI 整理入口</string>
+    <string name="dev_organize_ai_cleanup_summary">關閉後整理首頁不顯示「讓 AI 整理」和「方案詳情」</string>
     <string name="face_detection_models_desc">選擇人臉偵測模型與推論裝置，調關鍵點與偵測節奏。</string>
     <string name="photo_tagging">照片打標</string>
     <string name="photo_tagging_desc">自動辨識照片內容，產生場景、物體、人物、活動、美學等標籤，用於搜尋與分類。</string>

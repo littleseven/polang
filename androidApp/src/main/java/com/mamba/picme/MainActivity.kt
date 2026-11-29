@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
 import android.graphics.Color
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -32,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -118,6 +120,7 @@ import com.mamba.picme.agent.core.runtime.state.SceneManager
 import com.mamba.picme.agent.core.facade.AgentOrchestrator
 import com.mamba.picme.domain.agent.capability.NavigationCapability
 import com.mamba.picme.domain.agent.capability.SystemCapability
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 import androidx.camera.core.ExperimentalGetImage
@@ -127,6 +130,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
+        /** AI 清理入口日志标签（Logger 自带 PoLang: 前缀；与 CleanupPlanCoordinator / ViewModel 同名）。 */
+        private const val CLEANUP_PLAN_TAG = "CleanupPlan"
     }
 
     private var currentLanguage: AppLanguage? = null
@@ -286,6 +291,36 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    // AI 清理（Agent 清理 M2）：首页主按钮「让 AI 整理」与「方案详情 ›」同一入口——复用 30 分钟内
+                    // 的草稿，否则按当前媒体库快照生成；去重结果里用户改过的保留项并进保护信号。
+                    // openPlan 要读全量媒体行（大库 1–3 s，冷启动更久）：点击同步置 opening 让主按钮立刻转圈
+                    // （<100ms 反馈），拿到方案 / 出错 / 取消都复位（runCatching 必返回，等价 finally）；
+                    // 异常不漏进协程作用域：记日志 + Toast 提示重试，取消异常照常上抛
+                    var cleanupPlanOpening by remember { mutableStateOf(false) }
+                    val cleanupFailedMessage = stringResource(R.string.org_ai_cleanup_failed)
+                    val openCleanupPlan: () -> Unit = {
+                        if (!cleanupPlanOpening) {
+                            cleanupPlanOpening = true
+                            scope.launch {
+                                val opened = runCatching {
+                                    val kept = dedupViewModel.currentUserKeptUris()
+                                    val plan = app.container.cleanupPlanCoordinator.openPlan(kept)
+                                    navController.navigate(
+                                        Screen.CleanupPlan.createRoute(plan.id),
+                                        navOptions { launchSingleTop = true },
+                                    )
+                                }
+                                cleanupPlanOpening = false
+                                opened.onFailure { error ->
+                                    if (error is CancellationException) throw error
+                                    Logger.e(CLEANUP_PLAN_TAG, "open cleanup plan failed", error)
+                                    Toast.makeText(context, cleanupFailedMessage, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
+                    val aiCleanupEnabled by dedupViewModel.aiCleanupEnabled.collectAsState()
+
                     val personViewModel: PersonViewModel = viewModel(
                         factory = PersonViewModel.factory(
                             app.container.personRepository,
@@ -428,7 +463,12 @@ class MainActivity : ComponentActivity() {
                                     onOrganizeTabRequestConsumed = { organizeTabRequest = null },
                                     taskAnchor = chatTaskAnchor,
                                     onTaskAnchorConsumed = { chatTaskAnchor = null },
-                                    activeUserTaskCount = activeUserTaskCount
+                                    activeUserTaskCount = activeUserTaskCount,
+                                    // 整理首页 AI 清理入口（Agent 清理 M2）：开关关闭 / 平台不支持时为 false，首页回到旧去向
+                                    aiCleanupEnabled = aiCleanupEnabled,
+                                    aiCleanupOpening = cleanupPlanOpening,
+                                    onStartAiCleanup = openCleanupPlan,
+                                    onOpenPlan = openCleanupPlan,
                                 )
                             }
                             // 相机：2026-08-26 起为 NavHost 全屏路由（原 Pager 页 0 席位由相册整理接替），

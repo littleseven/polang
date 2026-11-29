@@ -501,7 +501,10 @@
     <string name="org_cleanup_safe_label">Seguro para limpiar</string>
     <string name="org_cleanup_trust">Solo redundancias · recuperable durante 30 días</string>
     <string name="org_cleanup_empty">Aún no hay nada seguro para limpiar</string>
+    <string name="org_ai_cleanup_cta">Dejar que la IA ordene</string>
+    <string name="org_ai_cleanup_failed">No se pudo abrir el plan de limpieza. Inténtalo de nuevo.</string>
     <string name="org_suggest_title">Sugerencias de limpieza</string>
+    <string name="org_plan_details">Ver plan ›</string>
     <string name="org_suggest_exact_dup">Duplicados exactos</string>
     <string name="org_suggest_visual_dup">Fotos casi iguales</string>
     <string name="org_suggest_stale">Capturas antiguas</string>
@@ -1065,6 +1068,8 @@
     <string name="dev_preview_debug">Depuración de vista previa de cámara</string>
     <string name="dev_diagnostics_log">Diagnósticos y registros</string>
     <string name="dev_test_tools">Herramientas de desarrollador</string>
+    <string name="dev_organize_ai_cleanup_title">Limpieza con IA en Organizar</string>
+    <string name="dev_organize_ai_cleanup_summary">Si está desactivado, Organizar oculta «Dejar que la IA ordene» y el enlace al plan</string>
     <string name="face_detection_models_desc">Elige modelos de detección de rostros y dispositivo; ajusta puntos clave y cadencia.</string>
     <string name="photo_tagging">Etiquetado de fotos</string>
     <string name="photo_tagging_desc">Detecta automáticamente el contenido de las fotos en etiquetas (escena, objetos, personas, actividad, estética) para búsqueda y agrupación.</string>
