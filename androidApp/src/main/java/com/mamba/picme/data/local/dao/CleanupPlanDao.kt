@@ -49,4 +49,14 @@ interface CleanupPlanDao {
             "WHERE status = 'DRAFT' AND id != :keepId"
     )
     suspend fun cancelOtherDrafts(keepId: String, now: Long)
+
+    /**
+     * 批准：草稿 → APPROVED 并盖上批准时间（批准凭据，续跑只认它）。
+     * 非草稿行返回 0——绝不把已作废 / 已完成的方案重新置为可执行。
+     */
+    @Query(
+        "UPDATE cleanup_plan SET status = 'APPROVED', approvedAt = :now, updatedAt = :now, completedAt = NULL " +
+            "WHERE id = :id AND status = 'DRAFT'"
+    )
+    suspend fun approve(id: String, now: Long): Int
 }

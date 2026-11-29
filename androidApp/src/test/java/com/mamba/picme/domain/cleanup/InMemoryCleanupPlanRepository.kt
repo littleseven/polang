@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.map
 
 /**
  * 内存方案表（协调器 / 方案页 ViewModel 测试共用）：照 Room 语义——
- * [save] 只改 DRAFT 的明细、终态带完成时间、非终态清空 completedAt、[appendExecuted] 去重追加。
+ * [save] 只改 DRAFT 的明细、[approve] 只批准草稿并盖批准凭据、终态带完成时间、非终态清空 completedAt、
+ * [appendExecuted] 去重追加。
  */
 internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : CleanupPlanRepository {
     private val table = MutableStateFlow(initial.associateBy { plan -> plan.id })
@@ -15,12 +16,25 @@ internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : Clea
     val plans: Map<String, CleanupPlan> get() = table.value
     val statusCalls = mutableListOf<Pair<String, CleanupPlanStatus>>()
 
+    /** 被批准成功的 planId（按调用顺序）。 */
+    val approveCalls = mutableListOf<String>()
+
     /** 终态盖完成时间用的钟点（默认 [COMPLETED_AT]）。 */
     var now: Long = COMPLETED_AT
 
     override fun observePlan(planId: String): Flow<CleanupPlan?> = table.map { rows -> rows[planId] }
 
     override suspend fun getPlan(planId: String): CleanupPlan? = plans[planId]
+
+    /** 同 DAO approve 单语句：只对草稿行生效；置 APPROVED、盖批准时间、清完成时间。 */
+    override suspend fun approve(planId: String, now: Long): Boolean {
+        val current = plans[planId] ?: return false
+        if (current.status != CleanupPlanStatus.DRAFT) return false
+        approveCalls += planId
+        statusCalls += planId to CleanupPlanStatus.APPROVED
+        put(planId, current.copy(status = CleanupPlanStatus.APPROVED, approvedAt = now, completedAt = null))
+        return true
+    }
 
     override suspend fun save(plan: CleanupPlan) {
         val current = plans[plan.id]

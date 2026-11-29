@@ -71,6 +71,9 @@ class Migration2930Test {
         assertEquals(1L, queryLong(raw, "SELECT COUNT(*) FROM `sqlite_master` WHERE `type`='table' AND `name`='cleanup_plan'"))
         assertEquals(1L, queryLong(raw, "SELECT COUNT(*) FROM `media_assets`"))
         assertEquals(30L, queryLong(raw, "PRAGMA user_version"))
+        // 批准凭据是一列（不是 payload 里的键）：迁移建出的表必须带它
+        val columns = columnNames(raw, "cleanup_plan")
+        assertTrue("cleanup_plan columns=$columns", "approvedAt" in columns)
 
         val dao = db.cleanupPlanDao()
         assertNull(dao.getById("p1"))
@@ -82,6 +85,16 @@ class Migration2930Test {
         )
         assertEquals("DRAFT", dao.getById("p1")?.status)
         db.close()
+    }
+
+    /** 表的列名（PRAGMA table_info）。 */
+    private fun columnNames(db: SupportSQLiteDatabase, table: String): List<String> {
+        val names = mutableListOf<String>()
+        db.query("PRAGMA table_info(`$table`)").use { cursor ->
+            val nameColumn = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) names += cursor.getString(nameColumn)
+        }
+        return names
     }
 
     /** 把 v30 库降回 v29 形态：DROP 新表、版本号 29、DROP room_master 表。 */

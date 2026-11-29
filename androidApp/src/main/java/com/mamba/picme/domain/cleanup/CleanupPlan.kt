@@ -54,6 +54,8 @@ data class CleanupPlan(
     val protectedCount: Int = 0,
     val status: CleanupPlanStatus = CleanupPlanStatus.DRAFT,
     val completedAt: Long? = null,
+    /** 批准凭据 = 用户在方案页点「批准清理」的时刻（[CleanupPlanOps.isResumable] 只认它）；作废的草稿永远没有。 */
+    val approvedAt: Long? = null,
 ) {
     /** 预计释放 = 勾选成员字节和；实例算一次存住。 */
     val totalReclaimBytes: Long = bytesOf(selectedUris)
@@ -99,6 +101,10 @@ object CleanupPlanOps {
 
     fun isTerminal(status: CleanupPlanStatus): Boolean =
         status == CleanupPlanStatus.COMPLETED || status == CleanupPlanStatus.CANCELLED
+
+    /** 可续跑 = 用户批准过（凭据在）且已离开草稿态；作废的草稿、仍是草稿的方案都不算。 */
+    fun isResumable(plan: CleanupPlan): Boolean =
+        plan.approvedAt != null && plan.status != CleanupPlanStatus.DRAFT
 
     private fun members(plan: CleanupPlan) = plan.groups.flatMap { group -> group.members }
 }

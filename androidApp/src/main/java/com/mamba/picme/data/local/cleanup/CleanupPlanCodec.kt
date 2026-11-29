@@ -14,7 +14,7 @@ import org.json.JSONObject
 /**
  * [CleanupPlanEntity] ↔ [CleanupPlan]：成员明细（分组 / 成员 / 勾选集）用 `org.json` 手工编解码进
  * TEXT 列（模块无 kotlinx.serialization 插件与 TypeConverter，先例 `LocalHandleEntity.payloadJson`）。
- * `id` / `createdAt` / `status` / `completedAt` 以实体列为单一事实来源，payload 里不再重复存
+ * `id` / `createdAt` / `status` / `approvedAt` / `completedAt` 以实体列为单一事实来源，payload 里不再重复存
  * （旧版 codec 写进去的 `id` / `createdAt` 键解码时直接忽略）。
  * [decode] 任何解析失败返回 null 并 `Logger.w`，不让一条坏行拖垮方案页。
  * 解码时勾选集与可勾选集求交（keeper / mustKeep 永不进勾选集）：行里混进的不可选 uri 在这里剔掉，
@@ -30,6 +30,7 @@ object CleanupPlanCodec {
         status = plan.status.name,
         payloadJson = encodePayload(plan),
         executedJson = encodeExecuted(plan.executedUris),
+        approvedAt = plan.approvedAt,
         completedAt = plan.completedAt,
     )
 
@@ -52,6 +53,7 @@ object CleanupPlanCodec {
             executedUris = toStringList(JSONArray(entity.executedJson)),
             protectedCount = root.optInt("protectedCount", 0),
             status = CleanupPlanStatus.valueOf(entity.status),
+            approvedAt = entity.approvedAt,
             completedAt = entity.completedAt,
         )
     }.onFailure { error -> Logger.w(TAG, "cleanup plan decode failed id=${entity.id}", error) }

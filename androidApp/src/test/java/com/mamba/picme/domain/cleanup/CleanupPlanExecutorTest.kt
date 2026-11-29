@@ -109,6 +109,13 @@ class CleanupPlanExecutorTest {
 
         override fun observePlan(planId: String): Flow<CleanupPlan?> = flowOf(plans[planId])
 
+        override suspend fun approve(planId: String, now: Long): Boolean {
+            val current = plans[planId] ?: return false
+            if (current.status != CleanupPlanStatus.DRAFT) return false
+            plans[planId] = current.copy(status = CleanupPlanStatus.APPROVED, approvedAt = now, completedAt = null)
+            return true
+        }
+
         override suspend fun getPlan(planId: String): CleanupPlan? {
             getPlanGate?.await()
             if (failNextGetPlan) {
@@ -215,12 +222,13 @@ class CleanupPlanExecutorTest {
         advanceUntilIdle()
     }
 
-    /** 单组方案：成员字节 = 10 × (序号 + 1)，即 a=10 … e=50；勾选集 = 全体成员。 */
+    /** 单组方案：成员字节 = 10 × (序号 + 1)，即 a=10 … e=50；勾选集 = 全体成员；默认带批准凭据。 */
     private fun plan(
         uris: List<String>,
         id: String = PLAN_ID,
         status: CleanupPlanStatus = CleanupPlanStatus.APPROVED,
         executed: List<String> = emptyList(),
+        approvedAt: Long? = NOW,
     ): CleanupPlan = CleanupPlan(
         id = id,
         createdAt = NOW,
@@ -242,6 +250,7 @@ class CleanupPlanExecutorTest {
         selectedUris = uris.toSet(),
         executedUris = executed,
         status = status,
+        approvedAt = approvedAt,
     )
 
     /** 手搭方案（不经构建器）：勾选集里混进了 keeper `k`。正常路径不可达，用来钉删除前最后一道闸。 */
@@ -267,6 +276,7 @@ class CleanupPlanExecutorTest {
             ),
             selectedUris = setOf("k", "a", "b"),
             status = CleanupPlanStatus.APPROVED,
+            approvedAt = NOW,
         )
     }
 
@@ -774,6 +784,28 @@ class CleanupPlanExecutorTest {
         settle()
         assertEquals(CleanupExecutePhase.COMPLETED, h.executor.progress.value?.phase)
         assertEquals(5, h.executor.progress.value?.trashedCount)
+    }
+
+    @Test
+    fun `start 对没有批准凭据的方案返回 false 且不碰回收站`() = runTest {
+        // 状态说是 APPROVED / EXECUTING，却没有批准凭据（作废过的草稿、历史行）：协调器的闸之外最后一道防线
+        for (status in listOf(CleanupPlanStatus.APPROVED, CleanupPlanStatus.EXECUTING)) {
+            val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+            val repository = FakeRepository(plan(URIS, status = status, approvedAt = null))
+            val h = harness(backend, repository)
+
+            assertFalse(h.executor.start(PLAN_ID))
+            settle()
+
+            assertFalse(h.executor.isRunning)
+            assertNull(h.executor.progress.value)
+            assertTrue(backend.silentBatches.isEmpty())
+            assertTrue(backend.builtTokens.isEmpty())
+            assertNull(h.controller.pendingRequest.value)
+            assertEquals(URIS.toSet(), backend.library)
+            assertTrue(repository.statusCalls.isEmpty())
+            assertTrue(h.uncaught.isEmpty())
+        }
     }
 
     // ── X3 启动阶段的取消竞态 ──

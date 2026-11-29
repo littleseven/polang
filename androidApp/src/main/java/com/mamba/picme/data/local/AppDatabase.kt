@@ -647,7 +647,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `cleanup_plan` (" +
                         "`id` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
                         "`status` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, `executedJson` TEXT NOT NULL, " +
-                        "`completedAt` INTEGER, PRIMARY KEY(`id`))"
+                        "`approvedAt` INTEGER, `completedAt` INTEGER, PRIMARY KEY(`id`))"
                 )
             }
         }

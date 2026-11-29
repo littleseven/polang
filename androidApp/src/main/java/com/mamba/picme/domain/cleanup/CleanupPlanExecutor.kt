@@ -98,7 +98,10 @@ class CleanupPlanExecutor(
 
     val isRunning: Boolean get() = running.get()
 
-    /** 启动或续跑：方案须为 APPROVED（首次）或 EXECUTING（续跑）；已有执行在跑返回 false。 */
+    /**
+     * 启动或续跑：方案须为 APPROVED（首次）或 EXECUTING（续跑），且必须带批准凭据（[CleanupPlan.approvedAt]）——
+     * 没有凭据的方案一律拒绝（协调器闸之外的最后一道防线）；已有执行在跑返回 false。
+     */
     suspend fun start(planId: String): Boolean {
         if (!running.compareAndSet(false, true)) return false
         // 先登记活动方案再复位取消标志：读方案期间到达的 cancel 既不会被忽略，也不会被复位冲掉
@@ -115,6 +118,12 @@ class CleanupPlanExecutor(
         if (plan == null ||
             (plan.status != CleanupPlanStatus.APPROVED && plan.status != CleanupPlanStatus.EXECUTING)
         ) {
+            release()
+            return false
+        }
+        if (plan.approvedAt == null) {
+            // 最后一道防线：没有批准凭据的方案（作废的草稿、历史行）绝不动媒体库，哪怕状态说它可执行
+            Logger.w(TAG, "start refused: no approval credential plan=$planId status=${plan.status}")
             release()
             return false
         }

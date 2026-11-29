@@ -71,15 +71,22 @@ class CleanupPlanCoordinator(
 
     /**
      * 唯一的写闸门：只有草稿、勾选非空、平台支持回收站、且没有别的方案在跑才会启动执行。
-     * 启动失败（执行器被占）时把方案退回草稿，用户稍后可再试。
+     * 批准 = 盖批准凭据（[CleanupPlanRepository.approve]，单语句、只对草稿行生效）；续跑与执行器都只认这张凭据。
+     * 启动失败（执行器被占）时把方案退回草稿，用户稍后可再试（凭据不必清：可续跑还要求已离开草稿态）。
      */
     suspend fun approve(planId: String): CleanupApproveResult {
         val plan = plans.getPlan(planId) ?: return CleanupApproveResult.Rejected(CleanupRejectReason.NOT_FOUND)
-        if (plan.status != CleanupPlanStatus.DRAFT) return CleanupApproveResult.Rejected(CleanupRejectReason.NOT_DRAFT)
-        if (plan.selectedUris.isEmpty()) return CleanupApproveResult.Rejected(CleanupRejectReason.NOTHING_SELECTED)
-        if (!supported()) return CleanupApproveResult.Rejected(CleanupRejectReason.UNSUPPORTED)
-        if (executor.isRunning) return CleanupApproveResult.Rejected(CleanupRejectReason.BUSY)
-        plans.updateStatus(planId, CleanupPlanStatus.APPROVED)
+        // 闸门按序检查：第一条不满足的原因即拒绝原因
+        val reason = when {
+            plan.status != CleanupPlanStatus.DRAFT -> CleanupRejectReason.NOT_DRAFT
+            plan.selectedUris.isEmpty() -> CleanupRejectReason.NOTHING_SELECTED
+            !supported() -> CleanupRejectReason.UNSUPPORTED
+            executor.isRunning -> CleanupRejectReason.BUSY
+            else -> null
+        }
+        if (reason != null) return CleanupApproveResult.Rejected(reason)
+        // 读方案与批准之间行可能已变（如被作废）：批准没落上同样按「不是草稿」拒绝
+        if (!plans.approve(planId, clock())) return CleanupApproveResult.Rejected(CleanupRejectReason.NOT_DRAFT)
         return if (executor.start(planId)) {
             CleanupApproveResult.Started
         } else {
@@ -96,14 +103,22 @@ class CleanupPlanCoordinator(
 
     fun cancel(planId: String) = executor.cancel(planId)
 
-    /** 续跑：被停止或被中断的方案，从剩余项继续；没有剩余返回 false。 */
+    /**
+     * 续跑：用户批准过、被停止或被中断的方案，从剩余项继续；没有剩余返回 false。
+     * 只认批准凭据（[CleanupPlanOps.isResumable]）：作废的草稿同为 CANCELLED，绝不能续跑——那等于替用户执行一份
+     * 他没批准（甚至明确放弃过）的清单。批准后没来得及启动（进程死在中间）的方案也算，用户批准过正是这份清单。
+     */
     suspend fun retry(planId: String): Boolean {
         val plan = plans.getPlan(planId) ?: return false
-        val resumable = plan.status == CleanupPlanStatus.EXECUTING || plan.status == CleanupPlanStatus.CANCELLED
-        if (!resumable || CleanupPlanOps.remainingUris(plan).isEmpty()) return false
+        val finished = plan.status == CleanupPlanStatus.COMPLETED || CleanupPlanOps.remainingUris(plan).isEmpty()
+        if (!CleanupPlanOps.isResumable(plan) || finished) return false
         if (executor.isRunning) return false
+        val previous = plan.status
         plans.updateStatus(planId, CleanupPlanStatus.EXECUTING)
-        return executor.start(planId)
+        if (executor.start(planId)) return true
+        // 没抢到执行器：状态复原，别把行留在「EXECUTING 却没有任何东西在跑」
+        plans.updateStatus(planId, previous)
+        return false
     }
 
     /** 任务适配器的控制口。 */

@@ -37,10 +37,14 @@ class CleanupPlanCodecTest {
             protectedCount = 3,
             status = CleanupPlanStatus.COMPLETED,
             completedAt = 99L,
+            approvedAt = 88L,
         )
         val entity = CleanupPlanCodec.toEntity(plan, updatedAt = 42L)
         assertEquals("p1", entity.id)
         assertEquals("COMPLETED", entity.status)
+        // 批准凭据是一列（与 status / completedAt 同列），不在 payload 里
+        assertEquals(88L, entity.approvedAt)
+        assertFalse(entity.payloadJson.contains("approvedAt"))
         assertEquals(plan, CleanupPlanCodec.decode(entity))
     }
 

@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
  * `save` 只写草稿：没有行就整行插入；有行就只在行仍是 DRAFT 时改写 payloadJson（明细 + 勾选集），
  * `status` / `executedJson` 两列绝不由 `save` 触碰。`updateStatus` 只动状态列，终态的 completedAt 由仓库派生；
  * `appendExecuted` 只动已执行集，轨迹损坏时中止写入。`appendExecuted` 由执行器串行调用，无并发写。
+ * `approve` 是单语句：只对草稿行盖批准凭据（`approvedAt`）并置 APPROVED，非草稿行返回 false。
  */
 class RoomCleanupPlanRepository(
     private val dao: CleanupPlanDao,
@@ -49,6 +50,10 @@ class RoomCleanupPlanRepository(
             val effectiveCompletedAt = if (CleanupPlanOps.isTerminal(status)) completedAt ?: now else null
             dao.updateStatus(planId, status.name, now, effectiveCompletedAt)
         }
+
+    override suspend fun approve(planId: String, now: Long): Boolean = withContext(ioDispatcher) {
+        dao.approve(planId, now) == 1
+    }
 
     override suspend fun appendExecuted(planId: String, uris: List<String>) = withContext(ioDispatcher) {
         val existing = dao.getById(planId)

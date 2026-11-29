@@ -59,6 +59,22 @@ class CleanupPlanTest {
     }
 
     @Test
+    fun `isResumable requires the approval credential and a plan past the draft stage`() {
+        val draft = planWithDup()
+        // 作废的草稿与中途停止的方案同为 CANCELLED：只有凭据分得开
+        assertFalse(CleanupPlanOps.isResumable(draft))
+        assertFalse(CleanupPlanOps.isResumable(draft.copy(status = CleanupPlanStatus.CANCELLED)))
+        assertFalse(CleanupPlanOps.isResumable(draft.copy(status = CleanupPlanStatus.EXECUTING)))
+        assertFalse(CleanupPlanOps.isResumable(draft.copy(status = CleanupPlanStatus.APPROVED)))
+        // 有凭据但仍是草稿（批准后被执行器退回）：也不可续跑
+        assertFalse(CleanupPlanOps.isResumable(draft.copy(approvedAt = now)))
+        // 批准过、且已离开草稿态
+        for (status in listOf(CleanupPlanStatus.APPROVED, CleanupPlanStatus.EXECUTING, CleanupPlanStatus.CANCELLED)) {
+            assertTrue(CleanupPlanOps.isResumable(draft.copy(status = status, approvedAt = now)))
+        }
+    }
+
+    @Test
     fun `remaining uris exclude executed ones`() {
         val plan = planWithDup().copy(executedUris = listOf("a"))
         assertTrue(CleanupPlanOps.remainingUris(plan).isEmpty())

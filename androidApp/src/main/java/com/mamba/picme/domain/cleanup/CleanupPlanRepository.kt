@@ -14,6 +14,11 @@ interface CleanupPlanRepository {
     /** 终态（COMPLETED / CANCELLED）没传 [completedAt] 就由仓库盖时间戳；非终态流转一律清空它。 */
     suspend fun updateStatus(planId: String, status: CleanupPlanStatus, completedAt: Long? = null)
     /**
+     * 批准 = 盖批准凭据（`approvedAt = now`）并置 APPROVED；只有草稿能被批准，返回 false = 行不存在或已不是草稿。
+     * 原子单语句：绝不把已作废 / 已完成的方案重新置为可执行。
+     */
+    suspend fun approve(planId: String, now: Long): Boolean
+    /**
      * 执行期逐批追加已回收 uri。方案行不存在、或已执行轨迹损坏时不写入（分别记 warn / error），
      * 绝不拿新 uri 覆盖一条损坏的轨迹。
      */

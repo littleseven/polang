@@ -19,13 +19,17 @@ private const val AGE_DAYS = 30L
 private const val BYTES_PER_INDEX = 10L
 private const val EXACT_GROUP_SIZE = 2
 
-/** 单组方案（STALE_SCREENSHOT 类目），勾选集 = 全体成员；字节 = 10 × (序号 + 1)。 */
+/**
+ * 单组方案（STALE_SCREENSHOT 类目），勾选集 = 全体成员；字节 = 10 × (序号 + 1)。
+ * [approvedAt] 默认 null = 没批准过；手搭 APPROVED / EXECUTING / 中途停止的 CANCELLED 方案时要给凭据。
+ */
 internal fun draft(
     id: String,
     uris: List<String> = listOf("a", "b"),
     selected: Set<String> = uris.toSet(),
     executed: List<String> = emptyList(),
     status: CleanupPlanStatus = CleanupPlanStatus.DRAFT,
+    approvedAt: Long? = null,
 ): CleanupPlan = CleanupPlan(
     id = id,
     createdAt = NOW,
@@ -47,6 +51,7 @@ internal fun draft(
     selectedUris = selected,
     executedUris = executed,
     status = status,
+    approvedAt = approvedAt,
 )
 
 /** 精确重复组 m1 成员。 */

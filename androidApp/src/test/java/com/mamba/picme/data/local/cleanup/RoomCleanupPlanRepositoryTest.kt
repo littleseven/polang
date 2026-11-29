@@ -17,7 +17,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -242,6 +244,36 @@ class RoomCleanupPlanRepositoryTest {
 
         assertEquals(77L, repository.getPlan("done")?.completedAt)
         assertEquals(78L, repository.getPlan("discarded")?.completedAt)
+    }
+
+    @Test
+    fun `approve 只对草稿生效`() = runTest {
+        val repository = repository()
+        repository.save(plan("d"))
+        repository.save(plan("gone", status = CleanupPlanStatus.CANCELLED))
+        repository.save(plan("run", status = CleanupPlanStatus.EXECUTING))
+
+        now = 42L
+        assertTrue(repository.approve("d", now = 42L))
+        val approved = repository.getPlan("d")
+        assertEquals(CleanupPlanStatus.APPROVED, approved?.status)
+        assertEquals(42L, approved?.approvedAt)
+        assertNull(approved?.completedAt)
+        assertEquals(42L, db.cleanupPlanDao().getById("d")?.updatedAt)
+
+        // 非草稿行：返回 false，整行不动——绝不把已作废 / 执行中的方案重新置为可执行
+        val cancelledRow = db.cleanupPlanDao().getById("gone")
+        assertFalse(repository.approve("gone", now = 42L))
+        assertEquals(CleanupPlanStatus.CANCELLED, repository.getPlan("gone")?.status)
+        assertNull(repository.getPlan("gone")?.approvedAt)
+        assertEquals(cancelledRow, db.cleanupPlanDao().getById("gone"))
+        assertFalse(repository.approve("run", now = 42L))
+        assertEquals(CleanupPlanStatus.EXECUTING, repository.getPlan("run")?.status)
+        assertNull(repository.getPlan("run")?.approvedAt)
+
+        // 行不存在
+        assertFalse(repository.approve("missing", now = 42L))
+        assertNull(db.cleanupPlanDao().getById("missing"))
     }
 
     private fun TestScope.repository(): RoomCleanupPlanRepository =
