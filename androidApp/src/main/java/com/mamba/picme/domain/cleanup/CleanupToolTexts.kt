@@ -36,7 +36,8 @@ internal object CleanupToolTexts {
         val listed = plan.groups
             .filter { group -> group.category == CleanupCategory.LARGE_PHOTO }
             .sumOf { group -> group.members.size } - selected(plan, CleanupCategory.LARGE_PHOTO).size
-        return "清理方案已生成，方案卡已由端侧插入聊天（planId: ${plan.id}）。" +
+        // 卡在工具执行时落库，排在模型这条回复的上方——位置要告诉模型（真机：不说时它答「方案卡就在下面」）
+        return "清理方案已生成，方案卡已由端侧插入聊天、排在你的回复上方（planId: ${plan.id}）。" +
             "默认勾选 ${plan.selectedUris.size} 项，预计释放 ${bytes(plan.totalReclaimBytes)}。" +
             (if (categories.isEmpty()) "当前没有勾选任何内容。" else "分类：${categories.joinToString("、")}。") +
             (if (listed > 0) "另有 $listed 张大文件照片只是列出来供参考、默认不勾选。" else "") +
