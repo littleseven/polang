@@ -19,6 +19,7 @@ import androidx.navigation.navOptions
 import com.mamba.picme.agent.core.runtime.state.SceneManager
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.features.chat.ChatScreen
 import com.mamba.picme.features.chat.ChatTaskAnchor
@@ -108,7 +109,8 @@ fun MainPagerHost(
     aiCleanupOpening: Boolean = false,
     /** 整理首页 Hero 主按钮「让 AI 整理」与「方案详情 ›」出口（MainActivity 打开 cleanup_plan 路由）。 */
     onStartAiCleanup: () -> Unit = {},
-    onOpenPlan: () -> Unit = {},
+    /** 方案出口：类目 null =「方案详情 ›」的整份方案；非 null = 点建议行进只含这一类的方案。 */
+    onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
     /** AI 清理方案卡的数据源（透传 ChatScreen；Agent 清理 M2 对话路径）：planId → 方案实时流。 */
     cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) },
 ) {

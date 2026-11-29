@@ -19,6 +19,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -186,15 +187,19 @@ internal fun CleanupSuggestionsSection(
     suggestions: CleanupSuggestions,
     onOpenTarget: (CleanupSuggestionTarget) -> Unit,
     showPlanLink: Boolean = false,
-    onOpenPlan: () -> Unit = {},
+    onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
     aiCleanupOpening: Boolean = false,
 ) {
     if (suggestions.rows.isEmpty()) return
-    // 「方案详情 ›」：入口开启才出；打开方案期间保留文字但忽略点击（与主按钮同一把锁，区块头不跳）
+    // 「方案详情 ›」= 整份方案（类目 null）；入口开启才出；打开方案期间保留文字但忽略点击（与主按钮同一把锁）
     val openPlan: (() -> Unit)? = if (showPlanLink) {
-        { if (!aiCleanupOpening) onOpenPlan() }
+        { if (!aiCleanupOpening) onOpenPlan(null) }
     } else {
         null
+    }
+    // 建议行：入口开启时点哪行进只含这一类的方案页（与主按钮共用一把锁）；关闭时走逐类旧去向
+    val rowOpener = remember(showPlanLink, onOpenTarget, onOpenPlan) {
+        suggestionRowOpener(aiEntryEnabled = showPlanLink, onOpenTarget = onOpenTarget, onOpenPlan = onOpenPlan)
     }
     Column(verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.headerGap)) {
         OrganizeHubSectionHeader(
@@ -209,7 +214,7 @@ internal fun CleanupSuggestionsSection(
                 }
                 SuggestionRow(
                     suggestion = suggestion,
-                    onClick = { onOpenTarget(suggestion.target) },
+                    onClick = { if (!showPlanLink || !aiCleanupOpening) rowOpener(suggestion) },
                 )
             }
         }

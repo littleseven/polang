@@ -1273,7 +1273,7 @@ object DedupCoverageRules {
 ```
 
 `CleanupPlanCoordinator`（构造参数追加 `dedupHook: CleanupDedupHook = CleanupDedupHook.NONE`）：
-- 把 `prepareDraft` 里的构建抽成私有 `buildPlan(userKeptUris, id, createdAt): CleanupPlan`（`protectionSource.snapshot()` + `CleanupPlanBuilder.build`）。
+- 把 `prepareDraft` 里的构建抽成私有 `buildPlan(userKeptUris, id, createdAt, category: CleanupCategory? = null): CleanupPlan`（`protectionSource.snapshot()` + `CleanupPlanBuilder.build(…, category = category)`）。`prepareDraft` / `openPlan` 已经带 `category` 参数（整理首页点建议行进「只含这一类」的方案，2026-11-29 用户决定）——不要动它们的签名语义。
 - `prepareDraft` 开头与 `openPlan` 的复用分支各加一行 `dedupHook.ensureAnalysis()`。
 - 新增：
 
@@ -1287,7 +1287,8 @@ object DedupCoverageRules {
             val latest = plans.getPlan(current.id) ?: return@withContext null
             if (latest.status != CleanupPlanStatus.DRAFT) return@withContext null
             val now = clock()
-            val fresh = CleanupPlanOps.carryOverSelection(latest, buildPlan(userKeptUris, latest.id, now))
+            // 范围原样带过去：单类方案（首页点建议行进来的）重建后仍只含这一类
+            val fresh = CleanupPlanOps.carryOverSelection(latest, buildPlan(userKeptUris, latest.id, now, latest.scopeCategory))
             plans.save(fresh)
             fresh
         }

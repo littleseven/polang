@@ -5,6 +5,7 @@ import com.mamba.picme.domain.organize.CleanupProtections
 import com.mamba.picme.domain.organize.OrganizeItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +32,61 @@ class CleanupPlanTest {
         val large = plan.groups.last()
         assertFalse(large.suggested)
         assertFalse("big" in plan.selectedUris)
+    }
+
+    @Test
+    fun `scoped build keeps only the requested category and its baseline`() {
+        // 用户 2026-11-29：整理首页点哪条清理建议行，就进只含那一类的方案页，批准也只清理这一类
+        val items = listOf(
+            item("a", size = 10, exact = "m1"),
+            item("b", size = 30, exact = "m1"),
+            wx("w1"),
+            item("big", size = 30L * 1024 * 1024, pixelArea = 60_000_000L),
+        )
+        val scoped = CleanupPlanBuilder.build(
+            items = items,
+            now = now,
+            protections = CleanupProtections.NONE,
+            id = "p1",
+            createdAt = now,
+            category = CleanupCategory.APP_NOISE,
+        )
+        assertEquals(CleanupCategory.APP_NOISE, scoped.scopeCategory)
+        assertEquals(listOf(CleanupCategory.APP_NOISE), scoped.groups.map { group -> group.category })
+        assertEquals(setOf("w1"), scoped.selectedUris)
+
+        // 不传类目 = 整份方案（Hero 主按钮 /「方案详情 ›」/ 聊天工具）
+        val full = CleanupPlanBuilder.build(
+            items = items,
+            now = now,
+            protections = CleanupProtections.NONE,
+            id = "p2",
+            createdAt = now,
+        )
+        assertNull(full.scopeCategory)
+        assertEquals(3, full.groups.map { group -> group.category }.toSet().size)
+    }
+
+    @Test
+    fun `scoped build spends the member cap on that category only`() {
+        val items = (1..4).map { index -> wx("w$index") } + listOf(
+            item("a", size = 10, exact = "m1"),
+            item("b", size = 30, exact = "m1"),
+        )
+        val scoped = CleanupPlanBuilder.build(
+            items = items, now = now, protections = CleanupProtections.NONE,
+            id = "p1", createdAt = now, maxMembers = 4, category = CleanupCategory.APP_NOISE,
+        )
+        // 只含 App 转存：成员预算没被重复组占掉，四张全在
+        assertEquals(4, scoped.groups.single().members.size)
+
+        val full = CleanupPlanBuilder.build(
+            items = items, now = now, protections = CleanupProtections.NONE,
+            id = "p2", createdAt = now, maxMembers = 4,
+        )
+        // 整份方案：重复组先占 2 个名额，App 转存只剩 2 个
+        val noise = full.groups.first { group -> group.category == CleanupCategory.APP_NOISE }
+        assertEquals(2, noise.members.size)
     }
 
     @Test

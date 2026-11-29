@@ -56,6 +56,11 @@ data class CleanupPlan(
     val completedAt: Long? = null,
     /** 批准凭据 = 用户在方案页点「批准清理」的时刻（[CleanupPlanOps.isResumable] 只认它）；作废的草稿永远没有。 */
     val approvedAt: Long? = null,
+    /**
+     * 只含某一类的方案（整理首页点某条清理建议行进来）；null = 整份方案。
+     * 批准只清理本方案里的内容——所以单类方案的清单里绝不含其它类目。
+     */
+    val scopeCategory: CleanupCategory? = null,
 ) {
     /** 预计释放 = 勾选成员字节和；实例算一次存住。 */
     val totalReclaimBytes: Long = bytesOf(selectedUris)
@@ -127,6 +132,9 @@ object CleanupPlanBuilder {
      * 基线连收藏 / 稀缺人物 / 老照片三条只看 item 自带信号的规则也关掉，方案页「已自动排除 N 张」才是全口径。
      * 两次分组用同一个 [maxMembers] 预算：差值恒不为负、也不会虚高（每组至多计入被保护规则剔出默认勾选的成员数），
      * 但在成员上限边界上会少算——基线那一遍成员更多、先被预算截断，被剔除成员腾出的名额又被后面的成员补上。
+     *
+     * [category] 非 null = 只含这一类的方案：分组先按类目过滤再吃成员预算（预算不被别的类目占掉），
+     * 保护计数同样只算这一类；null = 整份方案。
      */
     fun build(
         items: List<OrganizeItem>,
@@ -135,16 +143,18 @@ object CleanupPlanBuilder {
         id: String,
         createdAt: Long,
         maxMembers: Int = MAX_MEMBERS_PER_PLAN,
+        category: CleanupCategory? = null,
     ): CleanupPlan {
-        val groups = planGroups(items, now, protections, maxMembers)
+        val groups = planGroups(items, now, protections, maxMembers, category)
         val selected = defaultSelection(groups)
-        val baseline = defaultSelectionSize(items, now, maxMembers)
+        val baseline = defaultSelectionSize(items, now, maxMembers, category)
         return CleanupPlan(
             id = id,
             createdAt = createdAt,
             groups = groups,
             selectedUris = selected,
             protectedCount = baseline - selected.size,
+            scopeCategory = category,
         )
     }
 
@@ -153,8 +163,11 @@ object CleanupPlanBuilder {
         now: Long,
         protections: CleanupProtections,
         maxMembers: Int,
-    ): List<CleanupPlanGroup> =
-        capMembers(CleanupCandidateGrouper.group(items, now, protections), maxMembers).map { group -> toPlanGroup(group) }
+        category: CleanupCategory?,
+    ): List<CleanupPlanGroup> = capMembers(
+        CleanupCandidateGrouper.group(items, now, protections).filter { group -> category == null || group.kind == category },
+        maxMembers,
+    ).map { group -> toPlanGroup(group) }
 
     private fun toPlanGroup(group: CleanupCandidateGroup): CleanupPlanGroup = CleanupPlanGroup(
         category = group.kind,
@@ -177,8 +190,12 @@ object CleanupPlanBuilder {
         .flatMapTo(mutableSetOf()) { group -> group.preselectedUris }
 
     /** 给定保护信号下的默认勾选数（基线统计用，不建方案实例）；预算与方案一致。 */
-    private fun defaultSelectionSize(items: List<OrganizeItem>, now: Long, maxMembers: Int): Int =
-        defaultSelection(planGroups(items, now, CleanupProtections(intrinsicRules = false), maxMembers)).size
+    private fun defaultSelectionSize(
+        items: List<OrganizeItem>,
+        now: Long,
+        maxMembers: Int,
+        category: CleanupCategory?,
+    ): Int = defaultSelection(planGroups(items, now, CleanupProtections(intrinsicRules = false), maxMembers, category)).size
 
     /** 按预算沿分组器产出顺序截断成员；方案分组与基线分组都走这里。 */
     private fun capMembers(groups: List<CleanupCandidateGroup>, maxMembers: Int): List<CleanupCandidateGroup> {

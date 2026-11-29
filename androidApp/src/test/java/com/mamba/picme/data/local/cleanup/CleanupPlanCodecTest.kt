@@ -6,6 +6,7 @@ import com.mamba.picme.domain.cleanup.CleanupPlanBuilder
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanMember
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
+import com.mamba.picme.domain.cleanup.draft
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupProtections
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
@@ -38,6 +39,7 @@ class CleanupPlanCodecTest {
             status = CleanupPlanStatus.COMPLETED,
             completedAt = 99L,
             approvedAt = 88L,
+            scopeCategory = CleanupSuggestionKind.APP_NOISE,
         )
         val entity = CleanupPlanCodec.toEntity(plan, updatedAt = 42L)
         assertEquals("p1", entity.id)
@@ -46,6 +48,17 @@ class CleanupPlanCodecTest {
         assertEquals(88L, entity.approvedAt)
         assertFalse(entity.payloadJson.contains("approvedAt"))
         assertEquals(plan, CleanupPlanCodec.decode(entity))
+    }
+
+    @Test
+    fun `scope category lives in the payload and rows without it decode as a full plan`() {
+        val scoped = draft(id = "p").copy(scopeCategory = CleanupSuggestionKind.STALE_SCREENSHOT, groups = emptyList())
+        val entity = CleanupPlanCodec.toEntity(scoped, updatedAt = 1L)
+        assertEquals(CleanupSuggestionKind.STALE_SCREENSHOT, CleanupPlanCodec.decode(entity)?.scopeCategory)
+
+        // 方案范围是后加的键：加键之前落库的行 = 整份方案；表结构不变（payloadJson 里）
+        val legacy = entity.copy(payloadJson = JSONObject(entity.payloadJson).apply { remove("scopeCategory") }.toString())
+        assertNull(CleanupPlanCodec.decode(legacy)?.scopeCategory)
     }
 
     @Test

@@ -36,6 +36,8 @@ object CleanupPlanCodec {
 
     fun encodePayload(plan: CleanupPlan): String = JSONObject()
         .put("protectedCount", plan.protectedCount)
+        // 值为 null 时 JSONObject.put 会移除该键：整份方案的 payload 里没有这个键
+        .put("scopeCategory", plan.scopeCategory?.name)
         .put("selectedUris", JSONArray(plan.selectedUris.toList()))
         .put("groups", JSONArray().also { array -> plan.groups.forEach { group -> array.put(encodeGroup(group)) } })
         .toString()
@@ -55,6 +57,10 @@ object CleanupPlanCodec {
             status = CleanupPlanStatus.valueOf(entity.status),
             approvedAt = entity.approvedAt,
             completedAt = entity.completedAt,
+            // 范围是后加的键：没有它 = 整份方案；认不出的值也按整份处理，别让一条方案因为枚举改名而解不出来
+            scopeCategory = root.optString("scopeCategory", "")
+                .takeIf { name -> name.isNotEmpty() }
+                ?.let { name -> CleanupCategory.entries.firstOrNull { category -> category.name == name } },
         )
     }.onFailure { error -> Logger.w(TAG, "cleanup plan decode failed id=${entity.id}", error) }
         .getOrNull()

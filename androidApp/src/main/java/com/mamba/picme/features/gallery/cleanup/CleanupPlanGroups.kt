@@ -295,7 +295,8 @@ private fun CleanupPlanBucketHeader(
         Text(
             text = formatBytes(CleanupPlanBucketUi.selectedBytes(bucket, selected)),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = if (state == ToggleableState.Off) organizeSecondaryText() else MaterialTheme.colorScheme.primary,
+            // 只读态（已放弃 / 执行中 / 已完成）不再用 primary 色强调：那不是「将被清理」的承诺
+            color = if (!editable || state == ToggleableState.Off) organizeSecondaryText() else MaterialTheme.colorScheme.primary,
         )
     }
 }

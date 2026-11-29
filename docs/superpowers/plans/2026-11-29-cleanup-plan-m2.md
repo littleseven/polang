@@ -2319,7 +2319,7 @@ fun CleanupPlanRoute(
 
 - [ ] **Step 1: 写失败测试**
 
-`DedupHubRoutingTest`：`suggestionTargetOpener` 增加两个参数 `onOpenPlan: () -> Unit`、`planEnabled: Boolean`——`planEnabled = true` 时五种 target 全部走 `onOpenPlan`（旧出口一次都不调）；`planEnabled = false` 时行为与现在逐条相同（原用例全部保留，只在调用处补默认实参）。
+`DedupHubRoutingTest`：新增两条（`suggestionRowOpener`：入口开启 → 每一行把自己的类目交给方案出口、不碰旧出口；入口关闭 → 旧出口、不开方案）；原三条逐类去向用例照旧。另补：`CleanupPlanTest`（单类构建只含该类目、成员预算只花在该类目上）、`CleanupPlanCodecTest`（范围键在 payload 里；没有该键的旧行 = 整份方案）、`CleanupPlanCoordinatorTest`（`openPlan` 只复用同一范围的草稿）。
 
 `DedupViewModelTest` 补：`aiCleanupEnabled 默认跟随开关且平台不支持时恒 false`（注入 `TrashPlatform` 的判定改成构造参数 `aiCleanupSupported: () -> Boolean = { TrashPlatform.current.supportsTrashRequest }` 以便测试）；`currentUserKeptUris 只取 Results 态里 userOverride 组的 keepUri`。
 
@@ -2363,32 +2363,10 @@ fun CleanupPlanRoute(
         .mapTo(mutableSetOf()) { group -> group.keepUri }
 ```
 
-`DedupHubRouting.suggestionTargetOpener`：
+`DedupHubRouting.suggestionRowOpener(aiEntryEnabled, onOpenTarget, onOpenPlan)`（新增纯函数）：AI 清理入口开启时，点哪条清理建议行就把**该行的类目**交给 `onOpenPlan(kind)`；入口关闭时走 `suggestionTargetOpener` 的 v3 逐类去向。`onOpenPlan` 的类型改为 `(CleanupSuggestionKind?) -> Unit`：类目 null = 整份方案（主按钮 / 区块头「方案详情 ›」），非 null = 只含这一类的方案。
 
-```kotlin
-/**
- * 清理建议行点击 → 出口回调。[planEnabled] = AI 清理入口开启：行点击一律进方案详情
- * （spec《2026-11-28-organize-home-redesign-design》§8「行点击改进方案详情」）；
- * 关闭时沿用旧去向。[expandSources] 由调用方组合实现。
- */
-internal fun suggestionTargetOpener(
-    onOpenDedupSheet: () -> Unit,
-    onOpenCategory: (OrganizeCategory) -> Unit,
-    expandSources: () -> Unit,
-    onOpenPlan: () -> Unit,
-    planEnabled: Boolean,
-): (CleanupSuggestionTarget) -> Unit = { target ->
-    if (planEnabled) {
-        onOpenPlan()
-    } else {
-        when (target) {
-            CleanupSuggestionTarget.DedupSheet -> onOpenDedupSheet()
-            is CleanupSuggestionTarget.Category -> onOpenCategory(target.category)
-            CleanupSuggestionTarget.SourceList -> expandSources()
-        }
-    }
-}
-```
+> 2026-11-29 真机验收后的用户决定（覆盖本节初稿，也覆盖首页 spec §8「行点击改进方案详情」的两种读法）：**点哪行就进只含那一类的方案页，批准也只清理这一类。** 初稿把入口开启时的行点击做成「一律进整份方案页」（点「完全重复」却看到全部类目），被用户否掉；中途曾考虑回退到 v3 旧去向，用户明确要的是「单类方案页」。
+ 实现：`CleanupPlan.scopeCategory`（存 payloadJson，表结构不变）+ `CleanupPlanBuilder.build(category)` 先按类目过滤再吃成员预算 + `CleanupPlanCoordinator.openPlan(userKeptUris, category)` 只复用同一范围的草稿（整份与单类互不顶替，库里是另一范围的草稿就重新生成并作废它）；方案页标题在单类方案下显示类目名。
 
 `DedupHubContent` 追加三个参数（带默认值，避免测试/预览调用点全改）：`aiCleanupEnabled: Boolean = false`、`onStartAiCleanup: () -> Unit = {}`、`onOpenPlan: () -> Unit = {}`；传给 `OrganizeHubHero(suggestions, showAiButton = aiCleanupEnabled && suggestions.totalBytes > 0L, onStartAiCleanup)`、`CleanupSuggestionsSection(suggestions, onOpenTarget = openTarget, showPlanLink = aiCleanupEnabled, onOpenPlan = onOpenPlan)`，`openTarget` 的 `remember` 键补 `onOpenPlan`、`aiCleanupEnabled`。
 
@@ -2593,7 +2571,7 @@ Android 渲染：`CleanupReportPartBlock.kt`（`features/chat/components/`，照
 ## Task 11: 文档与 Ardot 同步
 
 **Files（全部改）:**
-- `docs/08-UI-SPECS/screens/organize.yaml`：§2 hub 的 `ai_cleanup_button` 从「M2 接线后才渲染」改为实际规格（文案键、显示条件 `开关开 && totalBytes > 0 && API 30+`、点击 = `openPlan`）；`suggestions.header` 加 `action`「方案详情 ›」；`row` 点击去向加「AI 清理入口开启时一律进方案详情页」；`recent` 的 kinds 加 `CLEANUP_EXECUTE`（副文「释放 X」）；**新增一节 `cleanup_plan_page`**（路由、结构、五态：DRAFT / EXECUTING / WAITING_CONSENT / COMPLETED / STOPPED，token 与操作）；parity 台账行。
+- `docs/08-UI-SPECS/screens/organize.yaml`：§2 hub 的 `ai_cleanup_button` 从「M2 接线后才渲染」改为实际规格（文案键、显示条件 `开关开 && totalBytes > 0 && API 30+`、点击 = `openPlan`）；`suggestions.header` 加 `action`「方案详情 ›」；`row` 点击去向：AI 清理入口开启时**进只含该行类目的方案页**（批准也只清理这一类；`cleanup_plan_page` 一节相应写明单类方案的标题与范围），入口关闭时保持 v3 逐类去向（见 Task 9 的用户决定）；`recent` 的 kinds 加 `CLEANUP_EXECUTE`（副文「释放 X」）；**新增一节 `cleanup_plan_page`**（路由、结构、五态：DRAFT / EXECUTING / WAITING_CONSENT / COMPLETED / STOPPED，token 与操作）；parity 台账行。
 - `androidApp/src/main/java/com/mamba/picme/features/gallery/AGENTS.md` §2.4：新增「AI 清理闭环（M2 页面路径）」小节——文件清单、数据流（`CleanupCandidateGrouper` → `CleanupPlanBuilder` → Room → `CleanupPlanExecutor` → `TrashBackend`/`TrashSessionController` → `CLEANUP_EXECUTE` → 战报卡）、保护信号三条、执行两形态、红线（批准前零写、keeper 永不入选、已回收不回滚）。
 - `androidApp/AGENTS.md`：路由表加 `CleanupPlan`；任务节加 `CLEANUP_EXECUTE` 与 `CleanupExecuteTaskAdapter`；Room 版本 29 → 30（`cleanup_plan` 表，含 `approvedAt` 批准凭据列）；把 M2 相关的「规划中 / 待接线」表述改成已落地（页面路径 + 对话路径）。
 - `shared/AGENTS.md`：`UserTaskKind` / `UserTaskDestination` 值列表与 `actionsFor(kind, status)` 一句；`MessagePart` 子类型表加 `data_cleanup_report`、`data_cleanup_plan`；`intent/` 行「11 意图闭集」改 12（加 `CLEANUP_PHOTOS`）；`inference/remote/tool` 行记三个清理 `@Tool` 与 `CLEANUP_DISPATCH_TIMEOUT_MS`。

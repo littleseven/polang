@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.features.gallery.GalleryViewFilter
 import com.mamba.picme.features.gallery.GalleryViewRequest
@@ -81,7 +82,8 @@ fun OrganizeHomeRoute(
     aiCleanupOpening: Boolean = false,
     /** 整理首页 Hero 主按钮「让 AI 整理」与「方案详情 ›」出口（cleanup_plan/{planId} 路由，透传 DedupHomeRoute）。 */
     onStartAiCleanup: () -> Unit = {},
-    onOpenPlan: () -> Unit = {},
+    /** 方案出口：类目 null =「方案详情 ›」的整份方案；非 null = 点建议行进只含这一类的方案。 */
+    onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
     onNavigateToTagViewer: () -> Unit,
     /** 扫描 Tab v3 确定性相册视图出口（已打标/含人脸/最佳照片） */
     onRequestGalleryView: (GalleryViewRequest) -> Unit = {},

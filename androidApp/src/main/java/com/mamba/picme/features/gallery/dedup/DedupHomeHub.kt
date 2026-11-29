@@ -58,6 +58,7 @@ import com.mamba.picme.domain.dedup.DedupLevel
 import com.mamba.picme.domain.dedup.DedupScanConfig
 import com.mamba.picme.domain.dedup.KeepPolicy
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.CategoryBoard
 import com.mamba.picme.domain.organize.OrganizeBoard
@@ -109,14 +110,14 @@ fun DedupHubContent(
     onOpenTaskCenter: () -> Unit,
     onOpenDedupSheet: () -> Unit,
     onAnalyzeNow: () -> Unit,
-    /** AI 清理入口开启（Agent 清理 M2：开关开 且 平台支持）：Hero 主按钮 +「方案详情」+ 行点击进方案；关 = 旧去向。 */
+    /** AI 清理入口开启（Agent 清理 M2：开关开 且 平台支持）：显示 Hero 主按钮 +「方案详情 ›」；建议行点击进只含该类的方案页。 */
     aiCleanupEnabled: Boolean = false,
     /** 正在打开方案（openPlan 读全量媒体行 1–3 s）：主按钮转圈、方案详情忽略点击。 */
     aiCleanupOpening: Boolean = false,
     /** Hero 主按钮「让 AI 整理」出口。 */
     onStartAiCleanup: () -> Unit = {},
-    /** 清理建议行点击 / 区块头「方案详情 ›」出口（入口开启时）。 */
-    onOpenPlan: () -> Unit = {},
+    /** 方案出口（入口开启时）：null = 整份方案（「方案详情 ›」）；非 null = 点建议行进只含这一类的方案页。 */
+    onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
 ) {
     val boardLoaded = board.categories.isNotEmpty()
     var sourcesExpanded by rememberSaveable { mutableStateOf(false) }
@@ -128,7 +129,7 @@ fun DedupHubContent(
     val tiles = rememberOrganizeTiles(board, boardLoaded, quickTidyCover, swipeMonths)
     // 两个 opener 以出口回调为 remember 键：回调实例不变则 opener 实例不变（强跳过下调用方的
     // lambda 实例稳定），父级重组不再换实例，瓷贴网格 / 建议列表不跟着重组。路由表见 DedupHubRouting.kt
-    val openTarget = remember(onOpenDedupSheet, onOpenCategory, onOpenPlan, aiCleanupEnabled) {
+    val openTarget = remember(onOpenDedupSheet, onOpenCategory) {
         suggestionTargetOpener(
             onOpenDedupSheet = onOpenDedupSheet,
             onOpenCategory = onOpenCategory,
@@ -136,8 +137,6 @@ fun DedupHubContent(
                 sourcesExpanded = true
                 scope.launch { sourcesScroll.bringIntoView() }
             },
-            onOpenPlan = onOpenPlan,
-            planEnabled = aiCleanupEnabled,
         )
     }
     val openTile = remember(onQuickTidy, onOpenDedupSheet, onOpenCategory, onOpenScan, onOpenAllCategories) {

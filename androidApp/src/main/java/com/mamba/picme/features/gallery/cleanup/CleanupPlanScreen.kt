@@ -47,6 +47,7 @@ import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
 import com.mamba.picme.features.gallery.dedup.OrganizeHubCard
+import com.mamba.picme.features.gallery.dedup.cleanupCategoryLabelRes
 import com.mamba.picme.features.gallery.dedup.formatBytes
 import com.mamba.picme.features.gallery.dedup.organizeCaptionStyle
 import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
@@ -162,12 +163,21 @@ fun CleanupPlanRoute(
     )
 }
 
+/**
+ * 标题：整份方案 =「AI 清理方案」；只含某一类的方案（首页点建议行进来）= 类目名——
+ * 一眼看出这一页的「批准清理」只清理这一类。
+ */
+@Composable
+private fun planTitle(plan: CleanupPlan): String =
+    plan.scopeCategory?.let { category -> stringResource(cleanupCategoryLabelRes(category)) }
+        ?: stringResource(R.string.cleanup_plan_title)
+
 /** 顶栏（返回 + 标题）：与整理中心其它二级页同款。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CleanupPlanTopBar(onNavigateBack: () -> Unit) {
+private fun CleanupPlanTopBar(title: String, onNavigateBack: () -> Unit) {
     TopAppBar(
-        title = { Text(stringResource(R.string.cleanup_plan_title)) },
+        title = { Text(title) },
         navigationIcon = {
             IconButton(onClick = onNavigateBack) {
                 Icon(
@@ -188,7 +198,9 @@ private fun CleanupPlanMissingScreen(
     onNavigateBack: () -> Unit,
 ) {
     Scaffold(
-        topBar = { CleanupPlanTopBar(onNavigateBack = onNavigateBack) },
+        topBar = {
+            CleanupPlanTopBar(title = stringResource(R.string.cleanup_plan_title), onNavigateBack = onNavigateBack)
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Box(
@@ -222,7 +234,7 @@ private fun CleanupPlanScreen(
     actions: CleanupPlanActions,
 ) {
     Scaffold(
-        topBar = { CleanupPlanTopBar(onNavigateBack = actions.onNavigateBack) },
+        topBar = { CleanupPlanTopBar(title = planTitle(plan), onNavigateBack = actions.onNavigateBack) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             // 系统导航栏透明悬浮：底栏自己避让（同 OrganizeCategoryScreen / OrganizeSourceScreen 先例）。

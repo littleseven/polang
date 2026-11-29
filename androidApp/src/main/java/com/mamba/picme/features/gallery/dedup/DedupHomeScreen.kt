@@ -78,6 +78,7 @@ import com.mamba.picme.domain.dedup.DedupGroup
 import com.mamba.picme.domain.dedup.DedupLevel
 import com.mamba.picme.domain.dedup.VersionRole
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeCategory
 
@@ -112,8 +113,8 @@ fun DedupHomeRoute(
     aiCleanupOpening: Boolean = false,
     /** 整理首页 Hero 主按钮「让 AI 整理」出口（cleanup_plan/{planId} 路由）。 */
     onStartAiCleanup: () -> Unit = {},
-    /** 整理首页清理建议行点击 / 「方案详情 ›」出口（同一路由）。 */
-    onOpenPlan: () -> Unit = {},
+    /** 整理首页方案出口：类目 null =「方案详情 ›」的整份方案；非 null = 点建议行进只含这一类的方案（同一路由）。 */
+    onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
     /** 嵌入整理+扫描合并页（OrganizeHomeRoute）时为 true：顶栏不再内置状态栏避让（外层胶囊条统一避让）。 */
     embedded: Boolean = false,
 ) {

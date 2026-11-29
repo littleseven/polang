@@ -51,6 +51,7 @@ import com.mamba.picme.data.preferences.UserPreferencesRepository
 import com.mamba.picme.domain.model.AppLanguage
 import com.mamba.picme.domain.model.ThemeMode
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
 import com.mamba.picme.domain.usertask.UserTaskDestination
@@ -291,20 +292,21 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // AI 清理（Agent 清理 M2）：首页主按钮「让 AI 整理」与「方案详情 ›」同一入口——复用 30 分钟内
-                    // 的草稿，否则按当前媒体库快照生成；去重结果里用户改过的保留项并进保护信号。
+                    // AI 清理（Agent 清理 M2）：主按钮「让 AI 整理」与「方案详情 ›」进整份方案（类目 null）；点某条
+                    // 清理建议行进只含这一类的方案（批准也只清理这一类）。复用 30 分钟内同一范围的草稿，否则按当前
+                    // 媒体库快照生成；去重结果里用户改过的保留项并进保护信号。
                     // openPlan 要读全量媒体行（大库 1–3 s，冷启动更久）：点击同步置 opening 让主按钮立刻转圈
                     // （<100ms 反馈），拿到方案 / 出错 / 取消都复位（runCatching 必返回，等价 finally）；
                     // 异常不漏进协程作用域：记日志 + Toast 提示重试，取消异常照常上抛
                     var cleanupPlanOpening by remember { mutableStateOf(false) }
                     val cleanupFailedMessage = stringResource(R.string.org_ai_cleanup_failed)
-                    val openCleanupPlan: () -> Unit = {
+                    val openCleanupPlan: (CleanupSuggestionKind?) -> Unit = { category ->
                         if (!cleanupPlanOpening) {
                             cleanupPlanOpening = true
                             scope.launch {
                                 val opened = runCatching {
                                     val kept = dedupViewModel.currentUserKeptUris()
-                                    val plan = app.container.cleanupPlanCoordinator.openPlan(kept)
+                                    val plan = app.container.cleanupPlanCoordinator.openPlan(kept, category)
                                     navController.navigate(
                                         Screen.CleanupPlan.createRoute(plan.id),
                                         navOptions { launchSingleTop = true },
@@ -467,7 +469,7 @@ class MainActivity : ComponentActivity() {
                                     // 整理首页 AI 清理入口（Agent 清理 M2）：开关关闭 / 平台不支持时为 false，首页回到旧去向
                                     aiCleanupEnabled = aiCleanupEnabled,
                                     aiCleanupOpening = cleanupPlanOpening,
-                                    onStartAiCleanup = openCleanupPlan,
+                                    onStartAiCleanup = { openCleanupPlan(null) },
                                     onOpenPlan = openCleanupPlan,
                                     // AI 清理方案摘要卡（Agent 清理 M2 对话路径）：按 planId 实时读方案，卡片随勾选 / 状态同步
                                     cleanupPlanFlow = { planId ->

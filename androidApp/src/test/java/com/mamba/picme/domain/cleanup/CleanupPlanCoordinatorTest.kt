@@ -572,6 +572,29 @@ class CleanupPlanCoordinatorTest {
     }
 
     @Test
+    fun `openPlan 只复用同一范围的草稿，整份与单类互不顶替`() = runTest {
+        // 库里是整份草稿：点某一条建议行 → 重新生成只含这一类的方案，整份草稿作废（同一时刻只留一份草稿）
+        val full = harness(repository = InMemoryCleanupPlanRepository(draft(id = "full")), clock = { NOW })
+        val scoped = full.coordinator.openPlan(category = CleanupCategory.APP_NOISE)
+        assertEquals(NEW_PLAN_ID, scoped.id)
+        assertEquals(CleanupCategory.APP_NOISE, scoped.scopeCategory)
+        assertTrue(scoped.groups.all { group -> group.category == CleanupCategory.APP_NOISE })
+        assertEquals(CleanupPlanStatus.CANCELLED, full.repository.plans.getValue("full").status)
+
+        // 库里是单类草稿：同一类再点 → 复用（不重新取数）；要整份 → 重新生成，单类草稿作废
+        val sameScope = harness(
+            repository = InMemoryCleanupPlanRepository(draft(id = "s").copy(scopeCategory = CleanupCategory.EXACT_DUP)),
+            clock = { NOW },
+        )
+        assertEquals("s", sameScope.coordinator.openPlan(category = CleanupCategory.EXACT_DUP).id)
+        assertEquals(0, sameScope.organize.loadCalls)
+        val whole = sameScope.coordinator.openPlan()
+        assertEquals(NEW_PLAN_ID, whole.id)
+        assertNull(whole.scopeCategory)
+        assertEquals(CleanupPlanStatus.CANCELLED, sameScope.repository.plans.getValue("s").status)
+    }
+
+    @Test
     fun `openPlan 对非草稿的未终态方案与空库都重新生成并把保留项带过去`() = runTest {
         val h = harness(
             repository = InMemoryCleanupPlanRepository(

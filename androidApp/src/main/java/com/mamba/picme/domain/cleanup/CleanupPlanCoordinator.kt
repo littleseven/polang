@@ -40,8 +40,12 @@ class CleanupPlanCoordinator(
     /**
      * 按当前媒体库快照生成待审方案；同一时刻只保留一份草稿（其余作废）。
      * [userKeptUris] = 去重结果页里用户手动改过的保留项，并进保护信号后永不默认勾选。
+     * [category] 非 null = 只含这一类的方案（整理首页点某条清理建议行进来；批准只清理这一类）。
      */
-    suspend fun prepareDraft(userKeptUris: Set<String> = emptySet()): CleanupPlan = withContext(ioDispatcher) {
+    suspend fun prepareDraft(
+        userKeptUris: Set<String> = emptySet(),
+        category: CleanupCategory? = null,
+    ): CleanupPlan = withContext(ioDispatcher) {
         val started = clock()
         val now = started
         val base = protectionSource.snapshot()
@@ -52,6 +56,7 @@ class CleanupPlanCoordinator(
             protections = base.copy(userKeptUris = base.userKeptUris + userKeptUris),
             id = newId(),
             createdAt = now,
+            category = category,
         )
         val builtAt = clock()
         plans.cancelOtherDrafts(plan.id, now)
@@ -59,20 +64,27 @@ class CleanupPlanCoordinator(
         // 分段耗时：真机上从点「让 AI 整理」到方案页出来要好几秒，先量出慢在哪一段
         Logger.i(
             TAG,
-            "plan prepared groups=${plan.groups.size} selected=${plan.selectedUris.size} " +
-                "protections=${protectedAt - started}ms items+build=${builtAt - protectedAt}ms save=${clock() - builtAt}ms",
+            "plan prepared scope=${plan.scopeCategory?.name ?: "all"} groups=${plan.groups.size} " +
+                "selected=${plan.selectedUris.size} protections=${protectedAt - started}ms " +
+                "items+build=${builtAt - protectedAt}ms save=${clock() - builtAt}ms",
         )
         plan
     }
 
-    /** 首页「方案详情」入口：30 分钟内已有草稿则复用，否则重新生成。 */
-    suspend fun openPlan(userKeptUris: Set<String> = emptySet()): CleanupPlan {
+    /**
+     * 首页入口：30 分钟内已有**同一范围**的草稿则复用，否则重新生成。
+     * 整份方案（主按钮 /「方案详情」）与单类方案（点建议行）互不顶替——库里是另一范围的草稿时重新生成，
+     * 绝不把只含一类的草稿当成整份方案给用户。
+     */
+    suspend fun openPlan(userKeptUris: Set<String> = emptySet(), category: CleanupCategory? = null): CleanupPlan {
         val now = clock()
         val draft = plans.latestOpenPlan()
-        return if (draft != null && draft.status == CleanupPlanStatus.DRAFT && now - draft.createdAt <= DRAFT_TTL_MS) {
+        return if (draft != null && draft.status == CleanupPlanStatus.DRAFT && draft.scopeCategory == category &&
+            now - draft.createdAt <= DRAFT_TTL_MS
+        ) {
             draft
         } else {
-            prepareDraft(userKeptUris)
+            prepareDraft(userKeptUris, category)
         }
     }
 
