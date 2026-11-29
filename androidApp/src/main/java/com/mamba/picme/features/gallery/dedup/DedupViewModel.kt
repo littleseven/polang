@@ -14,12 +14,15 @@ import com.mamba.picme.domain.dedup.DedupScanState
 import com.mamba.picme.domain.dedup.DedupTrashManager
 import com.mamba.picme.domain.dedup.KeepPolicy
 import com.mamba.picme.domain.dedup.KeepPolicyEngine
+import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeBoard
 import com.mamba.picme.domain.organize.OrganizeCategorizer
+import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.StorageStory
 import com.mamba.picme.domain.repository.UserSettingsRepository
 import com.mamba.picme.domain.swipe.SwipeMonth
 import com.mamba.picme.domain.swipe.SwipeMonths
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -76,11 +80,33 @@ data class PendingTrash(
     val groupId: String? = null,
 )
 
-/** board() 单次计算的双产出：hub 看板与存储叙事共享同一次 O(n²) 聚类（Task 7 合并派生）。 */
-private data class OrganizeBoardWithStory(
+/**
+ * 整理首页 hub 一次 items 发射的全部产出：看板、存储叙事、清理建议、滑动整理封面兜底、按月回顾月份
+ * 共享同一份 items 快照（不二次聚类；Task 7 合并派生，整理首页 v3 增后三项），hub 只订阅
+ * [DedupViewModel.organizeHub] 这一条流。
+ */
+data class OrganizeHubData(
     val board: OrganizeBoard,
+    /** 存储空间叙事（「空间去哪了」卡）；null = hub 未加载，不渲染空间卡。 */
     val story: StorageStory?,
-)
+    /** 清理建议（Hero 主数字与建议列表同源）；null = 未加载，UI 回退 CleanupSuggestions.EMPTY。 */
+    val suggestions: CleanupSuggestions?,
+    /** 「滑动整理」瓷贴封面的兜底 = 最新一张非截图照片（[OrganizeHubProjections.newestPhotoUri]；低质量类目预览优先，见 organizeTilesOf）。 */
+    val quickTidyCover: String?,
+    /** 按月回顾可用月份（新→旧，与建队同口径只统计非视频）；空 = 无可回顾月份（不出「按月回顾」瓷贴）。 */
+    val swipeMonths: List<SwipeMonth>,
+) {
+    companion object {
+        /** stateIn 初值 / 投影失败降级值（hub 未加载态）：Hero、清理建议、瓷贴不渲染防 0 假数据；索引带与最近区块不依赖本值。 */
+        val EMPTY = OrganizeHubData(
+            board = OrganizeBoard(categories = emptyList(), heroReclaimBytes = 0L, heroReviewCount = 0),
+            story = null,
+            suggestions = null,
+            quickTidyCover = null,
+            swipeMonths = emptyList(),
+        )
+    }
+}
 
 class DedupViewModel(
     /** 扫描会话（服务所有）：VM 只观察进度并转发控制命令，不再自驱扫描。 */
@@ -102,45 +128,46 @@ class DedupViewModel(
     private val _uiState = MutableStateFlow<DedupUiState>(DedupUiState.Config())
     val uiState: StateFlow<DedupUiState> = _uiState.asStateFlow()
 
-    /** board() 单次计算双流源（hub 看板 + 存储叙事共享一次 O(n²) 聚类，Task 7 合并派生）。 */
-    private val organizeBoardStory: StateFlow<OrganizeBoardWithStory> =
-        organizeRepository.observeItems()
-            .map { items ->
-                val board = OrganizeCategorizer.board(items, now = System.currentTimeMillis())
-                OrganizeBoardWithStory(
-                    board = board,
-                    story = StorageStory.of(items, board, now = System.currentTimeMillis()),
-                )
-            }
-            // 媒体库任何写都会触发 observeItems 重算，相同结果不下发（防抖重组）
-            .distinctUntilChanged()
-            .flowOn(ioDispatcher)
-            .stateIn(
-                scope,
-                SharingStarted.WhileSubscribed(5000),
-                OrganizeBoardWithStory(OrganizeBoard(emptyList(), 0L, 0), null),
+    /**
+     * 整理首页 hub 数据流（Config 态由 UI 订阅）：一次 [OrganizeRepository.observeItems] 发射派生全部产出
+     * （hub 看板 + 存储叙事 + 清理建议 + 滑动整理封面 + 按月回顾月份共享一次 O(n²) 聚类）。
+     * 单一 Room 订阅：媒体库任何写都会触发 observeItems 重算（后台打标扫描每隔几秒写一行），
+     * 月份列表不再单开第二条订阅。投影抛错时降级为 [OrganizeHubData.EMPTY]（记日志）而非崩溃整个 hub，
+     * 取消异常照常上抛。
+     */
+    val organizeHub: StateFlow<OrganizeHubData> = organizeRepository.observeItems()
+        .map { items ->
+            val now = System.currentTimeMillis()
+            val board = OrganizeCategorizer.board(items, now)
+            OrganizeHubData(
+                board = board,
+                story = StorageStory.of(items, board, now),
+                suggestions = CleanupSuggestions.of(items, now),
+                quickTidyCover = OrganizeHubProjections.newestPhotoUri(items),
+                swipeMonths = SwipeMonths.availableMonths(items),
             )
+        }
+        // 媒体库任何写都会触发 observeItems 重算，相同结果不下发（防抖重组）
+        .distinctUntilChanged()
+        .catch { error ->
+            if (error is CancellationException) throw error
+            Logger.w(ORGANIZE_TAG, "organize hub projection failed", error)
+            emit(OrganizeHubData.EMPTY)
+        }
+        .flowOn(ioDispatcher)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), OrganizeHubData.EMPTY)
 
-    /** 整理中心 hub 看板（Config 态由 UI 订阅）：类目卡聚合 + Hero 口径，管线单一事实来源。 */
-    val organizeBoard: StateFlow<OrganizeBoard> = organizeBoardStory
-        .map { pair -> pair.board }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), OrganizeBoard(emptyList(), 0L, 0))
+    /**
+     * hub 看板切片：类目卡聚合 + Hero 口径，管线单一事实来源。由 [organizeHub] 派生（不再另起上游订阅），
+     * 供「全部类目」页（OrganizeCategoriesScreen）单独订阅。
+     */
+    val organizeBoard: StateFlow<OrganizeBoard> = organizeHub
+        .map { hub -> hub.board }
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), OrganizeHubData.EMPTY.board)
 
-    /** 存储空间叙事（Agent 清理 M1）：总账/来源账/过期截图/Agent 面可释放口径；null = 未加载（hub 不渲染叙事区）。 */
-    val storageStory: StateFlow<StorageStory?> = organizeBoardStory
-        .map { pair -> pair.story }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
-
-    /** 上次后台预分析落点（0 = 从未），hub 新鲜度行数据源。 */
+    /** 上次后台预分析落点（0 = 从未），「空间去哪了」卡新鲜度行数据源（DataStore 流，非 Room 订阅）。 */
     val preAnalysisRanAt: StateFlow<Long> = settingsRepository.organizePreAnalysisRanAtMsFlow
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), 0L)
-
-    /** 按月回顾（F2+）可用月份列表（新→旧），与建队同口径（非视频）。 */
-    val swipeMonths: StateFlow<List<SwipeMonth>> = organizeRepository.observeItems()
-        .map { items -> SwipeMonths.availableMonths(items) }
-        .distinctUntilChanged()
-        .flowOn(ioDispatcher)
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         // 整理中心 v2：后台分批补算模糊/曝光分（缺分即 LOW 覆盖，hub 引导态承接；补算回写经 Room Flow 自动刷新）

@@ -47,6 +47,8 @@ data class OrganizeItem(
     val exactDupGroupKey: String? = null,
     /** 文件名（Room `fileName` 列穿透）；截图重要度分级（screenshotImportanceOf）包名解析主信号。 */
     val displayName: String? = null,
+    /** 视觉相似簇标识（簇内首个成员 uri）；null = 不在相似簇。供清理建议按簇计组并扣 keeper。 */
+    val similarDupGroupKey: String? = null,
 )
 
 /** 置信度分级（详情页三段分组 + 预选口径）。 */
@@ -85,12 +87,19 @@ data class CategoryBoard(
     val coverage: SignalCoverage,
 )
 
-/** hub 整体产出。 */
+/** hub 整体产出（看板聚合；整理首页 v3 起 Hero 口径不再取自本类，见 [heroReclaimBytes] / [heroReviewCount]）。 */
 data class OrganizeBoard(
     /** 按 highBytes 降序（建议优先级）。 */
     val categories: List<CategoryBoard>,
-    /** Hero 主数字：全类目 HIGH 且非 protected 去重并集字节（互斥裁定保证天然去重；DUPLICATES 已扣 keeper）。 */
+    /**
+     * 全类目 HIGH 且非 protected 去重并集字节（互斥裁定保证天然去重；DUPLICATES 已扣 keeper）。
+     * 整理首页 v3 的 Hero 已改读 [CleanupSuggestions.totalBytes]（决策 D1：Hero 只收冗余），本值不再进首页；
+     * 留给手动整理面与 Agent——[StorageStory.reclaimBytes]（Agent 面可释放口径）由它派生。
+     */
     val heroReclaimBytes: Long,
-    /** Hero 副行：MEDIUM+LOW 且非 protected 总数。 */
+    /**
+     * MEDIUM+LOW 且非 protected 总数。同 [heroReclaimBytes]，首页 Hero 副行已改读清理建议行，
+     * 本值留给手动整理面 / Agent，不再进首页。
+     */
     val heroReviewCount: Int,
 )

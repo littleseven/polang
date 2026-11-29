@@ -18,6 +18,7 @@ class StorageStoryTest {
         assertEquals(350L, story.photoBytes)
         assertEquals(900L, story.videoBytes)
         assertEquals(50L, story.screenshotBytes)
+        assertEquals(50L, story.screenshotPhotoBytes)
         assertEquals(
             listOf(
                 SourceLedger(AppSource.CAMERA, 2, 1000L),
@@ -46,6 +47,57 @@ class StorageStoryTest {
         assertEquals(20L, story.staleScreenshotBytes)
         // screenshotBytes 口径 = 全部截图（含录屏），与 stale「仅照片」分野
         assertEquals(50L, story.screenshotBytes)
+        // screenshotPhotoBytes 只算截图照片（4 张 × 10），录屏不计
+        assertEquals(40L, story.screenshotPhotoBytes)
+    }
+
+    @Test
+    fun `screenshot photo bytes split the screenshot total so the segments partition used space`() {
+        val items = listOf(
+            item("shot-photo", isVideo = false, size = 30, path = "Pictures/Screenshots"),
+            item("shot-recording", isVideo = true, size = 700, path = "Pictures/Screenshots"),
+            item("camera-photo", isVideo = false, size = 100, path = "DCIM/Camera"),
+            item("camera-video", isVideo = true, size = 900, path = "DCIM/Camera"),
+        )
+        val story = StorageStory.of(items, emptyBoard(), now = NOW)
+        assertEquals(730L, story.screenshotBytes)
+        assertEquals(30L, story.screenshotPhotoBytes)
+        // 空间卡三段互斥（领域层单一口径）：照片（不含截图）/ 视频（不含录屏）/ 截图（含录屏），
+        // 各段 ≥ 0，三段之和 = 已用；截图不被照片段重复计入
+        assertEquals(100L, story.photoPartBytes)
+        assertEquals(900L, story.videoPartBytes)
+        assertEquals(730L, story.screenshotPartBytes)
+        assertEquals(story.totalBytes, story.photoPartBytes + story.videoPartBytes + story.screenshotPartBytes)
+    }
+
+    @Test
+    fun `exclusive parts clamp to zero when screenshot bytes exceed their media kind`() {
+        // 数据异常兜底：截图照片字节超过全部照片字节（或录屏超过全部视频）时不出负权重
+        val story = StorageStory(
+            totalBytes = 100L,
+            photoBytes = 10L,
+            videoBytes = 0L,
+            screenshotBytes = 50L,
+            screenshotPhotoBytes = 30L,
+            staleScreenshotCount = 0,
+            staleScreenshotBytes = 0L,
+            sourceLedgers = emptyList(),
+            reclaimBytes = 0L,
+        )
+        assertEquals(0L, story.photoPartBytes)
+        assertEquals(0L, story.videoPartBytes)
+        assertEquals(50L, story.screenshotPartBytes)
+    }
+
+    @Test
+    fun `screenshot photo bytes are zero without screenshot photos`() {
+        val cameraOnly = StorageStory.of(
+            listOf(item("a", isVideo = false, size = 100, path = "DCIM/Camera")),
+            emptyBoard(),
+            now = NOW,
+        )
+        assertEquals(0L, cameraOnly.screenshotPhotoBytes)
+        assertEquals(0L, StorageStory.of(emptyList(), emptyBoard(), NOW).screenshotPhotoBytes)
     }
 
     @Test

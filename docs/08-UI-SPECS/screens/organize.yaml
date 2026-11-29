@@ -1,13 +1,15 @@
 # ============================================================================
-# 整理中心完整产品规格书（Organize Screen Spec，类目体系 v2）
+# 整理中心完整产品规格书（Organize Screen Spec，类目体系 v2；hub v3）
 # ============================================================================
-# 基准端：Android DedupHomeHub.kt / OrganizeCategoryScreen.kt /
-#        OrganizeCategoryViewModel.kt / OrganizeSourceScreen.kt / OrganizeSourceViewModel.kt /
-#        OrganizeHomeRoute.kt / SwipeReviewScreen.kt / domain/organize/* / domain/swipe/SwipeQueueBuilder.kt
+# 基准端：Android DedupHomeHub.kt（组装）/ DedupHub*.kt（hub 区块）/ OrganizeCategoriesScreen.kt /
+#        OrganizeCategoryScreen.kt / OrganizeCategoryViewModel.kt / OrganizeSourceScreen.kt /
+#        OrganizeSourceViewModel.kt / OrganizeHomeRoute.kt / SwipeReviewScreen.kt /
+#        domain/organize/* / domain/swipe/SwipeQueueBuilder.kt / features/gallery/organize/OrganizeHubTokens.kt
 # 用途：iOS 实现的唯一输入，不读 Android 源码（[PARITY] 红线）
 # 值引用：颜色引用 Material colorScheme 语义色 / design-tokens.json token 名
-# 版本：v2（2026-09-07 落地固化）；设计 spec 已随交付清理（git 历史可查）
-# 覆盖五屏：hub（§2）/ category_grid（§3）/ source_grid（§3b）/ cleaned（§4）/ swipe_review 口径（§5）
+# 版本：v2（2026-09-07 落地固化）；hub 升 v3（2026-11-29，spec《2026-11-28-organize-home-redesign-design》：
+#       首页重排 + 全部类目页 §2b）；v2 设计 spec 已随交付清理（git 历史可查）
+# 覆盖六屏：hub（§2）/ all_categories_page（§2b）/ category_grid（§3）/ source_grid（§3b）/ cleaned（§4）/ swipe_review 口径（§5）
 
 # ============================================================================
 # 0. 页面定位与入口
@@ -83,136 +85,242 @@ pipeline:
       LOW_VALUE:         { packages: "com.sankuai.meituan / me.ele.android.eleme / com.taobao.taobao / com.tmall.wireless / com.jingdong.app.mall / com.xunmeng.pinduoduo / com.dianping.v1", ocr_keywords: "外卖 / 满减 / 淘宝 / 拼多多" }
       NEUTRAL: "无信号（包名与 OCR 均未命中）"
     wiring: "ValueGuard → SENSITIVE_SCREENSHOT（保护区）；ConfidenceGrader → NEUTRAL 恒 HIGH、LOW_VALUE 且 ≥365 天 HIGH（captureDate=0 保守不判过期）、其余 MEDIUM；StorageStory staleScreenshot 口径剔除保护档"
-  hero_formula: "Estimated reclaimable = 全类目 HIGH 且非 protected 项的并集字节（互斥裁定保证天然去重）；DUPLICATES 额外按精确组扣 1 张 keeper 字节（组全员进建议集才扣，扣组内最大 sizeBytes）——与去重结果页 reclaimBytes 口径一致"
+  hero_formula: "OrganizeBoard.heroReclaimBytes = 全类目 HIGH 且非 protected 项的并集字节（互斥裁定保证天然去重）；DUPLICATES 额外按精确组扣 1 张 keeper 字节（组全员进建议集才扣，扣组内最大 sizeBytes）——与去重结果页 reclaimBytes 口径一致。v2 首页 Hero「预计可释放」用它；v3 起首页 Hero 改用 hero_formula_v3，本值继续服务全部类目页「可释放」/ 类目详情与 Agent 既有消费方"
+  hero_formula_v3: "首页 Hero（v3）= CleanupSuggestions.totalBytes = 预选行字节和（完全重复 + 视觉重复 + 过期截图 + App 转存，仅照片；大文件照片仅列出不计入；低质量两类与一切视频不进建议），与 §2 hub.suggestions 行值（displayBytes）逐行对账；v2 的 hero_formula 与 StorageStory.reclaimBytes 继续服务手工面与 Agent 既有消费方，两处数字含义不同属预期"
   thresholds_ssot: OrganizeThresholds  # object，校准只改这里
 
 # ============================================================================
-# 2. hub 屏（整理 Tab 主页，DedupHubContent）
+# 2. hub 屏（整理 Tab 主页，DedupHubContent）—— v3（2026-11-29，spec《2026-11-28-organize-home-redesign-design》）
 # ============================================================================
+# v3 = 首页重排：Hero（可安全清理）→ 清理建议列表 → 索引就绪度状态带 → 自己整理封面瓷贴 →
+#       空间去哪了 → 最近 → 隐私 caption。六张完整类目卡下移到 §2b 全部类目页。
+# 视觉 SSOT：Ardot 帧 organize/hub（567:77，首屏）/ organize/hub_full（566:348，长页），
+#            快照 refs/ardot/organize-hub.png / organize-hub_full.png。
 hub:
+  version: 3
   layout: column_scrollable            # verticalScroll + navigationBarsPadding（Config 态无 bottomBar）
   padding: 16
-  item_spacing: 12
-  board_contract:                      # board.categories 恒 6 卡（含零命中）
-    not_loaded: "board.categories 为空 = stateIn 初值未加载 → Hero 与类目卡列表均不渲染（防 0B 假数据）"
-    zero_hit_ready: "totalCount == 0 且 coverage == READY → 该类目卡不渲染（已扫描无内容）"
-    needs_scan: "coverage == NEEDS_SCAN → 渲染引导卡（见下），点击切「扫描」Tab（onOpenScan）"
+  section_gap: 20                      # OrganizeHubTokens.sectionGap（区块之间）
+  header_gap: 12                       # 区块头与区块内容之间（OrganizeHubTokens.headerGap）
+  card: { corner_radius: 16, background: surfaceContainer }   # OrganizeHubCard；圆角 / 内边距 = OrganizeHubTokens.cardCorner / cardPadding
+  secondary_text: "onSurface × 0.62（OrganizeHubTokens.SECONDARY_TEXT_ALPHA；卡内说明文字统一用它——onSurfaceVariant 在 surfaceContainer 上对比度约 3.5:1，不用于卡内）"
+  caption_font: "bodySmall 改 13sp（organizeCaptionStyle：区块头动作 / 状态带 / 图例 / 来源行数值）"
+  item_title_font: "titleMedium 改 15sp SemiBold（organizeItemTitleStyle：瓷贴标题 / 清理建议行标题）"
+  board_contract:
+    not_loaded: "board.categories 为空 = stateIn 初值 OrganizeHubData.EMPTY 未加载（投影抛错时 .catch 同样降级到它；该值下 suggestions / story / quickTidyCover 为 null）→ Hero / 清理建议 / 瓷贴 / 空间卡均不渲染（防 0 假数据）；索引带与最近不依赖看板，恒渲染"
+    zero_hit_ready: "totalCount == 0 且 coverage == READY → 瓷贴不出格（完整类目卡见 §2b）"
+    needs_scan: "coverage == NEEDS_SCAN → 瓷贴保留：灰底图标封面 +「需先扫描」，点击切「扫描」Tab（onOpenScan）"
+  data_sources:
+    hero_and_suggestions: CleanupSuggestions   # domain/organize/CleanupSuggestions.of(items, now)：与 board / StorageStory / quickTidyCover / swipeMonths 在 DedupViewModel.organizeHub（StateFlow<OrganizeHubData>：observeItems() 经一次 map 产出、.catch 降级 EMPTY）同一次 map 内算出，同一份 items 快照；organizeBoard 是仅剩的派生切片（全部类目页用）
+    index_readiness: LibraryCompletion          # 与扫描 Tab 成果面板的环同一总进度（AppContainer.tagGenerationLibraryCompletion；Service 流无值时 TagScanOrchestrator.getDbStats 本地同公式构造）
+    tiles: "organizeHub 的 board / swipeMonths / quickTidyCover 三项（OrganizeHubProjections.newestPhotoUri(items) 作滑动整理封面兜底；SwipeMonth.coverUri 作按月回顾封面）"
+    storage: StorageStory
+    recent: "AppContainer.userTaskRegistry.tasks（TAG_SCAN / DEDUP_SCAN）"
 
-  # ---- Hero 卡 ----
-  hero_card:
-    shape: { corner_radius: appShapes_lg }
-    background: surfaceContainer
-    padding: 20
-    content_spacing: 4
-    label:
-      text_key: org_hero_label         # "Estimated reclaimable"
-      font: bodySmall
-      color: onSurfaceVariant
+  # ---- 1. Hero（可安全清理，OrganizeHubHero） ----
+  hero:
+    show_when: 看板已加载
+    content_padding: 16
+    layout: "row：左文字列 weight 1（纵向间距 2）+ 右拼贴，间距 12"
+    label: { text_key: org_cleanup_safe_label, font: caption, color: secondary_text }
     big_number:
-      text: "formatBytes(heroReclaimBytes)"   # 口径见 §1.hero_formula
-      font: { size: 34, weight: bold }
-      color: brandGradient             # 品牌渐变（v2.2.3 能量绿）着色文字，与 tagcontrol 同源
-    across_line:
-      show_when: "有内容的类目数（totalCount > 0 的卡数）> 0"
-      text_key: org_hero_across        # plurals："Across N category/categories"
-      font: bodySmall
-      color: onSurfaceVariant
-    review_line:
-      show_when: "heroReviewCount > 0" # MEDIUM+LOW 非 protected 总数
-      text_key: org_hero_review        # "N more to review"
-      font: bodySmall
-      color: onSurfaceVariant
+      show_when: "CleanupSuggestions.totalBytes > 0"
+      text: "formatBytes(CleanupSuggestions.totalBytes)"   # = 预选行 bytes 之和；口径见 §1.hero_formula_v3
+      font: { size: 36, weight: bold }
+      color: primary
+    trust_line: { text_key: org_cleanup_trust, font: bodySmall, color: secondary_text }
+    collage:
+      show_when: "建议行 coverUri 去重后非空（≤3 张）；与 totalBytes 无关——仅列出行的封面也可用"
+      images: { size: 64, corner_radius: 12, frame: "2dp 卡底色（surfaceContainer）描边外框 68dp、圆角 13" }
+      offsets: "后 (40,10) / 中 (20,5) / 前 (0,0)，画布 108×78；不足 3 张靠前摆放（1 张 = 前位，2 张 = 中位 + 前位）"
+      coil: { size_px: 360, crossfade: false }
+    empty_state:                       # totalBytes == 0
+      text_key: org_cleanup_empty
+      font: titleMedium
+      color: onSurface
+      note: "标签仍在；主数字 / 信任副文不渲染。拼贴与清理建议列表各自按 rows 决定——如 rows 里只有仅列出的大文件照片行：空结果文案 + 该行缩略图 + 一行建议"
+    ai_cleanup_button:                 # M2 接线后才渲染（决定 D2）：onStartAiCleanup → prepare_cleanup_plan → 方案详情审批页；本批不渲染、不预埋回调与开关
 
-  # ---- 存储叙事区（Agent 清理 M1，2026-11-22）----
-  storage_story_section:
-    position: hero_card 与 quick_tidy_button 之间
-    show_when: "storageStory != null（stateIn 初值 null = 未加载，同 board_contract.not_loaded 守卫，不渲染整卡）"
-    data: StorageStory                  # domain/organize/StorageStory.of：与 hub 看板共享一次 board() 计算（DedupViewModel.organizeBoardStory 单流双视图，防双份聚类）
-    shape: { corner_radius: appShapes_lg }
-    background: surfaceContainer
-    padding: 16
-    row_spacing: 8
-    ledger_line:                        # 总账行：照片 · 视频 · 截图字节（视频只统计不出建议）
-      text_key: org_story_ledger        # "Photos X · Videos Y · Screenshots Z"，X/Y/Z = FormatBytes.format（core/common，非 dedup internal 副本）
-      font: bodyMedium
-    source_top3:                        # 来源账 Top3（sourceLedgers 已 bytes 降序，取前 3；OTHER 不展示）
-      show_when: "sourceLedgers（剔 OTHER）非空"
-      item: "org_source_<appsource 小写> + FormatBytes(bytes)"   # 10 来源名 key：camera/wechat/qq/whatsapp/telegram/instagram/messenger/download/screenshots/other
-      font: labelSmall
-      color: primary                    # Task 7.5 起可点导航（与建议行同 affordance 色）
-      flow: { horizontal_spacing: 12, vertical_spacing: 4 }      # FlowRow 徽标粒度折行，单元 max_lines 1 + soft_wrap false
-      tap_action: open_source_detail(source)   # → §3b 来源详情页（每 chip 独立点击区，clip 8dp 圆角 + 4/2dp 内 padding）
-    source_list_expanded:               # 来源列表（Task 7.5：hub 内展开形态，非独立页——复杂度裁定）
-      toggle_entries:                   # 两个入口共用同一展开态（rememberSaveable）
-        - view_all_button:              # 非零来源总数（含 OTHER）> Top3 展示数（3）时渲染（fix round 1：计数含 OTHER——完整列表是 OTHER 详情页唯一入口，命名来源 ≤3 且无 IM 时不得不可达；判定收口纯函数 shouldShowSourceListEntry）
-            text_key: "org_sources_view_all ↔ org_sources_collapse（展开态）"
-            font: labelSmall
-            color: primary
-        - app_noise_row: suggestion_app_noise 行整行点击切换展开
-      header:
-        text_key: org_sources_title     # "Sources"
-        font: titleSmall
-        color: onSurfaceVariant
-      rows: "全部非零来源完整行（含 OTHER）：appSourceIcon 18dp + org_source_* 名称（bodyMedium weight 1）+ org_cat_meta(count, bytes) + chevron；行高 padding 8v/4h，clip 8dp"
-      row_tap_action: open_source_detail(source)
-      icon_map: "camera→photo_camera · IM 六家→forum · download→download · screenshots→screenshot_monitor · other→apps（OrganizeResources.appSourceIcon SSOT）"
-    suggestion_stale_screenshots:       # 建议行 1（冗余确定性序更高）：过期截图，可点
-      show_when: "staleScreenshotCount > 0（≥365 天截图张数，仅照片不含录屏，剔除 screenshot_importance 保护档——只推可删的）"
-      text_key: org_story_stale_screenshots   # "N 张一年前截图 · X"
-      font: bodySmall
-      color: primary
-      chevron: { icon: keyboard_arrow_right, tint: primary }
-      action: open_category_detail(SCREEN_CONTENT)   # → §3 SCREEN_CONTENT 类目
-    suggestion_app_noise:               # 建议行 2：LOW_VALUE 档来源账（IM 六家转存合计），可点展开来源列表（Task 7.5）
-      show_when: "LOW_VALUE 档（WECHAT/QQ/WHATSAPP/TELEGRAM/INSTAGRAM/MESSENGER）来源 bytes 合计 > 0"
-      text_key: org_story_app_noise     # "聊天与社交 App 转存 · X"
-      font: bodySmall
-      color: primary
-      chevron: "keyboard_arrow_right ↔ keyboard_arrow_down（展开态），tint primary"
-      action: toggle_source_list_expanded   # 展开/收起来源列表（source_list_expanded，与 view_all 共用展开态）
-    freshness_line:                     # 新鲜度行 + 手动入口
-      last_analysis:
-        show_when: "preAnalysisRanAt > 0（0 = 从未分析，左侧留白仅按钮）"
-        text_key: org_story_last_analysis   # "上次分析：X"，X = DateUtils.getRelativeTimeSpanString 相对时间
+  # ---- 2. 清理建议（CleanupSuggestionsSection） ----
+  suggestions:
+    show_when: "CleanupSuggestions.rows 非空（零命中行在 of() 内剔除）"
+    header: { text_key: org_suggest_title, font: "titleMedium semibold（17sp）", gap_to_card: header_gap }
+    card: { corner_radius: 16, background: surfaceContainer, row_divider: "1dp outlineVariant" }
+    row_order: "EXACT_DUP → VISUAL_DUP → STALE_SCREENSHOT → APP_NOISE → LARGE_PHOTO（把握度降序，= CleanupSuggestionKind 声明序；一个媒体最多进一行，先到先得）"
+    row:
+      layout: row_center_v
+      padding: { start: 12, end: 16, vertical: 12 }
+      spacing: 12
+      thumb: { size: "56×44", corner_radius: 8, scale: crop, placeholder: surfaceVariant, coil: { size_px: 360, crossfade: false }, cover: "该行成员按 uri 字典序取首张（稳定序防缩略图闪换）" }
+      title: { font: item_title_font, max_lines: 1 }
+      subtitle:
+        EXACT_DUP / VISUAL_DUP: { plurals_key: org_suggest_sub_groups }     # "N 组 · 每组保留一张"
+        STALE_SCREENSHOT: { plurals_key: org_suggest_sub_years }           # "N 张 · 一年以上"
+        APP_NOISE: { plurals_key: org_suggest_sub_source }                 # "N 张 · 来自微信 / WhatsApp"（来源名取 org_source_*，多来源以「 / 」串联）
+        LARGE_PHOTO: { plurals_key: org_suggest_sub_large }                # "N 张 · 仅列出，不预选"
         font: bodySmall
-        color: onSurfaceVariant
-      analyze_now_button:
-        text_key: org_story_analyze_now # "立即分析"
-        style: text_button
-        disabled_when: "DedupScanService.sessionProgress?.state ∈ {RUNNING, PAUSED}（去重扫描活性）"
-        action: "MainActivity 注入 AppContainer.preAnalysisScheduler.runNowAsync(TRIGGER_MANUAL)；manual 豁免充电/亮屏守卫（Task 7 评审 R-1），仅 TAG 扫描活跃时静默跳过（I/O 互斥）；去重会话活跃时只补元数据不重触发"
+        color: secondary_text
+        max_lines: 2
+      value:
+        text: "formatBytes(row.displayBytes)"   # 预选行 displayBytes = bytes（计入 Hero）；仅列出（未预选）行 displayBytes = potentialBytes（潜在量，不计入 Hero）
+        font: { font: bodyMedium, weight: semibold }
+        color: "preselected → primary；仅列出行 → secondary_text"
+      titles: { EXACT_DUP: org_suggest_exact_dup, VISUAL_DUP: org_suggest_visual_dup, STALE_SCREENSHOT: org_suggest_stale, APP_NOISE: org_suggest_app_noise, LARGE_PHOTO: org_suggest_large_photo }
+    row_semantics:
+      EXACT_DUP: "同 MD5 精确组，每组扣一张 keeper（组内字节最大者）；count = 组数；bytes = potentialBytes；预选"
+      VISUAL_DUP: "pHash 簇（已归完全重复行的精确成员不再看；簇内已有精确成员时不再多扣 keeper）；截图 / 文档簇仅列出——其量只进 potentialBytes；count = 簇数；有可预选簇才预选"
+      STALE_SCREENSHOT: "≥365 天截图（仅照片、剔除保护档、跳过已被重复行取走的项）；count = 张数；预选"
+      APP_NOISE: "LOW_VALUE 档 IM 来源照片，剔除收藏项；count = 张数；sources = 涉及来源；预选"
+      LARGE_PHOTO: "LARGE_FILES 类目中的照片成员；bytes = 0、potentialBytes = 该类合计；恒仅列出"
+    tap_action:
+      EXACT_DUP / VISUAL_DUP: open_dedup_sheet          # → 去重配置底部弹层（同「重复与相似」瓷贴，见 dedup_sheet）
+      STALE_SCREENSHOT: open_category_detail(SCREEN_CONTENT)
+      APP_NOISE: expand_source_list                     # 展开空间卡完整来源列表并 bringIntoView 滚动到该卡
+      LARGE_PHOTO: open_category_detail(LARGE_FILES)
 
-  # ---- 主按钮 ----
-  quick_tidy_button:
-    text_key: org_quick_tidy           # "Swipe to tidy"（滑动整理）
-    height: 48
-    corner_radius: 24
-    background: brandGradient          # 品牌渐变（v2.2.3 能量绿）实底
-    text_style: { font: titleMedium, weight: semibold, color: white }
-    action: open_swipe_review          # → swipe_review 路由（§5）
+  dedup_sheet:                          # DedupOptionsSheet（DedupHomeScreen 持 showDedupSheet）：ModalBottomSheet + 标题 org_cat_duplicates + DedupScanOptions（尺度勾选 / 保留规则行 / 开始扫描，内容零改动）
+    entries: "「重复与相似」瓷贴 / 清理建议完全重复与视觉重复两行（onOpenDedupSheet）"
+    start_scan: "点「开始扫描」立刻收起弹层并 viewModel.startScan(config)——hub 切 Scanning 态；uiState 离开 Config 态时亦强制收起"
+    keep_rules: "保留规则行 → KeepRulesSheet（与顶栏保留规则入口同一弹层）"
 
-  # ---- 按月回顾入口（P0-3，2026-11-19）----
-  month_review_entry:
-    show_when: "swipeMonths 非空"      # SwipeMonths.availableMonths：非视频按本地月份分桶（新→旧）
-    position: quick_tidy_button 与 categories_header 之间
-    style: outlined_button             # OutlinedButton，fillMaxWidth，corner_radius 24
-    text_key: swipe_month_entry        # "Review by month"（按月回顾）
-    action: open_month_picker          # 弹 AlertDialog 月份选择器
-    month_picker:
-      title_key: swipe_month_pick_title  # "Pick a month"（选择月份）
-      row: "swipeMonthLabel(year, month) + ' · ' + plural(swipe_month_photos, count)"  # 行 = 月份标签 · 张数；月份标签模板 swipe_month_title（zh 为「%2$d年%1$s」，月名取应用语言环境 DateFormatSymbols）
+  # ---- 3. 索引就绪度状态带（IndexReadinessStrip） ----
+  index_strip:
+    show_when: "索引未完成且库非空（percent < 100 且 totalPhotos > 0）；完成 / 空库不渲染（投影 indexReadinessOf 返回 null）"
+    shape: { corner_radius: 12, background: surfaceContainer, padding: { horizontal: 14, vertical: 12 } }
+    layout: "row_center_v，间距 10"
+    label:
+      running: { text_key: org_index_running }     # "索引中"（不带百分比）
+      idle: { text_key: org_index_ready }          # "索引就绪"
+      font: caption
+      color: secondary_text
+    percent:
+      text_key: org_index_percent                  # "%1$d%%"，独立文本紧随标签（间距 4）
+      font: caption semibold
+      color: primary
+      rule: "标签 + 百分比一行至多占状态带内容宽 50%；百分比不带 weight 永远完整，宽度不够时标签先省略"
+    progress: { height: 4, track: "onSurface × 0.12", fill: primary, layout_weight: 1 }
+    action:
+      running: { text_key: org_index_view }       # "查看 ›"
+      idle: { text_key: org_index_continue }      # "继续扫描 ›"
+      font: caption semibold
+      color: primary
+    tap_action: switch_to_scan_tab
+    data_rule: "Service 流有值（扫描会话活跃）→ 直接用；无值 → 本地读库（进页与扫描起止时取一次，不轮询）；Service 流落回 null 的瞬间顶上最近一次 Service 值——状态带不闪没、不闪回扫描前的旧百分比"
+
+  # ---- 4. 自己整理（封面瓷贴，OrganizeTileGrid） ----
+  tools:
+    show_when: "瓷贴清单非空（看板已加载即非空——「滑动整理」与「更多类目」恒在）"
+    header:
+      title_key: org_tools_title
+      action: { text_key: org_tools_all, font: caption, color: primary, action: open_all_categories_page }
+    grid: { columns: 2, spacing: 12, corner_radius: 16, background: surfaceContainer, last_row_single_tile: "通栏（weight 1；「更多类目」恒末位，瓷贴总数为奇数时它独占末行补满）", equal_height: "同行两格等高：行 height(IntrinsicSize.Min) + 瓷贴 fillMaxHeight，长文案语言下标题两行的瓷贴撑高本行、另一格拉齐（文字块顶对齐，下方留空）；中文各行本就同高" }
+    tile:
+      cover: { height: 76, scale: crop, placeholder: surfaceVariant, coil: { size_px: 360, crossfade: false } }
+      text_block: { padding: { horizontal: 12, top: 10, bottom: 12 }, spacing: 2 }
+      title: { font: item_title_font, max_lines: 2, wrap: "长文案语言可两行（EN「Screenshots & recordings」），超出省略号；中文单行" }
+      subtitle: { font: bodySmall, color: secondary_text, max_lines: 1 }
+    tiles:                              # 顺序固定（OrganizeHubProjections.organizeTilesOf）
+      - quick_tidy: { title_key: org_quick_tidy, subtitle_key: org_tile_quick_tidy_sub, cover: "quickTidyCoverOf(board)：LOW_QUALITY_PHOTOS 首张预览 → LOW_QUALITY_PORTRAITS 首张预览；都没有则回退 newestPhotoUri(items)（最新一张非截图照片）；仍无 → surfaceVariant 占位", action: open_swipe_review }
+      - month_review: { show_when: "swipeMonths 非空", title_key: swipe_month_entry, subtitle_key: org_tile_month_sub, cover: "SwipeMonth.coverUri：取 swipeMonths（新→旧）中第一个真正有封面的月份（= 该月最新一张非截图照片）——最新月份整月只有截图（coverUri 为 null）时跳过它取下一个有封面的月份，不占位；所有月份都无封面才 surfaceVariant 占位。show_when 不受封面是否有值影响（hasMonths = swipeMonths 非空）", action: open_month_picker }
+      - category: "DUPLICATES / SCREEN_CONTENT / LARGE_FILES 各一格（TILE_CATEGORIES 声明序）；title = organizeCategoryLabelRes；READY：cover = previewUris[0]，subtitle = org_cat_meta(totalCount, totalBytes)"
+        needs_scan: "灰底（surfaceVariant）+ 类目图标 28dp 封面，subtitle = org_needs_scan"
+        tap_action: "DUPLICATES → open_dedup_sheet；其余 → open_category_detail(category)；needs_scan → switch_to_scan_tab"
+        hidden_when: "totalCount == 0 且 coverage == READY（NEEDS_SCAN 保留，引导去扫描）"
+      - more: { title_key: org_tile_more, subtitle_key: org_tile_more_sub, cover: "灰底（surfaceVariant）+ 中性类目字形 Icons.Rounded.Category 28dp（泛指，不用某一具体类目的图标）", action: open_all_categories_page }
+    cover_rule: "封面一律忽略截图（appSourceOf(relativePath) == SCREENSHOTS 不是候选）：最新一张常是应用自身的暗色截图，当封面像空白，且两张动作瓷贴封面会撞成同一张"
+    month_picker:                       # 同 v2（文案与行为零改动；SwipeMonthPickerDialog）
+      title_key: swipe_month_pick_title
+      row: "swipeMonthLabel(year, month) + ' · ' + plural(swipe_month_photos, count)"
       row_style: { font: bodyLarge, vertical_padding: 12, role: button }
-      cancel_key: cancel               # 复用通用取消键
-      select_action: "open_swipe_review?monthStart=startMsOf(year, month)"  # 带月份起点进滑动整理按月建队；顶栏非进行中态显示月份标题
+      cancel_key: cancel
+      select_action: "open_swipe_review?monthStart=startMsOf(year, month)"
 
-  categories_header:
-    text_key: org_categories           # "Categories"
-    font: titleSmall
+  # ---- 5. 空间去哪了（OrganizeStorageSection） ----
+  storage:
+    show_when: "storageStory != null（= organizeHub.story；OrganizeHubData.EMPTY 下为 null）"
+    header:
+      title_key: org_storage_title
+      trailing: { text_key: org_storage_used, args: "FormatBytes.format(totalBytes)（钉在 story 总账，含截图，不随三段互斥口径变）", font: caption, color: secondary_text }
+    card: { corner_radius: 16, padding: 16, background: surfaceContainer, row_spacing: 12 }
+    stacked_bar:
+      show_when: "三段中至少一段字节 > 0（三段全 0 = 所有尺寸未知：堆叠条 + 图例 + 其后分隔线整体不出）"
+      height: 10
+      corner_radius: 5
+      segment_gap: 2
+      segments: [ photo, video, screenshot ]     # 互斥三段：photoPartBytes（照片不含截图）/ videoPartBytes（视频不含录屏）/ screenshotPartBytes（截图含录屏），口径归领域层 StorageStory；占比 = sharesOf(各段字节)，字节为 0 的段不出
+      colors: { photo: "#64B5F6", video: "#D0BCFF", screenshot: "#FFB74D" }   # OrganizeDataColors，镜像 Ardot chart/blue · color/lavender · chart/orange（§7）
+    legend:
+      layout: "FlowRow 按项折行：项间距 14（OrganizeHubTokens.legendItemGap）、换行后行距 6（legendLineGap）；项内色点 ↔ 文案间距 6"
+      wrap: "EN / ES / FR 一行放不下的项整体换到下一行（Ardot 英文帧：「Photos 5.9 GB · Videos 6.6 GB」/「Screenshots 215 MB」两行）；中文三项单行"
+      item: "色点 6dp + 「类别 大小」caption；与堆叠条同一清单（0 字节段不出）；项文案 max_lines 1 省略号仅兜底（单项比整行宽才触发）"
+      labels: { photo: org_kind_photo, video: org_kind_video, screenshot: org_source_screenshots }
+    divider: "1dp outlineVariant"
+    source_rows:
+      show_when: "命名来源（不含 OTHER）非空"
+      count: 3                                   # bytes 降序 Top3（SOURCE_TOP_N）；行间距 10
+      row: "来源名 bodyMedium + 迷你进度条（height 4，轨道 onSurface × 0.12，填充照片数据色 OrganizeDataColors.photo，长度相对第一名）+ 数值 caption secondary_text 右对齐定宽 76dp；行内间距 10、纵向 padding 4；整行可点"
+      tap_action: open_source_detail(source)
+    sources_toggle:
+      show_when: "sourcesExpanded || shouldShowSourceListEntry(sourceLedgers)（来源数含 OTHER > 3）——已展开时开关恒出：清理建议「聊天转存」行会把展开态置真，来源 ≤ 3 时若没有开关就收不回来"
+      text_key: "org_sources_view_all ↔ org_sources_collapse（展开态）"
+      font: caption
+      color: primary
+      action: toggle_source_list_expanded       # 与清理建议 APP_NOISE 行共用同一展开态（rememberSaveable，DedupHubContent 持有）
+    source_list_expanded:                       # 同 v2（全部非零来源完整行含 OTHER）
+      title_key: org_sources_title
+      title_style: { font: titleSmall, color: secondary_text }
+      row: "SourceLedgerRow：appSourceIcon 18dp + org_source_* 名称 bodyMedium + org_cat_meta(count, bytes) bodySmall onSurfaceVariant + chevron；padding 4h/8v、间距 8；点击进来源详情页"
+    freshness_line:                             # 同 v2
+      last_analysis: { show_when: "preAnalysisRanAt > 0", text_key: org_story_last_analysis, font: bodySmall, color: secondary_text }
+      analyze_now_button: { text_key: org_story_analyze_now, style: text_button（caption 字阶）, disabled_when: "去重会话 RUNNING / PAUSED", action: "同 v2（preAnalysisScheduler.runNowAsync(TRIGGER_MANUAL)）" }
+    note: "v2 的两条文字建议行（过期截图 / 聊天转存）已上移并入清理建议，本卡不再重复"
+
+  # ---- 6. 最近（RecentOrganizeTasksSection） ----
+  recent:
+    show_when: "recentOrganizeTasks(tasks) 非空（无整理类任务时整个区块不渲染）"
+    header:
+      title_key: org_recent_title
+      action: { text_key: org_recent_all, font: caption, color: primary, action: open_task_center }
+    card: { corner_radius: 16, background: surfaceContainer, row_divider: "1dp outlineVariant" }
+    row:
+      limit: 3                                  # RECENT_TASK_LIMIT；进行中（PENDING/RUNNING/PAUSED，UserTaskMapping.isActive）优先，其余 updatedAt 降序
+      layout: "row_center_v，padding { horizontal: 16, vertical: 14 }，间距 12；文字列纵向间距 2"
+      dot: { size: 8, color: "PENDING/RUNNING → StatusColor.success；PAUSED → warningAmber；FAILED → error；COMPLETED → StatusColor.info；CANCELLED → onSurface × 0.45" }
+      title: "task.displayName ?: userTaskTitleRes(task.kind)（features/chat/taskcenter/UserTaskLabels.kt，与任务中心卡片同契约；bodyMedium，max_lines 1）"
+      subtitle: "userTaskStatusRes(task.status)（同文件；+ ' · ' + progressText，有则并列；bodySmall secondary_text，max_lines 1）"
+      chevron: { icon: keyboard_arrow_right, tint: "onSurface × 0.45" }
+      tap_action: open_task_center
+
+  privacy_caption:                     # 同 v2（OrganizePrivacyNote）
+    text_key: org_privacy_note
+    font: bodySmall
     color: onSurfaceVariant
+    align: center
+    fill_width: true
 
-  # ---- 固定重复卡（钉首位，豁免排序）----
+# ----------------------------------------------------------------------------
+# 2b. all_categories_page 屏（全部类目页，OrganizeCategoriesScreen，路由 organize_categories）
+#     入口：首页「自己整理」区块头「全部类目 ›」+「更多类目」瓷贴（MainPagerHost 自持 navController，
+#     navigate(OrganizeCategories, launchSingleTop)）。承接 v2 首页的六张完整类目卡，卡片内容零改动。
+# ----------------------------------------------------------------------------
+all_categories_page:
+  top_bar:
+    type: top_app_bar
+    title_key: org_all_categories_title
+    navigation_icon: { icon: arrow_back, cd_key: back }
+    navigation_action: popBackStack
+  layout: column_scrollable            # Scaffold + TopAppBar；Column verticalScroll
+  padding: 16
+  item_spacing: 12
+  view_model: "复用 Activity 级 DedupViewModel（看板 organizeBoard——由 organizeHub 派生的仅存切片 / 保留策略 policy / Config 态 config），不另建 VM"
+  dedup_scan_options:                  # 重复卡展开态：DedupScanOptions 三件套（尺度勾选 / 保留规则行 / 开始扫描），内容同 v2 hub 展开卡
+    show_when: "重复卡展开且 uiState 为 Config"
+    keep_rules: "保留规则行 → KeepRulesSheet"
+    start_scan: "viewModel.startScan(config) 后 onNavigateBack()（= popBackStack）——首页 hub 已切 Scanning 态展示进度"
+
+  # ---- 固定重复卡（钉首位）----
   dedup_category_card:
-    position: always_first             # 钉在类目列表首位，不参与 highBytes 排序
+    position: always_first             # 钉在类目列表首位（本页不排序）
     expands_to: dedup_scan_options     # 展开 = 原去重 2.0 Config 三件套：尺度勾选（EXACT/VISUAL/SCENE）+ 保留规则行 + 开始扫描按钮；功能零回归
     layout: row_center_v
     padding: { horizontal: 12, vertical: 12 }
@@ -229,7 +337,7 @@ hub:
 
   # ---- 类目卡 v3（2026-09-07 布局重设计：竖向分行，治真机挤压折行）----
   category_card:
-    sort: "highBytes 降序（建议优先级）；固定重复卡除外"
+    sort: "不排序：board.categories 声明序（= §1 pipeline.categories 声明序）；DUPLICATES 由上方固定重复卡承接，列表内不重复渲染；totalCount == 0 且 coverage == READY 不渲染"
     layout: column                 # 卡内竖向 Column 四行结构；文字永不与缩略图条竞争横向宽度
     padding: { horizontal: 12, vertical: 12 }
     row_spacing: 8
@@ -305,14 +413,7 @@ hub:
       coil: { size_px: 360, crossfade: false }   # recycled bitmap 红线
     tap_action:
       ready: "open_category_detail(category)"   # → §3
-      needs_scan: "switch_to_scan_tab"          # 仅切 Tab；spec §6.1 原文「预选对应扫描项」未实现（裁剪项，见 §8）
-
-  privacy_caption:
-    text_key: org_privacy_note         # "All analysis runs on-device · your photos never leave this phone"
-    font: bodySmall
-    color: onSurfaceVariant
-    align: center
-    fill_width: true
+      needs_scan: "popBackStack + organizeTabRequest = SCAN（回首页并切到「扫描」Tab）"   # spec §6.1 原文「预选对应扫描项」仍未实现（裁剪项，见 §8）
 
 # ============================================================================
 # 3. category_grid 屏（类目详情页，OrganizeCategoryScreen）
@@ -322,7 +423,7 @@ category_grid:
   states: [loading, ready_grid, empty, cleaned]   # Loading=居中 spinner；empty=居中 org_empty_category "Nothing to clean here"
   top_bar:
     type: top_app_bar
-    title: "organizeCategoryLabelRes(category)"   # 类目名（与 hub 卡同源）
+    title: "organizeCategoryLabelRes(category)"   # 类目名（与 hub 瓷贴 / 全部类目页类目卡同源）
     navigation_icon: { icon: arrow_back, cd_key: back }
     actions:
       - ai_preselect_toggle:                     # ⚠️ 文案为「AI 预选」（spec 原文「置信筛选」作废）
@@ -421,7 +522,7 @@ category_grid:
 # 3b. source_grid 屏（来源详情页，OrganizeSourceScreen，Task 7.5 2026-11-22）
 # ============================================================================
 # 路由：organize_source/{source}（NavHost 二级页，路由段为 domain AppSource 枚举名；非法段弹栈不崩溃）
-# 入口：hub 存储叙事区来源账 Top3 chip / 来源列表行（§2 source_top3 / source_list_expanded）
+# 入口：hub「空间去哪了」卡来源 Top3 行 / 「查看全部来源」展开的来源列表行（§2 storage.source_rows / source_list_expanded）
 source_grid:
   data_scope: "appSourceOf(relativePath) == source 的全库快照（OrganizeRepository.loadItems 一次性），按 uri 去重；未入任何类目的媒体也在列——浏览视角非清理管线出口"
   value_guard: "CategoryArbiter 定类后走 ValueGuard（低质两类 + 截图敏感档 SENSITIVE_SCREENSHOT：screenshotImportanceOf 命中金融/医疗/政务；未分类媒体无保护信号）——红线不因浏览视角放松：命中保护项排保护区不可选"
@@ -506,7 +607,7 @@ cleaned:
 # ============================================================================
 # 5. swipe_review 屏口径（手势快速整理 F2，SwipeReviewScreen）
 # ============================================================================
-# 路由：swipe_review?monthStart={monthStart}（NavHost 二级页，monthStart 默认 -1 = 全量建队；非 -1 含负值 = hub「按月回顾」建队月份起点）；入口 = hub「滑动整理」(Swipe to tidy) 主按钮 + 「按月回顾」入口（§2 month_review_entry）。
+# 路由：swipe_review?monthStart={monthStart}（NavHost 二级页，monthStart 默认 -1 = 全量建队；非 -1 含负值 = hub「按月回顾」建队月份起点）；入口 = hub「滑动整理」瓷贴（org_quick_tidy）+ 「按月回顾」瓷贴经月份选择对话框（§2 tools.tiles / month_picker）。
 # 本屏 UI 细节沿用现状（v1 已定稿），本节固化与类目体系的【口径契约】。
 swipe_review:
   queue_source: "SwipeQueueBuilder 消费与类目页同一管线产出（OrganizeCategorizer.classifyAll）——口径同源，同一张图两处判定一致（spec AC-R2-7）"
@@ -542,11 +643,30 @@ swipe_review:
 # 口径说明：本节清单 = 本 spec 正文引用的键（屏内整理域文案）；共享无障碍/通用键
 # （media_type_*/media_state_*/back 等）由 gallery-grid.yaml / topbar.yaml 等承接，不在此列。
 i18n_keys:
-  hub: [org_hero_label, org_hero_across, org_hero_review, org_quick_tidy, org_categories,
-        org_cat_duplicates, org_cat_screen_content, org_cat_documents, org_cat_portraits, org_cat_blurry, org_cat_large_files,
-        org_cat_meta, org_confidence_high, org_confidence_review, org_protected_count, org_cat_reclaim,
-        org_needs_scan, org_privacy_note, dedup_never_scanned]
-  # 注：org_hero_across 为 plurals 资源（one/other），其余为 string
+  hub: [org_cleanup_safe_label, org_cleanup_trust, org_cleanup_empty,
+        org_suggest_title, org_suggest_exact_dup, org_suggest_visual_dup, org_suggest_stale,
+        org_suggest_app_noise, org_suggest_large_photo, org_suggest_sub_groups, org_suggest_sub_years,
+        org_suggest_sub_source, org_suggest_sub_large, org_index_ready, org_index_running, org_index_percent,
+        org_index_view, org_index_continue, org_tools_title, org_tools_all, org_quick_tidy,
+        org_tile_quick_tidy_sub, org_tile_month_sub, org_tile_more, org_tile_more_sub,
+        org_storage_title, org_storage_used, org_kind_photo, org_kind_video, org_recent_title, org_recent_all,
+        org_cat_duplicates, org_cat_screen_content, org_cat_large_files, org_cat_meta, org_needs_scan,
+        org_privacy_note, org_story_last_analysis, org_story_analyze_now,
+        org_sources_view_all, org_sources_collapse, org_sources_title,
+        org_source_camera, org_source_wechat, org_source_qq, org_source_whatsapp, org_source_telegram,
+        org_source_instagram, org_source_messenger, org_source_download, org_source_screenshots, org_source_other,
+        swipe_month_entry, swipe_month_pick_title, swipe_month_photos, cancel,
+        user_task_title_tag_scan, user_task_title_dedup_scan,
+        user_task_status_pending, user_task_status_running, user_task_status_paused, user_task_status_completed,
+        user_task_status_failed, user_task_status_cancelled]
+  # 注：org_suggest_sub_* / swipe_month_photos 为 plurals 资源（EN/ES/FR 分 one/other，zh 只有 other），其余为 string；
+  #     swipe_month_* / cancel / user_task_* 为他域共享键（hub 月份选择对话框 / 最近区块引用），仍在各自小节登记。
+  #     v2 首页的 org_hero_label / org_hero_across / org_hero_review / org_categories / org_story_ledger /
+  #     org_story_stale_screenshots / org_story_app_noise 七键已随 v3 从 Android strings.xml 删除（iOS xcstrings 待 /ios-follow 同删）。
+  #     去重弹层 / 全部类目页展开区的 dedup_scale_section / dedup_keep_rule / dedup_start_scan / keepPolicy 等去重域键不在本表。
+  all_categories_page: [org_all_categories_title, org_cat_duplicates, org_cat_screen_content, org_cat_documents,
+        org_cat_portraits, org_cat_blurry, org_cat_large_files, org_cat_meta, dedup_never_scanned,
+        org_cat_reclaim, org_confidence_high, org_confidence_review, org_protected_count, org_needs_scan, back]
   category_grid: [org_ai_preselect_on, org_ai_preselect_off, org_ai_preselected,
                   org_section_suggested, org_section_review, org_section_protected, org_protected_badge,
                   org_protect_old_photo, org_protect_scarce_person, org_protect_user_engaged,
@@ -568,12 +688,18 @@ i18n_keys:
 # 7. 颜色与主题参考（与 chat.yaml §10 同 SSOT：design-tokens.json）
 # ============================================================================
 colors:
-  scheme_refs: [primary, onSurfaceVariant, surfaceContainer, surfaceContainerLow, surfaceVariant, tertiary, error]
-  brand_gradient: "chatBubble/brandGradient*（品牌渐变 v2.2.3 能量绿；Hero 大数字 / 主按钮 / Undo 钮 / freed 数字同源）"
+  scheme_refs: [primary, onSurface, onSurfaceVariant, outlineVariant, surfaceContainer, surfaceContainerLow, surfaceVariant, tertiary, error]
+  brand_gradient: "chatBubble/brandGradient*（品牌渐变 v2.2.3 能量绿；Undo 钮 / freed 数字同源——整理首页 v3 起 Hero 大数字改 primary、渐变主按钮下线）"
   clean_green: "#4CAF50"                         # cleaned 态 ✓ 圆标（硬编码值，双端对齐）
   badge_scrim: "black.opacity(0.4)"              # protected 盾牌圆底
   selection_unselected: "black.opacity(0.2) 底 + white.opacity(0.8) 1.5dp 描边"
-  note: "本期语义色直接用 colorScheme（primary/tertiary/error），未新增 design token（spec §6.4 token 化降级，见设计 spec 落地校准注记）"
+  # 整理首页 v3 页面级 token（features/gallery/organize/OrganizeHubTokens.kt）：次级文字 onSurface × 0.62、进度轨道 onSurface × 0.12、
+  # 行尾 chevron onSurface × 0.45（最近区块 CANCELLED 状态点同值）、区块间距 20 / 区块头间距 12 / 圆角 16 / 卡内边距 16
+  # 整理首页 v3 数据色（空间堆叠条 / 图例 / 来源迷你条填充；双端同值，代码侧 OrganizeDataColors）
+  organizeDataPhoto: "#64B5F6"        # Ardot chart/blue
+  organizeDataVideo: "#D0BCFF"        # Ardot color/lavender
+  organizeDataScreenshot: "#FFB74D"   # Ardot chart/orange
+  note: "本期语义色直接用 colorScheme（primary/tertiary/error），未新增 design token（spec §5.6 要求数据色并入 token，落点为建造者裁定项，见 spec §13）；v3 数据色三值以本节为双端对齐值（代码常量 OrganizeDataColors；design-tokens.json 仅含 lavender，chart/blue、chart/orange 未导出）"
 
 # ============================================================================
 # 8. 平台差异与已知残留口径差（iOS 实现前必读）
@@ -589,11 +715,12 @@ platform_differences:
     - { feature: "hub + 详情页 + cleaned", android: supported, ios: "TODO" }
     - { feature: "来源详情页 + hub 来源列表（Task 7.5，2026-11-22）", android: "supported（organize_source/{source} 路由 + hub 内展开来源列表；AI 预选保守化：来源页 selected 默认空集）", ios: "TODO" }
     - { feature: "swipe_review",   android: supported, ios: "TODO" }
-    - { feature: "按月回顾入口（month_review_entry + 月份选择器 + 按月建队）", android: "supported（2026-11-19，SwipeMonths 本地月份分桶 + captureRange 建队过滤）", ios: "TODO" }
+    - { feature: "按月回顾入口（v3：「按月回顾」瓷贴 + 月份选择器 + 按月建队）", android: "supported（2026-11-19，SwipeMonths 本地月份分桶 + captureRange 建队过滤；2026-11-29 v3 起入口由 OutlinedButton 改为瓷贴，弹窗与建队零改动）", ios: "TODO" }
     - { feature: "清理战报分享卡（Done 态 PNG + FileProvider 分享）", android: "supported（2026-11-19，CleanupReportCard Canvas 1080×1350；deleted>0 才显示）", ios: "TODO" }
-    - { feature: "dedup Config 展开卡", android: supported, ios: "TODO（依赖去重 2.0 扫描器移植）" }
+    - { feature: "dedup Config 展开卡", android: "supported（v3：首页去重配置底部弹层 DedupOptionsSheet + 全部类目页可展开重复卡，内容零改动）", ios: "TODO（依赖去重 2.0 扫描器移植）" }
     - { feature: "删除通路", android: "TrashSessionController（createTrashRequest / MANAGE_MEDIA 静默直写 IS_TRASHED）", ios: "PHAssetChangeRequest.deleteAssets（最近删除 30 天；系统强制确认框，无静默等价——台账裁剪项）" }
     - { feature: "信号存储（blur/exposure/lastViewedAt/dedup_hash）", android: "Room v22/v23 信号列", ios: "TODO（iOS 移植时需定存储方案，登记技术债：纯 Kotlin 管线下沉 shared commonMain 候选）" }
+    - { feature: "整理首页 v3（Hero / 清理建议 / 索引带 / 瓷贴 / 空间卡 / 最近）+ 全部类目页", android: supported, ios: "TODO（/ios-follow 批次：OrganizeHubView.swift 重写；CleanupSuggestions 需同口径实现——similarDupGroupKey 依赖 Android 侧 DuplicateGrouper，iOS 去重数据面 T8 落地后再对齐）" }
 known_residuals:                                 # 已登记的口径差/裁剪项（非 bug，勿「修复」对齐）
   - id: ios_screen_recording_undetectable
     desc: "iOS 公开 SDK（≤18.5）无 PHAssetMediaSubtype.videoScreenRecording 亦无录屏智能相册公开 subtype——SCREEN_CONTENT 类目在 iOS 仅覆盖截图（photoScreenshot），录屏不命中；Android 靠路径关键词覆盖录屏。明示裁剪，待 Apple 开放判定 API"

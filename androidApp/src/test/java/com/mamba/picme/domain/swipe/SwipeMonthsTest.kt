@@ -12,12 +12,18 @@ class SwipeMonthsTest {
             clear(); set(year, month - 1, day)
         }.timeInMillis
 
-    private fun item(uri: String, captureDate: Long, isVideo: Boolean = false) = OrganizeItem(
-        uri = uri,
+    /** [uri] 为短名，拼成真实 content uri（封面断言用）。 */
+    private fun item(
+        uri: String,
+        captureDate: Long,
+        isVideo: Boolean = false,
+        relativePath: String? = null,
+    ) = OrganizeItem(
+        uri = "content://media/external/$uri",
         isVideo = isVideo,
         captureDate = captureDate,
         sizeBytes = 1_000_000L,
-        relativePath = null,
+        relativePath = relativePath,
         ocrText = null,
         pixelArea = null,
         labels = null,
@@ -38,9 +44,9 @@ class SwipeMonthsTest {
         val months = SwipeMonths.availableMonths(items)
         assertEquals(
             listOf(
-                SwipeMonth(2026, 11, 2),
-                SwipeMonth(2026, 9, 1),
-                SwipeMonth(2025, 12, 1),
+                SwipeMonth(2026, 11, 2, coverUri = "content://media/external/b"),
+                SwipeMonth(2026, 9, 1, coverUri = "content://media/external/c"),
+                SwipeMonth(2025, 12, 1, coverUri = "content://media/external/d"),
             ),
             months,
         )
@@ -58,5 +64,55 @@ class SwipeMonthsTest {
         val (start, end) = SwipeMonths.rangeContaining(msOf(2026, 11, 19))
         assertEquals(msOf(2026, 11, 1), start)
         assertEquals(msOf(2026, 12, 1), end)
+    }
+
+    @Test
+    fun `month cover is the newest photo of that month, videos never win`() {
+        val items = listOf(
+            item("older", msOf(2026, 11, 3)),
+            item("newer", msOf(2026, 11, 18)),
+            item("newest-video", msOf(2026, 11, 25), isVideo = true),
+        )
+        assertEquals("content://media/external/newer", SwipeMonths.availableMonths(items).single().coverUri)
+    }
+
+    @Test
+    fun `cover tie on identical capture date resolves by uri`() {
+        val sameInstant = msOf(2026, 11, 18)
+        val items = listOf(
+            item("tie-b", sameInstant),
+            item("tie-a", sameInstant),
+            item("earlier", msOf(2026, 11, 3)),
+        )
+        // 拍摄时间戳（毫秒）完全相同 → uri 字典序最小者当封面（与 OrganizeHubProjections.newestPhotoUri
+        // 同一口径，滑动整理封面与月份封面并列时取到同一张）；日期不同仍以日期优先
+        assertEquals("content://media/external/tie-a", SwipeMonths.availableMonths(items).single().coverUri)
+    }
+
+    @Test
+    fun `month cover skips screenshots, a screenshot-only month has no cover but still counts`() {
+        val items = listOf(
+            item("shot", msOf(2026, 11, 25), relativePath = "Pictures/Screenshots/shot.png"),
+            item("photo", msOf(2026, 11, 18), relativePath = "DCIM/Camera/a.jpg"),
+            item("shot-only", msOf(2026, 10, 3), relativePath = "Pictures/Screenshots/b.png"),
+        )
+        // 「按月回顾」瓷贴封面与 newestPhotoUri 同源：截图（常为暗色应用截图）不当封面
+        val months = SwipeMonths.availableMonths(items)
+        assertEquals(
+            listOf(
+                SwipeMonth(2026, 11, 2, coverUri = "content://media/external/photo"),
+                SwipeMonth(2026, 10, 1, coverUri = null),
+            ),
+            months,
+        )
+    }
+
+    @Test
+    fun `undated items and empty input yield no months`() {
+        assertEquals(emptyList<SwipeMonth>(), SwipeMonths.availableMonths(emptyList()))
+        assertEquals(
+            emptyList<SwipeMonth>(),
+            SwipeMonths.availableMonths(listOf(item("unknown", 0L), item("negative", -1L))),
+        )
     }
 }

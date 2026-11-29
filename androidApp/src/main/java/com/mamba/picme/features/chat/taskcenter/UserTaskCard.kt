@@ -49,14 +49,8 @@ fun UserTaskCard(
     onOpenDestination: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val title = task.displayName ?: stringResource(
-        when (task.kind) {
-            UserTaskKind.TAG_SCAN -> R.string.user_task_title_tag_scan
-            // 不会走到：下载必有 displayName（modelId）；兜底语义独立成串，不复用扫描标题
-            UserTaskKind.MODEL_DOWNLOAD -> R.string.user_task_title_model_download
-            UserTaskKind.DEDUP_SCAN -> R.string.user_task_title_dedup_scan
-        }
-    )
+    // 标题兜底映射与整理首页「最近」区块同源（UserTaskLabels.kt）
+    val title = task.displayName ?: stringResource(userTaskTitleRes(task.kind))
     val cardCd = stringResource(R.string.cd_user_task_card, title)
     // 活跃标记（2026-09-26 真机反馈）：活跃态（PENDING/RUNNING/PAUSED，与顶栏角标同口径）
     // 图标与状态字用主色，FAILED 用错误色，终态灰——列表内一眼区分角标所指任务
@@ -92,7 +86,7 @@ fun UserTaskCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(statusTextRes(task.status)),
+                    text = stringResource(userTaskStatusRes(task.status)),
                     style = MaterialTheme.typography.labelSmall,
                     color = statusColor,
                 )
@@ -192,15 +186,6 @@ private fun formatEta(etaMs: Long): String {
 
 private const val MILLIS_PER_MINUTE = 60_000L
 private const val MINUTES_PER_HOUR = 60L
-
-private fun statusTextRes(status: UserTaskStatus): Int = when (status) {
-    UserTaskStatus.PENDING -> R.string.user_task_status_pending
-    UserTaskStatus.RUNNING -> R.string.user_task_status_running
-    UserTaskStatus.PAUSED -> R.string.user_task_status_paused
-    UserTaskStatus.COMPLETED -> R.string.user_task_status_completed
-    UserTaskStatus.FAILED -> R.string.user_task_status_failed
-    UserTaskStatus.CANCELLED -> R.string.user_task_status_cancelled
-}
 
 private fun actionTextRes(action: UserTaskAction): Int = when (action) {
     UserTaskAction.PAUSE -> R.string.user_task_action_pause

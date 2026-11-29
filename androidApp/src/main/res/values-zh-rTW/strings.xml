@@ -441,19 +441,13 @@
 
     <!-- Organize hub（Pager 頁 1 Config 態整理中心） -->
     <string name="org_title">整理</string>
-    <string name="org_hero_label">預計可釋放</string>
-    <plurals name="org_hero_across">
-        <item quantity="other">涵蓋 %1$d 個類別</item>
-    </plurals>
     <string name="org_quick_tidy">滑動整理</string>
-    <string name="org_categories">類別</string>
     <string name="org_cat_duplicates">重複與相似照片</string>
     <string name="org_cat_blurry">模糊與低品質</string>
     <string name="org_cat_portraits">低品質人像</string>
     <string name="org_cat_documents">文件與票據</string>
     <string name="org_cat_screen_content">截圖與錄影</string>
     <string name="org_cat_large_files">大型檔案</string>
-    <string name="org_hero_review">另有 %1$d 項待確認</string>
     <string name="org_needs_scan">需先掃描 · 點擊前往</string>
     <string name="org_confidence_high">%1$d 高信心</string>
     <string name="org_confidence_review">%1$d 待確認</string>
@@ -482,12 +476,9 @@
     <string name="org_protect_user_engaged">查看或收藏過</string>
     <string name="org_protect_sensitive_screenshot">敏感截圖</string>
 
-    <!-- Storage story（儲存敘事區，Agent 清理 M1） -->
-    <string name="org_story_ledger">照片 %1$s · 影片 %2$s · 截圖 %3$s</string>
-    <string name="org_story_stale_screenshots">%1$d 張一年前截圖 · %2$s</string>
+    <!-- 空間去哪了卡（整理首頁 v3；原儲存敘事區） -->
     <string name="org_story_last_analysis">上次分析：%1$s</string>
     <string name="org_story_analyze_now">立即分析</string>
-    <string name="org_story_app_noise">聊天與社交 App 轉存 · %1$s</string>
     <string name="org_source_camera">相機</string>
     <string name="org_source_wechat">微信</string>
     <string name="org_source_qq">QQ</string>
@@ -503,6 +494,46 @@
     <string name="org_sources_title">來源</string>
     <string name="org_source_detail_title">%1$s 媒體</string>
     <string name="org_section_all_media">全部媒體（%1$d）</string>
+    <!-- 整理首頁 v3（spec 2026-11-28-organize-home-redesign） -->
+    <string name="org_cleanup_safe_label">可安全清理</string>
+    <string name="org_cleanup_trust">僅冗餘內容 · 30 天內可恢復</string>
+    <string name="org_cleanup_empty">沒有可安全清理的內容</string>
+    <string name="org_suggest_title">清理建議</string>
+    <string name="org_suggest_exact_dup">完全重複</string>
+    <string name="org_suggest_visual_dup">視覺重複</string>
+    <string name="org_suggest_stale">過期截圖</string>
+    <string name="org_suggest_app_noise">聊天轉存</string>
+    <string name="org_suggest_large_photo">大型檔案照片</string>
+    <plurals name="org_suggest_sub_groups">
+        <item quantity="other">%1$d 組 · 每組保留一張</item>
+    </plurals>
+    <plurals name="org_suggest_sub_years">
+        <item quantity="other">%1$d 張 · 一年以上</item>
+    </plurals>
+    <plurals name="org_suggest_sub_source">
+        <item quantity="other">%1$d 張 · 來自%2$s</item>
+    </plurals>
+    <plurals name="org_suggest_sub_large">
+        <item quantity="other">%1$d 張 · 僅列出，不預選</item>
+    </plurals>
+    <string name="org_index_ready">索引就緒</string>
+    <string name="org_index_percent">%1$d%%</string>
+    <string name="org_index_running">索引中</string>
+    <string name="org_index_view">查看 ›</string>
+    <string name="org_index_continue">繼續掃描 ›</string>
+    <string name="org_tools_title">自己整理</string>
+    <string name="org_tools_all">全部類目 ›</string>
+    <string name="org_all_categories_title">全部類目</string>
+    <string name="org_tile_quick_tidy_sub">快速過一遍廢片</string>
+    <string name="org_tile_month_sub">一個月一個月清</string>
+    <string name="org_tile_more">更多類目</string>
+    <string name="org_tile_more_sub">文件 · 人像 · 模糊</string>
+    <string name="org_storage_title">空間去哪了</string>
+    <string name="org_storage_used">已用 %1$s</string>
+    <string name="org_kind_photo">照片</string>
+    <string name="org_kind_video">影片</string>
+    <string name="org_recent_title">最近</string>
+    <string name="org_recent_all">任務中心 ›</string>
 
     <!-- Swipe review（F2 手勢快速整理全螢幕頁） -->
     <string name="swipe_title">快速整理</string>

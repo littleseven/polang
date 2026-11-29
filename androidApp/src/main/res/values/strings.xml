@@ -457,20 +457,13 @@
 
     <!-- Organize hub（Pager 页 1 Config 态整理中心） -->
     <string name="org_title">Organize</string>
-    <string name="org_hero_label">Estimated reclaimable</string>
-    <plurals name="org_hero_across">
-        <item quantity="one">Across %1$d category</item>
-        <item quantity="other">Across %1$d categories</item>
-    </plurals>
     <string name="org_quick_tidy">Swipe to tidy</string>
-    <string name="org_categories">Categories</string>
     <string name="org_cat_duplicates">Duplicates &amp; similar</string>
     <string name="org_cat_blurry">Blurry &amp; low quality</string>
     <string name="org_cat_portraits">Low-quality portraits</string>
     <string name="org_cat_documents">Documents &amp; receipts</string>
     <string name="org_cat_screen_content">Screenshots &amp; recordings</string>
     <string name="org_cat_large_files">Large files</string>
-    <string name="org_hero_review">%1$d more to review</string>
     <string name="org_needs_scan">Scan needed · tap to scan</string>
     <string name="org_confidence_high">%1$d confident</string>
     <string name="org_confidence_review">%1$d to review</string>
@@ -499,12 +492,9 @@
     <string name="org_protect_user_engaged">Opened or favorited</string>
     <string name="org_protect_sensitive_screenshot">Sensitive screenshot</string>
 
-    <!-- Storage story（存储叙事区，Agent 清理 M1） -->
-    <string name="org_story_ledger">Photos %1$s · Videos %2$s · Screenshots %3$s</string>
-    <string name="org_story_stale_screenshots">%1$d screenshots over a year old · %2$s</string>
+    <!-- 空间去哪了卡（整理首页 v3；原存储叙事区） -->
     <string name="org_story_last_analysis">Last analysis: %1$s</string>
     <string name="org_story_analyze_now">Analyze now</string>
-    <string name="org_story_app_noise">Chat &amp; social app saves · %1$s</string>
     <string name="org_source_camera">Camera</string>
     <string name="org_source_wechat">WeChat</string>
     <string name="org_source_qq">QQ</string>
@@ -520,6 +510,50 @@
     <string name="org_sources_title">Sources</string>
     <string name="org_source_detail_title">%1$s media</string>
     <string name="org_section_all_media">All media (%1$d)</string>
+    <!-- 整理首页 v3（spec 2026-11-28-organize-home-redesign） -->
+    <string name="org_cleanup_safe_label">Safe to clean up</string>
+    <string name="org_cleanup_trust">Redundant items only · Restorable within 30 days</string>
+    <string name="org_cleanup_empty">Nothing safe to clean up yet</string>
+    <string name="org_suggest_title">Cleanup suggestions</string>
+    <string name="org_suggest_exact_dup">Exact duplicates</string>
+    <string name="org_suggest_visual_dup">Look-alike shots</string>
+    <string name="org_suggest_stale">Old screenshots</string>
+    <string name="org_suggest_app_noise">Chat app saves</string>
+    <string name="org_suggest_large_photo">Large photos</string>
+    <plurals name="org_suggest_sub_groups">
+        <item quantity="one">%1$d group · one kept per group</item>
+        <item quantity="other">%1$d groups · one kept per group</item>
+    </plurals>
+    <plurals name="org_suggest_sub_years">
+        <item quantity="one">%1$d shot · over a year old</item>
+        <item quantity="other">%1$d shots · over a year old</item>
+    </plurals>
+    <plurals name="org_suggest_sub_source">
+        <item quantity="one">%1$d shot · from %2$s</item>
+        <item quantity="other">%1$d shots · from %2$s</item>
+    </plurals>
+    <plurals name="org_suggest_sub_large">
+        <item quantity="one">%1$d photo · listed only, not selected</item>
+        <item quantity="other">%1$d photos · listed only, not selected</item>
+    </plurals>
+    <string name="org_index_ready">Indexed</string>
+    <string name="org_index_percent">%1$d%%</string>
+    <string name="org_index_running">Indexing</string>
+    <string name="org_index_view">View ›</string>
+    <string name="org_index_continue">Resume scan ›</string>
+    <string name="org_tools_title">Do it yourself</string>
+    <string name="org_tools_all">All categories ›</string>
+    <string name="org_all_categories_title">All categories</string>
+    <string name="org_tile_quick_tidy_sub">Swipe through likely rejects</string>
+    <string name="org_tile_month_sub">One month at a time</string>
+    <string name="org_tile_more">More categories</string>
+    <string name="org_tile_more_sub">Docs · Portraits · Blur</string>
+    <string name="org_storage_title">Where space went</string>
+    <string name="org_storage_used">%1$s used</string>
+    <string name="org_kind_photo">Photos</string>
+    <string name="org_kind_video">Videos</string>
+    <string name="org_recent_title">Recent</string>
+    <string name="org_recent_all">Task center ›</string>
 
     <!-- Swipe review（F2 手势快速整理全屏页） -->
     <string name="swipe_title">Quick tidy</string>

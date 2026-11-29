@@ -70,8 +70,12 @@ fun OrganizeHomeRoute(
     onOpenCategory: (OrganizeCategory) -> Unit,
     /** hub 来源账行点击（Agent 清理 M1 Task 7.5，透传 DedupHomeRoute → organize_source 路由）。 */
     onOpenSource: (AppSource) -> Unit = {},
-    /** hub 存储叙事区「立即分析」手动入口（Agent 清理 M1，透传 DedupHomeRoute）。 */
+    /** hub「空间去哪了」卡「立即分析」手动入口（Agent 清理 M1，透传 DedupHomeRoute）。 */
     onAnalyzeNow: () -> Unit = {},
+    /** 整理首页「全部类目 / 更多类目」出口（organize_categories 路由，透传 DedupHomeRoute）。 */
+    onOpenAllCategories: () -> Unit = {},
+    /** 整理首页「最近」区块出口（task_center 路由，透传 DedupHomeRoute）。 */
+    onOpenTaskCenter: () -> Unit = {},
     onNavigateToTagViewer: () -> Unit,
     /** 扫描 Tab v3 确定性相册视图出口（已打标/含人脸/最佳照片） */
     onRequestGalleryView: (GalleryViewRequest) -> Unit = {},
@@ -111,7 +115,9 @@ fun OrganizeHomeRoute(
                         onOpenCategory = onOpenCategory,
                         onOpenSource = onOpenSource,
                         onAnalyzeNow = onAnalyzeNow,
-                        // hub 引导态类目卡（NEEDS_SCAN）点击切到 SCAN tab
+                        onOpenAllCategories = onOpenAllCategories,
+                        onOpenTaskCenter = onOpenTaskCenter,
+                        // hub 引导态类目卡（NEEDS_SCAN）/ 索引带「继续扫描」点击切到 SCAN tab
                         onOpenScan = { onSelectTab(OrganizeTab.SCAN) },
                         embedded = true,
                     )

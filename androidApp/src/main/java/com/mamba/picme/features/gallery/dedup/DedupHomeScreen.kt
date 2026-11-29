@@ -61,6 +61,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +78,7 @@ import com.mamba.picme.domain.dedup.DedupGroup
 import com.mamba.picme.domain.dedup.DedupLevel
 import com.mamba.picme.domain.dedup.VersionRole
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeCategory
 
 private val KeepGreen = Color(0xFF4CAF50)
@@ -98,8 +100,12 @@ fun DedupHomeRoute(
     onOpenSource: (AppSource) -> Unit = {},
     /** hub 引导态类目卡点击：切到合并页 SCAN tab（embedded 模式由 OrganizeHomeRoute 注入 tab 切换）。 */
     onOpenScan: () -> Unit = {},
-    /** hub 存储叙事区「立即分析」手动入口（Agent 清理 M1：MainActivity 注入 preAnalysisScheduler.runNow）。 */
+    /** hub「空间去哪了」卡「立即分析」手动入口（Agent 清理 M1：MainActivity 注入 preAnalysisScheduler.runNow）。 */
     onAnalyzeNow: () -> Unit = {},
+    /** 整理首页「全部类目 / 更多类目」出口（organize_categories 路由）。 */
+    onOpenAllCategories: () -> Unit = {},
+    /** 整理首页「最近」区块出口（task_center 路由）。 */
+    onOpenTaskCenter: () -> Unit = {},
     /** 嵌入整理+扫描合并页（OrganizeHomeRoute）时为 true：顶栏不再内置状态栏避让（外层胶囊条统一避让）。 */
     embedded: Boolean = false,
 ) {
@@ -112,6 +118,12 @@ fun DedupHomeRoute(
     var showKeepRules by remember { mutableStateOf(false) }
     var detailGroupId by remember { mutableStateOf<String?>(null) }
     var previewIndex by remember { mutableStateOf<Int?>(null) }
+    // 去重配置弹层开关可保存：进程重建 / 配置变更后弹层原样恢复（仅在 Config 态渲染，见下方 config 判定）
+    var showDedupSheet by rememberSaveable { mutableStateOf(false) }
+    // 扫描一开始（离开 Config 态）自动收起去重配置弹层：hub 已切到 Scanning 态
+    LaunchedEffect(uiState is DedupUiState.Config) {
+        if (uiState !is DedupUiState.Config) showDedupSheet = false
+    }
 
     // 部分拒绝一次性提示（B5）：VM 置位 → 消费 → 弹 snackbar
     val partialTrashMessage = stringResource(R.string.dedup_partial_trash_notice)
@@ -159,37 +171,11 @@ fun DedupHomeRoute(
             )
         },
         bottomBar = {
-            // 底部栏自行吞导航栏 inset（M3 Scaffold 约定 topBar/bottomBar 各管各的）：
-            // 外层 MainActivity 全局 0 insets，不加则 CTA 被三键虚拟导航遮挡
-            Box(modifier = Modifier.navigationBarsPadding()) {
-            when (val state = uiState) {
-                is DedupUiState.Scanning -> DedupScanningBottomBar(
-                    paused = state.paused,
-                    onPauseResume = {
-                        if (state.paused) viewModel.resumeScan() else viewModel.pauseScan()
-                    },
-                    onRunBackground = onNavigateBack,
-                )
-                is DedupUiState.Results -> {
-                    // 底部 CTA 与 VM 删除流同一口径（tabBatchUris，spec §12）：仅当前 Tab 的
-                    // batchEligible 组参与批量删除（SCENE 由底部提示代替 CTA）
-                    val batchUris = viewModel.tabBatchUris(state)
-                    val tabGroups = state.groups.filter { group -> group.level == state.selectedTab }
-                    DedupResultsBottomBar(
-                        isSceneTab = state.selectedTab == DedupLevel.SCENE,
-                        deleteCount = batchUris.size,
-                        deleteBytes = viewModel.batchReclaimBytes(tabGroups, batchUris),
-                        onDelete = { viewModel.deleteSelected() },
-                    )
-                }
-                is DedupUiState.Cleaned -> DedupCleanedBottomBar(
-                    remainingCount = state.remainingGroups.size,
-                    onContinue = { viewModel.continueWithRemaining() },
-                    onDone = { viewModel.resetToConfig() },
-                )
-                is DedupUiState.Config -> Unit
-            }
-            }
+            DedupStateBottomBar(
+                state = uiState,
+                viewModel = viewModel,
+                onRunBackground = onNavigateBack,
+            )
         }
     ) { padding ->
         Box(
@@ -199,26 +185,25 @@ fun DedupHomeRoute(
         ) {
             when (val state = uiState) {
                 is DedupUiState.Config -> {
-                    // 看板流仅 Config 态订阅：Scanning/Results/Cleaned 态不再挂着
-                    // 全量 Room+MediaStore 合并聚合
-                    val board by viewModel.organizeBoard.collectAsState()
-                    val swipeMonths by viewModel.swipeMonths.collectAsState()
-                    val storageStory by viewModel.storageStory.collectAsState()
+                    // hub 数据流仅 Config 态订阅：Scanning/Results/Cleaned 态不再挂着
+                    // 全量 Room+MediaStore 合并聚合；五个切片同源于一次 items 发射，这里只收一条流
+                    val hub by viewModel.organizeHub.collectAsState()
                     val preAnalysisRanAt by viewModel.preAnalysisRanAt.collectAsState()
                     DedupHubContent(
-                        config = state.config,
-                        policy = policy,
-                        board = board,
-                        swipeMonths = swipeMonths,
-                        storageStory = storageStory,
+                        board = hub.board,
+                        suggestions = hub.suggestions ?: CleanupSuggestions.EMPTY,
+                        swipeMonths = hub.swipeMonths,
+                        quickTidyCover = hub.quickTidyCover,
+                        storageStory = hub.story,
                         preAnalysisRanAt = preAnalysisRanAt,
                         onQuickTidy = onQuickTidy,
                         onOpenMonthReview = onOpenMonthReview,
                         onOpenCategory = onOpenCategory,
                         onOpenSource = onOpenSource,
                         onOpenScan = onOpenScan,
-                        onStartScan = { config -> viewModel.startScan(config) },
-                        onOpenKeepRules = { showKeepRules = true },
+                        onOpenAllCategories = onOpenAllCategories,
+                        onOpenTaskCenter = onOpenTaskCenter,
+                        onOpenDedupSheet = { showDedupSheet = true },
                         onAnalyzeNow = onAnalyzeNow,
                     )
                 }
@@ -240,6 +225,22 @@ fun DedupHomeRoute(
         }
     }
 
+    // 去重配置底部弹层（瓷贴 / 清理建议重复行出口）：只在 Config 态且有配置时渲染
+    val config = (uiState as? DedupUiState.Config)?.config
+    if (showDedupSheet && config != null) {
+        DedupOptionsSheet(
+            config = config,
+            policy = policy,
+            // 点「开始扫描」立刻收起弹层（同 OrganizeCategoriesScreen）：此前只在扫描服务回报 RUNNING、
+            // uiState 离开 Config 态后才由 LaunchedEffect 收起，中间弹层会滞留一小段
+            onStartScan = { scanConfig ->
+                showDedupSheet = false
+                viewModel.startScan(scanConfig)
+            },
+            onOpenKeepRules = { showKeepRules = true },
+            onDismiss = { showDedupSheet = false },
+        )
+    }
     if (showKeepRules) {
         KeepRulesSheet(
             viewModel = viewModel,
@@ -271,6 +272,50 @@ fun DedupHomeRoute(
             }
         }
     }
+    }
+}
+
+/**
+ * 路由底部栏宿主：按 [DedupUiState] 四态切换——Scanning 暂停/后台运行、
+ * Results 当前 Tab 批量删除、Cleaned 继续/完成；Config 态无底栏。
+ * 自 [DedupHomeRoute] 原样抽出，组合位置与回调不变。
+ */
+@Composable
+private fun DedupStateBottomBar(
+    state: DedupUiState,
+    viewModel: DedupViewModel,
+    onRunBackground: () -> Unit,
+) {
+    // 底部栏自行吞导航栏 inset（M3 Scaffold 约定 topBar/bottomBar 各管各的）：
+    // 外层 MainActivity 全局 0 insets，不加则 CTA 被三键虚拟导航遮挡
+    Box(modifier = Modifier.navigationBarsPadding()) {
+        when (state) {
+            is DedupUiState.Scanning -> DedupScanningBottomBar(
+                paused = state.paused,
+                onPauseResume = {
+                    if (state.paused) viewModel.resumeScan() else viewModel.pauseScan()
+                },
+                onRunBackground = onRunBackground,
+            )
+            is DedupUiState.Results -> {
+                // 底部 CTA 与 VM 删除流同一口径（tabBatchUris，spec §12）：仅当前 Tab 的
+                // batchEligible 组参与批量删除（SCENE 由底部提示代替 CTA）
+                val batchUris = viewModel.tabBatchUris(state)
+                val tabGroups = state.groups.filter { group -> group.level == state.selectedTab }
+                DedupResultsBottomBar(
+                    isSceneTab = state.selectedTab == DedupLevel.SCENE,
+                    deleteCount = batchUris.size,
+                    deleteBytes = viewModel.batchReclaimBytes(tabGroups, batchUris),
+                    onDelete = { viewModel.deleteSelected() },
+                )
+            }
+            is DedupUiState.Cleaned -> DedupCleanedBottomBar(
+                remainingCount = state.remainingGroups.size,
+                onContinue = { viewModel.continueWithRemaining() },
+                onDone = { viewModel.resetToConfig() },
+            )
+            is DedupUiState.Config -> Unit
+        }
     }
 }
 

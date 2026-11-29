@@ -1,24 +1,4 @@
 frame,node_id,name,zh,en,source,var,action,note,text,id
-organize/hub,300:502,title,整理,Organize,matched,org.title,bind,slot;key=org_title,整理,300:502
-organize/hub,300:504,label,扫描,Scan,manual-fixed,org.scan.label,bind,slot,扫描,300:504
-organize/hub,267:36,title,整理,Organize,matched,org.title,bind,slot;key=org_title,整理,267:36
-organize/hub,267:143,label,预计可释放,Estimated reclaimable,matched,org.hero.label,bind,slot;key=org_hero_label,预计可释放,267:143
-organize/hub,267:39,sub,覆盖 6 个类目 · 并集估算,Across 6 categories · union estimate,manual-fixed,org.hero.sub,bind,slot,覆盖 6 个类目 · 并集估算,267:39
-organize/hub,267:48,tidy,滑动整理,Swipe to tidy,matched,org.quick.tidy,bind,slot;key=org_quick_tidy,滑动整理,267:48
-organize/hub,267:70,categories,类目,Categories,matched,org.categories,bind,slot;key=org_categories,类目,267:70
-organize/hub,267:737,duplicates,重复与相似照片,Duplicates & similar,matched,org.cat.duplicates,bind,slot;key=org_cat_duplicates,重复与相似照片,267:737
-organize/hub,267:738,groups132,132 组 · 1.2 GB,132 groups · 1.2 GB,manual-fixed,org.meta.groups132,bind,slot,132 组 · 1.2 GB,267:738
-organize/hub,267:748,screen,截图与录屏,Screenshots & recordings,matched,org.cat.screen,bind,slot;key=org_cat_screen_content,截图与录屏,267:748
-organize/hub,267:749,items86,86 个项目 · 312 MB,86 items · 312 MB,matched,org.meta.items86,bind,slot;key=org_cat_meta,86 个项目 · 312 MB,267:749
-organize/hub,267:759,blurry,模糊与低质量,Blurry & low quality,matched,org.cat.blurry,bind,slot;key=org_cat_blurry,模糊与低质量,267:759
-organize/hub,267:760,items45,45 个项目 · 128 MB,45 items · 128 MB,matched,org.meta.items45,bind,slot;key=org_cat_meta,45 个项目 · 128 MB,267:760
-organize/hub,267:770,portraits,低质量人像,Low-quality portraits,matched,org.cat.portraits,bind,slot;key=org_cat_portraits,低质量人像,267:770
-organize/hub,267:771,items23,23 个项目 · 64 MB,23 items · 64 MB,matched,org.meta.items23,bind,slot;key=org_cat_meta,23 个项目 · 64 MB,267:771
-organize/hub,267:781,large,大文件,Large files,matched,org.cat.large,bind,slot;key=org_cat_large_files,大文件,267:781
-organize/hub,267:782,items12,12 个项目 · 1.6 GB,12 items · 1.6 GB,matched,org.meta.items12,bind,slot;key=org_cat_meta,12 个项目 · 1.6 GB,267:782
-organize/hub,267:792,documents,文档与票据,Documents & receipts,matched,org.cat.documents,bind,slot;key=org_cat_documents,文档与票据,267:792
-organize/hub,267:793,items31,31 个项目 · 45 MB,31 items · 45 MB,matched,org.meta.items31,bind,slot;key=org_cat_meta,31 个项目 · 45 MB,267:793
-organize/hub,267:34,note,所有分析均在设备端完成 · 照片不会离开此手机,All analysis runs on-device · your photos never leave this phone,matched,org.privacy.note,bind,slot;key=org_privacy_note,所有分析均在设备端完成 · 照片不会离开此手机,267:34
 organize/category_grid,267:165,screen,截图与录屏,Screenshots & recordings,matched,org.cat.screen,bind,slot;key=org_cat_screen_content,截图与录屏,267:165
 organize/category_grid,267:240,on,AI 预选已开启,AI preselect on,matched,org.ai.preselect.on,bind,slot;key=org_ai_preselect_on,AI 预选已开启,267:240
 organize/category_grid,267:242,items86,86 个项目 · 312 MB,86 items · 312 MB,matched,org.meta.items86,bind,slot;key=org_cat_meta,86 个项目 · 312 MB,267:242
@@ -45,3 +25,107 @@ swipe/done,267:345,skipped,已跳过,Skipped,matched,swipe.done.skipped,bind,slo
 swipe/done,267:347,label,本轮释放空间,Space freed this round,matched,swipe.done.freed.label,bind,slot;key=swipe_done_freed,本轮释放空间,267:347
 swipe/done,267:353,more,再来一轮,One more round,matched,swipe.done.more,bind,slot;key=swipe_done_more,再来一轮,267:353
 swipe/done,267:355,back,返回整理中心,Back to Organize,matched,swipe.done.back,bind,slot;key=swipe_done_back,返回整理中心,267:355
+organize/hub,567:87,title,整理,Organize,ledger,org.title,bind,,整理,567:87
+organize/hub,567:202,cap,可安全清理,Safe to clean up,matched,org.cleanup.safe.label,bind,key=org_cleanup_safe_label,可安全清理,567:202
+organize/hub,567:204,sub,仅冗余内容 · 30 天内可恢复,Redundant items only · Restorable within 30 days,matched,org.cleanup.trust,bind,key=org_cleanup_trust,仅冗余内容 · 30 天内可恢复,567:204
+organize/hub,567:104,title,清理建议,Cleanup suggestions,matched,org.suggest.title,bind,key=org_suggest_title,清理建议,567:104
+organize/hub,567:208,title,完全重复,Exact duplicates,matched,org.suggest.exact.dup,bind,key=org_suggest_exact_dup,完全重复,567:208
+organize/hub,567:209,sub,128 组 · 每组保留一张,128 groups · one kept per group,manual,org.suggest.sub.exact.sample,bind,sample,128 组 · 每组多出 1–3 张,567:209
+organize/hub,567:210,title,视觉重复,Look-alike shots,matched,org.suggest.visual.dup,bind,key=org_suggest_visual_dup,视觉重复,567:210
+organize/hub,567:211,sub,384 组 · 每组保留最好的一张,384 groups · best one kept,manual,org.suggest.sub.visual.sample,bind,sample,384 组 · 每组保留最好的一张,567:211
+organize/hub,567:212,title,过期截图,Old screenshots,matched,org.suggest.stale,bind,key=org_suggest_stale,过期截图,567:212
+organize/hub,567:213,sub,248 张 · 一年以上,248 photos · over a year old,manual,org.suggest.sub.stale.sample,bind,sample,248 张 · 一年以上,567:213
+organize/hub,567:214,title,聊天转存,Chat app saves,matched,org.suggest.app.noise,bind,key=org_suggest_app_noise,聊天转存,567:214
+organize/hub,567:215,sub,86 张 · 来自微信等,86 photos · from WeChat etc.,manual,org.suggest.sub.app.sample,bind,sample,86 张 · 来自微信等,567:215
+organize/hub,567:216,title,大文件照片,Large photos,matched,org.suggest.large.photo,bind,key=org_suggest_large_photo,大文件照片,567:216
+organize/hub,567:217,sub,2 张 · 仅列出，不预选,2 photos · listed only,manual,org.suggest.sub.large.sample,bind,sample,2 张 · 仅列出，不预选,567:217
+organize/hub,567:115,label,索引就绪,Indexed,matched,org.index.ready,bind,key=org_index_ready,索引就绪,567:115
+organize/hub,567:118,action,继续扫描 ›,Resume scan ›,matched,org.index.continue,bind,key=org_index_continue,继续 ›,567:118
+organize/hub,567:119,title,自己整理,Do it yourself,matched,org.tools.title,bind,key=org_tools_title,自己整理,567:119
+organize/hub,567:120,more,全部类目 ›,All categories ›,matched,org.tools.all,bind,key=org_tools_all,全部类目 ›,567:120
+organize/hub,567:220,title,滑动整理,Swipe to tidy,ledger,org.quick.tidy,bind,,滑动整理,567:220
+organize/hub,567:221,metric,快速过一遍废片,Swipe through likely rejects,matched,org.tile.quick.tidy.sub,bind,key=org_tile_quick_tidy_sub,快速过一遍废片,567:221
+organize/hub,567:222,title,按月回顾,Review by month,matched,swipe.month.entry,bind,key=swipe_month_entry,按月回顾,567:222
+organize/hub,567:223,metric,一个月一个月清,One month at a time,matched,org.tile.month.sub,bind,key=org_tile_month_sub,一个月一个月清,567:223
+organize/hub,567:224,title,重复与相似照片,Duplicates & similar,matched,org.cat.duplicates,bind,key=org_cat_duplicates,重复与相似,567:224
+organize/hub,567:225,metric,512 个项目 · 297 MB,512 items · 297 MB,manual,org.tile.metric.duplicates.sample,bind,sample,512 项 · 297 MB,567:225
+organize/hub,567:226,title,截图与录屏,Screenshots & recordings,matched,org.cat.screen.content,bind,key=org_cat_screen_content,截图与录屏,567:226
+organize/hub,567:227,metric,272 个项目 · 4.1 GB,272 items · 4.1 GB,manual,org.tile.metric.screen.sample,bind,sample,272 项 · 4.1 GB,567:227
+organize/hub,567:228,title,大文件,Large files,matched,org.cat.large.files,bind,key=org_cat_large_files,大文件,567:228
+organize/hub,567:229,metric,2 个项目 · 537 MB,2 items · 537 MB,manual,org.tile.metric.large.sample,bind,sample,2 项 · 537 MB,567:229
+organize/hub,567:230,title,更多类目,More categories,matched,org.tile.more,bind,key=org_tile_more,更多类目,567:230
+organize/hub,567:231,metric,文档 · 人像 · 模糊,Docs · Portraits · Blur,matched,org.tile.more.sub,bind,key=org_tile_more_sub,文档 · 人像 · 模糊,567:231
+organize/hub,567:127,title,空间去哪了,Where space went,matched,org.storage.title,bind,key=org_storage_title,空间去哪了,567:127
+organize/hub,567:128,used,已用 12.7 GB,12.7 GB used,manual,org.storage.used.sample,bind,sample,已用 12.7 GB,567:128
+organize/hub,567:233,label,照片 5.9 GB,Photos 5.9 GB,manual,org.storage.legend.photo.sample,bind,sample,照片 5.9 GB,567:233
+organize/hub,567:235,label,视频 6.6 GB,Videos 6.6 GB,manual,org.storage.legend.video.sample,bind,sample,视频 6.6 GB,567:235
+organize/hub,567:237,label,截图 215 MB,Screenshots 215 MB,manual,org.storage.legend.screenshot.sample,bind,sample,截图 215 MB,567:237
+organize/hub,567:181,label,相机,Camera,matched,org.source.camera,bind,key=org_source_camera,相机,567:181
+organize/hub,567:184,label,截图,Screenshots,matched,org.source.screenshots,bind,key=org_source_screenshots,截图,567:184
+organize/hub,567:187,label,微信,WeChat,matched,org.source.wechat,bind,key=org_source_wechat,微信,567:187
+organize/hub,567:190,all,查看全部,View all,matched,org.sources.view.all,bind,key=org_sources_view_all,查看全部来源,567:190
+organize/hub,567:191,fresh,上次分析 6 天前,Analyzed 6 days ago,manual,org.storage.fresh.sample,bind,sample,上次分析 6 天前,567:191
+organize/hub,567:192,now,立即分析,Analyze now,matched,org.story.analyze.now,bind,key=org_story_analyze_now,立即分析,567:192
+organize/hub,567:136,title,最近,Recent,matched,org.recent.title,bind,key=org_recent_title,最近,567:136
+organize/hub,567:137,more,任务中心 ›,Task center ›,matched,org.recent.all,bind,key=org_recent_all,任务中心 ›,567:137
+organize/hub,567:244,title,清理完成 · 11-23,Cleanup done · Nov 23,manual,org.recent.cleanup.title.sample,bind,sample,清理完成 · 11-23,567:244
+organize/hub,567:245,sub,释放 320 MB，移入回收站 86 项,"320 MB freed, 86 items to trash",manual,org.recent.cleanup.sub.sample,bind,sample,释放 320 MB，移入回收站 86 项,567:245
+organize/hub,567:246,title,去重扫描完成 · 11-22,Duplicate scan done · Nov 22,manual,org.recent.dupscan.title.sample,bind,sample,去重扫描完成 · 11-22,567:246
+organize/hub,567:247,sub,发现 512 组重复与相似,512 duplicate groups found,manual,org.recent.dupscan.sub.sample,bind,sample,发现 512 组重复与相似,567:247
+organize/hub,567:248,title,索引扫描进行中,Index scan in progress,manual,org.recent.index.title.sample,bind,sample,索引扫描进行中,567:248
+organize/hub,567:249,sub,"内容标签 5,171 / 7,888","Content tags 5,171 / 7,888",manual,org.recent.index.sub.sample,bind,sample,"内容标签 5,171 / 7,888",567:249
+organize/hub,567:101,privacy,所有分析均在设备端完成 · 照片不会离开此手机,All analysis runs on-device · your photos never leave this phone,ledger,org.privacy.note,bind,,所有分析均在设备端完成 · 照片不会离开此手机,567:101
+organize/hub,567:85,label,整理,Organize,matched,org.title,bind,capsule;key=org_title,整理,567:85
+organize/hub,567:86,label,扫描,Scan,ledger,org.scan.label,bind,capsule,扫描,567:86
+organize/hub_full,566:357,title,整理,Organize,ledger,org.title,bind,,整理,566:357
+organize/hub_full,566:363,cap,可安全清理,Safe to clean up,matched,org.cleanup.safe.label,bind,key=org_cleanup_safe_label,可安全清理,566:363
+organize/hub_full,566:365,sub,仅冗余内容 · 30 天内可恢复,Redundant items only · Restorable within 30 days,matched,org.cleanup.trust,bind,key=org_cleanup_trust,仅冗余内容 · 30 天内可恢复,566:365
+organize/hub_full,566:374,title,清理建议,Cleanup suggestions,matched,org.suggest.title,bind,key=org_suggest_title,清理建议,566:374
+organize/hub_full,566:379,title,完全重复,Exact duplicates,matched,org.suggest.exact.dup,bind,key=org_suggest_exact_dup,完全重复,566:379
+organize/hub_full,566:380,sub,128 组 · 每组保留一张,128 groups · one kept per group,manual,org.suggest.sub.exact.sample,bind,sample,128 组 · 每组多出 1–3 张,566:380
+organize/hub_full,566:386,title,视觉重复,Look-alike shots,matched,org.suggest.visual.dup,bind,key=org_suggest_visual_dup,视觉重复,566:386
+organize/hub_full,566:387,sub,384 组 · 每组保留最好的一张,384 groups · best one kept,manual,org.suggest.sub.visual.sample,bind,sample,384 组 · 每组保留最好的一张,566:387
+organize/hub_full,566:393,title,过期截图,Old screenshots,matched,org.suggest.stale,bind,key=org_suggest_stale,过期截图,566:393
+organize/hub_full,566:394,sub,248 张 · 一年以上,248 photos · over a year old,manual,org.suggest.sub.stale.sample,bind,sample,248 张 · 一年以上,566:394
+organize/hub_full,566:400,title,聊天转存,Chat app saves,matched,org.suggest.app.noise,bind,key=org_suggest_app_noise,聊天转存,566:400
+organize/hub_full,566:401,sub,86 张 · 来自微信等,86 photos · from WeChat etc.,manual,org.suggest.sub.app.sample,bind,sample,86 张 · 来自微信等,566:401
+organize/hub_full,566:407,title,大文件照片,Large photos,matched,org.suggest.large.photo,bind,key=org_suggest_large_photo,大文件照片,566:407
+organize/hub_full,566:408,sub,2 张 · 仅列出，不预选,2 photos · listed only,manual,org.suggest.sub.large.sample,bind,sample,2 张 · 仅列出，不预选,566:408
+organize/hub_full,566:411,label,索引就绪,Indexed,matched,org.index.ready,bind,key=org_index_ready,索引就绪,566:411
+organize/hub_full,566:414,action,继续扫描 ›,Resume scan ›,matched,org.index.continue,bind,key=org_index_continue,继续 ›,566:414
+organize/hub_full,566:420,title,自己整理,Do it yourself,matched,org.tools.title,bind,key=org_tools_title,自己整理,566:420
+organize/hub_full,566:421,more,全部类目 ›,All categories ›,matched,org.tools.all,bind,key=org_tools_all,全部类目 ›,566:421
+organize/hub_full,566:429,title,滑动整理,Swipe to tidy,ledger,org.quick.tidy,bind,,滑动整理,566:429
+organize/hub_full,566:430,metric,快速过一遍废片,Swipe through likely rejects,matched,org.tile.quick.tidy.sub,bind,key=org_tile_quick_tidy_sub,快速过一遍废片,566:430
+organize/hub_full,566:431,title,按月回顾,Review by month,matched,swipe.month.entry,bind,key=swipe_month_entry,按月回顾,566:431
+organize/hub_full,566:432,metric,一个月一个月清,One month at a time,matched,org.tile.month.sub,bind,key=org_tile_month_sub,一个月一个月清,566:432
+organize/hub_full,566:440,title,重复与相似照片,Duplicates & similar,matched,org.cat.duplicates,bind,key=org_cat_duplicates,重复与相似,566:440
+organize/hub_full,566:441,metric,512 个项目 · 297 MB,512 items · 297 MB,manual,org.tile.metric.duplicates.sample,bind,sample,512 项 · 297 MB,566:441
+organize/hub_full,566:442,title,截图与录屏,Screenshots & recordings,matched,org.cat.screen.content,bind,key=org_cat_screen_content,截图与录屏,566:442
+organize/hub_full,566:443,metric,272 个项目 · 4.1 GB,272 items · 4.1 GB,manual,org.tile.metric.screen.sample,bind,sample,272 项 · 4.1 GB,566:443
+organize/hub_full,566:451,title,大文件,Large files,matched,org.cat.large.files,bind,key=org_cat_large_files,大文件,566:451
+organize/hub_full,566:452,metric,2 个项目 · 537 MB,2 items · 537 MB,manual,org.tile.metric.large.sample,bind,sample,2 项 · 537 MB,566:452
+organize/hub_full,566:453,title,更多类目,More categories,matched,org.tile.more,bind,key=org_tile_more,更多类目,566:453
+organize/hub_full,566:454,metric,文档 · 人像 · 模糊,Docs · Portraits · Blur,matched,org.tile.more.sub,bind,key=org_tile_more_sub,文档 · 人像 · 模糊,566:454
+organize/hub_full,566:456,title,空间去哪了,Where space went,matched,org.storage.title,bind,key=org_storage_title,空间去哪了,566:456
+organize/hub_full,566:457,used,已用 12.7 GB,12.7 GB used,manual,org.storage.used.sample,bind,sample,已用 12.7 GB,566:457
+organize/hub_full,566:485,label,照片 5.9 GB,Photos 5.9 GB,manual,org.storage.legend.photo.sample,bind,sample,照片 5.9 GB,566:485
+organize/hub_full,566:487,label,视频 6.6 GB,Videos 6.6 GB,manual,org.storage.legend.video.sample,bind,sample,视频 6.6 GB,566:487
+organize/hub_full,566:489,label,截图 215 MB,Screenshots 215 MB,manual,org.storage.legend.screenshot.sample,bind,sample,截图 215 MB,566:489
+organize/hub_full,566:472,label,相机,Camera,matched,org.source.camera,bind,key=org_source_camera,相机,566:472
+organize/hub_full,566:475,label,截图,Screenshots,matched,org.source.screenshots,bind,key=org_source_screenshots,截图,566:475
+organize/hub_full,566:478,label,微信,WeChat,matched,org.source.wechat,bind,key=org_source_wechat,微信,566:478
+organize/hub_full,566:481,all,查看全部,View all,matched,org.sources.view.all,bind,key=org_sources_view_all,查看全部来源,566:481
+organize/hub_full,566:482,fresh,上次分析 6 天前,Analyzed 6 days ago,manual,org.storage.fresh.sample,bind,sample,上次分析 6 天前,566:482
+organize/hub_full,566:483,now,立即分析,Analyze now,matched,org.story.analyze.now,bind,key=org_story_analyze_now,立即分析,566:483
+organize/hub_full,566:503,title,最近,Recent,matched,org.recent.title,bind,key=org_recent_title,最近,566:503
+organize/hub_full,566:504,more,任务中心 ›,Task center ›,matched,org.recent.all,bind,key=org_recent_all,任务中心 ›,566:504
+organize/hub_full,566:520,title,清理完成 · 11-23,Cleanup done · Nov 23,manual,org.recent.cleanup.title.sample,bind,sample,清理完成 · 11-23,566:520
+organize/hub_full,566:521,sub,释放 320 MB，移入回收站 86 项,"320 MB freed, 86 items to trash",manual,org.recent.cleanup.sub.sample,bind,sample,释放 320 MB，移入回收站 86 项,566:521
+organize/hub_full,566:522,title,去重扫描完成 · 11-22,Duplicate scan done · Nov 22,manual,org.recent.dupscan.title.sample,bind,sample,去重扫描完成 · 11-22,566:522
+organize/hub_full,566:523,sub,发现 512 组重复与相似,512 duplicate groups found,manual,org.recent.dupscan.sub.sample,bind,sample,发现 512 组重复与相似,566:523
+organize/hub_full,566:524,title,索引扫描进行中,Index scan in progress,manual,org.recent.index.title.sample,bind,sample,索引扫描进行中,566:524
+organize/hub_full,566:525,sub,"内容标签 5,171 / 7,888","Content tags 5,171 / 7,888",manual,org.recent.index.sub.sample,bind,sample,"内容标签 5,171 / 7,888",566:525
+organize/hub_full,566:526,privacy,所有分析均在设备端完成 · 照片不会离开此手机,All analysis runs on-device · your photos never leave this phone,ledger,org.privacy.note,bind,,所有分析均在设备端完成 · 照片不会离开此手机,566:526
+organize/hub_full,566:353,label,整理,Organize,matched,org.title,bind,capsule;key=org_title,整理,566:353
+organize/hub_full,566:354,label,扫描,Scan,ledger,org.scan.label,bind,capsule,扫描,566:354

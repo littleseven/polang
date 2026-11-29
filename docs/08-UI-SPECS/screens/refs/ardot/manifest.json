@@ -1,13 +1,13 @@
 {
   "endpoint": "http://127.0.0.1:50501/api/v1/mcp",
-  "exportedAt": "2026-11-29T04:00:48+08:00",
+  "exportedAt": "2026-11-29T04:36:52+08:00",
   "file": {
     "id": "715061534788814",
     "name": "polang-ui-spec",
     "permission": "readwrite",
     "url": "https://ardot.tencent.com/file/715061534788814?node_id=267%3A21"
   },
-  "note": "云端画布为编辑工作区；本目录快照由 export-ardot-snapshot.py 生成（多页聚合，2026-08-16 起），重跑覆盖。变量 SSOT=shared/src/commonMain/resources/design-tokens.json，不在本快照内。 2026-11-29：OpenUILayouts 页 pattern-album-stats 以单帧导出并入，其余页沿用上次快照。",
+  "note": "云端画布为编辑工作区；本目录快照由 export-ardot-snapshot.py 生成（多页聚合，2026-08-16 起），重跑覆盖。变量 SSOT=shared/src/commonMain/resources/design-tokens.json，不在本快照内。 2026-11-29：OpenUILayouts 页 pattern-album-stats、Organize 页 organize/hub 与 organize/hub_full 均以单帧导出并入（全量导出对新帧返回 pending），其余页沿用上次快照。",
   "pages": [
     {
       "frames": [
@@ -254,11 +254,6 @@
     {
       "frames": [
         {
-          "id": "267:24",
-          "name": "organize/hub",
-          "png": "organize-hub.png"
-        },
-        {
           "id": "267:150",
           "name": "organize/category_grid",
           "png": "organize-category_grid.png"
@@ -322,6 +317,16 @@
           "id": "172:113",
           "name": "organize/tag_stage_sheet",
           "png": "organize-tag_stage_sheet.png"
+        },
+        {
+          "id": "566:348",
+          "name": "organize/hub_full",
+          "png": "organize-hub_full.png"
+        },
+        {
+          "id": "567:77",
+          "name": "organize/hub",
+          "png": "organize-hub.png"
         }
       ],
       "id": "267:21",
@@ -746,5 +751,5 @@
     }
   ],
   "scale": 1,
-  "structureSha256": "1c58039d8f026ff838fdc064e19b4b52d69a0fe262f0c84870a589ff412598fb"
+  "structureSha256": "03583aae16a625808f40b2bb4d83f494825065d96e201f24d2be2d609369fb5a"
 }

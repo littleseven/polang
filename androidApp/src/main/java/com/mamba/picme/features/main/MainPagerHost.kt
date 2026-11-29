@@ -86,7 +86,7 @@ fun MainPagerHost(
     onOpenCategory: (OrganizeCategory) -> Unit = {},
     /** 整理中心 hub 来源账行点击（Agent 清理 M1 Task 7.5：organize_source/{source} 路由）。 */
     onOpenSource: (AppSource) -> Unit = {},
-    /** hub 存储叙事区「立即分析」手动入口（Agent 清理 M1，透传 OrganizeHomeRoute）。 */
+    /** hub「空间去哪了」卡「立即分析」手动入口（Agent 清理 M1，透传 OrganizeHomeRoute）。 */
     onAnalyzeNow: () -> Unit = {},
     /** Memory 页大卡点击 → 回忆详情页（memory_detail/{memoryId} 路由）。 */
     onNavigateToMemoryDetail: (String) -> Unit = {},
@@ -191,6 +191,14 @@ fun MainPagerHost(
                 onOpenCategory = onOpenCategory,
                 onOpenSource = onOpenSource,
                 onAnalyzeNow = onAnalyzeNow,
+                // 整理首页 v3 新出口（本页自持 navController，不再往 MainActivity 加参数）：
+                // 「全部类目 / 更多类目」→ 全部类目页；「最近」→ 任务中心（与 ChatScreen 同路由同选项）
+                onOpenAllCategories = {
+                    navController.navigate(Screen.OrganizeCategories.route, navOptions { launchSingleTop = true })
+                },
+                onOpenTaskCenter = {
+                    navController.navigate(Screen.TaskCenter.route, navOptions { launchSingleTop = true })
+                },
                 onNavigateToTagViewer = onNavigateToTagViewer,
                 onRequestGalleryView = onRequestGalleryView,
                 onSwitchMainPage = onBarSwitchPage

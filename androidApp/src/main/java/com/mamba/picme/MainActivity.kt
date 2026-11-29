@@ -70,6 +70,7 @@ import com.mamba.picme.features.editor.PhotoEditorViewModel
 import com.mamba.picme.features.idphoto.IDPhotoScreen
 import com.mamba.picme.features.idphoto.IDPhotoViewModel
 import com.mamba.picme.features.gallery.GalleryViewRequest
+import com.mamba.picme.features.gallery.organize.OrganizeCategoriesScreen
 import com.mamba.picme.features.gallery.organize.OrganizeCategoryScreen
 import com.mamba.picme.features.gallery.organize.OrganizeCategoryViewModel
 import com.mamba.picme.features.gallery.organize.OrganizeSourceScreen
@@ -269,6 +270,16 @@ class MainActivity : ComponentActivity() {
                         scope.launch { pagerState.scrollToPage(index) }
                     }
 
+                    // 打开整理类目详情页（organize_category/{category}）：Pager 内 hub 的类目卡出口与
+                    // 「全部类目」页的类目卡出口共用同一条导航，不各写一份
+                    val openOrganizeCategory: (OrganizeCategory) -> Unit = { category ->
+                        navController.navigate(
+                            Screen.OrganizeCategory.createRoute(category.name)
+                        ) {
+                            launchSingleTop = true
+                        }
+                    }
+
                     val personViewModel: PersonViewModel = viewModel(
                         factory = PersonViewModel.factory(
                             app.container.personRepository,
@@ -381,13 +392,7 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     },
-                                    onOpenCategory = { category ->
-                                        navController.navigate(
-                                            Screen.OrganizeCategory.createRoute(category.name)
-                                        ) {
-                                            launchSingleTop = true
-                                        }
-                                    },
+                                    onOpenCategory = openOrganizeCategory,
                                     // hub 来源账行（Agent 清理 M1 Task 7.5）：来源详情页路由
                                     onOpenSource = { source ->
                                         navController.navigate(
@@ -396,7 +401,7 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     },
-                                    // hub 存储叙事区「立即分析」（Agent 清理 M1）：调度器自身 scope 异步执行
+                                    // hub「空间去哪了」卡「立即分析」（Agent 清理 M1）：调度器自身 scope 异步执行
                                     onAnalyzeNow = {
                                         app.container.preAnalysisScheduler.runNowAsync(
                                             PreAnalysisScheduler.TRIGGER_MANUAL,
@@ -533,6 +538,20 @@ class MainActivity : ComponentActivity() {
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
+                            }
+                            // 全部类目页（整理首页 v3）：承接自首页下移的六张完整类目卡；与 hub 共用 Activity 级
+                            // dedupViewModel——「开始扫描」后弹回首页，hub 已切 Scanning 态展示进度
+                            composable(Screen.OrganizeCategories.route) {
+                                OrganizeCategoriesScreen(
+                                    viewModel = dedupViewModel,
+                                    onNavigateBack = { navController.popBackStack() },
+                                    onOpenCategory = openOrganizeCategory,
+                                    // 「需先扫描」：回首页并预选扫描 Tab
+                                    onOpenScan = {
+                                        navController.popBackStack()
+                                        organizeTabRequest = OrganizeTab.SCAN
+                                    },
+                                )
                             }
                             composable(
                                 route = Screen.SwipeReview.route,

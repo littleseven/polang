@@ -15,6 +15,11 @@ data class StorageStory(
     val videoBytes: Long,
     /** 全部截图（含录屏）。 */
     val screenshotBytes: Long,
+    /**
+     * [screenshotBytes] 里属于照片的那部分（录屏不计）。截图 ⊂ 照片 ∪ 视频，
+     * 空间卡三段互斥账目的唯一口径见 [photoPartBytes] / [videoPartBytes] / [screenshotPartBytes]。
+     */
+    val screenshotPhotoBytes: Long,
     /** ≥ 365 天的截图张数（仅照片，录屏不算；剔除重要度保护档——建议行只推可删的，Task 7.6）。 */
     val staleScreenshotCount: Int,
     val staleScreenshotBytes: Long,
@@ -23,6 +28,25 @@ data class StorageStory(
     /** Agent 面口径：hero 建议字节 − 两类低质量 highBytes，下限 0。 */
     val reclaimBytes: Long,
 ) {
+    /**
+     * 空间卡三段互斥账目的唯一口径（UI 只读，不自行相减）：截图 ⊂ 照片 ∪ 视频，
+     * 直接堆叠 [photoBytes] / [videoBytes] / [screenshotBytes] 会把截图重复计入。
+     * 三段两两互斥、各段下限 0（数据异常时不出负权重），正常数据下之和 = [totalBytes]：
+     * - [photoPartBytes] = 照片 − 截图照片（不含截图）；
+     * - [videoPartBytes] = 视频 − 录屏（不含录屏）；
+     * - [screenshotPartBytes] = 全部截图（含录屏）。
+     */
+    val photoPartBytes: Long
+        get() = (photoBytes - screenshotPhotoBytes).coerceAtLeast(0L)
+
+    /** 视频段（不含录屏）：[videoBytes] − ([screenshotBytes] − [screenshotPhotoBytes])，下限 0。 */
+    val videoPartBytes: Long
+        get() = (videoBytes - (screenshotBytes - screenshotPhotoBytes)).coerceAtLeast(0L)
+
+    /** 截图段（含录屏）：[screenshotBytes]，下限 0。 */
+    val screenshotPartBytes: Long
+        get() = screenshotBytes.coerceAtLeast(0L)
+
     companion object {
         /** 截图陈旧阈值：拍摄（或落盘）时间距今 ≥ 365 天视为过期。 */
         const val STALE_SCREENSHOT_AGE_MS: Long = 365L * 24 * 3600 * 1000
@@ -46,6 +70,7 @@ data class StorageStory(
                 photoBytes = items.filterNot { item -> item.isVideo }.sumOf { item -> item.sizeBytes },
                 videoBytes = items.filter { item -> item.isVideo }.sumOf { item -> item.sizeBytes },
                 screenshotBytes = screenshots.sumOf { item -> item.sizeBytes },
+                screenshotPhotoBytes = screenshots.filterNot { item -> item.isVideo }.sumOf { item -> item.sizeBytes },
                 staleScreenshotCount = staleScreenshots.size,
                 staleScreenshotBytes = staleScreenshots.sumOf { item -> item.sizeBytes },
                 sourceLedgers = bySource.map { (source, group) ->
