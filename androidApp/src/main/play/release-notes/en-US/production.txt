@@ -1,5 +1,6 @@
-- New Clean-up hub: AI-picked keepers with reasons, monthly review and a shareable report
-- Chat follow-up suggestions got a fresh new look — tap to send as your message
-- Photos in chat open in a unified full-screen viewer (share, edit, delete)
-- "View all" in browse cards now paginates the full result set
-- Photo search guidance and stability improvements
+- Redesigned Clean-up home: see reclaimable space at a glance, with cleanup suggestions, Quick tidy and recent activity
+- More polished AI cards: refined layout, colors and hierarchy for album stats and charts
+- Fixed text getting cut off in some AI cards
+- Cloud AI: stop a running task anytime and follow its steps as a timeline
+- Delete, share and ID-photo actions on photos in chat work again; swipe-up to delete is easier
+- App language now loads correctly on cold start
