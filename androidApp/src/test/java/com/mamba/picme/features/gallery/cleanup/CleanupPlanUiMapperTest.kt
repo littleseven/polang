@@ -2,6 +2,7 @@ package com.mamba.picme.features.gallery.cleanup
 
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
+import com.mamba.picme.domain.cleanup.DedupCoverage
 import com.mamba.picme.domain.cleanup.NOW
 import com.mamba.picme.domain.cleanup.draft
 import com.mamba.picme.domain.usertask.UserTask
@@ -232,5 +233,75 @@ class CleanupPlanUiMapperTest {
         val plan: CleanupPlan = draft(id = "p").copy(protectedCount = 4)
         val state = CleanupPlanUiMapper.map(plan, task = null, silentAvailable = true, supported = true)
         assertEquals(4, state.protectedCount)
+    }
+
+    // ── D5：重复照片分析横幅（只属于草稿态） ──
+
+    @Test
+    fun `草稿在分析中显示分析中横幅`() {
+        val state = CleanupPlanUiMapper.map(
+            plan = draft(id = "p"),
+            task = null,
+            silentAvailable = true,
+            supported = true,
+            dedupCoverage = DedupCoverage.Analyzing,
+        )
+
+        assertEquals(CleanupPlanDedupBanner.ANALYZING, state.dedupBanner)
+    }
+
+    @Test
+    fun `草稿结果过旧显示可开始分析的横幅`() {
+        val state = CleanupPlanUiMapper.map(
+            plan = draft(id = "p"),
+            task = null,
+            silentAvailable = true,
+            supported = true,
+            dedupCoverage = DedupCoverage.Stale,
+        )
+
+        assertEquals(CleanupPlanDedupBanner.STALE, state.dedupBanner)
+    }
+
+    @Test
+    fun `有新结果显示可更新横幅`() {
+        val state = CleanupPlanUiMapper.map(
+            plan = draft(id = "p"),
+            task = null,
+            silentAvailable = true,
+            supported = true,
+            dedupCoverage = DedupCoverage.Updatable,
+        )
+
+        assertEquals(CleanupPlanDedupBanner.UPDATABLE, state.dedupBanner)
+    }
+
+    @Test
+    fun `新鲜或非草稿不显示横幅`() {
+        // 结果新鲜：不显示；不传覆盖状态（既有调用方 / 既有测试）默认就是新鲜
+        val fresh = CleanupPlanUiMapper.map(
+            plan = draft(id = "p"),
+            task = null,
+            silentAvailable = true,
+            supported = true,
+            dedupCoverage = DedupCoverage.Fresh,
+        )
+        assertNull(fresh.dedupBanner)
+        assertNull(CleanupPlanUiMapper.map(draft(id = "p"), task = null, silentAvailable = true, supported = true).dedupBanner)
+
+        // 横幅只属于草稿：已批准 / 执行中 / 完成 / 已结束一律不显示，哪怕信号是分析中、过旧或有新结果
+        val coverages = listOf(DedupCoverage.Fresh, DedupCoverage.Analyzing, DedupCoverage.Stale, DedupCoverage.Updatable)
+        CleanupPlanStatus.entries.filter { status -> status != CleanupPlanStatus.DRAFT }.forEach { status ->
+            coverages.forEach { coverage ->
+                val state = CleanupPlanUiMapper.map(
+                    plan = draft(id = "p", status = status),
+                    task = null,
+                    silentAvailable = true,
+                    supported = true,
+                    dedupCoverage = coverage,
+                )
+                assertNull("status=$status coverage=$coverage", state.dedupBanner)
+            }
+        }
     }
 }

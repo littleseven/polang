@@ -1885,6 +1885,11 @@
     <string name="cleanup_plan_card_closed">Plan terminé</string>
     <string name="cleanup_plan_discarded_summary">Ce plan a été abandonné — rien n’a été nettoyé</string>
     <string name="cleanup_plan_action_failed">Une erreur est survenue. Réessayez.</string>
+    <string name="cleanup_plan_dedup_analyzing">Analyse des doublons en arrière-plan — le plan se mettra à jour tout seul à la fin</string>
+    <string name="cleanup_plan_dedup_stale">Les doublons n’ont pas encore été analysés — le plan peut ne pas en contenir</string>
+    <string name="cleanup_plan_dedup_updated">L’analyse des doublons a de nouveaux résultats</string>
+    <string name="cleanup_plan_dedup_start">Analyser</string>
+    <string name="cleanup_plan_dedup_update">Mettre à jour le plan</string>
     <string name="cleanup_report_title">Tri par IA terminé</string>
     <string name="cleanup_report_open_plan">Voir le plan</string>
     <string name="cleanup_plan_card_row">%1$d · %2$s</string>

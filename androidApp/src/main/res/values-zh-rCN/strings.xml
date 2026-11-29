@@ -1921,6 +1921,11 @@
     <string name="cleanup_plan_card_closed">方案已结束</string>
     <string name="cleanup_plan_discarded_summary">这份方案已放弃，没有清理任何内容</string>
     <string name="cleanup_plan_action_failed">操作失败，请重试</string>
+    <string name="cleanup_plan_dedup_analyzing">重复照片正在后台分析，完成后会自动并入方案</string>
+    <string name="cleanup_plan_dedup_stale">还没有分析过重复照片，方案里可能没有重复项</string>
+    <string name="cleanup_plan_dedup_updated">重复照片分析有了新结果</string>
+    <string name="cleanup_plan_dedup_start">开始分析</string>
+    <string name="cleanup_plan_dedup_update">更新方案</string>
     <string name="cleanup_report_title">AI 清理完成</string>
     <string name="cleanup_report_open_plan">查看方案</string>
     <string name="cleanup_plan_card_row">%1$d · %2$s</string>

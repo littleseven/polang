@@ -46,6 +46,7 @@ import com.mamba.picme.R
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
+import com.mamba.picme.domain.cleanup.DedupCoverage
 import com.mamba.picme.features.gallery.dedup.OrganizeHubCard
 import com.mamba.picme.features.gallery.dedup.cleanupCategoryLabelRes
 import com.mamba.picme.features.gallery.dedup.formatBytes
@@ -59,10 +60,10 @@ private val RECLAIM_NUMBER_SIZE = 36.sp
 /** 摘要卡内部行距。 */
 private val SUMMARY_LINE_GAP = 4.dp
 
-/** 「去开启」文字按钮的点击区圆角。 */
+/** 卡片内文字按钮（「去开启」/ D5 横幅动作）的点击区圆角。 */
 private val ACTION_CORNER = 8.dp
 
-/** 「去开启」文字按钮的点击区内边距。 */
+/** 卡片内文字按钮的点击区内边距。 */
 private val ACTION_PADDING = 4.dp
 
 /** 静默提示行内图标与文字的间距。 */
@@ -70,6 +71,14 @@ private val HINT_ROW_GAP = 8.dp
 
 /** 静默提示行内图标尺寸。 */
 private val HINT_ICON_SIZE = 16.dp
+
+/** D5 重复照片分析横幅的两个动作（界面层只转发；单独下发，不撑大 [CleanupPlanActions] 的构造参数）。 */
+internal class CleanupPlanDedupActions(
+    /** 「开始分析」：触发后台去重分析。 */
+    val onStartAnalysis: () -> Unit,
+    /** 「更新方案」：原地重建这份草稿。 */
+    val onRefreshPlan: () -> Unit,
+)
 
 /** 方案页的全部用户动作（界面层只转发，不自行起任何清理）。 */
 internal class CleanupPlanActions(
@@ -104,6 +113,7 @@ fun CleanupPlanRoute(
     val loaded by viewModel.loaded.collectAsState()
     val task by viewModel.task.collectAsState()
     val silentAvailable by viewModel.silentTrashAvailable.collectAsState()
+    val dedupCoverage by viewModel.dedupCoverage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var approveRequested by remember { mutableStateOf(false) }
     val messages = CleanupPlanMessages(
@@ -130,13 +140,15 @@ fun CleanupPlanRoute(
     LaunchedEffect(current.status) {
         if (current.status != CleanupPlanStatus.DRAFT) approveRequested = false
     }
-    val uiState = remember(current, task, silentAvailable) {
+    val uiState = remember(current, task, silentAvailable, dedupCoverage) {
         CleanupPlanUiMapper.map(
             plan = current,
             task = task,
             silentAvailable = silentAvailable,
             supported = true,
             partialFailures = task.partialFailureCount(),
+            // 还没算出来（null）按新鲜处理 = 不显示横幅；算出来后 remember 失效重映射
+            dedupCoverage = dedupCoverage ?: DedupCoverage.Fresh,
         )
     }
     CleanupPlanScreen(
@@ -159,6 +171,10 @@ fun CleanupPlanRoute(
             onRetry = viewModel::retry,
             onOpenSettings = onOpenSettings,
             onNavigateBack = onNavigateBack,
+        ),
+        dedupActions = CleanupPlanDedupActions(
+            onStartAnalysis = viewModel::startDedupAnalysis,
+            onRefreshPlan = viewModel::refreshPlan,
         ),
     )
 }
@@ -232,6 +248,8 @@ private fun CleanupPlanScreen(
     approveRequested: Boolean,
     snackbarHostState: SnackbarHostState,
     actions: CleanupPlanActions,
+    /** D5 横幅的动作（横幅是草稿态才有的一行，单独下发）。 */
+    dedupActions: CleanupPlanDedupActions,
 ) {
     Scaffold(
         topBar = { CleanupPlanTopBar(title = planTitle(plan), onNavigateBack = actions.onNavigateBack) },
@@ -258,6 +276,10 @@ private fun CleanupPlanScreen(
             verticalArrangement = Arrangement.spacedBy(OrganizeHubTokens.sectionGap),
         ) {
             item { CleanupPlanSummaryCard(uiState = uiState, onOpenSettings = actions.onOpenSettings) }
+            // D5 横幅：摘要卡与分组列表之间的独立 item，随内容滚动；只在草稿态且有提示时存在
+            uiState.dedupBanner?.let { banner ->
+                item { CleanupPlanDedupBannerCard(banner = banner, actions = dedupActions) }
+            }
             // 按节渲染（同类目 × 同来源）。真机教训：重复照片每个重复簇一组，直接平铺分组时上百组的列表 key
             // 撞成同一个（IllegalArgumentException: Key "EXACT_DUP" was already used）当场崩——节天然唯一，key 仍带序号兜底
             itemsIndexed(
@@ -361,14 +383,59 @@ private fun CleanupPlanSilentHintRow(onOpenSettings: () -> Unit) {
             color = organizeSecondaryText(),
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = stringResource(R.string.cleanup_plan_silent_action),
-            style = organizeCaptionStyle(),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(ACTION_CORNER))
-                .clickable(onClick = onOpenSettings)
-                .padding(ACTION_PADDING),
-        )
+        CleanupPlanTextAction(textRes = R.string.cleanup_plan_silent_action, onClick = onOpenSettings)
+    }
+}
+
+/** 卡片右侧的 primary 色文字按钮（摘要卡「去开启」与 D5 横幅的动作共用）。 */
+@Composable
+private fun CleanupPlanTextAction(textRes: Int, onClick: () -> Unit) {
+    Text(
+        text = stringResource(textRes),
+        style = organizeCaptionStyle(),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(ACTION_CORNER))
+            .clickable(onClick = onClick)
+            .padding(ACTION_PADDING),
+    )
+}
+
+/** D5 横幅文案：分析中 / 过旧 / 有新结果各一句。 */
+private val CleanupPlanDedupBanner.textRes: Int
+    get() = when (this) {
+        CleanupPlanDedupBanner.ANALYZING -> R.string.cleanup_plan_dedup_analyzing
+        CleanupPlanDedupBanner.STALE -> R.string.cleanup_plan_dedup_stale
+        CleanupPlanDedupBanner.UPDATABLE -> R.string.cleanup_plan_dedup_updated
+    }
+
+/**
+ * 重复照片分析横幅（D5）：与摘要卡同一套卡片。分析中只说明；结果过旧 / 有新结果在右侧给文字按钮——
+ * 「开始分析」触发后台去重分析，「更新方案」原地重建这份草稿。
+ */
+@Composable
+private fun CleanupPlanDedupBannerCard(banner: CleanupPlanDedupBanner, actions: CleanupPlanDedupActions) {
+    OrganizeHubCard(contentPadding = OrganizeHubTokens.cardPadding) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HINT_ROW_GAP),
+        ) {
+            Text(
+                text = stringResource(banner.textRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = organizeSecondaryText(),
+                modifier = Modifier.weight(1f),
+            )
+            when (banner) {
+                CleanupPlanDedupBanner.ANALYZING -> Unit // 分析中：只说明，没有动作
+                CleanupPlanDedupBanner.STALE -> {
+                    CleanupPlanTextAction(textRes = R.string.cleanup_plan_dedup_start, onClick = actions.onStartAnalysis)
+                }
+                CleanupPlanDedupBanner.UPDATABLE -> {
+                    CleanupPlanTextAction(textRes = R.string.cleanup_plan_dedup_update, onClick = actions.onRefreshPlan)
+                }
+            }
+        }
     }
 }

@@ -74,6 +74,41 @@ class CleanupToolTextsTest {
         assertFalse(text.contains("受保护"))
     }
 
+    /** D5：按去重分析状态各追加一句（分析中 / 过旧 / 有新结果），只说状态与下一步，不带方案明细。 */
+    @Test
+    fun `summary 的去重状态句不含 uri`() {
+        val uris = listOf("content://media/external/images/media/21", "content://media/external/images/media/22")
+        val plan = CleanupPlan(
+            id = "p1",
+            createdAt = 1L,
+            groups = listOf(group(CleanupCategory.EXACT_DUP, sizes = listOf(3L * MB, 2L * MB), uris = uris)),
+            selectedUris = setOf(uris[1]),
+        )
+        val notes = mapOf(
+            DedupCoverage.Analyzing to CleanupToolTexts.DEDUP_ANALYZING_NOTE,
+            DedupCoverage.Stale to CleanupToolTexts.DEDUP_STALE_NOTE,
+            DedupCoverage.Updatable to CleanupToolTexts.DEDUP_UPDATABLE_NOTE,
+        )
+
+        notes.forEach { (coverage, note) ->
+            val text = CleanupToolTexts.summary(plan, dedupCoverage = coverage)
+
+            assertTrue("coverage=$coverage 要提这一句", text.contains(note))
+            // 只提当前状态那一句
+            notes.values.filter { other -> other != note }.forEach { other -> assertFalse(text.contains(other)) }
+            for (uri in uris) {
+                assertFalse("方案明细不进 LLM 上下文：$uri", text.contains(uri))
+            }
+            assertFalse(text.contains("content://"))
+            assertFalse(text.contains("/storage/"))
+        }
+
+        // 新鲜：三句都不提；不传状态（既有调用方）等同于新鲜
+        val fresh = CleanupToolTexts.summary(plan, dedupCoverage = DedupCoverage.Fresh)
+        notes.values.forEach { note -> assertFalse(fresh.contains(note)) }
+        assertEquals(fresh, CleanupToolTexts.summary(plan))
+    }
+
     @Test
     fun `story 含三段互斥账目与来源`() {
         // 截图 ⊂ 照片 ∪ 视频：截图 800 KB 里有 500 KB 是照片、300 KB 是录屏

@@ -12,7 +12,7 @@ internal data class CleanupPlanCardRow(val category: CleanupCategory, val count:
 internal sealed interface CleanupPlanCardState {
     /** 方案还在读（Room 首帧未到）。 */
     data object Loading : CleanupPlanCardState
-    /** 后台生成方案的结局通知。 */
+    /** 后台生成方案的结局通知（失败 / 没有可清理内容；「分析完成」带 planId，走 [Ready] 的 updated 态）。 */
     data class Notice(val notice: CleanupPlanNotice) : CleanupPlanCardState
     /** 方案行已不存在。 */
     data object Missing : CleanupPlanCardState
@@ -29,6 +29,8 @@ internal sealed interface CleanupPlanCardState {
         val freedBytes: Long,
         /** 用户批准过：被停止的方案还能从卡进方案页续跑；作废的草稿没有下一屏可去。 */
         val everApproved: Boolean,
+        /** D5「分析完成，方案已更新」卡：标题行下先出一行说明；其余照常渲染方案与入口。 */
+        val updated: Boolean = false,
     ) : CleanupPlanCardState {
         val canOpen: Boolean get() = status != CleanupPlanStatus.CANCELLED || everApproved
     }
@@ -40,10 +42,21 @@ internal sealed interface CleanupPlanCardState {
  */
 internal object CleanupPlanCardUi {
     fun stateOf(notice: CleanupPlanNotice?, loaded: Boolean, plan: CleanupPlan?): CleanupPlanCardState = when {
+        notice == CleanupPlanNotice.ANALYSIS_DONE -> analysisDone(loaded, plan)
         notice != null -> CleanupPlanCardState.Notice(notice)
         !loaded -> CleanupPlanCardState.Loading
         plan == null -> CleanupPlanCardState.Missing
         else -> ready(plan)
+    }
+
+    /**
+     * 「分析完成，方案已更新」卡（D5）：带 planId，照常渲染方案并标「已更新」，不走纯文字的通知卡；
+     * 未读到转圈，读到 null 才算「方案不存在」。
+     */
+    private fun analysisDone(loaded: Boolean, plan: CleanupPlan?): CleanupPlanCardState = when {
+        !loaded -> CleanupPlanCardState.Loading
+        plan == null -> CleanupPlanCardState.Missing
+        else -> ready(plan).copy(updated = true)
     }
 
     private fun ready(plan: CleanupPlan): CleanupPlanCardState.Ready {

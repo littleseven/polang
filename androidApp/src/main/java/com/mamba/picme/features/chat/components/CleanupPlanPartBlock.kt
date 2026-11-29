@@ -110,6 +110,9 @@ private fun CleanupPlanCard(
             is CleanupPlanCardState.Notice -> NoticeLine(noticeText(state.notice))
             CleanupPlanCardState.Missing -> NoticeLine(stringResource(R.string.cleanup_plan_not_found))
             is CleanupPlanCardState.Ready -> {
+                if (state.updated) {
+                    NoticeLine(stringResource(R.string.cleanup_chat_dedup_updated))
+                }
                 CleanupPlanCardHeadline(state)
                 CleanupPlanCardRows(state)
                 if (state.canOpen) {
@@ -126,7 +129,8 @@ private fun CleanupPlanCard(
 private fun noticeText(notice: CleanupPlanNotice): String = when (notice) {
     CleanupPlanNotice.FAILED -> stringResource(R.string.cleanup_chat_prepare_failed)
     CleanupPlanNotice.NOTHING_TO_CLEAN -> stringResource(R.string.cleanup_chat_nothing_to_clean)
-    // D5：去重分析完成、方案已更新（卡片的完整「更新态」呈现随 D5 界面任务落地）
+    // D5：ANALYSIS_DONE 由 stateOf 改走 Ready(updated)——卡片照常渲染方案 + 「已更新」说明行；
+    // 这里只为 when 穷尽，实际不会再被渲染成纯文字通知卡
     CleanupPlanNotice.ANALYSIS_DONE -> stringResource(R.string.cleanup_chat_dedup_updated)
 }
 

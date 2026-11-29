@@ -1885,6 +1885,11 @@
     <string name="cleanup_plan_card_closed">Plan cerrado</string>
     <string name="cleanup_plan_discarded_summary">Este plan se descartó: no se limpió nada</string>
     <string name="cleanup_plan_action_failed">Algo salió mal. Inténtalo de nuevo.</string>
+    <string name="cleanup_plan_dedup_analyzing">Analizando los duplicados en segundo plano; el plan se actualizará solo al terminar</string>
+    <string name="cleanup_plan_dedup_stale">Aún no se han analizado los duplicados; el plan puede no incluirlos</string>
+    <string name="cleanup_plan_dedup_updated">El análisis de duplicados tiene resultados nuevos</string>
+    <string name="cleanup_plan_dedup_start">Analizar</string>
+    <string name="cleanup_plan_dedup_update">Actualizar plan</string>
     <string name="cleanup_report_title">Limpieza con IA terminada</string>
     <string name="cleanup_report_open_plan">Ver el plan</string>
     <string name="cleanup_plan_card_row">%1$d · %2$s</string>

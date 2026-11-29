@@ -26,12 +26,18 @@ internal object CleanupToolTexts {
     const val STARTED =
         "已开始执行清理方案（用户此前已批准），进度可以在任务中心查看，完成后会自动发送战报。请简短告知用户即可。"
 
+    /** D5：重复照片分析相对这份方案的状态——分析中 / 过旧 / 有新结果各一句（新鲜不提）。 */
+    const val DEDUP_ANALYZING_NOTE = "重复照片正在后台分析，完成后这份方案会自动更新（聊天里的方案卡会跟着变）。"
+    const val DEDUP_STALE_NOTE = "重复照片还没有分析过，这份方案暂时不含重复照片；后台分析已经启动，完成后会自动更新。"
+    const val DEDUP_UPDATABLE_NOTE = "重复照片分析刚有了新结果，这份方案可以更新（用户在方案页点「更新方案」）。"
+
     private const val KB: Long = 1L shl 10
     private const val MB: Long = 1L shl 20
     private const val GB: Long = 1L shl 30
     private const val SOURCE_TOP_N = 5
 
-    fun summary(plan: CleanupPlan): String {
+    /** [dedupCoverage]（D5）默认新鲜 = 不提去重分析；其余三种状态在数字之后、引导之前追加一句。 */
+    fun summary(plan: CleanupPlan, dedupCoverage: DedupCoverage = DedupCoverage.Fresh): String {
         val categories = CleanupCategory.entries.mapNotNull { category -> categorySummary(plan, category) }
         val listed = plan.groups
             .filter { group -> group.category == CleanupCategory.LARGE_PHOTO }
@@ -42,8 +48,17 @@ internal object CleanupToolTexts {
             (if (categories.isEmpty()) "当前没有勾选任何内容。" else "分类：${categories.joinToString("、")}。") +
             (if (listed > 0) "另有 $listed 张大文件照片只是列出来供参考、默认不勾选。" else "") +
             (if (plan.protectedCount > 0) "已自动排除 ${plan.protectedCount} 张受保护的照片。" else "") +
+            dedupNote(dedupCoverage) +
             "下一步：请用户点方案卡上的「查看方案」，在方案页核对后点「批准清理」——清理只在用户批准后执行。" +
             "用一两句对话文字说明并引导即可，不要再画卡片重复展示这些数字；不要替用户批准，也不要说已经开始清理。"
+    }
+
+    /** D5：去重分析状态对应的那一句（只说状态与下一步，不含方案明细）；新鲜不提。 */
+    private fun dedupNote(coverage: DedupCoverage): String = when (coverage) {
+        DedupCoverage.Analyzing -> DEDUP_ANALYZING_NOTE
+        DedupCoverage.Stale -> DEDUP_STALE_NOTE
+        DedupCoverage.Updatable -> DEDUP_UPDATABLE_NOTE
+        DedupCoverage.Fresh -> ""
     }
 
     fun done(plan: CleanupPlan): String =

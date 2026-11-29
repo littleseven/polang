@@ -392,11 +392,12 @@ class TaskCenterViewModelFactory(
     }
 }
 
-/** AI 清理方案详情页 VM 工厂（Agent 清理 M2）：按方案 id 参数化；协调器与任务注册表由容器注入。 */
+/** AI 清理方案详情页 VM 工厂（Agent 清理 M2）：按方案 id 参数化；协调器、任务注册表与去重分析状态源由容器注入。 */
 class CleanupPlanViewModelFactory(
     private val planId: String,
     private val coordinator: CleanupPlanCoordinator,
     private val userTaskRegistry: UserTaskRegistry,
+    private val refresher: CleanupDedupRefresher,
 ) : ViewModelProvider.Factory {
 
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -406,6 +407,7 @@ class CleanupPlanViewModelFactory(
                 planId = planId,
                 coordinator = coordinator,
                 registry = userTaskRegistry,
+                refresher = refresher,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
@@ -657,6 +659,7 @@ class AppContainerImpl(
             publisher = cleanupPlanCardPublisher,
             userKeptUris = { dedupUserKeptUris.first() },
             supported = { TrashPlatform.current.supportsTrashRequest },
+            refresher = cleanupDedupRefresher,
             scope = userTaskScope,
         )
     }
@@ -1575,6 +1578,7 @@ class AppContainerImpl(
             planId = planId,
             coordinator = cleanupPlanCoordinator,
             userTaskRegistry = userTaskRegistry,
+            refresher = cleanupDedupRefresher,
         )
     }
 

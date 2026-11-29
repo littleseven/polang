@@ -12,6 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -75,6 +76,14 @@ class ChatCleanupToolsTest {
         }
     }
 
+    /** 去重分析信号替身（D5）：两个状态量由测试直接驱动（同 CleanupDedupRefresherTest）。 */
+    private class FakeSignals : DedupSignalsSource {
+        val completed = MutableStateFlow<Long?>(null)
+        val running = MutableStateFlow(false)
+        override val lastCompletedAt: Flow<Long?> = completed
+        override val scanning: Flow<Boolean> = running
+    }
+
     /** 一次测试的全部替身与产物；工具面、协调器、执行器在 harness 里构造。 */
     private class Harness(
         val repository: InMemoryCleanupPlanRepository,
@@ -93,6 +102,8 @@ class ChatCleanupToolsTest {
         organize: FakeOrganizeRepository = FakeOrganizeRepository(DUPLICATES),
         supported: Boolean = true,
         userKeptUris: Set<String> = emptySet(),
+        /** 去重分析信号（D5）：默认「方案生成前刚分析过」= 新鲜，结论不提去重分析。 */
+        signals: DedupSignalsSource = FakeSignals().apply { completed.value = NOW - 1 },
     ): Harness {
         val backend = FakeCleanupTrashBackend(DEFAULT_LIBRARY.toMutableSet())
         val controller = TrashSessionController(backend.consentView, backgroundScope, StandardTestDispatcher(testScheduler))
@@ -115,6 +126,13 @@ class ChatCleanupToolsTest {
             clock = { NOW },
             newId = { NEW_PLAN_ID },
         )
+        val refresher = CleanupDedupRefresher(
+            coordinator = coordinator,
+            plans = repository,
+            signals = signals,
+            startAnalysis = {},
+            clock = { NOW },
+        )
         val publisher = RecordingPublisher()
         val tools = ChatCleanupTools(
             coordinator = coordinator,
@@ -124,6 +142,7 @@ class ChatCleanupToolsTest {
             publisher = publisher,
             userKeptUris = { userKeptUris },
             supported = { supported },
+            refresher = refresher,
             scope = backgroundScope,
             clock = { NOW },
         )
@@ -299,6 +318,31 @@ class ChatCleanupToolsTest {
         assertTrue(plan.groups.single().members.any { member -> member.uri == "b" && member.mustKeep })
         assertTrue("结论如实说没有勾选", result.text.contains("默认勾选 0 项"))
         assertEquals(listOf(SESSION to NEW_PLAN_ID), h.publisher.cards)
+    }
+
+    /** D5：结论按拿到方案那一刻的去重分析状态各说一句（分析中 / 过旧）；新鲜时不提。 */
+    @Test
+    fun `prepare 结论里说明重复照片分析的状态`() = runTest {
+        // 新鲜（方案生成前刚分析过）：结论不提去重分析
+        val fresh = harness()
+        val freshText = (fresh.tools.prepare(SESSION) as CleanupToolResult.Reply).text
+        assertFalse(freshText.contains(CleanupToolTexts.DEDUP_ANALYZING_NOTE))
+        assertFalse(freshText.contains(CleanupToolTexts.DEDUP_STALE_NOTE))
+        assertFalse(freshText.contains(CleanupToolTexts.DEDUP_UPDATABLE_NOTE))
+
+        // 分析中：说明后台在分析、完成后方案自动更新；卡照常插进会话
+        val analyzing = harness(signals = FakeSignals().apply { running.value = true })
+        val analyzingText = (analyzing.tools.prepare(SESSION) as CleanupToolResult.Reply).text
+        assertTrue(analyzingText.contains(CleanupToolTexts.DEDUP_ANALYZING_NOTE))
+        assertFalse(analyzingText.contains(CleanupToolTexts.DEDUP_STALE_NOTE))
+        assertEquals(listOf(SESSION to NEW_PLAN_ID), analyzing.publisher.cards)
+
+        // 过旧（从没分析过、也没在跑）：说明这份方案暂时不含重复照片、后台分析已经启动
+        val stale = harness(signals = FakeSignals())
+        val staleText = (stale.tools.prepare(SESSION) as CleanupToolResult.Reply).text
+        assertTrue(staleText.contains(CleanupToolTexts.DEDUP_STALE_NOTE))
+        assertFalse(staleText.contains(CleanupToolTexts.DEDUP_ANALYZING_NOTE))
+        assertEquals(listOf(SESSION to NEW_PLAN_ID), stale.publisher.cards)
     }
 
     // ── execute：只续跑带批准凭据的方案 ──

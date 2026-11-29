@@ -11,6 +11,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,10 +35,13 @@ interface ChatCleanupGateway {
  * - `prepare`：走 [CleanupPlanCoordinator.openPlan]（复用 30 分钟内的草稿），方案卡由端侧插进发起请求的会话。
  *   工具调用有 20s 级的超时，大库冷读可能更慢——所以只等 [PREPARE_BUDGET_MS]：没好就先回「正在生成」，
  *   结局（卡 / 失败 / 没有可清理内容）由后台补进会话，绝不出现「说在生成然后没下文」。
+ *   D5：拿到方案后读一次去重分析状态（[refresher]），结论里按状态多说一句；分析完成后草稿的更新与回联
+ *   由应用级观察者 `CleanupDedupRefresher.start` 负责，这里不为整个生命周期订阅。
  * - `execute`：**永不批准**。只对 `CleanupPlanOps.isResumable(plan)`（带批准凭据且已离开草稿态）的方案续跑；草稿、作废的草稿一律拒绝。
  * - `storageStory`：同步算账本，只回计数与字节。
  */
-class ChatCleanupTools(
+// 第 10 个构造参数 = D5 的去重分析状态源；其余 9 个是三工具执行面既有的依赖，不为凑数分组
+class ChatCleanupTools @Suppress("LongParameterList") constructor(
     private val coordinator: CleanupPlanCoordinator,
     private val executor: CleanupPlanExecutor,
     private val plans: CleanupPlanRepository,
@@ -46,12 +50,17 @@ class ChatCleanupTools(
     /** 去重结果页里用户改过的保留项（保护信号，永不默认勾选）。 */
     private val userKeptUris: suspend () -> Set<String>,
     private val supported: () -> Boolean,
+    /** D5：读方案相对去重分析的状态（只在拿到方案后读一次）。 */
+    private val refresher: CleanupDedupRefresher,
     private val scope: CoroutineScope,
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) : ChatCleanupGateway {
 
+    /** 后台生成的产物：方案 + 拿到方案那一刻的去重分析状态（结论文案用；慢路径补卡时不用）。 */
+    private data class Prepared(val plan: CleanupPlan, val dedupCoverage: DedupCoverage)
+
     /** 进行中的方案生成（同一时刻只起一个；后来的调用直接回「正在生成」）。 */
-    private val preparing = AtomicReference<Deferred<Result<CleanupPlan>>?>()
+    private val preparing = AtomicReference<Deferred<Result<Prepared>>?>()
     private val prepareMutex = Mutex()
 
     override suspend fun prepare(sessionId: String): CleanupToolResult {
@@ -103,25 +112,30 @@ class ChatCleanupTools(
     )
 
     /** 后台生成永不抛（取消除外）：失败也落成 `Result.failure`，不让异常漏进 applicationScope。 */
-    private fun launchPreparation(sessionId: String): Deferred<Result<CleanupPlan>> = scope.async {
-        val outcome: Result<CleanupPlan> = try {
-            Result.success(coordinator.openPlan(userKeptUris()))
+    private fun launchPreparation(sessionId: String): Deferred<Result<Prepared>> = scope.async {
+        val outcome: Result<Prepared> = try {
+            val plan = coordinator.openPlan(userKeptUris())
+            // D5：拿到方案后读一次覆盖状态（openPlan 内部已按需触发后台分析）；读完即止，不留订阅
+            Result.success(Prepared(plan, refresher.observeCoverage(plan).first()))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
-        outcome.getOrNull()?.takeIf { plan -> plan.groups.isNotEmpty() }?.let { plan -> publishCard(sessionId, plan) }
+        outcome.getOrNull()?.takeIf { prepared -> prepared.plan.groups.isNotEmpty() }?.let { prepared ->
+            publishCard(sessionId, prepared.plan)
+        }
         outcome
     }
 
-    private suspend fun settlePrepared(plan: CleanupPlan): CleanupToolResult {
-        if (plan.groups.isNotEmpty()) return CleanupToolResult.Reply(CleanupToolTexts.summary(plan))
+    private suspend fun settlePrepared(prepared: Prepared): CleanupToolResult {
+        val plan = prepared.plan
+        if (plan.groups.isNotEmpty()) return CleanupToolResult.Reply(CleanupToolTexts.summary(plan, prepared.dedupCoverage))
         coordinator.discard(plan.id) // 没有可清理内容：不留一份空草稿
         return CleanupToolResult.Reply(CleanupToolTexts.NOTHING_TO_CLEAN)
     }
 
-    private fun watchSlowPath(deferred: Deferred<Result<CleanupPlan>>, sessionId: String): CleanupToolResult {
+    private fun watchSlowPath(deferred: Deferred<Result<Prepared>>, sessionId: String): CleanupToolResult {
         scope.launch {
             runCatching { finishSlowPath(deferred, sessionId) }.onFailure { error ->
                 if (error is CancellationException) throw error
@@ -131,9 +145,9 @@ class ChatCleanupTools(
         return CleanupToolResult.Reply(CleanupToolTexts.PREPARING)
     }
 
-    private suspend fun finishSlowPath(deferred: Deferred<Result<CleanupPlan>>, sessionId: String) {
+    private suspend fun finishSlowPath(deferred: Deferred<Result<Prepared>>, sessionId: String) {
         val outcome = deferred.await()
-        val plan = outcome.getOrNull()
+        val plan = outcome.getOrNull()?.plan
         when {
             plan == null -> publisher.publishNotice(sessionId, CleanupPlanNotice.FAILED)
             plan.groups.isEmpty() -> {
@@ -154,7 +168,8 @@ class ChatCleanupTools(
     companion object {
         /**
          * 工具调用内等待方案生成的预算；超了先回「正在生成」，结局由后台补进会话。
-         * 不做成构造参数：10 个参数已触 detekt LongParameterList 上限，测试用虚拟时间推过预算即可。
+         * 不做成构造参数：构造参数已到 detekt LongParameterList 上限（D5 的 refresher 是第 10 个，构造上已 Suppress），
+         * 测试用虚拟时间推过预算即可。
          */
         const val PREPARE_BUDGET_MS: Long = 8_000L
         private const val TAG = "CleanupChat"

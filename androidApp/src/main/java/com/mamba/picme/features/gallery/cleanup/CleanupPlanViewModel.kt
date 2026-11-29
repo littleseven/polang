@@ -4,21 +4,26 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.domain.cleanup.CleanupApproveResult
+import com.mamba.picme.domain.cleanup.CleanupDedupRefresher
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanOps
 import com.mamba.picme.domain.cleanup.CleanupRejectReason
+import com.mamba.picme.domain.cleanup.DedupCoverage
 import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
 import com.mamba.picme.domain.usertask.UserTask
 import com.mamba.picme.domain.usertask.UserTaskRegistry
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -31,10 +36,13 @@ import kotlinx.coroutines.sync.withLock
 enum class CleanupPlanEvent { BUSY, NOTHING_SELECTED, UNSUPPORTED, NOT_FOUND, NOT_DRAFT, FAILED }
 
 /** 方案详情审批页的 ViewModel：只做协调器转发与流投影，状态机在 [CleanupPlanCoordinator]。 */
+@OptIn(ExperimentalCoroutinesApi::class)
 class CleanupPlanViewModel(
     private val planId: String,
     private val coordinator: CleanupPlanCoordinator,
     registry: UserTaskRegistry,
+    /** D5：重复照片分析相对本方案的状态（横幅）与「开始分析」钩子。 */
+    private val refresher: CleanupDedupRefresher,
     coroutineScope: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -62,6 +70,15 @@ class CleanupPlanViewModel(
 
     val silentTrashAvailable: StateFlow<Boolean> = flow { emit(coordinator.silentTrashAvailable()) }
         .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), true)
+
+    /**
+     * 重复照片分析相对本方案的状态（方案页横幅）；方案未读到或已不是草稿时无意义，界面自行忽略。
+     * 方案每次重发（改勾选 / 原地重建）都换成新方案的覆盖流，上一份的订阅随之取消。
+     */
+    val dedupCoverage: StateFlow<DedupCoverage?> = plan
+        .filterNotNull()
+        .flatMapLatest { current -> refresher.observeCoverage(current) }
+        .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), null)
 
     fun toggleMember(uri: String) = saveSelection { plan -> CleanupPlanOps.toggleMember(plan, uri) }
 
@@ -103,6 +120,30 @@ class CleanupPlanViewModel(
 
     fun retry() {
         scope.launch { coordinator.retry(planId) }
+    }
+
+    /** 横幅「开始分析」：结果过旧且没在跑时触发后台去重分析（已在跑 / 已新鲜时钩子自己不触发）。 */
+    fun startDedupAnalysis() {
+        scope.launch { refresher.ensureAnalysis() }
+    }
+
+    /**
+     * 横幅「更新方案」：分析有了新结果，原地重建这份草稿（同一个 id，勾选改动带过去）。
+     * 重建要读全量媒体行，可能出错：失败只发失败事件让界面提示重试，不得漏到 viewModelScope 炸掉应用——同 [approve]。
+     */
+    @Suppress("TooGenericExceptionCaught") // 重建路径兜底：协调器读媒体库 / 落库失败只发失败事件
+    fun refreshPlan() {
+        scope.launch {
+            val current = plan.value ?: return@launch
+            try {
+                coordinator.rebuild(current)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                Logger.e(TAG, "refresh plan failed plan=$planId", error)
+                _events.send(CleanupPlanEvent.FAILED)
+            }
+        }
     }
 
     /**

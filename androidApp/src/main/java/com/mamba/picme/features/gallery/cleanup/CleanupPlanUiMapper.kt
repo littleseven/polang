@@ -3,6 +3,7 @@ package com.mamba.picme.features.gallery.cleanup
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanOps
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
+import com.mamba.picme.domain.cleanup.DedupCoverage
 import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
 import com.mamba.picme.domain.usertask.UserTask
 import com.mamba.picme.domain.usertask.UserTaskStatus
@@ -21,6 +22,9 @@ sealed interface CleanupPlanBottomBar {
     ) : CleanupPlanBottomBar
 }
 
+/** 方案页的重复照片分析横幅（Agent 清理 spec §15 D5）；与 [CleanupPlanBottomBar] 同为 [CleanupPlanUiState] 的纯数据形态。 */
+enum class CleanupPlanDedupBanner { ANALYZING, STALE, UPDATABLE }
+
 data class CleanupPlanUiState(
     val status: CleanupPlanStatus,
     val selectedCount: Int,
@@ -31,6 +35,8 @@ data class CleanupPlanUiState(
     val bottomBar: CleanupPlanBottomBar,
     /** 被放弃的草稿（从未批准）：摘要卡不再写「已勾选 N 项 · 移入回收站」，改说「已放弃，没有清理任何内容」。 */
     val discarded: Boolean = false,
+    /** 草稿态下，重复照片分析相对这份方案的提示（null = 不显示）。 */
+    val dedupBanner: CleanupPlanDedupBanner? = null,
 )
 
 /**
@@ -45,6 +51,8 @@ object CleanupPlanUiMapper {
         silentAvailable: Boolean,
         supported: Boolean,
         partialFailures: Int = 0,
+        /** 重复照片分析相对这份方案的状态（D5）：只决定草稿态的横幅，默认新鲜 = 不显示。 */
+        dedupCoverage: DedupCoverage = DedupCoverage.Fresh,
     ): CleanupPlanUiState {
         val running = plan.status == CleanupPlanStatus.EXECUTING && task.isRunning(plan.id)
         val interrupted = plan.status == CleanupPlanStatus.EXECUTING && !running
@@ -84,8 +92,22 @@ object CleanupPlanUiMapper {
             showSilentHint = plan.status == CleanupPlanStatus.DRAFT && !silentAvailable,
             bottomBar = bottomBar,
             discarded = discarded,
+            dedupBanner = dedupBanner(plan, dedupCoverage),
         )
     }
+
+    /** 横幅只属于草稿：已批准 / 执行中 / 完成 / 已结束一律不显示，分析状态再怎么变也不提。 */
+    private fun dedupBanner(plan: CleanupPlan, dedupCoverage: DedupCoverage): CleanupPlanDedupBanner? =
+        if (plan.status != CleanupPlanStatus.DRAFT) {
+            null
+        } else {
+            when (dedupCoverage) {
+                DedupCoverage.Analyzing -> CleanupPlanDedupBanner.ANALYZING
+                DedupCoverage.Stale -> CleanupPlanDedupBanner.STALE
+                DedupCoverage.Updatable -> CleanupPlanDedupBanner.UPDATABLE
+                DedupCoverage.Fresh -> null
+            }
+        }
 
     /** 任务行是本方案的、且正在 RUNNING，才算执行器在跑本方案（任务 id 对不上 / 没任务行 = 没在跑）。 */
     private fun UserTask?.isRunning(planId: String): Boolean =

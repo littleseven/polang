@@ -4,6 +4,7 @@ import com.mamba.picme.data.local.RoomUserTaskStore
 import com.mamba.picme.data.local.dao.UserTaskDao
 import com.mamba.picme.data.local.entity.UserTaskEntity
 import com.mamba.picme.domain.cleanup.CleanupCategory
+import com.mamba.picme.domain.cleanup.CleanupDedupRefresher
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
 import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
@@ -13,6 +14,9 @@ import com.mamba.picme.domain.cleanup.CleanupPlanRepository
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
 import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.cleanup.DEFAULT_LIBRARY
+import com.mamba.picme.domain.cleanup.DUPLICATES
+import com.mamba.picme.domain.cleanup.DedupCoverage
+import com.mamba.picme.domain.cleanup.DedupSignalsSource
 import com.mamba.picme.domain.cleanup.FakeCleanupTrashBackend
 import com.mamba.picme.domain.cleanup.InMemoryCleanupPlanRepository
 import com.mamba.picme.domain.cleanup.NOW
@@ -75,7 +79,31 @@ class CleanupPlanViewModelTest {
             BackfillBatchResult(attempted = 0, written = 0)
     }
 
-    /** 一次测试的全部替身与产物。 */
+    /** 整理仓库替身（D5「更新方案」）：loadItems 返回固定快照，并记下取数次数。 */
+    private class SnapshotOrganizeRepository(private val items: List<OrganizeItem>) : OrganizeRepository {
+        var loadCalls = 0
+            private set
+
+        override fun observeItems(): Flow<List<OrganizeItem>> = flowOf(items)
+
+        override suspend fun loadItems(): List<OrganizeItem> {
+            loadCalls++
+            return items
+        }
+
+        override suspend fun backfillQualitySignals(batchLimit: Int, excludeUris: Set<String>) =
+            BackfillBatchResult(attempted = 0, written = 0)
+    }
+
+    /** 去重分析信号替身（D5）：两个状态量由测试直接驱动（同 CleanupDedupRefresherTest）。 */
+    private class FakeSignals : DedupSignalsSource {
+        val completed = MutableStateFlow<Long?>(null)
+        val running = MutableStateFlow(false)
+        override val lastCompletedAt: Flow<Long?> = completed
+        override val scanning: Flow<Boolean> = running
+    }
+
+    /** 一次测试的全部替身与产物；[starts] = 横幅「开始分析」触发后台分析的次数。 */
     private class Harness(
         val repository: InMemoryCleanupPlanRepository,
         val backend: FakeCleanupTrashBackend,
@@ -83,6 +111,7 @@ class CleanupPlanViewModelTest {
         val registry: UserTaskRegistry,
         val vm: CleanupPlanViewModel,
         val events: MutableList<CleanupPlanEvent>,
+        val starts: () -> Int,
     )
 
     // 注册表 stateIn(Eagerly) 的收集协程需即时跑完才能让 .value 断言同步可见：用共享 testScheduler 的
@@ -93,6 +122,10 @@ class CleanupPlanViewModelTest {
         backend: FakeCleanupTrashBackend = FakeCleanupTrashBackend(DEFAULT_LIBRARY.toMutableSet()),
         /** 协调器看到的仓库（默认就是 [repository]）：给 observePlan 不重发的替身用。 */
         coordinatorPlans: CleanupPlanRepository = repository,
+        /** 协调器读媒体库的替身：默认不许取数；D5「更新方案」的用例换成返回快照的替身。 */
+        organize: OrganizeRepository = UnusedOrganizeRepository(),
+        /** 去重分析信号（D5）：默认「从未分析、也没在跑」。 */
+        signals: DedupSignalsSource = DedupSignalsSource.NONE,
     ): Harness {
         val controller = TrashSessionController(backend.consentView, backgroundScope, StandardTestDispatcher(testScheduler))
         val executor = CleanupPlanExecutor(
@@ -105,12 +138,20 @@ class CleanupPlanViewModelTest {
         )
         val coordinator = CleanupPlanCoordinator(
             plans = coordinatorPlans,
-            organizeRepository = UnusedOrganizeRepository(),
+            organizeRepository = organize,
             protectionSource = CleanupProtectionSource.NONE,
             executor = executor,
             silentTrash = { backend.canSilentTrash() },
             supported = { true },
             ioDispatcher = StandardTestDispatcher(testScheduler),
+            clock = { NOW },
+        )
+        var starts = 0
+        val refresher = CleanupDedupRefresher(
+            coordinator = coordinator,
+            plans = coordinatorPlans,
+            signals = signals,
+            startAnalysis = { starts++ },
             clock = { NOW },
         )
         val registry = UserTaskRegistry(
@@ -123,6 +164,7 @@ class CleanupPlanViewModelTest {
             planId = PLAN_ID,
             coordinator = coordinator,
             registry = registry,
+            refresher = refresher,
             coroutineScope = vmScope,
         )
         val events = mutableListOf<CleanupPlanEvent>()
@@ -132,8 +174,9 @@ class CleanupPlanViewModelTest {
         backgroundScope.launch(collector) { vm.plan.collect() }
         backgroundScope.launch(collector) { vm.task.collect() }
         backgroundScope.launch(collector) { vm.silentTrashAvailable.collect() }
+        backgroundScope.launch(collector) { vm.dedupCoverage.collect() }
         settle()
-        return Harness(repository, backend, executor, registry, vm, events)
+        return Harness(repository, backend, executor, registry, vm, events) { starts }
     }
 
     /** 排空调度器：backgroundScope / 独立 scope 里的协程要先推进 1ms 才会被跑（同 DedupViewModelTest.settle）。 */
@@ -290,6 +333,109 @@ class CleanupPlanViewModelTest {
         assertTrue(harness().vm.silentTrashAvailable.value)
         val quiet = FakeCleanupTrashBackend(DEFAULT_LIBRARY.toMutableSet()).apply { silentAvailable = false }
         assertFalse(harness(backend = quiet).vm.silentTrashAvailable.value)
+    }
+
+    // ── D5：重复照片分析横幅（dedupCoverage / startDedupAnalysis / refreshPlan） ──
+
+    @Test
+    fun `dedupCoverage 随方案与信号变化`() = runTest {
+        val signals = FakeSignals()
+        val h = harness(signals = signals)
+
+        // 从没分析过、也没在跑 → 过旧
+        assertEquals(DedupCoverage.Stale, h.vm.dedupCoverage.value)
+
+        // 分析跑起来 → 分析中
+        signals.running.value = true
+        settle()
+        assertEquals(DedupCoverage.Analyzing, h.vm.dedupCoverage.value)
+
+        // 方案生成前刚完成过分析（24h 内）→ 新鲜
+        signals.running.value = false
+        signals.completed.value = NOW - 1
+        settle()
+        assertEquals(DedupCoverage.Fresh, h.vm.dedupCoverage.value)
+
+        // 方案生成之后才完成的分析 → 有新结果
+        signals.completed.value = NOW + 1
+        settle()
+        assertEquals(DedupCoverage.Updatable, h.vm.dedupCoverage.value)
+
+        // 草稿被原地重建（生成时间晚于这次完成）：同一组信号下按新方案重算 → 新鲜，横幅随之消失
+        val rebuilt = h.repository.plans.getValue(PLAN_ID).copy(createdAt = NOW + 2)
+        h.repository.save(rebuilt)
+        settle()
+        assertEquals(DedupCoverage.Fresh, h.vm.dedupCoverage.value)
+    }
+
+    @Test
+    fun `startDedupAnalysis 触发钩子`() = runTest {
+        // 信号「从未分析、也没在跑」：钩子触发后台分析
+        val stale = harness()
+        stale.vm.startDedupAnalysis()
+        settle()
+        assertEquals(1, stale.starts())
+
+        // 已经在跑：钩子不重复触发
+        val running = FakeSignals().apply { running.value = true }
+        val busy = harness(signals = running)
+        busy.vm.startDedupAnalysis()
+        settle()
+        assertEquals(0, busy.starts())
+    }
+
+    @Test
+    fun `refreshPlan 调协调器 rebuild`() = runTest {
+        val organize = SnapshotOrganizeRepository(DUPLICATES)
+        val h = harness(organize = organize)
+        assertEquals(setOf("a", "b"), h.repository.plans.getValue(PLAN_ID).selectedUris)
+
+        h.vm.refreshPlan()
+        settle()
+
+        // 同一份草稿（同一个 id、仍是草稿），明细换成当前媒体库快照：完全重复组，a 是保留项、只有 b 默认勾选
+        val rebuilt = h.repository.plans.getValue(PLAN_ID)
+        assertEquals(PLAN_ID, rebuilt.id)
+        assertEquals(CleanupPlanStatus.DRAFT, rebuilt.status)
+        assertEquals(CleanupCategory.EXACT_DUP, rebuilt.groups.single().category)
+        assertEquals(setOf("b"), rebuilt.selectedUris)
+        assertEquals("协调器重读了媒体库（= rebuild）", 1, organize.loadCalls)
+        assertTrue(h.events.isEmpty())
+    }
+
+    @Test
+    fun `方案流为空时 refreshPlan 不重建`() = runTest {
+        val organize = SnapshotOrganizeRepository(DUPLICATES)
+        val h = harness(repository = InMemoryCleanupPlanRepository(), organize = organize)
+
+        h.vm.refreshPlan()
+        settle()
+
+        assertEquals("没有方案可重建：不重读媒体库", 0, organize.loadCalls)
+    }
+
+    /**
+     * 重建要读全量媒体行（大库冷读可能出错）：异常绝不能漏到 viewModelScope 炸掉应用——
+     * 发失败事件让界面提示重试，草稿原样不动。
+     */
+    @Test
+    fun `重建过程抛异常时发失败事件而不崩`() = runTest {
+        val broken = object : OrganizeRepository {
+            override fun observeItems(): Flow<List<OrganizeItem>> = flowOf(emptyList())
+
+            override suspend fun loadItems(): List<OrganizeItem> = error("db read failed")
+
+            override suspend fun backfillQualitySignals(batchLimit: Int, excludeUris: Set<String>) =
+                BackfillBatchResult(attempted = 0, written = 0)
+        }
+        val h = harness(organize = broken)
+
+        h.vm.refreshPlan()
+        settle()
+
+        assertEquals(listOf(CleanupPlanEvent.FAILED), h.events)
+        assertEquals(CleanupPlanStatus.DRAFT, h.repository.plans.getValue(PLAN_ID).status)
+        assertEquals(setOf("a", "b"), h.repository.plans.getValue(PLAN_ID).selectedUris)
     }
 
     /**

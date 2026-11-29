@@ -15,7 +15,7 @@ import org.junit.Test
  * [CleanupPlanCardUi.stateOf] 单元测试（方案摘要卡的纯展示态映射，Compose 只读）。
  * 覆盖：草稿按类目汇总已勾选项（**同类目多组求和**——一个重复簇一组，绝不能 toMap 覆盖只留最后一组）；
  * 没勾选的类目不出行、大文件照片只在被勾选时出行；canOpen（已停止且批准过保留入口，作废的草稿没有）；
- * 通知卡 / 缺失方案 / 未读到 三态优先级。
+ * 通知卡 / 缺失方案 / 未读到 三态优先级；D5「分析完成」卡照常渲染方案并标「已更新」。
  */
 class CleanupPlanCardUiTest {
 
@@ -100,6 +100,36 @@ class CleanupPlanCardUiTest {
         // 读到方案 → Ready（即便首帧未到的标记还在，以已读到的方案为准）
         val readyState = CleanupPlanCardUi.stateOf(null, loaded = true, plan = plan())
         assertTrue(readyState is CleanupPlanCardState.Ready)
+    }
+
+    // ── D5：「分析完成，方案已更新」卡照常渲染方案并标「已更新」 ──
+
+    @Test
+    fun `ANALYSIS_DONE 且方案已读到 → Ready 且 updated`() {
+        val state =
+            CleanupPlanCardUi.stateOf(CleanupPlanNotice.ANALYSIS_DONE, loaded = true, plan = plan()) as CleanupPlanCardState.Ready
+
+        assertTrue(state.updated)
+        assertEquals(CleanupPlanStatus.DRAFT, state.status)
+        assertEquals(listOf(CleanupPlanCardRow(CleanupSuggestionKind.EXACT_DUP, count = 1, bytes = 20L)), state.rows)
+        assertTrue("草稿可进去批准：入口照常", state.canOpen)
+
+        // 普通方案卡（没有 notice）不是更新态
+        assertFalse(ready(plan()).updated)
+
+        // 还没读到：转圈，而不是当成「方案不存在」
+        assertEquals(
+            CleanupPlanCardState.Loading,
+            CleanupPlanCardUi.stateOf(CleanupPlanNotice.ANALYSIS_DONE, loaded = false, plan = null),
+        )
+    }
+
+    @Test
+    fun `ANALYSIS_DONE 但方案不存在 → Missing`() {
+        assertEquals(
+            CleanupPlanCardState.Missing,
+            CleanupPlanCardUi.stateOf(CleanupPlanNotice.ANALYSIS_DONE, loaded = true, plan = null),
+        )
     }
 
     @Test

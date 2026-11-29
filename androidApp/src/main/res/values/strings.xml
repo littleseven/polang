@@ -1934,6 +1934,11 @@
     <string name="cleanup_plan_card_closed">Plan closed</string>
     <string name="cleanup_plan_discarded_summary">This plan was discarded — nothing was cleaned up</string>
     <string name="cleanup_plan_action_failed">Something went wrong. Please try again.</string>
+    <string name="cleanup_plan_dedup_analyzing">Duplicates are being analyzed in the background — the plan updates automatically when it’s done</string>
+    <string name="cleanup_plan_dedup_stale">Duplicates haven’t been analyzed yet, so the plan may not include them</string>
+    <string name="cleanup_plan_dedup_updated">Duplicate analysis has new results</string>
+    <string name="cleanup_plan_dedup_start">Analyze</string>
+    <string name="cleanup_plan_dedup_update">Update plan</string>
     <string name="cleanup_report_title">AI cleanup finished</string>
     <string name="cleanup_report_open_plan">View plan</string>
     <string name="cleanup_plan_card_row">%1$d · %2$s</string>
