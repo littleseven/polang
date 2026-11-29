@@ -16,6 +16,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -33,7 +34,18 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
 
     class FakeCloudAgentApi : CloudAgentApi {
         var v2CallCount = 0
+        var cancelRoundCalls = 0
+        /** 非空时 postMessageV2 先挂起等闸门（供停止/在跑态确定性测试；取消即中断）。 */
+        var v2Gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        /** 取消通知探针（停止路径走独立 IO 协程，runTest 虚拟时钟等不到——用真实 latch 等待）。 */
+        val cancelSignal = java.util.concurrent.CountDownLatch(1)
         var v2Script: (Int, (AgUiFrame) -> Unit) -> Result<Unit> = { _, _ -> Result.success(Unit) }
+
+        override suspend fun cancelRound(token: String): Result<Boolean> {
+            cancelRoundCalls++
+            cancelSignal.countDown()
+            return Result.success(true)
+        }
 
         override val agUiEndpointSupported: Boolean = true
         override fun markAgUiEndpointUnsupported() = Unit
@@ -65,6 +77,7 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
             onFrame: (AgUiFrame) -> Unit,
         ): Result<Unit> {
             v2CallCount++
+            v2Gate?.await()
             return v2Script(v2CallCount, onFrame)
         }
 
@@ -185,6 +198,76 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         assertEquals(1, rows.size)
         assertEquals("新回答", rows.single().content)
         assertFalse(rows.any { it.content.contains("旧回答") })
+    }
+
+    @Test
+    fun `round in flight cancels the stale round and retries once on the same session`() = runTest {
+        stubCloudSettings()
+        cloudAgentApi.v2Script = { call, onFrame ->
+            if (call == 1) {
+                // 服务端仍持有上一轮租约（端侧停止只断本地流/进程重启丢映射等形态）
+                Result.failure(RuntimeException("""HTTP 409: {"error":"round_in_flight","message":"previous round still running","retry_after":"15"}"""))
+            } else {
+                textBlock("m1", "新回答").forEach(onFrame)
+                onFrame(runFinished())
+                Result.success(Unit)
+            }
+        }
+        val inserted = captureInserts()
+        val vm = newViewModel()
+        advanceUntilIdle()
+        vm.sendMessage("整理照片")
+        advanceUntilIdle()
+
+        assertEquals("stale round must be explicitly cancelled", 1, cloudAgentApi.cancelRoundCalls)
+        assertEquals("exactly one preemptive retry", 2, cloudAgentApi.v2CallCount)
+        val rows = assistantRows(inserted)
+        assertEquals(1, rows.size)
+        assertEquals("新回答", rows.single().content)
+        assertEquals("cloud_agent", rows.single().modelUsed)
+    }
+
+    @Test
+    fun `round in flight retry still busy falls back to the wait hint without endless retry`() = runTest {
+        stubCloudSettings()
+        every { context.getString(com.mamba.picme.R.string.cloud_agent_round_in_flight) } returns "上一轮还在跑"
+        cloudAgentApi.v2Script = { _, _ ->
+            Result.failure(RuntimeException("""HTTP 409: {"error":"round_in_flight"}"""))
+        }
+        val inserted = captureInserts()
+        val vm = newViewModel()
+        advanceUntilIdle()
+        vm.sendMessage("整理照片")
+        advanceUntilIdle()
+
+        assertEquals("only one preempt attempt, no retry loop", 1, cloudAgentApi.cancelRoundCalls)
+        assertEquals(2, cloudAgentApi.v2CallCount)
+        val rows = assistantRows(inserted)
+        assertEquals(1, rows.size)
+        assertEquals("上一轮还在跑", rows.single().content)
+        assertEquals("error", rows.single().modelUsed)
+    }
+
+    @Test
+    fun `stopGeneration notifies the server to cancel the in-flight cloud round`() = runTest {
+        stubCloudSettings()
+        // 首轮挂起（等不到 Done），用户点停止
+        cloudAgentApi.v2Gate = kotlinx.coroutines.CompletableDeferred()
+        val vm = newViewModel()
+        advanceUntilIdle()
+        vm.sendMessage("整理照片")
+        advanceUntilIdle()
+        assertEquals(1, cloudAgentApi.v2CallCount)
+
+        vm.stopGeneration()
+        advanceUntilIdle()
+
+        // 本地断流不等于服务端停轮：必须显式通知（独立 IO 协程，真实 latch 等待）
+        assertTrue(
+            "stop must notify the server to release the per-user round lease",
+            cloudAgentApi.cancelSignal.await(5, java.util.concurrent.TimeUnit.SECONDS),
+        )
+        assertEquals(1, cloudAgentApi.cancelRoundCalls)
     }
 
 }

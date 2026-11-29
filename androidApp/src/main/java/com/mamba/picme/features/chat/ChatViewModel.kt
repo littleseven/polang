@@ -130,8 +130,10 @@ import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -2249,10 +2251,8 @@ class ChatViewModel(
             synchronized(reducer) { reducer.reset() }
             _openUiStreamProgram.value = null // 防上回合异常残留（openui P2 流式预览）
             var result = runCloudTurnOnce(prepared.runner, prepared.token, prepared.session, text, reducer, replyLanguage)
-            // 会话失效（服务端过期/重启丢映射）→ 丢弃映射、重建一次重试
-            if (result.isFailure && isCloudSessionInvalid(result.exceptionOrNull())) {
-                Logger.w(TAG, "Cloud session ${prepared.session.sessionId} invalid, recreating")
-                cloudSessions.remove(sessionId)
+            // 重试前的回合级复位（会话失效重建 / 409 抢占共用）；局部挂起 lambda，不新增类成员
+            val resetAttempt: suspend () -> Unit = {
                 synchronized(reducer) { reducer.reset() }
                 _openUiStreamProgram.value = null
                 _streamingMessage.value = _streamingMessage.value?.copy(
@@ -2261,10 +2261,25 @@ class ChatViewModel(
                     showCursor = false,
                     agentSteps = emptyList(),
                 )
+            }
+            // 会话失效（服务端过期/重启丢映射）→ 丢弃映射、重建一次重试
+            if (result.isFailure && isCloudSessionInvalid(result.exceptionOrNull())) {
+                Logger.w(TAG, "Cloud session ${prepared.session.sessionId} invalid, recreating")
+                cloudSessions.remove(sessionId)
+                resetAttempt()
                 val fresh = ensureCloudSession(prepared.api, prepared.token, sessionId, prepared.choice)
                 if (fresh != null) {
                     result = runCloudTurnOnce(prepared.runner, prepared.token, fresh, text, reducer, replyLanguage)
                 }
+            }
+            // per-user 跑轮占用（M2.8）：服务端仍持上一轮租约（停止只断本地流、进程重启丢映射等形态）。
+            // 发新消息即作废旧轮——显式取消（服务端等租约释放后返回）并同会话重发一次；
+            // 仍 409 才由 finishCloudTurn 上屏等待提示，不无限重试
+            if (result.isFailure && isCloudRoundInFlight(result.exceptionOrNull())) {
+                Logger.w(TAG, "Cloud round in flight; cancelling stale round and retrying once")
+                prepared.api.cancelRound(prepared.token)
+                resetAttempt()
+                result = runCloudTurnOnce(prepared.runner, prepared.token, prepared.session, text, reducer, replyLanguage)
             }
 
             _streamingMessage.value = null
@@ -2276,9 +2291,14 @@ class ChatViewModel(
             )
             finishCloudTurn(sessionId, result, state.serverError)
         } catch (e: CancellationException) {
+            // 停止/离页/会话切换：本地断流 ≠ 服务端停轮（per-user 租约仍占），显式通知取消（M2.8）。
+            // 独立协程（finishSessionBestEffort 先例）：不拖住本 Job 收尾——activeChatJob 立即清空，
+            // 输入区才能立刻回到可发送态（NonCancellable 内联会把 UI 卡在停止态一个网络往返）
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                prepared.api.cancelRound(prepared.token)
+            }
             throw e
         } catch (e: Exception) {
-            // CloudAgentClient 非 2xx 直接抛异常（非 Result.failure），此处兜底上屏
             _streamingMessage.value = null
             handleCloudTurnException(sessionId, e)
         } finally {

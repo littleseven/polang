@@ -162,74 +162,48 @@ class CloudAgentChatViewModel(
                 // 界面语言（OpenUI 多语言，2026-11-22）：与主聊天 runCloudTurn 同一解析规则
                 val replyLanguage = settingsRepository.appLanguageFlow.first()
                     .toReplyLanguage(java.util.Locale.getDefault().toLanguageTag()).name
-                val result = turnRunner.runTurn(
-                    appToken,
-                    chat.sessionId,
-                    text,
-                    byokApiKey,
-                    replyLanguage,
-                    // AG-UI 回滚闸（spec《AG-UI 迁移》M2，与主聊天同一 DataStore 闸）
-                    agUiEnabled = settingsRepository.cloudAgUiEnabledFlow.first(),
-                ) { event ->
-                    when (event) {
-                        is CloudTurnEvent.AssistantText ->
-                            append(UiMessage(msgSeq.incrementAndGet(), Role.ASSISTANT, event.text))
-                        is CloudTurnEvent.ToolCall ->
-                            append(UiMessage(msgSeq.incrementAndGet(), Role.TOOL, event.tool))
-                        is CloudTurnEvent.HtmlCard ->
-                            append(
-                                UiMessage(
-                                    msgSeq.incrementAndGet(),
-                                    Role.HTML_CARD,
-                                    text = event.summary,
-                                    htmlCard = HtmlCardUi(event.html, event.summary),
-                                ),
-                            )
-                        is CloudTurnEvent.OpenUiCard -> append(
-                            UiMessage(
-                                msgSeq.incrementAndGet(),
-                                Role.TOOL,
-                                "render_ui_openui(len=${event.program.length})"
-                            )
+                // AG-UI 回滚闸（spec《AG-UI 迁移》M2，与主聊天同一 DataStore 闸）
+                val agUiEnabled = settingsRepository.cloudAgUiEnabledFlow.first()
+                // 单趟尝试：CloudAgentClient 非 2xx 直抛异常，归一为 Result 便于 409 判定与重试
+                val attempt: suspend () -> Result<Unit> = {
+                    try {
+                        turnRunner.runTurn(
+                            appToken,
+                            chat.sessionId,
+                            text,
+                            byokApiKey,
+                            replyLanguage,
+                            agUiEnabled = agUiEnabled,
+                            onEvent = ::onTurnEvent,
                         )
-                        is CloudTurnEvent.OpenUiCardDelta -> Unit // 流式预览主页专属（openui P2），调试页忽略
-                        is CloudTurnEvent.StepStarted -> {
-                            val labelRes = agentStepLabelRes(event.tool)
-                            if (labelRes == null) {
-                                // server_time 契约不上时间线；未知工具跳过并告警一记（不污染进度表达）
-                                if (event.tool != "server_time") {
-                                    Logger.w(TAG, "cloud step: unknown tool ${event.tool}, skipped")
-                                }
-                            } else {
-                                stepTimeline.start(event.stepId, stepLabel(labelRes))
-                                _steps.value = stepTimeline.steps
-                            }
-                        }
-                        is CloudTurnEvent.StepFinished -> {
-                            // 未知 id（孤儿 observation / 上回合 pending 重放）被 reducer 忽略返回 null，刷快照无害
-                            stepTimeline.finish(event.stepId, event.ok)?.let { step ->
-                                Logger.d(TAG, "cloud step: ${step.label} -> ${step.status}")
-                            }
-                            _steps.value = stepTimeline.steps
-                        }
-                        is CloudTurnEvent.Error -> {
-                            append(UiMessage(msgSeq.incrementAndGet(), Role.ERROR, event.message))
-                            setInFlight(false)
-                        }
-                        is CloudTurnEvent.Done -> setInFlight(false)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Result.failure(e)
                     }
+                }
+                var result = attempt()
+                // 409 跑轮占用（M2.8）：显式取消旧轮（服务端等租约释放后返回）+ 同会话重发一次，
+                // 仍 409 才走下方等待提示——发新消息即作废旧轮，与主聊天 runCloudTurn 同语义
+                if (result.isFailure && isRoundInFlight(result.exceptionOrNull())) {
+                    api.cancelRound(appToken)
+                    stepTimeline.clear()
+                    _steps.value = emptyList()
+                    result = attempt()
                 }
                 // 流干净结束但无 Done 帧的兜底（Done 已清则为幂等 no-op）
                 result.onSuccess { setInFlight(false) }
                 result.onFailure { e ->
-                    val msg = if (isRoundInFlight(e)) roundInFlightHint() else e.message ?: "network error"
+                    val msg = if (isRoundInFlight(e)) roundInFlightHint() else e?.message ?: "network error"
                     append(UiMessage(msgSeq.incrementAndGet(), Role.ERROR, msg))
                     setInFlight(false)
                 }
             } catch (e: CancellationException) {
+                // 停止/离页：本地断流 ≠ 服务端停轮（per-user 租约仍占），显式通知取消（M2.8）。
+                // 独立协程（finishSessionBestEffort 先例）：不拖住本 Job 收尾
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { api.cancelRound(appToken) }
                 throw e
             } catch (e: Exception) {
-                // CloudAgentClient 非 2xx 直接抛异常（非 Result.failure），此处兜底上屏
                 val msg = if (isRoundInFlight(e)) roundInFlightHint() else e.message ?: "network error"
                 append(UiMessage(msgSeq.incrementAndGet(), Role.ERROR, msg))
                 setInFlight(false)
@@ -241,7 +215,58 @@ class CloudAgentChatViewModel(
         }
     }
 
-    /** 停止当前轮（取消穿透断流，ClaudeChatClient 先例）。 */
+    /** 回合事件上屏/步骤归约（onEvent 由 SSE reader 串行回调，StateFlow.update CAS 安全）。 */
+    private fun onTurnEvent(event: CloudTurnEvent) {
+        when (event) {
+            is CloudTurnEvent.AssistantText ->
+                append(UiMessage(msgSeq.incrementAndGet(), Role.ASSISTANT, event.text))
+            is CloudTurnEvent.ToolCall ->
+                append(UiMessage(msgSeq.incrementAndGet(), Role.TOOL, event.tool))
+            is CloudTurnEvent.HtmlCard ->
+                append(
+                    UiMessage(
+                        msgSeq.incrementAndGet(),
+                        Role.HTML_CARD,
+                        text = event.summary,
+                        htmlCard = HtmlCardUi(event.html, event.summary),
+                    ),
+                )
+            is CloudTurnEvent.OpenUiCard -> append(
+                UiMessage(
+                    msgSeq.incrementAndGet(),
+                    Role.TOOL,
+                    "render_ui_openui(len=${event.program.length})"
+                )
+            )
+            is CloudTurnEvent.OpenUiCardDelta -> Unit // 流式预览主页专属（openui P2），调试页忽略
+            is CloudTurnEvent.StepStarted -> {
+                val labelRes = agentStepLabelRes(event.tool)
+                if (labelRes == null) {
+                    // server_time 契约不上时间线；未知工具跳过并告警一记（不污染进度表达）
+                    if (event.tool != "server_time") {
+                        Logger.w(TAG, "cloud step: unknown tool ${event.tool}, skipped")
+                    }
+                } else {
+                    stepTimeline.start(event.stepId, stepLabel(labelRes))
+                    _steps.value = stepTimeline.steps
+                }
+            }
+            is CloudTurnEvent.StepFinished -> {
+                // 未知 id（孤儿 observation / 上回合 pending 重放）被 reducer 忽略返回 null，刷快照无害
+                stepTimeline.finish(event.stepId, event.ok)?.let { step ->
+                    Logger.d(TAG, "cloud step: ${step.label} -> ${step.status}")
+                }
+                _steps.value = stepTimeline.steps
+            }
+            is CloudTurnEvent.Error -> {
+                append(UiMessage(msgSeq.incrementAndGet(), Role.ERROR, event.message))
+                setInFlight(false)
+            }
+            is CloudTurnEvent.Done -> setInFlight(false)
+        }
+    }
+
+    /** 停止当前轮（取消穿透断流 + send 的取消路径显式通知服务端终止在跑轮，M2.8）。 */
     fun stop() {
         turnJob?.cancel()
         setInFlight(false)
@@ -286,8 +311,8 @@ class CloudAgentChatViewModel(
      * 判定失败是否为 409 round_in_flight（服务端 per-user 跑轮互斥闸）。
      * CloudAgentClient 非 2xx 抛 RuntimeException("HTTP 409: {json}")，匹配双特征防误判。
      */
-    private fun isRoundInFlight(e: Throwable): Boolean {
-        val msg = e.message ?: return false
+    private fun isRoundInFlight(e: Throwable?): Boolean {
+        val msg = e?.message ?: return false
         return msg.contains("HTTP 409") && msg.contains("round_in_flight")
     }
 

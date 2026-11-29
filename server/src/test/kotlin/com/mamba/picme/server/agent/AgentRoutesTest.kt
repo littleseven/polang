@@ -37,6 +37,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -47,6 +48,7 @@ import org.jetbrains.exposed.sql.transactions.transaction
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -437,7 +439,7 @@ class AgentRoutesTest {
         activateGateway()
         // 测试内手动占位，模拟该用户已有在跑轮（避免真并发，client 并发语义不稳）
         val gate = AgentRoundGate()
-        assertTrue(gate.tryAcquire(AccountService.sha256(account.token)))
+        val lease = requireNotNull(gate.tryAcquire(AccountService.sha256(account.token), Job()))
         installAgentApp(mockRunner(), roundGate = gate)
 
         val created = client.post("/agent/sessions") {
@@ -457,6 +459,7 @@ class AgentRoutesTest {
         // busy 拒绝在配额扣减之前，不消耗配额
         val used = transaction(Db.instance) { Accounts.selectAll().single()[Accounts.llmCallsUsed] }
         assertEquals(0, used)
+        gate.release(AccountService.sha256(account.token), lease)
     }
 
     @Test
@@ -465,7 +468,7 @@ class AgentRoutesTest {
         val account = runBlocking { AccountService.createOrRefresh("busyhint@x.com", 100) }
         activateGateway()
         val gate = AgentRoundGate()
-        assertTrue(gate.tryAcquire(AccountService.sha256(account.token)))
+        val lease = requireNotNull(gate.tryAcquire(AccountService.sha256(account.token), Job()))
         installAgentApp(mockRunner(), roundGate = gate)
 
         val created = client.post("/agent/sessions") {
@@ -485,6 +488,7 @@ class AgentRoutesTest {
         assertEquals("round_in_flight", body["error"]!!.jsonPrimitive.content)
         val retryAfter = body["retry_after"]!!.jsonPrimitive.content.toLong()
         assertTrue("retry_after should be positive, got $retryAfter", retryAfter > 0)
+        gate.release(AccountService.sha256(account.token), lease)
     }
 
     @Test
@@ -592,6 +596,74 @@ class AgentRoutesTest {
             setBody("""{"content":"second"}""")
         }
         assertEquals(HttpStatusCode.OK, resp2.status)
+    }
+
+    @Test
+    fun `round cancel without active round reports not cancelled`() = testApplication {
+        TestDb.init(Accounts, AgentSessions, AgentEvents, LlmCallLogs)
+        val account = runBlocking { AccountService.createOrRefresh("idle@x.com", 100) }
+        installAgentApp(mockRunner())
+
+        val resp = client.post("/agent/round/cancel") {
+            header(APP_TOKEN_HEADER, account.token)
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        assertEquals(HttpStatusCode.OK, resp.status)
+        val body = json.parseToJsonElement(resp.bodyAsText()).jsonObject
+        assertFalse(body["cancelled"]!!.jsonPrimitive.content.toBoolean())
+        assertTrue(body["released"]!!.jsonPrimitive.content.toBoolean())
+    }
+
+    @Test
+    fun `round cancel requires auth`() = testApplication {
+        TestDb.init(Accounts, AgentSessions, AgentEvents, LlmCallLogs)
+        installAgentApp(mockRunner())
+
+        val resp = client.post("/agent/round/cancel") {
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        assertEquals(HttpStatusCode.Unauthorized, resp.status)
+    }
+
+    @Test
+    fun `round cancel cancels the lease holder job and reports release state`() = testApplication {
+        TestDb.init(Accounts, AgentSessions, AgentEvents, LlmCallLogs)
+        val account = runBlocking { AccountService.createOrRefresh("cancel@x.com", 100) }
+        val gate = AgentRoundGate()
+        installAgentApp(mockRunner(), roundGate = gate)
+
+        // 手动占位模拟在跑轮。测试宿主的 SSE body 协程模型与生产 CIO 不同（body 异步执行），
+        // 真实挂起长轮的端到端取消由 AgentRoundCancelCioTest 覆盖；此处钉端点 ↔ 闸的契约
+        val roundJob = Job()
+        val tokenHash = AccountService.sha256(account.token)
+        val lease = requireNotNull(gate.tryAcquire(tokenHash, roundJob))
+
+        val resp = client.post("/agent/round/cancel") {
+            header(APP_TOKEN_HEADER, account.token)
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        assertEquals(HttpStatusCode.OK, resp.status)
+        val body = json.parseToJsonElement(resp.bodyAsText()).jsonObject
+        assertTrue(body["cancelled"]!!.jsonPrimitive.content.toBoolean())
+        // 轮次自己的 finally 还没跑：不谎报 released
+        assertFalse(body["released"]!!.jsonPrimitive.content.toBoolean())
+        assertTrue("cancel must cancel the running round job", roundJob.isCancelled)
+        assertEquals("lease is released by the round finally, not by cancel itself", 1, gate.activeCount())
+
+        // 轮收尾释放后：重复取消幂等（cancelled=false），闸立即可再占用
+        gate.release(tokenHash, lease)
+        val again = client.post("/agent/round/cancel") {
+            header(APP_TOKEN_HEADER, account.token)
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        val againBody = json.parseToJsonElement(again.bodyAsText()).jsonObject
+        assertFalse(againBody["cancelled"]!!.jsonPrimitive.content.toBoolean())
+        assertTrue(againBody["released"]!!.jsonPrimitive.content.toBoolean())
+        assertNotNull(gate.tryAcquire(tokenHash, Job()))
     }
 
     @Test

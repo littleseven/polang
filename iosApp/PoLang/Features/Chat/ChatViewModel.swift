@@ -427,6 +427,15 @@ final class ChatViewModel: ObservableObject {
                 cloudSessionsByLocal.removeValue(forKey: currentSessionId)
                 outcome = try await runCloudTurnOnce(text: text, placeholderId: placeholderId)
             }
+            // per-user 跑轮占用（M2.8，对齐 Android）：发新消息即作废旧轮——显式取消
+            // （服务端等租约释放后返回）并同会话重发一次；仍 409 才由 finishCloudTurn 提示稍候
+            if let failure = outcome.failure, isCloudRoundInFlight(failure) {
+                let token = UserDefaults.standard.string(forKey: "server_auth_token") ?? ""
+                if !token.isEmpty {
+                    try? await CloudAgentClient.shared.cancelRound(token: token)
+                }
+                outcome = try await runCloudTurnOnce(text: text, placeholderId: placeholderId)
+            }
             finishCloudTurn(outcome: outcome, placeholderId: placeholderId)
         } catch is CancellationError {
             // 停止按钮断流：占位气泡保留半截内容（外层 with 不再更新）

@@ -54,6 +54,9 @@ class CloudAgentChatViewModelTest {
         var createdBaseUrl: String? = null
         var sentByokKey: String? = null
         var postCount = 0
+        /** 显式取消调用计数 + 探针（停止路径走独立 IO 协程，用真实 latch 等待）。 */
+        var cancelRoundCalls = 0
+        val cancelSignal = java.util.concurrent.CountDownLatch(1)
         /** 非空时 postMessage 先挂起等闸门，供 inFlight 确定性测试。 */
         var gate: CompletableDeferred<Unit>? = null
         val toolResults = mutableListOf<Triple<String, Boolean, String>>()
@@ -100,6 +103,12 @@ class CloudAgentChatViewModelTest {
         override suspend fun postToolResult(token: String, sessionId: String, requestId: String, ok: Boolean, result: String): Result<Unit> {
             toolResults.add(Triple(requestId, ok, result))
             return Result.success(Unit)
+        }
+
+        override suspend fun cancelRound(token: String): Result<Boolean> {
+            cancelRoundCalls++
+            cancelSignal.countDown()
+            return Result.success(true)
         }
     }
 
@@ -264,6 +273,48 @@ class CloudAgentChatViewModelTest {
         assertEquals("上一轮还在跑，请稍候", s.messages.last().text)
         assertEquals(false, s.messages.last().text.contains("HTTP 409"))
         assertEquals(false, s.inFlight)
+    }
+
+    @Test
+    fun `409 round_in_flight cancels the stale round and retries once`() = runTest {
+        val api = FakeApi()
+        api.framesScript = { fake, onFrame ->
+            if (fake.postCount == 1) {
+                throw RuntimeException("""HTTP 409: {"error":"round_in_flight","message":"previous round still running","retry_after":"15"}""")
+            }
+            onFrame(CloudFrame.Done("running"))
+        }
+        val vm = newVm(api)
+        vm.prepare()
+        vm.send("hi")
+
+        val s = vm.state.value as CloudAgentChatViewModel.UiState.Chat
+        assertEquals("stale round must be explicitly cancelled before retry", 1, api.cancelRoundCalls)
+        assertEquals("exactly one preemptive retry", 2, api.postCount)
+        // 重发成功：不再残留 409 提示气泡
+        assertEquals(false, s.messages.any { it.role == CloudAgentChatViewModel.Role.ERROR })
+        assertEquals(false, s.inFlight)
+    }
+
+    @Test
+    fun `stop notifies the server to cancel the in-flight round`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val api = FakeApi()
+        api.gate = gate // postMessage 挂起，模拟在跑长轮
+        val vm = newVm(api)
+        vm.prepare()
+        vm.send("hi")
+        assertEquals(true, (vm.state.value as CloudAgentChatViewModel.UiState.Chat).inFlight)
+
+        vm.stop()
+
+        // 本地断流不等于服务端停轮：必须显式通知（独立 IO 协程，真实 latch 等待）
+        assertTrue(
+            "stop must notify the server to release the per-user round lease",
+            api.cancelSignal.await(5, java.util.concurrent.TimeUnit.SECONDS),
+        )
+        assertEquals(1, api.cancelRoundCalls)
+        gate.complete(Unit)
     }
 
     @Test

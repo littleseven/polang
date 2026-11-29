@@ -134,6 +134,17 @@ struct CloudAgentClient {
         _ = try await post(path: "/agent/sessions/\(sessionId)/finish", token: token, body: [:])
     }
 
+    /// POST /agent/round/cancel → {cancelled, released}（M2.8 显式终止当前用户在跑轮，per-user）。
+    /// 停止只断本地 SSE，服务端轮次与租约并不随之终止——停止/409 抢占重发前调用。
+    /// 服务端取消在跑轮并等待租约释放后返回；老服务端无此路由 → 404 抛错，调用方 try? 降级。
+    @discardableResult
+    func cancelRound(token: String) async throws -> Bool {
+        let data = try await post(path: "/agent/round/cancel", token: token, body: [:])
+        guard let raw = try? JSONSerialization.jsonObject(with: data),
+              let json = raw as? [String: Any] else { return false }
+        return json["cancelled"] as? Bool ?? false
+    }
+
     // MARK: - 内部
 
     private func post(path: String, token: String, body: [String: Any]) async throws -> Data {

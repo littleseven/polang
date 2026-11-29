@@ -93,4 +93,4 @@ ADR-008 红线不变：媒体文件不上云；端侧工具回传的 Observation
 
 > **running 语义注记（2026-11-07）**：`running` = 「会话未被显式关闭」，**不**等于「有回合在跑」。状态机无自动终结——终态仅两个入口：客户端 `/finish`、跑轮非取消异常置 `error`；端断线刻意不置终态（会话可恢复，残留 RUNNING 由下轮 pending 重放兜底）。端侧 cloud sessionId 是内存态（进程重启即丢、无 resume 通路），遗留 running 事实上不可复用；管理后台以 stalled（最后事件 >30min）标注此类假 running。
 
-> M1 已录边界（详见 `server/AGENTS.md` §2 agent/ 包注释与 AgentRoutes KDoc）：SSE 帧为持久化事件级（无 token delta）；投影仅 Message 直映射 + 最新 Condensation 作 system；服务端工具仅 server_time（闭环验证用，可逆集合为空）；~~同会话并发轮无互斥~~（M2.6 已由 `AgentRoundGate` per-user 并发=1 消除，占用回 409 `round_in_flight`）；Agent 轮次不写 llm_call_log（审计即事件流）。
+> M1 已录边界（详见 `server/AGENTS.md` §2 agent/ 包注释与 AgentRoutes KDoc）：SSE 帧为持久化事件级（无 token delta）；投影仅 Message 直映射 + 最新 Condensation 作 system；服务端工具仅 server_time（闭环验证用，可逆集合为空）；~~同会话并发轮无互斥~~（M2.6 已由 `AgentRoundGate` per-user 并发=1 消除，占用回 409 `round_in_flight`；M2.8 起支持显式终止在跑轮——`POST /agent/round/cancel` per-user 取消并等租约释放，端侧停止/离页 best-effort 调用 + 409 抢占重发，见 `CHAT_PROTOCOL_TECH_SPEC.md` §2.9）；Agent 轮次不写 llm_call_log（审计即事件流）。

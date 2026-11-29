@@ -86,6 +86,7 @@ object CloudSseParser {
 }
 
 /** 云端 Agent 客户端抽象（ViewModel 单测 fake 注入点）。 */
+@Suppress("ComplexInterface") // 同一 /agent 会话域端点集（建会话/事件/跑轮/工具上行/取消），按域内聚不拆分（ChatMessageDao 先例）
 interface CloudAgentApi {
     suspend fun createSession(token: String, channel: String, model: String, byokBaseUrl: String): Result<JSONObject>
     suspend fun getEvents(token: String, sessionId: String, after: Long = 0L, limit: Int = 500): Result<List<JSONObject>>
@@ -124,6 +125,14 @@ interface CloudAgentApi {
     fun markAgUiEndpointUnsupported() {}
 
     suspend fun postToolResult(token: String, sessionId: String, requestId: String, ok: Boolean, result: String): Result<Unit>
+
+    /**
+     * 显式终止当前用户在跑的云端轮（M2.8）：`POST /agent/round/cancel`，per-user（与服务端跑轮闸同粒度）。
+     * 服务端取消在跑轮并等待租约释放后返回；无在跑轮返回 cancelled=false。
+     * 用途：① 停止/离页时本地断流 ≠ 服务端停轮，须显式通知；② 409 round_in_flight 时抢占旧轮后重发。
+     * 缺省实现供单测 fake 零样板；老服务端无此路由（404）→ Result.failure，调用方按不支持显式取消降级。
+     */
+    suspend fun cancelRound(token: String): Result<Boolean> = Result.success(false)
 }
 
 /**
@@ -333,6 +342,13 @@ class CloudAgentClient(
                     .toString()
                 post("$baseUrl/agent/sessions/$sessionId/tool-results", token, body)
                 Unit
+            }
+        }
+
+    override suspend fun cancelRound(token: String): Result<Boolean> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                JSONObject(post("$baseUrl/agent/round/cancel", token, "{}")).optBoolean("cancelled", false)
             }
         }
 

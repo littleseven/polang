@@ -21,6 +21,8 @@ import io.ktor.server.routing.route
 import io.ktor.server.response.respondTextWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -28,6 +30,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** BYOK 透传头（ADR-018 决策 4：请求级透传，零留存）。 */
 const val BYOK_API_KEY_HEADER = "X-User-Api-Key"
@@ -54,6 +57,13 @@ private const val ROUND_TIMEOUT_MS: Long = 15 * 60 * 1000L
  * 15s 在「尽快重试」与「不给在跑轮添压」间折中；端侧据此延迟重发，而非立刻撞闸。
  */
 private const val ROUND_RETRY_AFTER_S: Long = 15L
+
+/**
+ * 显式取消端点等待租约释放的上限（毫秒，M2.8）。取消在跑轮 Job 后，路由 finally 随即释放租约；
+ * 正常路径毫秒级完成，5s 上限只兜「Koog 钩子 runBlocking 等非协作取消段」的收尾抖动——
+ * 超时仍返回 released=false，客户端按既有 409 提示兜底，不无限挂起占连接。
+ */
+private const val CANCEL_RELEASE_WAIT_MS: Long = 5_000L
 
 /**
  * 云端 Agent 路由面（ADR-018 决策 3：独立会话域；决策 4：BYOK 透传）。
@@ -90,6 +100,12 @@ private const val ROUND_RETRY_AFTER_S: Long = 15L
  *   工具返回值（Observation 照常落流）。连接关闭（正常/异常/端断线）经 `bridge.failAll`
  *   清理该会话挂起项，等待方以 error 文本闭环，防泄漏。
  * - `POST /agent/sessions/{id}/finish`：关闭会话（终态 FINISHED）。
+ * - `POST /agent/round/cancel`：显式终止当前用户在跑轮（M2.8）。per-user（与并发闸同粒度），
+ *   不带 session id——409 可能来自端侧已丢失映射的旧会话轮次。取消在跑轮承载 Job 并等待
+ *   租约释放（上限 [CANCEL_RELEASE_WAIT_MS]）后返回 `{"cancelled":bool,"released":bool}`；
+ *   无在跑轮 `cancelled=false`。端侧「停止」与 409 抢占重发均走此端点：停止只断本地 SSE，
+ *   服务端轮次与租约并不随之终止（断线取消传递链不可靠，M2.7 事故形态）。
+ *   取消不置会话 ERROR、不回退配额（与断线/超时同口径）。
  *
  * BYOK 零留存：X-User-Api-Key 仅在本请求内存中组装 [AgentLlmTarget]，不落库、不进日志、
  * 不消耗网关配额（守卫测试 AgentRoutesTest 钉死）。工具桥链路不接触 target/key。
@@ -112,6 +128,19 @@ fun Route.agentRoute(
     skillCenter: SkillCenter? = null,
 ) {
     route("/agent") {
+        // 显式终止当前用户在跑轮（M2.8）：端侧停止 / 409 抢占重发共用；详见 agentRoute KDoc
+        post("/round/cancel") {
+            val tokenHash = call.attributes.getOrNull(TokenHashKey)
+                ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "unauthorized"))
+            val cancelled = roundGate.cancel(tokenHash)
+            val released = roundGate.awaitReleased(tokenHash, CANCEL_RELEASE_WAIT_MS)
+            call.respond(
+                buildJsonObject {
+                    put("cancelled", cancelled)
+                    put("released", released)
+                },
+            )
+        }
         post("/sessions") {
             val tokenHash = call.attributes.getOrNull(TokenHashKey)
                 ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "unauthorized"))
@@ -284,9 +313,11 @@ private fun Route.agentTurnMessages(
             // + 终结兜底文案五语化；旧端不带头回落简中，行为与历史一致
             val replyLanguage = replyLanguageFromName(call.request.headers[APP_LANGUAGE_HEADER])
 
-            // per-user 跑轮并发闸（M2.6）：须在配额扣减之前占位，busy 拒绝不消耗配额
-            if (!roundGate.tryAcquire(tokenHash)) {
-                return@post call.respond(
+            // per-user 跑轮并发闸（M2.6）：须在配额扣减之前占位，busy 拒绝不消耗配额。
+            // 取消靶与释放点都钉在真正跑 runTurn 的 SSE body 协程（M2.8）：body 与 handler 可能
+            // 分属不同协程（测试宿主异步写 body），附着 handler Job 既取消不到 loop 也会让租约提前释放
+            val lease = roundGate.tryAcquire(tokenHash)
+                ?: return@post call.respond(
                     HttpStatusCode.Conflict,
                     mapOf(
                         "error" to "round_in_flight",
@@ -295,7 +326,10 @@ private fun Route.agentTurnMessages(
                         "retry_after" to ROUND_RETRY_AFTER_S.toString(),
                     ),
                 )
-            }
+            // 租约生命周期归属 SSE body：body 未启动的 early return 才由 handler finally 兜底释放；
+            // body 与 handler 分属不同协程且 handler 可先返回，bodyStarted 竞态窗至多让 handler
+            // 多调一次 release——remove(key, lease) 幂等无害
+            val bodyStarted = AtomicBoolean(false)
             try {
                 // 通道解析 + 配额（网关扣减；BYOK 零接触）
                 var gatewayQuotaCharged = false
@@ -335,6 +369,9 @@ private fun Route.agentTurnMessages(
                 }
 
                 call.respondTextWriter(ContentType.Text.EventStream) {
+                    // 取消靶附着到本协程（runTurn 的实际承载者）；取消意图先到时 attach 即补取消
+                    bodyStarted.set(true)
+                    lease.attach(currentCoroutineContext().job)
                     val sink = sinkFactory(this, session.id)
                     sink.onTurnStart()
                     val deviceTools = DeviceToolService(session.id, bridge, deviceTimeoutMs) { frame ->
@@ -399,11 +436,13 @@ private fun Route.agentTurnMessages(
                     } finally {
                         // 连接关闭（正常结束/异常/端断线）清理该会话桥挂起项，防泄漏
                         bridge.failAll(session.id, "connection_closed")
+                        // 租约释放在 SSE body 收尾（本轮真正结束），handler 侧另有幂等兜底
+                        roundGate.release(tokenHash, lease)
                     }
                 }
             } finally {
-                // 租约严格配对释放（含上方一切 early return）；无 TTL——见 AgentRoundGate 不变式
-                roundGate.release(tokenHash)
+                // body 未启动才兜底释放；body 已启动则归 body finally（release 幂等，重复调用无害）
+                if (!bodyStarted.get()) roundGate.release(tokenHash, lease)
             }
         }
 }

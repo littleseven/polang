@@ -155,10 +155,7 @@ final class CloudAgentChatStore: ObservableObject {
             do {
                 // 注：每帧独立 Task 派发 @MainActor，actor 对独立 Task 无严格 FIFO；
                 // 服务端 Koog loop 串行发帧使乱序概率极低（审查 🟡3 登记，暂不引 AsyncChannel）。
-                try await client.postMessage(token: token, sessionId: sid, content: text, byokApiKey: key,
-                                             replyLanguage: ChatViewModel.currentReplyLanguage()) { frame in
-                    Task { @MainActor [weak self] in self?.onFrame(frame) }
-                }
+                try await postWithPreempt(text: text, token: token, sid: sid, key: key)
                 // 流干净结束但无 done 帧的兜底（done 已清则为幂等 no-op）
                 self.inFlight = false
             } catch is CancellationError {
@@ -170,10 +167,35 @@ final class CloudAgentChatStore: ObservableObject {
         }
     }
 
-    /// 停止当前轮（取消穿透断流）。
+    /// 单轮发送（M2.8 409 抢占：取消旧轮 + 同会话重发一次；仍失败抛出由调用方上屏）。
+    private func postWithPreempt(text: String, token: String, sid: String, key: String?) async throws {
+        do {
+            try await client.postMessage(token: token, sessionId: sid, content: text, byokApiKey: key,
+                                         replyLanguage: ChatViewModel.currentReplyLanguage()) { frame in
+                Task { @MainActor [weak self] in self?.onFrame(frame) }
+            }
+        } catch let error where Self.isRoundInFlight(error) {
+            try? await client.cancelRound(token: token)
+            try await client.postMessage(token: token, sessionId: sid, content: text, byokApiKey: key,
+                                         replyLanguage: ChatViewModel.currentReplyLanguage()) { frame in
+                Task { @MainActor [weak self] in self?.onFrame(frame) }
+            }
+        }
+    }
+
+    /// 409 round_in_flight 判定（per-user 跑轮互斥闸，双特征匹配防误判，对齐 Android 与 iOS 主聊天）。
+    private static func isRoundInFlight(_ error: Error) -> Bool {
+        let message = (error as? CloudAgentClientError)?.errorDescription ?? ""
+        return message.contains("HTTP 409") && message.contains("round_in_flight")
+    }
+
+    /// 停止当前轮（取消穿透断流 + 显式通知服务端终止在跑轮）。
     func stop() {
         turnTask?.cancel()
         inFlight = false
+        // 本地断流不等于服务端停轮（per-user 租约仍占，M2.8）：显式通知，失败仅降级
+        let token = appToken
+        Task { try? await client.cancelRound(token: token) }
     }
 
     // MARK: - 帧处理（AG-UI v2，2026-11-28 M3：AgUiCloudTurnTranslator 事件分发；设备工具桥并发执行）
