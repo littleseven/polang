@@ -29,6 +29,9 @@
          Play 渠道构建（-Ppolang.play.channel=true）release overlay 指向空 manifest → merge 产物天生不带。
          机制见 build.gradle.kts playChannelBuild 段；OTA 自更新仅非 Play 渠道弹（FileProvider 声明仍在下方 application 内） -->
 
+    <!-- largeHeap（大堆）：标签扫描（Florence-2）期间全量媒体读取 + 模型常驻，默认 256MB 的 Java 堆上限在真机上
+         反复 OOM（2026-11-29 单日 5 次，签名 MediaDao.getAllMedia）；用户 2026-11-29 同意单独提高堆上限。
+         注意：XML 注释不能写在标签的属性列表里（清单解析失败），只能放在标签之前。 -->
     <application
         android:name="com.mamba.picme.PoLangApplication"
         android:allowBackup="true"
@@ -36,6 +39,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:largeHeap="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
