@@ -21,6 +21,7 @@ import com.mamba.picme.domain.cleanup.FakeCleanupTrashBackend
 import com.mamba.picme.domain.cleanup.InMemoryCleanupPlanRepository
 import com.mamba.picme.domain.cleanup.NOW
 import com.mamba.picme.domain.cleanup.draft
+import com.mamba.picme.domain.cleanup.wx
 import com.mamba.picme.domain.organize.OrganizeItem
 import com.mamba.picme.domain.repository.BackfillBatchResult
 import com.mamba.picme.domain.repository.OrganizeRepository
@@ -36,6 +37,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
@@ -500,6 +502,33 @@ class CleanupPlanViewModelTest {
         assertTrue(h.events.isEmpty())
     }
 
+    /**
+     * 删除红线：用户点「批准清理」时页面显示的是哪份方案，就只执行那份里看得到的候选。
+     * 这里 D5 原地重建已经把新的 App 转存 d、e 按默认勾上落库，但 Room 重发还没到（`plan.value` 仍是旧快照 a、b）——
+     * 方案页必须把 `plan.value` 作为 `seen` 交给协调器，d、e 用户没看过，不能执行。
+     */
+    @Test
+    fun `方案页把当前方案作为 seen 传给批准`() = runTest {
+        val store = InMemoryCleanupPlanRepository(draft(id = PLAN_ID))
+        val organize = SnapshotOrganizeRepository(DUPLICATES + listOf(wx("d"), wx("e")))
+        val h = harness(repository = store, coordinatorPlans = StaleObserveRepository(store), organize = organize)
+        assertEquals(setOf("a", "b"), h.vm.plan.value?.selectedUris)
+
+        h.vm.refreshPlan()
+        settle()
+        assertEquals(setOf("b", "d", "e"), store.plans.getValue(PLAN_ID).selectedUris) // 行已重建
+        assertEquals(setOf("a", "b"), h.vm.plan.value?.selectedUris) // 页面仍是旧快照
+
+        h.vm.approve()
+        settle()
+
+        val row = store.plans.getValue(PLAN_ID)
+        assertEquals(CleanupPlanStatus.COMPLETED, row.status)
+        assertEquals(listOf("b"), row.executedUris) // 只执行页面上看得到的那份勾选里的 b
+        assertTrue(h.backend.library.containsAll(setOf("d", "e"))) // 没看过的新候选原样在库
+        assertTrue(h.events.isEmpty())
+    }
+
     @Test
     fun `批准过程抛异常时发失败事件而不崩`() = runTest {
         val store = InMemoryCleanupPlanRepository(draft(id = PLAN_ID))
@@ -573,6 +602,57 @@ class CleanupPlanViewModelTest {
         assertEquals(listOf(CleanupPlanEvent.EXPIRED), h.events)
         assertEquals(CleanupPlanStatus.DRAFT, h.repository.plans.getValue(PLAN_ID).status)
         assertEquals(DEFAULT_LIBRARY, h.backend.library)
+    }
+
+    /**
+     * 最后一批落库后才停：行停在 CANCELLED，但勾选的 a、b 其实都已回收。方案页没有「继续清理剩余项」可点
+     * （`canRetry` 要求有剩余项），不自动补记就永远停在「已停止」、也没有战报。
+     * 媒体库替身刻意保留 a、b：若补记误把它们再发一次回收请求，`silentBatches` 会记下来。
+     */
+    @Test
+    fun `被停止且没有剩余项的方案在方案页自动补记完成`() = runTest {
+        val stopped = draft(
+            id = PLAN_ID,
+            executed = listOf("a", "b"),
+            status = CleanupPlanStatus.CANCELLED,
+            approvedAt = NOW,
+        )
+        val h = harness(repository = InMemoryCleanupPlanRepository(stopped))
+
+        settle()
+
+        val row = h.repository.plans.getValue(PLAN_ID)
+        assertEquals(CleanupPlanStatus.COMPLETED, row.status)
+        assertEquals(NOW, row.completedAt)
+        assertEquals(listOf("a", "b"), row.executedUris) // 已执行集原样
+        assertEquals(NOW, row.approvedAt) // 批准凭据保留
+        assertTrue(h.backend.silentBatches.isEmpty()) // 没有新东西可回收
+        assertEquals(DEFAULT_LIBRARY, h.backend.library)
+        assertFalse(h.executor.isRunning)
+        assertTrue(h.events.isEmpty())
+    }
+
+    @Test
+    fun `loaded 在方案流发出首帧前为 false`() = runTest {
+        // 慢设备：Room 首帧还没到。界面此时显示「加载中」，不能提前显示「方案不存在或已被替换」
+        val gate = CompletableDeferred<Unit>()
+        val store = InMemoryCleanupPlanRepository(draft(id = PLAN_ID))
+        val slow = object : CleanupPlanRepository by store {
+            override fun observePlan(planId: String): Flow<CleanupPlan?> = flow {
+                gate.await()
+                emitAll(store.observePlan(planId))
+            }
+        }
+        val h = harness(repository = store, coordinatorPlans = slow)
+
+        assertFalse(h.vm.loaded.value)
+        assertNull(h.vm.plan.value)
+
+        gate.complete(Unit)
+        settle()
+
+        assertTrue(h.vm.loaded.value)
+        assertEquals(PLAN_ID, h.vm.plan.value?.id)
     }
 
     /** save 挂在闸门上的仓库替身：模拟慢写；并记下每次 approve 时仓库里的勾选集。其余读写落在同一张内存表。 */

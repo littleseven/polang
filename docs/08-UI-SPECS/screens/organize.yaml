@@ -456,7 +456,7 @@ cleanup_plan_page:
   scope:                               # 方案范围 CleanupPlan.scopeCategory（存 payloadJson，表结构不变）
     full: "null = 整份方案（五类目）；标题 cleanup_plan_title「AI 清理方案」；来自 Hero 主按钮 /「方案详情 ›」/ 聊天 prepare_cleanup_plan"
     single_category: "非 null = 只含这一类（类目 = CleanupSuggestionKind，与清理建议行同一枚举）；标题 = 类目名（cleanupCategoryLabelRes，同建议行）；批准只清理这一类，清单里绝不含其它类目；来自入口开启时的建议行点击"
-    drafts: "每个范围各留一份草稿（用户 2026-11-29「各留一份」）：生成只作废同范围的其它草稿（coordinator 走 discardDraft：只对仍是草稿的行生效），别的范围的草稿连同用户勾选原样保留、互不影响；各自 30 分钟（CleanupPlanCoordinator.DRAFT_TTL_MS）后过期——过期草稿点「批准清理」被拒（snackbar cleanup_plan_expired），返回再进（openPlan）重新生成"
+    drafts: "每个范围各留一份草稿（用户 2026-11-29「各留一份」）：生成只作废同范围的其它草稿（coordinator 走 discardDraft：只对仍是草稿的行生效），别的范围的草稿连同用户勾选原样保留、互不影响；各自 30 分钟（CleanupPlanCoordinator.DRAFT_TTL_MS）后过期——过期草稿点「批准清理」被拒（snackbar cleanup_plan_expired，文案指向整理首页），从整理首页再进（openPlan）重新生成；聊天卡「查看方案」打开的还是同一份过期草稿"
   top_bar:
     type: top_app_bar
     title: "scopeCategory != null ? 类目名 : cleanup_plan_title"
@@ -583,7 +583,7 @@ cleanup_plan_page:
       approve_rejects:                   # coordinator.approve 回 Rejected → snackbar（CleanupPlanMessages.text(event)），approveRequested 复位、按钮可再点
         not_found: { text_key: cleanup_plan_not_found }
         not_draft: { text_key: cleanup_plan_not_found }
-        expired: { show_when: "草稿生成已超过 DRAFT_TTL_MS（如从聊天卡「查看方案」进来、或页面开着没动）才点批准", text_key: cleanup_plan_expired, behavior: "零写操作；返回再进按过期草稿重新生成" }
+        expired: { show_when: "草稿生成已超过 DRAFT_TTL_MS（如从聊天卡「查看方案」进来、或页面开着没动）才点批准", text_key: cleanup_plan_expired, behavior: "零写操作；文案指向整理首页（「方案已过期，请回到「整理」重新打开」）——从聊天卡「查看方案」打开的还是同一份过期草稿，只有整理首页（openPlan）按过期草稿重新生成" }
         nothing_selected: { text_key: cleanup_plan_nothing_selected, note: "补迟到的保护信号后勾选为空同样按此提示" }
         unsupported: { text_key: org_trash_unsupported }
         busy: { text_key: cleanup_plan_busy }
@@ -607,7 +607,7 @@ cleanup_plan_page:
       retry: { show_when: "canRetry = 有批准凭据 且 离开草稿态 且 剩余项非空", text_key: cleanup_plan_continue, type: button, behavior: "coordinator.retry → executor.start（从已执行集之后续跑）" }
       close: { text_key: done, type: text_button, behavior: popBackStack }
   trash_flow:
-    approval_gate: "「批准清理」= 唯一批准闸门：coordinator.approve（草稿 / 未过期 / 补迟到的保护信号后勾选非空 / 平台支持 / 无其它执行）→ cleanup_plan.approve（草稿 → APPROVED + approvedAt 批准凭据，单语句）→ executor.start；改勾选（editDraft）/ 原地重建（rebuild）/ 批准 / 续跑（retry）共用协调器内一把串行锁，页面与 D5 后台观察者都经它改方案行"
+    approval_gate: "「批准清理」= 唯一批准闸门：coordinator.approve(planId, seen)（草稿 / 未过期 / 只执行页面看过的候选 seen 的成员 ∩ 行里的勾选集 / 补迟到的保护信号后勾选非空 / 平台支持 / 无其它执行）→ cleanup_plan.approve（草稿 → APPROVED + approvedAt 批准凭据，单语句）→ executor.start；改勾选（editDraft）/ 原地重建落笔（rebuild：读媒体库在锁外，只有锁内重读 → 带上勾选 → 落库在锁里）/ 批准 / 续跑（retry）共用协调器内一把串行锁，页面与 D5 后台观察者都经它改方案行；被停止 / 被中断但没有剩余项的方案在方案页自动经 retry 补成 COMPLETED（没有可点的「继续清理剩余项」）"
     silent: "canSilentTrash（「删除不再询问」开 且 持 MANAGE_MEDIA）→ TrashBackend.trySilentTrash 每批 50（CleanupPlanExecutor.SILENT_BATCH_SIZE），批间落库 executedUris + 更新进度，批间可取消"
     consent: "否则（或静默漏网）剩余 uri 合成一次系统确认请求 → 执行器独占的 TrashSessionController（cleanupConsentController）→ MainActivity 根 TrashConsentLauncher 拉起系统弹窗（RESUMED 门控，后台执行时等回前台再弹）；用户拒绝 = 停止"
     invariants:

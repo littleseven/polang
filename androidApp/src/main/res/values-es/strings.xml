@@ -1880,7 +1880,7 @@
     <string name="cleanup_plan_busy">Hay otra limpieza en curso; espera a que termine</string>
     <string name="cleanup_plan_nothing_selected">Selecciona al menos un elemento</string>
     <string name="cleanup_plan_not_found">El plan no existe o fue reemplazado</string>
-    <string name="cleanup_plan_expired">El plan caducó, ábrelo de nuevo</string>
+    <string name="cleanup_plan_expired">El plan caducó: vuelve a Organizar y ábrelo de nuevo</string>
     <string name="cleanup_plan_silent_hint">Activa «Eliminar sin preguntar» para que la limpieza no pida confirmación cada vez</string>
     <string name="cleanup_plan_silent_action">Activar</string>
     <string name="cleanup_plan_card_closed">Plan cerrado</string>

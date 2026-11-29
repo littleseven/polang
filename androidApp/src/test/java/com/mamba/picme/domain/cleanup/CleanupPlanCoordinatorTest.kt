@@ -32,8 +32,11 @@ import org.junit.Test
 @Suppress("LargeClass") // 同 CleanupPlanExecutorTest：替身 + 用例同文件才读得通（终审修复的删除安全用例也归这里）
 class CleanupPlanCoordinatorTest {
 
-    /** 整理仓库替身：loadItems 返回固定快照，并记调用次数（复用草稿时不得再取数）。 */
-    private class FakeOrganizeRepository(private val items: List<OrganizeItem>) : OrganizeRepository {
+    /** 整理仓库替身：loadItems 返回当前快照 [items]，并记调用次数（复用草稿时不得再取数）。 */
+    private class FakeOrganizeRepository(items: List<OrganizeItem>) : OrganizeRepository {
+        /** 整理快照；测试可中途改（模拟 D5 分析完成后媒体库里多出来的候选，重建时才读到）。 */
+        var items: List<OrganizeItem> = items
+
         var loadCalls = 0
             private set
 
@@ -59,6 +62,23 @@ class CleanupPlanCoordinatorTest {
         override suspend fun snapshot(): CleanupProtections = protections
     }
 
+    /**
+     * 仓库替身：对 [planId] 的第 [REBUILD_LOCKED_READ] 次 [getPlan]（= 重建的锁内重读）挂在 [gate] 上——
+     * 重建读媒体库在串行锁外，只有落笔那段在锁里；这样卡住它 = 重建握着串行锁、还没落笔。其余读写落在 [inner]。
+     */
+    private class LockedReadGatedRepository(
+        private val inner: InMemoryCleanupPlanRepository,
+        private val planId: String,
+        private val gate: CompletableDeferred<Unit>,
+    ) : CleanupPlanRepository by inner {
+        private var reads = 0
+
+        override suspend fun getPlan(planId: String): CleanupPlan? {
+            if (planId == this.planId && ++reads == REBUILD_LOCKED_READ) gate.await()
+            return inner.getPlan(planId)
+        }
+    }
+
     /** 一次测试的全部替身与产物；协调器在 harness 里构造。 */
     private class Harness(
         val repository: InMemoryCleanupPlanRepository,
@@ -68,6 +88,11 @@ class CleanupPlanCoordinatorTest {
         val controller: TrashSessionController,
         val executor: CleanupPlanExecutor,
         val coordinator: CleanupPlanCoordinator,
+        /**
+         * 注入读取口读的「去重结果里用户改过的保留项」（生产 = 容器镜像 `AppContainer.dedupUserKeptUris` 的替身）：
+         * 测试可中途改（模拟方案生成之后用户又保留了别的照片）。
+         */
+        val userKeptUris: MutableSet<String>,
     )
 
     // 执行器与 consent 控制器都跑在 backgroundScope；IO 用同一调度器的 StandardTestDispatcher。
@@ -81,7 +106,7 @@ class CleanupPlanCoordinatorTest {
         clock: () -> Long = { NOW },
         id: String = NEW_PLAN_ID,
         dedupHook: CleanupDedupHook = CleanupDedupHook.NONE,
-        /** 注入协调器的「去重结果里用户改过的保留项」读取口（生产 = 容器镜像 `AppContainer.dedupUserKeptUris`）。 */
+        /** 构造时一次性给的「去重结果里用户改过的保留项」（同 [Harness.userKeptUris]，建 harness 后仍可改那个集合）。 */
         userKeptUris: suspend () -> Set<String> = { emptySet() },
         decorate: (CleanupPlanRepository) -> CleanupPlanRepository = { repo -> repo },
     ): Harness {
@@ -98,6 +123,7 @@ class CleanupPlanCoordinatorTest {
             scope = backgroundScope,
             clock = clock,
         )
+        val keptUris = mutableSetOf<String>()
         val coordinator = CleanupPlanCoordinator(
             plans = wired,
             organizeRepository = organize,
@@ -109,10 +135,10 @@ class CleanupPlanCoordinatorTest {
             clock = clock,
             newId = { id },
             dedupHook = dedupHook,
-            userKeptUris = userKeptUris,
+            userKeptUris = { keptUris + userKeptUris() },
         )
         settle() // outcomes / errorEvent 订阅就位（replay=0，订阅必须先于首个请求）
-        return Harness(repository, organize, protectionSource, backend, controller, executor, coordinator)
+        return Harness(repository, organize, protectionSource, backend, controller, executor, coordinator, keptUris)
     }
 
     /** 排空调度器：backgroundScope 里的协程要先推进 1ms 才会被跑（同 CleanupPlanExecutorTest.settle）。 */
@@ -751,6 +777,103 @@ class CleanupPlanCoordinatorTest {
     }
 
     @Test
+    fun `openPlan 复用草稿时把去重结果里新保留的照片移出勾选集`() = runTest {
+        val h = harness()
+        assertEquals(setOf("b"), h.coordinator.prepareDraft().selectedUris)
+        // 回到首页，在去重结果里把 b 设成了保留项（只进了容器镜像 dedupUserKeptUris，数据源快照里没有它）；
+        // 再点「让 AI 整理」复用这份草稿
+        h.userKeptUris += "b"
+
+        val opened = h.coordinator.openPlan()
+
+        assertEquals(NEW_PLAN_ID, opened.id) // 仍是同一份草稿
+        assertFalse("b" in opened.selectedUris)
+        assertFalse("b" in opened.groups.single().selectableUris)
+        assertTrue(opened.groups.single().members.first { member -> member.uri == "b" }.mustKeep)
+        assertEquals(opened, h.repository.plans.getValue(NEW_PLAN_ID)) // 行也同步更新
+        assertEquals(1, h.organize.loadCalls) // 复用分支照旧不重新取数
+    }
+
+    @Test
+    fun `approve 前把去重结果里新保留的照片移出勾选集`() = runTest {
+        // 两张 App 转存都默认勾选；方案生成之后用户在去重结果里把 b 设成了保留项（只进了容器镜像）
+        val h = harness(items = listOf(wx("a"), wx("b")))
+        val plan = h.coordinator.prepareDraft()
+        assertEquals(setOf("a", "b"), plan.selectedUris)
+        h.userKeptUris += "b"
+
+        assertEquals(CleanupApproveResult.Started, h.coordinator.approve(plan.id))
+        settle()
+
+        // 只有 a 进了回收请求；b 原样在库，已执行集里也没有它
+        assertEquals(listOf(listOf("a")), h.backend.silentBatches)
+        assertTrue("b" in h.backend.library)
+        assertEquals(listOf("a"), h.repository.plans.getValue(NEW_PLAN_ID).executedUris)
+        // 行里的 b 已标成必须保留
+        val b = h.repository.plans.getValue(NEW_PLAN_ID).groups.single().members.first { member -> member.uri == "b" }
+        assertTrue(b.mustKeep)
+        assertEquals(CleanupPlanStatus.COMPLETED, h.repository.plans.getValue(NEW_PLAN_ID).status)
+    }
+
+    // ── 批准只认用户看过的候选：等锁期间方案被原地重建，没在屏幕上出现过的候选不进执行清单 ──
+
+    @Test
+    fun `等锁期间方案被原地重建，批准只执行用户看过的候选`() = runTest {
+        // 页面开着草稿（重复组：a 是 keeper、b 勾选）；D5 分析完成 → 原地重建，读完媒体库握着串行锁落笔，
+        // 新快照里多了一组 App 转存 d、e（默认勾上）。落笔期间用户点「批准清理」，他看到的是 seen（只有 a、b）
+        val base = InMemoryCleanupPlanRepository()
+        val lockedReadGate = CompletableDeferred<Unit>()
+        val gated = LockedReadGatedRepository(base, NEW_PLAN_ID, lockedReadGate)
+        val h = harness(repository = base, decorate = { repo -> check(repo === base); gated })
+        val seen = h.coordinator.prepareDraft()
+        assertEquals(setOf("b"), seen.selectedUris)
+        // 分析完成后媒体库里多了 d、e：只有重建会读到
+        h.organize.items = DUPLICATES + listOf(wx("d"), wx("e"))
+
+        val rebuildJob = launch { h.coordinator.rebuild(seen) }
+        settle()
+        assertEquals(2, h.organize.loadCalls) // 生成草稿一次 + 重建读完媒体库一次；重建握着串行锁、卡在锁内重读上，还没写
+
+        var result: CleanupApproveResult? = null
+        val approveJob = launch { result = h.coordinator.approve(seen.id, seen) }
+        settle()
+        assertTrue(base.approveCalls.isEmpty()) // 批准在等锁
+
+        lockedReadGate.complete(Unit)
+        settle()
+        rebuildJob.join()
+        approveJob.join()
+
+        assertEquals(CleanupApproveResult.Started, result)
+        val row = base.plans.getValue(NEW_PLAN_ID)
+        // 只执行用户看过的候选 b；重建并进来的 d、e 他没看过，不进执行清单，原样在库
+        assertEquals(setOf("b"), row.selectedUris)
+        assertEquals(listOf("b"), row.executedUris)
+        assertEquals(listOf(listOf("b")), h.backend.silentBatches)
+        assertTrue(h.backend.library.containsAll(setOf("d", "e")))
+        assertEquals(CleanupPlanStatus.COMPLETED, row.status)
+    }
+
+    @Test
+    fun `approve 不传 seen 时按行里的勾选集`() = runTest {
+        // 没有页面快照可给的调用方（seen = null）：按行里的勾选集批准，不做限制——重建并进来的 d、e 照样执行
+        val h = harness()
+        val plan = h.coordinator.prepareDraft()
+        h.organize.items = DUPLICATES + listOf(wx("d"), wx("e"))
+        val rebuilt = h.coordinator.rebuild(plan)
+        assertNotNull(rebuilt)
+        assertEquals(setOf("b", "d", "e"), rebuilt?.selectedUris)
+
+        assertEquals(CleanupApproveResult.Started, h.coordinator.approve(plan.id))
+        settle()
+
+        val row = h.repository.plans.getValue(NEW_PLAN_ID)
+        assertEquals(setOf("b", "d", "e"), row.executedUris.toSet())
+        assertEquals(setOf("a", "c"), h.backend.library)
+        assertEquals(CleanupPlanStatus.COMPLETED, row.status)
+    }
+
+    @Test
     fun `openPlan 每个范围各留一份草稿，整份与单类互不顶替`() = runTest {
         // 用户 2026-11-29：点哪行就进只含这一类的方案页；各范围的草稿各留一份（「各留一份」）
         val h = harness(
@@ -963,19 +1086,20 @@ class CleanupPlanCoordinatorTest {
     }
 
     @Test
-    fun `rebuild 与改勾选串行，重建期间落下的取消不被冲掉`() = runTest {
-        // 旧草稿 a、b 都勾着；重建要读媒体库（a=30 是 keeper、b 默认勾选），读的期间用户取消了 b
+    fun `rebuild 读媒体库期间落下的取消勾选不被冲掉`() = runTest {
+        // 旧草稿 a、b 都勾着；重建要读媒体库（a=30 是 keeper、b 默认勾选）。读媒体库在串行锁外（大库 1–3 s），
+        // 读的期间用户取消了 b——这笔改动不等重建、立刻落库；重建读完在锁内重读行，把它带上
         val h = harness(repository = InMemoryCleanupPlanRepository(draft(id = "p1")))
         val gate = CompletableDeferred<Unit>()
         h.organize.loadGate = gate
         val rebuildJob = launch { h.coordinator.rebuild(h.repository.plans.getValue("p1")) }
         settle()
-        assertEquals(1, h.organize.loadCalls) // 重建卡在 loadItems 上，握着串行锁
+        assertEquals(1, h.organize.loadCalls) // 重建卡在 loadItems 上
         assertEquals(setOf("a", "b"), h.repository.plans.getValue("p1").selectedUris) // 还没写
 
         val editJob = launch { h.coordinator.editDraft("p1") { plan -> CleanupPlanOps.toggleMember(plan, "b") } }
         settle()
-        assertEquals(setOf("a", "b"), h.repository.plans.getValue("p1").selectedUris) // 改勾选在等锁，没先落库
+        assertEquals(setOf("a"), h.repository.plans.getValue("p1").selectedUris) // 不等重建：取消已经落库
 
         gate.complete(Unit)
         settle()
@@ -983,44 +1107,78 @@ class CleanupPlanCoordinatorTest {
         editJob.join()
 
         val row = h.repository.plans.getValue("p1")
-        // 重建确实落了（明细换成重复组）；用户取消的 b 不在勾选集里——取消落在重建之后，没有被整份冲回去
+        // 重建确实落了（明细换成重复组）；用户取消的 b 不在勾选集里——重建在锁内重读到的是取消之后的行
         assertEquals(CleanupCategory.EXACT_DUP, row.groups.single().category)
-        assertFalse("b" in row.selectedUris)
+        assertTrue(row.selectedUris.isEmpty())
         assertEquals(1, h.organize.loadCalls)
         assertTrue(h.repository.statusCalls.isEmpty())
     }
 
     @Test
-    fun `openPlan 复用草稿时在锁内重读，不冲掉等锁期间的原地重建`() = runTest {
-        // 旧草稿 a、b 都勾着（截图单组）；D5 重建读媒体库的 1–3 s 里握着串行锁，这期间首页点「让 AI 整理」复用这份草稿：
-        // openPlan 在锁外读到的是重建前的旧行——不能拿它去补保护信号再整份写回，否则重建并进来的重复组被冲掉
-        var now = NOW
-        val h = harness(
-            repository = InMemoryCleanupPlanRepository(draft(id = "p1")),
-            clock = { now },
-        )
-        // 重建在草稿生成 5 s 后开始：createdAt 取重建开始那一刻（读媒体库之前），仍在 30 分钟保鲜期内
-        now = NOW + REBUILT_AT_OFFSET
+    fun `rebuild 读媒体库期间方案被批准则放弃重建`() = runTest {
+        // 重建读媒体库（锁外）期间用户批准了这份草稿：批准的是他看到的那份清单（截图组 a、b），照常启动；
+        // 重建读完在锁内重读到行已不是草稿 → 放弃，不把明细换成重建结果
+        val h = harness(repository = InMemoryCleanupPlanRepository(draft(id = "p1")))
+        h.backend.silentAvailable = false // 批准后卡在系统确认，行停在 EXECUTING 便于观察
+        val before = h.repository.plans.getValue("p1")
         val gate = CompletableDeferred<Unit>()
         h.organize.loadGate = gate
-        val rebuildJob = launch { h.coordinator.rebuild(h.repository.plans.getValue("p1")) }
+        var rebuilt: CleanupPlan? = before
+        val rebuildJob = launch { rebuilt = h.coordinator.rebuild(before) }
         settle()
-        assertEquals(1, h.organize.loadCalls) // 重建卡在 loadItems 上，握着串行锁
-        assertEquals(setOf("a", "b"), h.repository.plans.getValue("p1").selectedUris) // 还没写
+        assertEquals(1, h.organize.loadCalls)
+
+        var approved: CleanupApproveResult? = null
+        val approveJob = launch { approved = h.coordinator.approve("p1") }
+        settle()
+        assertEquals(CleanupApproveResult.Started, approved) // 批准不等重建
+        assertEquals(CleanupPlanStatus.EXECUTING, h.repository.plans.getValue("p1").status)
+        assertEquals(listOf("a", "b"), h.controller.pendingRequest.value?.uris) // 用户看到的那份清单
+
+        gate.complete(Unit)
+        settle()
+        rebuildJob.join()
+        approveJob.join()
+
+        assertNull(rebuilt) // 重建放弃
+        val row = h.repository.plans.getValue("p1")
+        assertEquals(CleanupPlanStatus.EXECUTING, row.status)
+        assertEquals(NOW, row.approvedAt)
+        assertEquals(before.groups, row.groups) // 明细没被重写成重建结果（重复组）
+        assertEquals(setOf("a", "b"), row.selectedUris)
+        assertTrue(h.backend.silentBatches.isEmpty()) // 还在等系统确认，一张都没动
+    }
+
+    @Test
+    fun `openPlan 复用草稿时在锁内重读，不冲掉等锁期间的原地重建`() = runTest {
+        // 旧草稿 a、b 都勾着（截图单组）；D5 重建读完媒体库，正握着串行锁做「重读 → 带上勾选 → 落库」，这期间首页点
+        // 「让 AI 整理」复用这份草稿：openPlan 在锁外读到的是重建前的旧行——不能拿它去补保护信号再整份写回，
+        // 否则重建并进来的重复组被冲掉。重建的锁内重读挂在闸门上，让它握着锁
+        var now = NOW
+        val base = InMemoryCleanupPlanRepository(draft(id = "p1"))
+        val lockedReadGate = CompletableDeferred<Unit>()
+        val gated = LockedReadGatedRepository(base, "p1", lockedReadGate)
+        val h = harness(repository = base, clock = { now }, decorate = { repo -> check(repo === base); gated })
+        // 重建在草稿生成 5 s 后开始：createdAt 取重建开始那一刻（读媒体库之前），仍在 30 分钟保鲜期内
+        now = NOW + REBUILT_AT_OFFSET
+        val rebuildJob = launch { h.coordinator.rebuild(base.plans.getValue("p1")) }
+        settle()
+        assertEquals(1, h.organize.loadCalls) // 媒体库已读完；重建握着串行锁、卡在锁内重读上，还没写
+        assertEquals(setOf("a", "b"), base.plans.getValue("p1").selectedUris) // 还没写
 
         // 等锁期间冒出的保护信号：复用草稿要按现在的信号补一次（有变化才落库——正是这一笔会冲掉重建结果）
         h.protections.protections = CleanupProtections(keepSuppressedUris = setOf("a"))
         var opened: CleanupPlan? = null
         val openJob = launch { opened = h.coordinator.openPlan() }
         settle()
-        assertEquals(setOf("a", "b"), h.repository.plans.getValue("p1").selectedUris) // openPlan 在等锁
+        assertEquals(setOf("a", "b"), base.plans.getValue("p1").selectedUris) // openPlan 在等锁
 
-        gate.complete(Unit)
+        lockedReadGate.complete(Unit)
         settle()
         rebuildJob.join()
         openJob.join()
 
-        val row = h.repository.plans.getValue("p1")
+        val row = base.plans.getValue("p1")
         // 行是重建后的方案：明细换成了重复组（a=30 是 keeper、b 默认勾选），生成时间取重建那一刻
         assertEquals(CleanupCategory.EXACT_DUP, row.groups.single().category)
         assertEquals(setOf("a", "b"), row.groups.single().members.map { member -> member.uri }.toSet())
@@ -1034,27 +1192,29 @@ class CleanupPlanCoordinatorTest {
 
     @Test
     fun `openPlan 等锁期间草稿已被放弃则重新生成`() = runTest {
-        // 等锁期间这份草稿被用户放弃（或被批准）：锁内重读到它已不是草稿，按重新生成处理，而不是把一份 CANCELLED 的行当草稿返回
-        val h = harness(repository = InMemoryCleanupPlanRepository(draft(id = "p1")))
-        val gate = CompletableDeferred<Unit>()
-        h.organize.loadGate = gate
-        val rebuildJob = launch { h.coordinator.rebuild(h.repository.plans.getValue("p1")) }
+        // 等锁期间（D5 重建正握着锁落笔）这份草稿被用户放弃（或被批准）：锁内重读到它已不是草稿，按重新生成处理，
+        // 而不是把一份 CANCELLED 的行当草稿返回。重建的锁内重读挂在闸门上，让它握着锁
+        val base = InMemoryCleanupPlanRepository(draft(id = "p1"))
+        val lockedReadGate = CompletableDeferred<Unit>()
+        val gated = LockedReadGatedRepository(base, "p1", lockedReadGate)
+        val h = harness(repository = base, decorate = { repo -> check(repo === base); gated })
+        val rebuildJob = launch { h.coordinator.rebuild(base.plans.getValue("p1")) }
         settle()
         var opened: CleanupPlan? = null
         val openJob = launch { opened = h.coordinator.openPlan() }
         settle()
         h.coordinator.discard("p1") // 等锁期间用户放弃了它（discard 不经串行锁）
-        assertEquals(CleanupPlanStatus.CANCELLED, h.repository.plans.getValue("p1").status)
+        assertEquals(CleanupPlanStatus.CANCELLED, base.plans.getValue("p1").status)
 
-        gate.complete(Unit)
+        lockedReadGate.complete(Unit)
         settle()
         rebuildJob.join()
         openJob.join()
 
         assertEquals(NEW_PLAN_ID, opened?.id)
         assertEquals(CleanupPlanStatus.DRAFT, opened?.status)
-        assertEquals(CleanupPlanStatus.CANCELLED, h.repository.plans.getValue("p1").status)
-        assertNull(h.repository.plans.getValue("p1").approvedAt)
+        assertEquals(CleanupPlanStatus.CANCELLED, base.plans.getValue("p1").status)
+        assertNull(base.plans.getValue("p1").approvedAt)
     }
 
     @Test
@@ -1104,5 +1264,11 @@ class CleanupPlanCoordinatorTest {
 
         /** retry 流程里执行器启动时那次 getPlan 是对该方案的第几次读取（第 1 次是协调器自己）。 */
         private const val EXECUTOR_READ = 2
+
+        /**
+         * rebuild 流程里锁内重读是对该方案的第几次 getPlan（第 1 次在锁外、读媒体库之前）；
+         * 把这一次挂在闸门上 = 重建握着串行锁、还没落笔。
+         */
+        private const val REBUILD_LOCKED_READ = 2
     }
 }

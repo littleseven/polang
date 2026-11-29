@@ -51,10 +51,10 @@ data class CleanupExecuteProgress(
  * - 已回收的不回滚（回收站即撤销通道），CANCEL 只停后续；
  * - 同一时刻只跑一个方案（单授权通道）；
  * - 任何非取消异常 / 系统确认请求被丢弃 → 落 FAILED（方案行停在 EXECUTING，RETRY 从已执行集续跑），
- *   绝不停在「运行中」。
+ *   绝不停在「运行中」；[run] 开头读保护信号失败同样走这条兜底，运行槽随之释放。
  */
-// 构造参数都是执行路径各自独立的注入点（仓库 / 后端 / 确认控制器 / 调度器 / 作用域 / 回调 / 批大小 / 钟点 / 保护信号源），
-// 不为凑数分组——同 CleanupPlanCoordinator
+// 构造参数都是执行路径各自独立的注入点（仓库 / 后端 / 确认控制器 / 调度器 / 作用域 / 回调 / 批大小 / 钟点 / 保护信号源 /
+// 用户保留项读取口），不为凑数分组——同 CleanupPlanCoordinator
 class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
     private val plans: CleanupPlanRepository,
     private val backend: TrashBackend,
@@ -67,6 +67,8 @@ class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
     private val clock: () -> Long = { System.currentTimeMillis() },
     /** 启动时补查保护信号的源（批准之后才变成「必须保留」的照片不执行）；默认无保护数据。 */
     private val protectionSource: CleanupProtectionSource = CleanupProtectionSource.NONE,
+    /** 去重结果页里用户改过的保留项的读取口（容器镜像 `AppContainer.dedupUserKeptUris`）：与协调器同一个，保护闸里一并算。 */
+    private val userKeptUris: suspend () -> Set<String> = { emptySet() },
 ) {
     private val running = AtomicBoolean(false)
     private val cancelRequested = AtomicBoolean(false)
@@ -105,7 +107,8 @@ class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
     /**
      * 启动或续跑：方案须为 APPROVED（首次）或 EXECUTING（续跑），且必须带批准凭据（[CleanupPlan.approvedAt]）——
      * 没有凭据的方案一律拒绝（协调器闸之外的最后一道防线）；已有执行在跑返回 false。
-     * 续跑可能隔在批准后很久：批准之后才变成「必须保留」的照片（[CleanupPlanOps.applyLateProtections]）不执行。
+     * 续跑可能隔在批准后很久：批准之后才变成「必须保留」的照片（[applyProtections]）不执行。这道闸在 [run] 里过、
+     * 不在这里：保护信号读不出来时走 run 的兜底（FAILED + 释放运行槽），而不是带着运行标志从本方法漏出、把执行器占死。
      */
     suspend fun start(planId: String): Boolean {
         if (!running.compareAndSet(false, true)) return false
@@ -132,15 +135,7 @@ class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
             release()
             return false
         }
-        // 最后一道保护闸：批准之后才变成「必须保留」的照片（KEEP 抑制 / 去重结果改保留项 / 人物被命名）不进执行清单
-        val effective = CleanupPlanOps.applyLateProtections(plan, protectionSource.snapshot())
-        if (effective !== plan) {
-            Logger.i(
-                TAG,
-                "late protections dropped ${plan.selectedUris.size - effective.selectedUris.size} uri(s) plan=$planId",
-            )
-        }
-        scope.launch { run(effective) }
+        scope.launch { run(plan) }
         return true
     }
 
@@ -152,10 +147,15 @@ class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
     }
 
     @Suppress("TooGenericExceptionCaught") // 删除路径兜底语义：任何非取消异常都必须落可见终态（FAILED），不得漏回作用域
-    private suspend fun run(plan: CleanupPlan) {
-        val planId = plan.id
-        val tally = Tally(plan)
+    private suspend fun run(approved: CleanupPlan) {
+        val planId = approved.id
+        // 保护闸还没过时的账本（读信号失败落 FAILED 用）：总数按批准时的清单、已回收 = 上次续跑前的已执行集
+        var tally = Tally(approved)
         try {
+            // 最后一道保护闸：批准之后才变成「必须保留」的照片（KEEP 抑制 / 去重结果改保留项 / 人物被命名）不进执行清单。
+            // 放在 try 的第一句、写 EXECUTING 之前：读信号抛异常直接走下面的兜底，不动媒体库，运行槽由 finally 释放
+            val plan = applyProtections(approved)
+            tally = Tally(plan)
             if (plan.status != CleanupPlanStatus.EXECUTING) {
                 plans.updateStatus(planId, CleanupPlanStatus.EXECUTING)
             }
@@ -190,6 +190,26 @@ class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
             outcomeAwaiter = null
             release()
         }
+    }
+
+    /**
+     * 保护闸：把**现在**的保护信号补到执行清单上——数据源快照 ∪ 注入读取口的用户保留项（去重结果里改过的保留项，
+     * 与协调器 [CleanupPlanCoordinator] 读同一个容器镜像 `dedupUserKeptUris`），数据源快照自带的 userKeptUris 一并算。
+     * 只改本次执行清单、不写回方案行（行由协调器在批准前补）。读信号抛异常由 [run] 的兜底接住。
+     */
+    private suspend fun applyProtections(plan: CleanupPlan): CleanupPlan {
+        val snapshot = protectionSource.snapshot()
+        val effective = CleanupPlanOps.applyLateProtections(
+            plan,
+            snapshot.copy(userKeptUris = snapshot.userKeptUris + userKeptUris()),
+        )
+        if (effective !== plan) {
+            Logger.i(
+                TAG,
+                "late protections dropped ${plan.selectedUris.size - effective.selectedUris.size} uri(s) plan=${plan.id}",
+            )
+        }
+        return effective
     }
 
     /**

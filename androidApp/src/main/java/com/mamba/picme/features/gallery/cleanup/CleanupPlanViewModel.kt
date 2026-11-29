@@ -9,6 +9,7 @@ import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanOps
+import com.mamba.picme.domain.cleanup.CleanupPlanStatus
 import com.mamba.picme.domain.cleanup.CleanupRejectReason
 import com.mamba.picme.domain.cleanup.DedupCoverage
 import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
@@ -19,14 +20,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -49,24 +53,33 @@ class CleanupPlanViewModel(
     private val _events = Channel<CleanupPlanEvent>(Channel.BUFFERED)
     val events: Flow<CleanupPlanEvent> = _events.receiveAsFlow()
 
+    /** 方案流是否已发出首帧（见 [loaded]）；只在方案流真正发帧（含读失败降级为 null 的那一帧）时置 true。 */
+    private val _loaded = MutableStateFlow(false)
+
     /**
      * 方案流读失败（Room 查询抛异常）降级为 null：界面显示既有的「方案不存在或已被替换」，而不是让异常
      * 炸掉收集协程。取消异常照常上抛。
+     * 每次发帧顺带置 [loaded] 并做自动补记（[closeOutIfExhausted]），只起协程、不挂起收集。
      */
     val plan: StateFlow<CleanupPlan?> = coordinator.observePlan(planId)
+        .onEach { current ->
+            _loaded.value = true
+            closeOutIfExhausted(current)
+        }
         .catch { error ->
             if (error is CancellationException) throw error
             Logger.e(TAG, "observe plan failed plan=$planId", error)
+            _loaded.value = true
             emit(null)
         }
         .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), null)
 
     /**
      * 方案流是否已发过首帧。[plan] 的初值就是 null（行不存在也是 null），界面靠它区分「还在加载」与「方案不存在」。
+     * 初值 false，方案流发出第一帧（含读失败降级为 null 的那一帧）之后才为 true——不能用 `plan.map { true }`：
+     * [plan] 是 StateFlow，一有订阅者就读到初值 null，那样首帧还没到 loaded 就是 true 了。
      */
-    val loaded: StateFlow<Boolean> = plan
-        .map { true }
-        .stateIn(scope, SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS), false)
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
     /** 本方案对应的用户任务（任务中心同一条），用于读实时进度。 */
     val task: StateFlow<UserTask?> = registry.tasks
@@ -101,8 +114,12 @@ class CleanupPlanViewModel(
         bucket.groups.fold(plan) { acc, group -> CleanupPlanOps.setGroupSelected(acc, group, selected) }
     }
 
+    /**
+     * 批准：把页面此刻显示的方案作为 `seen` 带上——用户点「批准清理」时看到的那份。等锁期间方案若被原地重建，
+     * 并进来的新候选他没看过，协调器只执行 seen 的成员；页面流还是旧快照时（Room 重发未到）同理。
+     */
     fun approve() = launchReportingFailure("approve") {
-        val result = coordinator.approve(planId)
+        val result = coordinator.approve(planId, seen = plan.value)
         if (result is CleanupApproveResult.Rejected) _events.send(result.reason.toEvent())
     }
 
@@ -115,9 +132,7 @@ class CleanupPlanViewModel(
     fun retry() = launchReportingFailure("retry") { coordinator.retry(planId) }
 
     /** 横幅「开始分析」：结果过旧且没在跑时触发后台去重分析（已在跑 / 已新鲜时钩子自己不触发）。 */
-    fun startDedupAnalysis() {
-        scope.launch { refresher.ensureAnalysis() }
-    }
+    fun startDedupAnalysis() = launchReportingFailure("startDedupAnalysis") { refresher.ensureAnalysis() }
 
     /** 横幅「更新方案」：分析有了新结果，原地重建这份草稿（同一个 id，勾选改动带过去）。 */
     fun refreshPlan() = launchReportingFailure("refreshPlan") {
@@ -131,6 +146,18 @@ class CleanupPlanViewModel(
      */
     private fun editSelection(transform: (CleanupPlan) -> CleanupPlan) =
         launchReportingFailure("edit") { coordinator.editDraft(planId, transform) }
+
+    /**
+     * 自动补记完成：被停止 / 被中断、但清单里的照片其实都已回收的方案（可续跑、未 COMPLETED、没有剩余项）——
+     * 页面没有「继续清理剩余项」可点（`CleanupPlanUiMapper` 的 `canRetry` 要求有剩余项），不补就一直停在「已停止」、
+     * 也没有战报。交给 [CleanupPlanCoordinator.retry]：执行器对空清单直接补成 COMPLETED 并发战报；执行器忙时 retry
+     * 是空操作，行变成 COMPLETED 后方案流再发帧也不再触发。只起协程，不挂起方案流的收集。
+     */
+    private fun closeOutIfExhausted(current: CleanupPlan?) {
+        if (current == null || current.status == CleanupPlanStatus.COMPLETED) return
+        if (!CleanupPlanOps.isResumable(current) || CleanupPlanOps.remainingUris(current).isNotEmpty()) return
+        launchReportingFailure("close out") { coordinator.retry(current.id) }
+    }
 
     /**
      * 把一次协调器调用挂到页面作用域上：取消异常照常上抛，其它异常记日志并转成 [CleanupPlanEvent.FAILED]

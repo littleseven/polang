@@ -184,6 +184,13 @@ class CleanupPlanExecutorTest {
         override suspend fun snapshot(): CleanupProtections = protections
     }
 
+    /** 保护信号源替身：snapshot 抛 IllegalStateException("datastore")（生产源读 DataStore / Room，会抛）。 */
+    private class ThrowingProtectionSource : CleanupProtectionSource {
+        override fun observeProtections(): Flow<CleanupProtections> = flowOf(CleanupProtections.NONE)
+
+        override suspend fun snapshot(): CleanupProtections = error("datastore")
+    }
+
     /** 一次测试的全部替身与产物；executor 在 harness 里构造，回调里要用到 harness 自己。 */
     private class Harness(
         val backend: FakeBackend,
@@ -214,6 +221,8 @@ class CleanupPlanExecutorTest {
         afterBatch: suspend Harness.(uris: List<String>) -> Unit = {},
         /** 执行器启动时补查保护信号用的源（默认无保护数据）。 */
         protectionSource: CleanupProtectionSource = CleanupProtectionSource.NONE,
+        /** 去重结果里用户改过的保留项的读取口（生产 = 容器镜像 `dedupUserKeptUris`）；默认空。 */
+        userKeptUris: suspend () -> Set<String> = { emptySet() },
     ): Harness {
         val controller = TrashSessionController(backend.consentView, backgroundScope, StandardTestDispatcher(testScheduler))
         val h = Harness(backend, repository, controller)
@@ -228,6 +237,7 @@ class CleanupPlanExecutorTest {
             ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = executorScope,
             protectionSource = protectionSource,
+            userKeptUris = userKeptUris,
             onTrashed = { uris ->
                 h.trashedBatches += uris
                 h.afterBatch(uris)
@@ -731,6 +741,59 @@ class CleanupPlanExecutorTest {
         assertEquals(0, final.skippedCount)
         assertEquals(0, final.failedCount)
         assertEquals(listOf(CleanupPlanStatus.EXECUTING, CleanupPlanStatus.COMPLETED), repository.statusCalls)
+    }
+
+    @Test
+    fun `续跑时不回收批准后才在去重结果里被保留的照片`() = runTest {
+        // 批准时 b、c 都在清单里；批准之后用户在去重结果里把 b 设成了保留项（只进了容器镜像 dedupUserKeptUris，
+        // 数据源快照里没有它）——执行器的保护闸要把注入读取口一并算上
+        val backend = FakeBackend(library = setOf("b", "c").toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(listOf("b", "c")))
+        val h = harness(backend, repository, userKeptUris = { setOf("b") })
+
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        assertEquals(listOf(listOf("c")), backend.silentBatches)
+        assertTrue("b" in backend.library)
+        assertEquals(listOf("c"), repository.plans.getValue(PLAN_ID).executedUris)
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.COMPLETED, final.phase)
+        assertEquals(1, final.total)
+        assertEquals(1, final.trashedCount)
+        assertEquals(0, final.skippedCount)
+        assertEquals(0, final.failedCount)
+    }
+
+    @Test
+    fun `保护信号读取失败时落 FAILED 且不占住运行槽`() = runTest {
+        // 生产源读 DataStore / Room 可能抛：异常必须落进 run 的兜底（FAILED），不能带着运行标志从 start 漏出——
+        // 否则此后每次 start 都返回 false，直到进程重启
+        val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(URIS))
+        val h = harness(backend, repository, protectionSource = ThrowingProtectionSource())
+
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.FAILED, final.phase)
+        assertFalse(final.isActive)
+        assertFalse(h.executor.isRunning)
+        assertTrue(h.uncaught.isEmpty()) // 异常被 run 兜住，没有漏到作用域
+        // 一张都没动
+        assertTrue(backend.silentBatches.isEmpty())
+        assertTrue(backend.builtTokens.isEmpty())
+        assertTrue(repository.appendCalls.isEmpty())
+        assertEquals(URIS.toSet(), backend.library)
+        assertTrue(h.completedPlans.isEmpty())
+
+        // 运行槽已释放：同一方案可以再次启动（保护信号仍读不出来 → 同样落 FAILED，而不是永远 BUSY）
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+        assertEquals(CleanupExecutePhase.FAILED, h.executor.progress.value?.phase)
+        assertFalse(h.executor.isRunning)
+        assertEquals(URIS.toSet(), backend.library)
     }
 
     @Test

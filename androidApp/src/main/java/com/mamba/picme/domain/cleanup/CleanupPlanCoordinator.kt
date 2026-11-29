@@ -1,6 +1,7 @@
 package com.mamba.picme.domain.cleanup
 
 import com.mamba.picme.core.common.Logger
+import com.mamba.picme.domain.organize.CleanupProtections
 import com.mamba.picme.domain.organize.OrganizeItem
 import com.mamba.picme.domain.repository.OrganizeRepository
 import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
@@ -27,8 +28,8 @@ enum class CleanupRejectReason { NOT_FOUND, NOT_DRAFT, EXPIRED, NOTHING_SELECTED
  * D5 无快照冷启动（Agent 清理 spec §15）：生成 / 复用草稿前经 [dedupHook] 把过旧的去重分析跑起来，
  * 分析完成后 [rebuild] 把新结果并进**同一份**草稿（观察者 = `CleanupDedupRefresher`）。
  *
- * 对方案行的改动一律经 [edits] 串行（改勾选 / 原地重建 / 补保护信号 / 批准 / 续跑）：方案页与应用级观察者
- * 共用本协调器，两边都是读整行、写整行，不串行就是 last-writer-wins。
+ * 对方案行的改动一律经 [edits] 串行（改勾选 / 原地重建的落笔 / 补保护信号 / 批准 / 续跑）：方案页与应用级观察者
+ * 共用本协调器，两边都是读整行、写整行，不串行就是 last-writer-wins。重建读媒体库在锁外（[rebuild]）。
  */
 // 第 10、11 个构造参数带默认值（D5 的去重分析钩子 / 去重结果页用户保留项的读取口）；其余 9 个是方案页 / 对话路径
 // 共用的既有依赖，不为凑数分组
@@ -44,15 +45,16 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     /** 去重结果过旧时起后台分析的钩子；默认什么都不做（单测 / 预览）。 */
     private val dedupHook: CleanupDedupHook = CleanupDedupHook.NONE,
-    /** 去重结果页里用户改过的保留项的读取口（容器镜像 `AppContainer.dedupUserKeptUris`）：每次建方案都取一次，
-     *  调用方不传也不会丢（原地重建、后台观察者都没有界面 VM 可问）。 */
+    /** 去重结果页里用户改过的保留项的读取口（容器镜像 `AppContainer.dedupUserKeptUris`）：每次建方案、
+     *  每次补保护信号（[recheckProtections]）都取一次，调用方不传也不会丢（原地重建、后台观察者都没有界面 VM 可问）。 */
     private val userKeptUris: suspend () -> Set<String> = { emptySet() },
 ) {
 
     /**
-     * 串行化对方案行的改动：改勾选 / 原地重建（D5）/ 补保护信号 / 批准，以及续跑的状态流转。
-     * 去重分析在应用级作用域里重建草稿（1–3 s），方案页同一时刻可能在改勾选——两边都是读整行、写整行
-     * （last-writer-wins），不串行就会把用户刚取消的勾选冲回去。页面与后台观察者共用协调器，锁只能放在这里。
+     * 串行化对方案行的改动：改勾选 / 原地重建（D5）的落笔 / 补保护信号 / 批准，以及续跑的状态流转。
+     * 去重分析在应用级作用域里重建草稿，方案页同一时刻可能在改勾选——两边都是读整行、写整行
+     * （last-writer-wins），不串行就会把用户刚取消的勾选冲回去。页面与后台观察者共用协调器，锁只能放在这里；
+     * 重建读媒体库的那 1–3 s 不在锁里（见 [rebuild]），锁只罩住落笔。
      */
     private val edits = Mutex()
 
@@ -142,7 +144,7 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
             dedupHook.ensureAnalysis()
             // 这份草稿开着期间用户可能又保留了别的照片（滑动整理 KEEP / 去重结果改保留项）：按现在的信号补一次
             edits.withLock {
-                // 行在锁内重读：等锁期间（如 D5 重建握着锁读 1–3 s 媒体库）它可能已被整份改写，拿锁外读到的旧行补信号
+                // 行在锁内重读：等锁期间（如 D5 重建正握着锁落笔）它可能已被整份改写，拿锁外读到的旧行补信号
                 // 再写回会把重建结果冲掉；已不存在 / 已不是草稿（被批准、被放弃）就按重新生成处理
                 val latest = plans.getPlan(draft.id)
                 if (latest == null || latest.status != CleanupPlanStatus.DRAFT) {
@@ -157,19 +159,29 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
     }
 
     /**
-     * 用当前快照重建一份草稿（同一个 id，createdAt 取现在）：去重分析完成后把新结果并进来。
+     * 用当前快照重建一份草稿（同一个 id）：去重分析完成后把新结果并进来。
      * 用户改过的勾选原样带过去（[CleanupPlanOps.carryOverSelection]）；范围（整份 / 单类）原样带过去，
      * 单类方案重建后仍只含这一类。已不是草稿（或行不存在）返回 null 且不写库。
-     * 整段在 [edits] 里跑、行在锁内重读：重建读媒体库的 1–3 s 里落下的勾选改动排在它之后，不会被整份冲掉
-     * （同 [editDraft]：先取锁再切 IO 调度器，锁的申请顺序才是调用方发起的顺序）。
-     * 保护信号（含注入读取口的用户保留项）按现在重新取——期间变成「必须保留」的照片在新方案里不可勾，也带不进勾选集。
+     *
+     * 读媒体库（大库 1–3 s）在 [edits] **外**：握着锁读库会让任何方案页的改勾选与「批准清理」都排在这一个重建后面
+     * （D5 观察者把保鲜期内的草稿一个接一个地重建），界面上没有任何反馈。只有「锁内重读 → 带上勾选 → 落库」在锁里：
+     * 读库期间落下的勾选改动立刻生效，重建落笔时在锁内重读到它、照常带过去；读库期间用户批准 / 放弃了这份草稿，
+     * 重建的落笔因行已不是草稿被丢弃——用户批准的是他看到的那份清单。
+     * `createdAt` 取「开始读库」与行里现有值的较大者：排在另一个重建后面的重建不把时钟拨回去（否则方案页会重新提示
+     * 「分析有了新结果」）。保护信号（含注入读取口的用户保留项）在读库前按当时重新取。
      */
-    suspend fun rebuild(current: CleanupPlan): CleanupPlan? = edits.withLock {
-        withContext(ioDispatcher) {
-            val latest = plans.getPlan(current.id) ?: return@withContext null
-            if (latest.status != CleanupPlanStatus.DRAFT) return@withContext null
-            val built = buildPlan(emptySet(), latest.id, clock(), latest.scopeCategory, itemsSnapshot = null)
-            val fresh = CleanupPlanOps.carryOverSelection(latest, built.plan)
+    suspend fun rebuild(current: CleanupPlan): CleanupPlan? = withContext(ioDispatcher) {
+        // 锁外：确认仍是草稿，再读保护信号与媒体库
+        val latest = plans.getPlan(current.id) ?: return@withContext null
+        if (latest.status != CleanupPlanStatus.DRAFT) return@withContext null
+        val builtAt = clock()
+        val built = buildPlan(emptySet(), latest.id, builtAt, latest.scopeCategory, itemsSnapshot = null)
+        edits.withLock {
+            // 锁内重读：读媒体库期间用户可能改了勾选 / 批准 / 放弃，或另一份重建先落了笔
+            val row = plans.getPlan(current.id) ?: return@withLock null
+            if (row.status != CleanupPlanStatus.DRAFT) return@withLock null
+            val freshPlan = built.plan.copy(createdAt = maxOf(builtAt, row.createdAt))
+            val fresh = CleanupPlanOps.carryOverSelection(row, freshPlan)
             plans.save(fresh)
             fresh
         }
@@ -185,7 +197,8 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
 
     /**
      * 从保护信号 + 媒体库快照建方案（[prepareDraft] 与 [rebuild] 共用）。
-     * 保护信号 = 数据源快照 ∪ 注入读取口的用户保留项 ∪ 调用方给的 [kept]（去重结果里的保留项永不默认勾选）。
+     * 保护信号 = [currentProtections]（数据源快照 ∪ 注入读取口的用户保留项）∪ 调用方给的 [kept]
+     * （去重结果里的保留项永不默认勾选）。
      * [itemsSnapshot] 非 null = 整理首页 hub 保鲜期内刚算过的清单，不再读媒体库；null = 自己加载。
      */
     private suspend fun buildPlan(
@@ -196,7 +209,7 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
         itemsSnapshot: List<OrganizeItem>?,
     ): BuiltPlan {
         val started = clock()
-        val base = protectionSource.snapshot()
+        val base = currentProtections()
         val protectedAt = clock()
         // 首页 hub 刚算过同一份清单就直接复用：省掉一次全量 mergeRows（大库 1–2 s、几十 MB 临时垃圾）
         val items = itemsSnapshot ?: organizeRepository.loadItems()
@@ -204,7 +217,7 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
         val plan = CleanupPlanBuilder.build(
             items = items,
             now = createdAt,
-            protections = base.copy(userKeptUris = base.userKeptUris + userKeptUris() + kept),
+            protections = base.copy(userKeptUris = base.userKeptUris + kept),
             id = id,
             createdAt = createdAt,
             category = category,
@@ -218,11 +231,22 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
     }
 
     /**
+     * 现在的全量保护信号：数据源快照 ∪ 注入读取口的用户保留项。
+     * 建方案（[buildPlan]）与补保护信号（[recheckProtections]）都从这里取——生成之后用户在去重结果里改的保留项，
+     * 复用草稿与批准之前同样算数，不能只在建方案时并入。
+     */
+    private suspend fun currentProtections(): CleanupProtections {
+        val base = protectionSource.snapshot()
+        return base.copy(userKeptUris = base.userKeptUris + userKeptUris())
+    }
+
+    /**
      * 把现在的保护信号补到一份草稿上并落库（没有变化不写）：草稿生成之后才变成「必须保留」的成员从这里起
-     * 不可勾选，也不再在勾选集里。调用方须已持有 [edits]。
+     * 不可勾选，也不再在勾选集里。信号同建方案（[currentProtections]，含注入读取口的用户保留项）；
+     * [openPlan] 复用草稿与 [approve] 之前都走这里。调用方须已持有 [edits]。
      */
     private suspend fun recheckProtections(draft: CleanupPlan): CleanupPlan {
-        val rechecked = CleanupPlanOps.applyLateProtections(draft, protectionSource.snapshot())
+        val rechecked = CleanupPlanOps.applyLateProtections(draft, currentProtections())
         if (rechecked !== draft) {
             Logger.i(
                 TAG,
@@ -239,11 +263,14 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
      * （滑动整理 KEEP / 去重结果改保留项 / 人物被命名）不进执行清单，补完勾选为空同样按「未勾选」拒绝。
      * 超过 [DRAFT_TTL_MS] 的草稿按 [CleanupRejectReason.EXPIRED] 拒绝：从聊天卡「查看方案」进来、或页面开着没动的
      * 草稿，媒体库大概率已经变了，要重新打开生成。
+     * [seen] = 用户点「批准清理」时页面显示的方案（方案页传 `plan.value`）：执行清单只取它的成员 ∩ 行里的勾选集——
+     * 等锁期间方案若被原地重建，并进来的新候选用户没看过，不执行；[seen] 里的成员仍以行里的勾选为准，不能用
+     * [CleanupPlan.selectedUris] 整份覆盖回去（排在批准前面的勾选改动已经落库）。不传（null）按行里的勾选集。
      * 批准 = 盖批准凭据（[CleanupPlanRepository.approve]，单语句、只对草稿行生效）；续跑与执行器都只认这张凭据。
      * 启动失败（执行器被占）时把方案退回草稿，用户稍后可再试；退回草稿的那一笔同时作废批准凭据
      * （[CleanupPlanRepository.updateStatus] 的规则）——之后哪怕被放弃，它也不会变成一份「可续跑」的清单。
      */
-    suspend fun approve(planId: String): CleanupApproveResult = edits.withLock {
+    suspend fun approve(planId: String, seen: CleanupPlan? = null): CleanupApproveResult = edits.withLock {
         val plan = plans.getPlan(planId)
             ?: return@withLock CleanupApproveResult.Rejected(CleanupRejectReason.NOT_FOUND)
         // 闸门按序检查：第一条不满足的原因即拒绝原因
@@ -253,7 +280,20 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
             else -> null
         }
         if (refused != null) return@withLock CleanupApproveResult.Rejected(refused)
-        val effective = recheckProtections(plan)
+        // 用户点「批准清理」时看到的是 seen：等锁期间方案若被原地重建（D5 并进来的新重复组按默认勾上），
+        // 那些用户没看过的候选不进执行清单。seen 里的成员照旧行里的勾选为准——排在批准前面的勾选改动已经落库
+        // （取消勾选后立刻点批准，见 ViewModel），不能用 seen.selectedUris 整份覆盖回去。
+        val seenUris = seen?.groups?.flatMapTo(mutableSetOf()) { group -> group.members.map { member -> member.uri } }
+        val reviewed = if (seenUris == null) plan else plan.copy(selectedUris = plan.selectedUris intersect seenUris)
+        // copy 恒为新实例：按勾选集内容比较，有候选被挡下才记日志、落库
+        if (reviewed.selectedUris != plan.selectedUris) {
+            Logger.i(
+                TAG,
+                "approve restricted to reviewed members plan=$planId dropped=${plan.selectedUris.size - reviewed.selectedUris.size}",
+            )
+            plans.save(reviewed)
+        }
+        val effective = recheckProtections(reviewed)
         val reason = when {
             effective.selectedUris.isEmpty() -> CleanupRejectReason.NOTHING_SELECTED
             !supported() -> CleanupRejectReason.UNSUPPORTED

@@ -1880,7 +1880,7 @@
     <string name="cleanup_plan_busy">Un autre tri est en cours — attendez la fin</string>
     <string name="cleanup_plan_nothing_selected">Sélectionnez au moins un élément</string>
     <string name="cleanup_plan_not_found">Plan introuvable ou remplacé</string>
-    <string name="cleanup_plan_expired">Plan expiré, rouvrez-le</string>
+    <string name="cleanup_plan_expired">Plan expiré : revenez dans Organiser et rouvrez-le</string>
     <string name="cleanup_plan_silent_hint">Activez « Supprimer sans demander » pour ne plus confirmer à chaque fois</string>
     <string name="cleanup_plan_silent_action">Activer</string>
     <string name="cleanup_plan_card_closed">Plan terminé</string>

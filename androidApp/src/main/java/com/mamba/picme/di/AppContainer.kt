@@ -1365,6 +1365,8 @@ class AppContainerImpl(
             onCompleted = { plan -> cleanupReportPublisher.publishIfCompleted(plan) },
             // 启动时补查保护信号：批准之后才变成「必须保留」的照片不执行（源不依赖执行器，无 lazy 环）
             protectionSource = cleanupProtectionSource,
+            // 去重结果里的用户保留项与协调器读同一个镜像：续跑时隔了很久，批准之后才被保留的照片也不执行
+            userKeptUris = { dedupUserKeptUris.value },
         )
     }
 
