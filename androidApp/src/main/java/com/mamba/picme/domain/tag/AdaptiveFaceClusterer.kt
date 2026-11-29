@@ -1,6 +1,8 @@
 package com.mamba.picme.domain.tag
 
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
 
 /**
@@ -34,17 +36,17 @@ object AdaptiveFaceClusterer {
      * @param minClusterSize 最小簇大小，小于此值的连通分量视为噪声
      * @return 聚类结果：clusterKey -> 成员列表。key = -1 表示噪声。
      */
-    fun cluster(
+    suspend fun cluster(
         embeddingsMap: Map<Long, List<FloatArray>>,
         flatIndex: List<Pair<Long, Int>>,
         k: Int = ClusteringConfig.KNN_K,
         minSimilarity: Float = ClusteringConfig.KNN_MIN_SIMILARITY,
         minClusterSize: Int = ClusteringConfig.KNN_MIN_CLUSTER_SIZE
-    ): Map<Int, List<Pair<Long, Int>>> {
+    ): Map<Int, List<Pair<Long, Int>>> = withContext(Dispatchers.Default) {
         val n = flatIndex.size
-        if (n == 0) return emptyMap()
+        if (n == 0) return@withContext emptyMap()
         if (n == 1) {
-            return if (minClusterSize <= 1) mapOf(0 to flatIndex) else mapOf(-1 to flatIndex)
+            return@withContext if (minClusterSize <= 1) mapOf(0 to flatIndex) else mapOf(-1 to flatIndex)
         }
 
         // 1. 提取展平 embedding 列表
@@ -93,7 +95,7 @@ object AdaptiveFaceClusterer {
         val noiseCount = result[-1]?.size ?: 0
         val clusterCount = result.keys.count { it != -1 }
         Log.i(TAG, "Adaptive k-NN clustering done: $clusterCount clusters, $noiseCount/${n} noise")
-        return result
+        result
     }
 
     /**
