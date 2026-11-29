@@ -84,8 +84,8 @@ class RoomCleanupPlanRepository(
         dao.getLatestOpen()?.let(CleanupPlanCodec::decode)
     }
 
-    override suspend fun cancelOtherDrafts(keepPlanId: String, now: Long) = withContext(ioDispatcher) {
-        dao.cancelOtherDrafts(keepPlanId, now)
+    override suspend fun openPlans(): List<CleanupPlan> = withContext(ioDispatcher) {
+        dao.getOpen().mapNotNull { entity -> CleanupPlanCodec.decode(entity) }
     }
 
     companion object {

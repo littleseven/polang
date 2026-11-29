@@ -572,26 +572,43 @@ class CleanupPlanCoordinatorTest {
     }
 
     @Test
-    fun `openPlan 只复用同一范围的草稿，整份与单类互不顶替`() = runTest {
-        // 库里是整份草稿：点某一条建议行 → 重新生成只含这一类的方案，整份草稿作废（同一时刻只留一份草稿）
-        val full = harness(repository = InMemoryCleanupPlanRepository(draft(id = "full")), clock = { NOW })
-        val scoped = full.coordinator.openPlan(category = CleanupCategory.APP_NOISE)
+    fun `openPlan 每个范围各留一份草稿，整份与单类互不顶替`() = runTest {
+        // 用户 2026-11-29：点哪行就进只含这一类的方案页；各范围的草稿各留一份（「各留一份」）
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(
+                draft(id = "full"),
+                draft(id = "exact").copy(scopeCategory = CleanupCategory.EXACT_DUP),
+            ),
+            clock = { NOW },
+        )
+        // 点某一条建议行（App 转存）：生成只含这一类的方案；整份与别的类的草稿原样保留，勾选不丢
+        val scoped = h.coordinator.openPlan(category = CleanupCategory.APP_NOISE)
         assertEquals(NEW_PLAN_ID, scoped.id)
         assertEquals(CleanupCategory.APP_NOISE, scoped.scopeCategory)
         assertTrue(scoped.groups.all { group -> group.category == CleanupCategory.APP_NOISE })
-        assertEquals(CleanupPlanStatus.CANCELLED, full.repository.plans.getValue("full").status)
+        assertEquals(CleanupPlanStatus.DRAFT, h.repository.plans.getValue("full").status)
+        assertEquals(CleanupPlanStatus.DRAFT, h.repository.plans.getValue("exact").status)
+        assertEquals(1, h.organize.loadCalls)
 
-        // 库里是单类草稿：同一类再点 → 复用（不重新取数）；要整份 → 重新生成，单类草稿作废
-        val sameScope = harness(
-            repository = InMemoryCleanupPlanRepository(draft(id = "s").copy(scopeCategory = CleanupCategory.EXACT_DUP)),
-            clock = { NOW },
+        // 每个范围再点 → 各自复用各自的草稿，不重新取数
+        assertEquals(NEW_PLAN_ID, h.coordinator.openPlan(category = CleanupCategory.APP_NOISE).id)
+        assertEquals("full", h.coordinator.openPlan().id)
+        assertEquals("exact", h.coordinator.openPlan(category = CleanupCategory.EXACT_DUP).id)
+        assertEquals(1, h.organize.loadCalls)
+    }
+
+    @Test
+    fun `prepareDraft 只作废同范围的其它草稿`() = runTest {
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(
+                draft(id = "full"),
+                draft(id = "stale").copy(scopeCategory = CleanupCategory.STALE_SCREENSHOT),
+            ),
         )
-        assertEquals("s", sameScope.coordinator.openPlan(category = CleanupCategory.EXACT_DUP).id)
-        assertEquals(0, sameScope.organize.loadCalls)
-        val whole = sameScope.coordinator.openPlan()
-        assertEquals(NEW_PLAN_ID, whole.id)
-        assertNull(whole.scopeCategory)
-        assertEquals(CleanupPlanStatus.CANCELLED, sameScope.repository.plans.getValue("s").status)
+        val fresh = h.coordinator.prepareDraft(category = CleanupCategory.STALE_SCREENSHOT)
+        assertEquals(NEW_PLAN_ID, fresh.id)
+        assertEquals(CleanupPlanStatus.CANCELLED, h.repository.plans.getValue("stale").status)
+        assertEquals(CleanupPlanStatus.DRAFT, h.repository.plans.getValue("full").status)
     }
 
     @Test

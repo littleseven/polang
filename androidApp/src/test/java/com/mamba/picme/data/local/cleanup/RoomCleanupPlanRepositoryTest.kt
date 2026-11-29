@@ -30,7 +30,8 @@ import org.robolectric.annotation.Config
  * [RoomCleanupPlanRepository] 单测（Robolectric + Room 内存库，真实 DAO）。
  * 覆盖：save → observePlan 收到；save 只条件更新草稿行的 payload（执行态 / 草稿行的 status、executedJson 不碰）；
  * updateStatus 落库且终态 completedAt 由仓库派生（非终态清空）；appendExecuted 追加不丢勾选集、
- * 轨迹损坏时中止写入、方案不存在不建行；cancelOtherDrafts 只作废别的草稿、且作废行带完成时间；latestOpenPlan 按 updatedAt 取最近一条未终态方案。
+ * 轨迹损坏时中止写入、方案不存在不建行；openPlans 列出全部未终态方案（最近更新在前，每个范围各留一份草稿时按范围在里面找）；
+ * latestOpenPlan 取其中最近的一条。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -97,33 +98,44 @@ class RoomCleanupPlanRepositoryTest {
     }
 
     @Test
-    fun `cancelOtherDrafts cancels only other drafts`() = runTest {
+    fun `openPlans lists non-terminal plans newest first and drops cancelled drafts`() = runTest {
         val repository = repository()
-        repository.save(plan("keep", status = CleanupPlanStatus.DRAFT))
-        repository.save(plan("draft2", status = CleanupPlanStatus.DRAFT))
-        repository.save(plan("approved", status = CleanupPlanStatus.APPROVED))
-        repository.save(plan("executing", status = CleanupPlanStatus.EXECUTING))
+        assertTrue(repository.openPlans().isEmpty())
 
-        repository.cancelOtherDrafts(keepPlanId = "keep", now = 50L)
+        now = 10L
+        repository.save(plan("older", status = CleanupPlanStatus.DRAFT))
+        now = 20L
+        repository.save(plan("newer", status = CleanupPlanStatus.APPROVED))
+        now = 30L
+        repository.save(plan("done", status = CleanupPlanStatus.COMPLETED))
+        now = 40L
+        repository.save(plan("cancelled", status = CleanupPlanStatus.CANCELLED))
+        assertEquals(listOf("newer", "older"), repository.openPlans().map { plan -> plan.id })
 
-        assertEquals(CleanupPlanStatus.DRAFT, repository.getPlan("keep")?.status)
-        assertEquals(CleanupPlanStatus.CANCELLED, repository.getPlan("draft2")?.status)
-        assertEquals(50L, db.cleanupPlanDao().getById("draft2")?.updatedAt)
-        assertEquals(CleanupPlanStatus.APPROVED, repository.getPlan("approved")?.status)
-        assertEquals(CleanupPlanStatus.EXECUTING, repository.getPlan("executing")?.status)
+        // 作废同范围的旧草稿走 updateStatus(CANCELLED)：终态带完成时间，之后不再出现在未终态清单里
+        now = 50L
+        repository.updateStatus("older", CleanupPlanStatus.CANCELLED)
+        assertEquals(listOf("newer"), repository.openPlans().map { plan -> plan.id })
+        assertEquals(50L, repository.getPlan("older")?.completedAt)
+        assertEquals(50L, db.cleanupPlanDao().getById("older")?.updatedAt)
     }
 
     @Test
-    fun `cancelOtherDrafts stamps the completion time on cancelled drafts`() = runTest {
+    fun `作废同范围的旧草稿时批准凭据一起清掉`() = runTest {
         val repository = repository()
         repository.save(plan("keep"))
-        repository.save(plan("draft2"))
+        repository.save(plan("stale"))
+        // 退回草稿时仍带着批准凭据的草稿（批准后输掉执行器的残留）：作废它时凭据必须一起走
+        db.cleanupPlanDao().upsert(db.cleanupPlanDao().getById("stale")!!.copy(approvedAt = 7L))
 
-        repository.cancelOtherDrafts(keepPlanId = "keep", now = 50L)
+        repository.updateStatus("stale", CleanupPlanStatus.CANCELLED)
 
-        // 作废即终态：行上必须带完成时间，与 updateStatus(CANCELLED) 由仓库派生的时间口径一致
-        assertEquals(50L, repository.getPlan("draft2")?.completedAt)
-        assertNull(repository.getPlan("keep")?.completedAt)
+        val stale = repository.getPlan("stale")
+        assertEquals(CleanupPlanStatus.CANCELLED, stale?.status)
+        assertNull(stale?.approvedAt)
+        // 别的范围的草稿不在作废范围：整行不动
+        assertEquals(CleanupPlanStatus.DRAFT, repository.getPlan("keep")?.status)
+        assertNull(db.cleanupPlanDao().getById("keep")?.completedAt)
     }
 
     @Test
@@ -306,24 +318,6 @@ class RoomCleanupPlanRepositoryTest {
         db.cleanupPlanDao().upsert(db.cleanupPlanDao().getById("reverted")!!.copy(approvedAt = 7L))
         repository.updateStatus("reverted", CleanupPlanStatus.CANCELLED)
         assertNull(repository.getPlan("reverted")?.approvedAt)
-    }
-
-    @Test
-    fun `cancelOtherDrafts 清掉被作废草稿的凭据`() = runTest {
-        val repository = repository()
-        repository.save(plan("keep"))
-        repository.save(plan("stale"))
-        // 退回草稿时仍带着批准凭据的草稿（批准后输掉执行器的残留）：作废它时凭据必须一起走
-        db.cleanupPlanDao().upsert(db.cleanupPlanDao().getById("stale")!!.copy(approvedAt = 7L))
-
-        repository.cancelOtherDrafts(keepPlanId = "keep", now = 50L)
-
-        val stale = repository.getPlan("stale")
-        assertEquals(CleanupPlanStatus.CANCELLED, stale?.status)
-        assertNull(stale?.approvedAt)
-        // 保留的那份不在作废范围：整行不动
-        assertEquals(CleanupPlanStatus.DRAFT, repository.getPlan("keep")?.status)
-        assertNull(db.cleanupPlanDao().getById("keep")?.completedAt)
     }
 
     @Test

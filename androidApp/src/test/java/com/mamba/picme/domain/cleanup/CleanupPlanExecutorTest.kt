@@ -172,7 +172,8 @@ class CleanupPlanExecutorTest {
         override suspend fun latestOpenPlan(): CleanupPlan? =
             plans.values.lastOrNull { plan -> !CleanupPlanOps.isTerminal(plan.status) }
 
-        override suspend fun cancelOtherDrafts(keepPlanId: String, now: Long) = Unit
+        override suspend fun openPlans(): List<CleanupPlan> =
+            plans.values.filter { plan -> !CleanupPlanOps.isTerminal(plan.status) }
     }
 
     /** 一次测试的全部替身与产物；executor 在 harness 里构造，回调里要用到 harness 自己。 */

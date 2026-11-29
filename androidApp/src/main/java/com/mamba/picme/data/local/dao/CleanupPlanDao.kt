@@ -55,15 +55,12 @@ interface CleanupPlanDao {
     @Query("UPDATE cleanup_plan SET executedJson = :executedJson, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateExecuted(id: String, executedJson: String, updatedAt: Long)
 
-    /**
-     * 同一时刻只保留一份待审方案；被作废的草稿即终态，盖上完成时间。
-     * 批准凭据一并清掉：退回草稿的行若还带着凭据，作废后会与「中途停止」分不出来，续跑就会执行一份用户明确放弃过的清单。
-     */
+    /** 全部未终态方案（DRAFT / APPROVED / EXECUTING），最近更新的在前；作废同范围的旧草稿由调用方逐条 updateStatus。 */
     @Query(
-        "UPDATE cleanup_plan SET status = 'CANCELLED', updatedAt = :now, completedAt = :now, approvedAt = NULL " +
-            "WHERE status = 'DRAFT' AND id != :keepId"
+        "SELECT * FROM cleanup_plan WHERE status IN ('DRAFT', 'APPROVED', 'EXECUTING') " +
+            "ORDER BY updatedAt DESC"
     )
-    suspend fun cancelOtherDrafts(keepId: String, now: Long)
+    suspend fun getOpen(): List<CleanupPlanEntity>
 
     /**
      * 批准：草稿 → APPROVED 并盖上批准时间（批准凭据，续跑只认它）。

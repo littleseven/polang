@@ -38,7 +38,8 @@ class CleanupPlanCoordinator(
     suspend fun latestPlan(planId: String): CleanupPlan? = plans.getPlan(planId)
 
     /**
-     * 按当前媒体库快照生成待审方案；同一时刻只保留一份草稿（其余作废）。
+     * 按当前媒体库快照生成待审方案。每个范围各留一份草稿（用户 2026-11-29「各留一份」）：只作废**同范围**的其它草稿，
+     * 别的范围（整份 / 别的类目）的草稿连同用户的勾选原样保留，各自 30 分钟后过期。
      * [userKeptUris] = 去重结果页里用户手动改过的保留项，并进保护信号后永不默认勾选。
      * [category] 非 null = 只含这一类的方案（整理首页点某条清理建议行进来；批准只清理这一类）。
      */
@@ -59,8 +60,14 @@ class CleanupPlanCoordinator(
             category = category,
         )
         val builtAt = clock()
-        plans.cancelOtherDrafts(plan.id, now)
         plans.save(plan)
+        // 先存新草稿再作废同范围的旧草稿：两步之间进程死掉只会多出一份同范围草稿，取数时按最近更新优先。
+        // 作废走 updateStatus(CANCELLED)：终态带完成时间，批准凭据随离开草稿态一并作废。
+        plans.openPlans()
+            .filter { other ->
+                other.status == CleanupPlanStatus.DRAFT && other.scopeCategory == category && other.id != plan.id
+            }
+            .forEach { other -> plans.updateStatus(other.id, CleanupPlanStatus.CANCELLED) }
         // 分段耗时：真机上从点「让 AI 整理」到方案页出来要好几秒，先量出慢在哪一段
         Logger.i(
             TAG,
@@ -73,15 +80,15 @@ class CleanupPlanCoordinator(
 
     /**
      * 首页入口：30 分钟内已有**同一范围**的草稿则复用，否则重新生成。
-     * 整份方案（主按钮 /「方案详情」）与单类方案（点建议行）互不顶替——库里是另一范围的草稿时重新生成，
+     * 整份方案（主按钮 /「方案详情」）与每个类目的单类方案（点建议行）各留一份草稿、互不顶替；
      * 绝不把只含一类的草稿当成整份方案给用户。
      */
     suspend fun openPlan(userKeptUris: Set<String> = emptySet(), category: CleanupCategory? = null): CleanupPlan {
         val now = clock()
-        val draft = plans.latestOpenPlan()
-        return if (draft != null && draft.status == CleanupPlanStatus.DRAFT && draft.scopeCategory == category &&
-            now - draft.createdAt <= DRAFT_TTL_MS
-        ) {
+        val draft = plans.openPlans().firstOrNull { plan ->
+            plan.status == CleanupPlanStatus.DRAFT && plan.scopeCategory == category
+        }
+        return if (draft != null && now - draft.createdAt <= DRAFT_TTL_MS) {
             draft
         } else {
             prepareDraft(userKeptUris, category)

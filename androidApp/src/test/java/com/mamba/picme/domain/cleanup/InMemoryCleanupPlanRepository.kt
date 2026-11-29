@@ -79,14 +79,10 @@ internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : Clea
         .filter { plan -> !CleanupPlanOps.isTerminal(plan.status) }
         .maxByOrNull { plan -> updatedAt.getValue(plan.id) }
 
-    /** 同 DAO cancelOtherDrafts：作废其它草稿，批准凭据一并清掉。 */
-    override suspend fun cancelOtherDrafts(keepPlanId: String, now: Long) {
-        plans.values
-            .filter { plan -> plan.status == CleanupPlanStatus.DRAFT && plan.id != keepPlanId }
-            .forEach { plan ->
-                put(plan.id, plan.copy(status = CleanupPlanStatus.CANCELLED, completedAt = now, approvedAt = null))
-            }
-    }
+    /** 全部未终态方案（DRAFT / APPROVED / EXECUTING），最近更新的在前——同 DAO getOpen。 */
+    override suspend fun openPlans(): List<CleanupPlan> = plans.values
+        .filter { plan -> !CleanupPlanOps.isTerminal(plan.status) }
+        .sortedByDescending { plan -> updatedAt.getValue(plan.id) }
 
     /**
      * 同 DAO updateStatus 的 CASE：行变成 DRAFT、或从 DRAFT 变成别的状态，这一笔作废批准凭据；

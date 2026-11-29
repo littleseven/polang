@@ -30,6 +30,6 @@ interface CleanupPlanRepository {
     suspend fun appendExecuted(planId: String, uris: List<String>)
     /** 最近一条未终态方案；没有则 null。 */
     suspend fun latestOpenPlan(): CleanupPlan?
-    /** 作废除 [keepPlanId] 外的全部草稿。 */
-    suspend fun cancelOtherDrafts(keepPlanId: String, now: Long)
+    /** 全部未终态方案（DRAFT / APPROVED / EXECUTING），最近更新的在前；每个范围各留一份草稿，按范围在这里面找。 */
+    suspend fun openPlans(): List<CleanupPlan>
 }
