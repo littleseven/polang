@@ -1004,7 +1004,7 @@ class ChatCleanupTools(
     companion object {
         /** 工具调用内等待方案生成的预算；超了先回「正在生成」，结局由后台补进会话。 */
         const val PREPARE_BUDGET_MS: Long = 8_000L
-        private const val TAG = "PoLang:CleanupChat"
+        private const val TAG = "CleanupChat"
     }
 }
 ```
@@ -1365,7 +1365,7 @@ class CleanupDedupRefresher(
     }
 
     private companion object {
-        const val TAG = "PoLang:CleanupDedup"
+        const val TAG = "CleanupDedup"
     }
 }
 ```
