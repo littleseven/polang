@@ -2463,7 +2463,11 @@ class ChatViewModel(
                 }
                 val steps = reducer.state.steps
                 _streamingMessage.update { msg ->
-                    msg?.copy(agentSteps = steps, isThinking = false)
+                    msg?.copy(
+                        content = reducer.state.answer,
+                        agentSteps = steps,
+                        isThinking = false,
+                    )
                 }
             }
             else -> {

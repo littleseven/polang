@@ -187,4 +187,30 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         assertFalse(rows.any { it.content.contains("旧回答") })
     }
 
+    @Test
+    fun `cloud step replaces thinking placeholder with empty answer`() = runTest {
+        stubCloudSettings()
+        every { context.getString(any()) } returns "思考中…"
+        val vm = newViewModel()
+        advanceUntilIdle()
+        var contentAtStep: String? = null
+        var thinkingAtStep: Boolean? = null
+        var stepCountAtStep = 0
+        cloudAgentApi.v2Script = { _, onFrame ->
+            onFrame(AgUiFrame.ToolCallStart("act-1", "search_media"))
+            contentAtStep = vm.streamingMessage.value?.content
+            thinkingAtStep = vm.streamingMessage.value?.isThinking
+            stepCountAtStep = vm.streamingMessage.value?.agentSteps?.size ?: 0
+            onFrame(runFinished())
+            Result.success(Unit)
+        }
+
+        vm.sendMessage("找照片")
+        advanceUntilIdle()
+
+        assertEquals("", contentAtStep)
+        assertEquals(false, thinkingAtStep)
+        assertEquals(1, stepCountAtStep)
+    }
+
 }
