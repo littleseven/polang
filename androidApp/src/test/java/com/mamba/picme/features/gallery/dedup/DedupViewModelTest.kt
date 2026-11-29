@@ -4,6 +4,7 @@ import android.content.IntentSender
 import com.mamba.picme.domain.repository.BackfillBatchResult
 import com.mamba.picme.domain.repository.OrganizeRepository
 import com.mamba.picme.domain.repository.UserSettingsRepository
+import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.dedup.DedupContentType
 import com.mamba.picme.domain.dedup.DedupGroup
 import com.mamba.picme.domain.dedup.DedupLevel
@@ -16,6 +17,7 @@ import com.mamba.picme.domain.dedup.DedupTrashManager
 import com.mamba.picme.domain.dedup.KeepPolicy
 import com.mamba.picme.domain.dedup.VersionRole
 import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.CleanupProtections
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeItem
@@ -28,6 +30,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -86,6 +89,14 @@ class DedupViewModelTest {
     )
 
     /** 假扫描会话：MutableStateFlow 进度 + 调用计数（JVM 接缝，服务端会话替身）。 */
+    /** 不会完成的保护信号源：模拟生产的无限流（Room / DataStore），hub 上游因此一直在跑。 */
+    private class LiveProtectionSource : CleanupProtectionSource {
+        override fun observeProtections(): Flow<CleanupProtections> =
+            MutableSharedFlow<CleanupProtections>(replay = 1).apply { tryEmit(CleanupProtections.NONE) }
+
+        override suspend fun snapshot(): CleanupProtections = CleanupProtections.NONE
+    }
+
     private class FakeSession : DedupScanSession {
         override val progress = MutableStateFlow<DedupScanProgress?>(null)
         var startCount: Int = 0
@@ -436,6 +447,51 @@ class DedupViewModelTest {
         session.progress.value = null
         settle()
         assertTrue(vm.uiState.value is DedupUiState.Config)
+    }
+
+    @Test
+    fun `后台触发的扫描不接管整理首页，结果等用户点去重入口时再看`() = runTest {
+        // 真机 2026-11-29：AI 清理在后台起了一次去重分析，几秒后整理首页被换成去重结果页，
+        // 「让 AI 整理」「方案详情」入口随之消失（结果页只有删除一个出口，回不到首页）
+        val g = group("g1", DedupLevel.EXACT, listOf(member("a", sizeBytes = 3_000L), member("b", sizeBytes = 2_000L)))
+        val session = FakeSession()
+        val vm = viewModel(session, scope = backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        session.progress.value = activeProgress(DedupScanState.RUNNING)
+        settle()
+        assertTrue(vm.uiState.value is DedupUiState.Config)
+
+        session.progress.value = completedProgress(listOf(g))
+        settle()
+        assertTrue(vm.uiState.value is DedupUiState.Config)
+        assertFalse("结果页还没打开", vm.uiState.value is DedupUiState.Results)
+
+        // 用户点去重入口：直接看后台扫出来的结果；只给一次
+        assertTrue(vm.showBackgroundResults())
+        val results = vm.uiState.value as DedupUiState.Results
+        assertEquals(listOf(g), results.groups)
+        assertFalse(vm.showBackgroundResults())
+    }
+
+    @Test
+    fun `后台扫描进行中用户在本页点开始扫描，页面照常接管为扫描态`() = runTest {
+        val g = group("g1", DedupLevel.EXACT, listOf(member("a", sizeBytes = 3_000L), member("b", sizeBytes = 2_000L)))
+        val session = FakeSession()
+        val vm = viewModel(session, scope = backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        session.progress.value = activeProgress(DedupScanState.RUNNING)
+        settle()
+        assertTrue(vm.uiState.value is DedupUiState.Config)
+
+        vm.startScan(DedupScanConfig())
+        settle()
+        assertTrue(vm.uiState.value is DedupUiState.Scanning)
+
+        session.progress.value = completedProgress(listOf(g))
+        settle()
+        assertEquals(listOf(g), (vm.uiState.value as DedupUiState.Results).groups)
+        // 看过之后不残留：下一次点击去重入口回到配置弹层
+        assertFalse(vm.showBackgroundResults())
     }
 
     @Test
@@ -1264,13 +1320,18 @@ class DedupViewModelTest {
                 relativePath = "DCIM/Camera/b.jpg",
             ),
         )
-        val vm = viewModel(
+        // 保护信号用不会完成的流（生产的 Room / DataStore 流都是无限流；NONE 的 flowOf 一发即完，
+        // combine 会跟着完成——那不是「订阅活着」的形态）
+        val vm = DedupViewModel(
             session = FakeSession(),
+            trashManager = fakeTrashManager(),
             organizeRepository = mockk<OrganizeRepository> {
                 every { observeItems() } returns flowOf(items)
                 coEvery { backfillQualitySignals(any(), any()) } returns BackfillBatchResult(attempted = 0, written = 0)
             },
-            scope = backgroundScope,
+            settingsRepository = fakeSettingsRepository(),
+            protectionSource = LiveProtectionSource(),
+            coroutineScope = backgroundScope,
             ioDispatcher = StandardTestDispatcher(testScheduler),
         )
         // hub 还没发射（没订阅）：没有计算记录 → null，调用方回退自己加载
@@ -1282,10 +1343,22 @@ class DedupViewModelTest {
         assertTrue(computedAt > 0L)
         // 保鲜期内：给的就是 hub 这一次计算所用的那份清单（方案与首页 Hero 数字同源）
         assertEquals(items, vm.hubItemsSnapshot())
-        // 刚好到保鲜期末仍可用；再晚 1ms 就过期 → null
+        // 订阅活着时清单是活的（媒体库任何写都会触发重算），不看钟点——真机 2026-11-29：主分页 5 页常驻组合，
+        // hub 只在启动时算一次，按钟点判「旧」会让之后的方案生成总是回退自己读全量媒体库
+        assertEquals(items, vm.hubItemsSnapshot(now = computedAt + 10 * HUB_SNAPSHOT_MAX_AGE_MS))
+
+        // 没有订阅者但还在保留期内：上游还在跑，清单仍是活的
+        job.cancel()
+        settle()
+        assertTrue(vm.hubUpstreamAlive.value)
+        assertEquals(items, vm.hubItemsSnapshot(now = computedAt + HUB_SNAPSHOT_MAX_AGE_MS + 1))
+
+        // 保留期过了、上游停了，才按钟点判过期：刚好到保鲜期末仍可用；再晚 1ms → null
+        advanceTimeBy(HUB_STOP_TIMEOUT_MS + 1)
+        settle()
+        assertFalse(vm.hubUpstreamAlive.value)
         assertEquals(items, vm.hubItemsSnapshot(now = computedAt + HUB_SNAPSHOT_MAX_AGE_MS))
         assertNull(vm.hubItemsSnapshot(now = computedAt + HUB_SNAPSHOT_MAX_AGE_MS + 1))
-        job.cancel()
 
         // 空媒体库：hub 发射了（computedAt > 0）但清单为空，不算可用快照 → null
         val empty = viewModel(
@@ -1333,7 +1406,8 @@ class DedupViewModelTest {
         assertNotNull(firstComputation)
 
         // 媒体库又发了一份同样的清单：投影没变 → hub 的值不换（去抖重组），但快照是新的一次计算
-        source.tryEmit(items.toList())
+        //（用 emit 而不是 tryEmit：tryEmit 在订阅者未就绪时会静默丢掉这次发射）
+        launch { source.emit(items.toList()) }
         settle()
         assertSame(firstHub, vm.organizeHub.value)
         val second = vm.hubComputation.value

@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -160,7 +162,29 @@ class DedupViewModel(
     private val scope: CoroutineScope = coroutineScope ?: viewModelScope
 
     private val _uiState = MutableStateFlow<DedupUiState>(DedupUiState.Config())
+
+    /** 本次扫描是不是用户在本页点「开始扫描」发起的；后台触发的（预分析 / AI 清理 D5）不接管页面。 */
+    private var scanStartedHere = false
+
+    /** 后台扫描完成后先收着的结果：等用户点去重入口（[showBackgroundResults]）时再看。 */
+    private var backgroundResults: DedupUiState.Results? = null
     val uiState: StateFlow<DedupUiState> = _uiState.asStateFlow()
+
+    /**
+     * hub 最近一次计算所用的媒体清单与钟点。与 [organizeHub] 的当前值分开记：那条流靠 `distinctUntilChanged()`
+     * 去抖，投影没变的重算不换值（值上的 computedAt 也就不走）——而 AI 清理方案复用清单要的是
+     * 「最近一次真算过」的钟点。真机 2026-11-29：只看值上的钟点时，在首页停留超过保鲜期后，
+     * 方案生成总是回退自己读全量媒体库（慢 2 s，还多几十 MB 临时垃圾、和首页的大查询抢数据库连接）。
+     */
+    private val _hubComputation = MutableStateFlow<HubComputation?>(null)
+    internal val hubComputation: StateFlow<HubComputation?> = _hubComputation.asStateFlow()
+
+    /**
+     * hub 上游是否在跑（有订阅者、或最后一个订阅者离开还没到 [HUB_STOP_TIMEOUT_MS]）。在跑 = 清单是活的：
+     * 媒体库任何写都会触发重算。主分页 5 页常驻组合（`beyondViewportPageCount = 4`），所以进程在它就基本一直在跑。
+     */
+    private val _hubUpstreamAlive = MutableStateFlow(false)
+    internal val hubUpstreamAlive: StateFlow<Boolean> = _hubUpstreamAlive.asStateFlow()
 
     /**
      * 整理首页 hub 数据流（Config 态由 UI 订阅）：一次 [OrganizeRepository.observeItems] 发射派生全部产出
@@ -172,15 +196,6 @@ class DedupViewModel(
      * 投影抛错时降级为 [OrganizeHubData.EMPTY]（记日志）而非崩溃整个 hub，
      * 取消异常照常上抛。
      */
-    /**
-     * hub 最近一次计算所用的媒体清单与钟点。与 [organizeHub] 的当前值分开记：那条流靠 `distinctUntilChanged()`
-     * 去抖，投影没变的重算不换值（值上的 computedAt 也就不走）——而 AI 清理方案复用清单要的是
-     * 「最近一次真算过」的钟点。真机 2026-11-29：只看值上的钟点时，在首页停留超过保鲜期后，
-     * 方案生成总是回退自己读全量媒体库（慢 2 s，还多几十 MB 临时垃圾、和首页的大查询抢数据库连接）。
-     */
-    private val _hubComputation = MutableStateFlow<HubComputation?>(null)
-    internal val hubComputation: StateFlow<HubComputation?> = _hubComputation.asStateFlow()
-
     val organizeHub: StateFlow<OrganizeHubData> = combine(
         organizeRepository.observeItems(),
         protectionSource.observeProtections(),
@@ -208,6 +223,9 @@ class DedupViewModel(
             emit(OrganizeHubData.EMPTY)
         }
         .flowOn(ioDispatcher)
+        // 上游起停各记一笔（在共享协程里跑，恰好是「有没有订阅者 / 还在不在保留期」）：方案复用清单据此判清单是不是活的
+        .onStart { _hubUpstreamAlive.value = true }
+        .onCompletion { _hubUpstreamAlive.value = false }
         .stateIn(scope, SharingStarted.WhileSubscribed(HUB_STOP_TIMEOUT_MS), OrganizeHubData.EMPTY)
 
     /**
@@ -300,7 +318,27 @@ class DedupViewModel(
 
     fun startScan(config: DedupScanConfig) {
         if (_uiState.value is DedupUiState.Scanning) return // 防重入；会话侧亦有活跃态守卫
+        scanStartedHere = true
         session.startScan(config)
+        // 后台扫描正在进行时用户点了开始：会话侧按活跃态守卫忽略重入，这里按当前进度立刻接管页面
+        //（否则要等下一次进度跳动才从首页切成扫描态）
+        val current = session.progress.value
+        if (current != null && (current.state == DedupScanState.RUNNING || current.state == DedupScanState.PAUSED)) {
+            onSessionProgress(current)
+        }
+    }
+
+    /**
+     * 去重入口点击：有后台扫完、用户还没看过的结果就直接看结果（返回 true），否则返回 false 交给调用方开配置弹层。
+     * 后台触发的扫描（充电预分析 / AI 清理 D5）不接管整理首页——真机 2026-11-29：AI 清理在后台起了去重分析，
+     * 几秒后整理首页被换成去重结果页，「让 AI 整理」「方案详情」入口随之消失，而结果页只有删除一个出口。
+     */
+    fun showBackgroundResults(): Boolean {
+        if (_uiState.value !is DedupUiState.Config) return false
+        val results = backgroundResults ?: return false
+        backgroundResults = null
+        _uiState.value = results
+        return true
     }
 
     fun pauseScan() {
@@ -320,15 +358,17 @@ class DedupViewModel(
     /** 会话进度 → uiState：活跃态映射 Scanning；COMPLETED 落 Results（沿用 Done 分支的排序/选 Tab 逻辑）；CANCELLED/null 退 Config。 */
     private fun onSessionProgress(progress: DedupScanProgress?) {
         when (progress?.state) {
-            DedupScanState.RUNNING, DedupScanState.PAUSED -> _uiState.value = DedupUiState.Scanning(
-                phase = progress.phase,
-                phaseIndex = progress.phaseIndex,
-                phaseCount = progress.phaseCount,
-                scanned = progress.scanned,
-                total = progress.total,
-                paused = progress.state == DedupScanState.PAUSED,
-                foundGroups = progress.foundGroups,
-            )
+            DedupScanState.RUNNING, DedupScanState.PAUSED -> if (scanStartedHere) {
+                _uiState.value = DedupUiState.Scanning(
+                    phase = progress.phase,
+                    phaseIndex = progress.phaseIndex,
+                    phaseCount = progress.phaseCount,
+                    scanned = progress.scanned,
+                    total = progress.total,
+                    paused = progress.state == DedupScanState.PAUSED,
+                    foundGroups = progress.foundGroups,
+                )
+            }
             DedupScanState.COMPLETED -> {
                 // 扫描器按 BEST_QUALITY 建组；完成时按当前保留规则重算默认勾选
                 //（resortGroup 天然跳过 userOverride，扫描态不会产生 override）
@@ -336,14 +376,19 @@ class DedupViewModel(
                 val firstTab = DedupLevel.entries.firstOrNull { level ->
                     groups.any { group -> group.level == level }
                 } ?: DedupLevel.EXACT
-                _uiState.value = DedupUiState.Results(
+                val results = DedupUiState.Results(
                     groups = groups,
                     selectedTab = firstTab,
                     policy = _policy.value,
                 )
+                // 用户在本页发起的扫描：完成后落到结果页；后台触发的：结果先收着，不接管页面
+                if (scanStartedHere) _uiState.value = results else backgroundResults = results
+                scanStartedHere = false
             }
-            DedupScanState.CANCELLED, null ->
+            DedupScanState.CANCELLED, null -> {
                 if (_uiState.value is DedupUiState.Scanning) _uiState.value = DedupUiState.Config()
+                if (progress == null || progress.state == DedupScanState.CANCELLED) scanStartedHere = false
+            }
         }
     }
 
@@ -645,6 +690,10 @@ internal const val HUB_STOP_TIMEOUT_MS: Long = 60_000L
  */
 internal fun DedupViewModel.hubItemsSnapshot(now: Long = System.currentTimeMillis()): List<OrganizeItem>? {
     val last = hubComputation.value ?: return null
-    if (now - last.computedAt > HUB_SNAPSHOT_MAX_AGE_MS) return null
+    // 订阅活着 = 清单是活的：媒体库任何写都会触发重算，不看钟点。真机 2026-11-29：主分页 5 页常驻组合
+    //（beyondViewportPageCount = 4），hub 只在启动时算一次——按钟点判「旧」会让之后的方案生成总是回退自己
+    // 读全量媒体库。上游停了（离开主分页超过 [HUB_STOP_TIMEOUT_MS]）才按钟点判过期。
+    val live = hubUpstreamAlive.value
+    if (!live && now - last.computedAt > HUB_SNAPSHOT_MAX_AGE_MS) return null
     return last.items.takeIf { list -> list.isNotEmpty() }
 }

@@ -212,7 +212,8 @@ fun DedupHomeRoute(
                         onOpenScan = onOpenScan,
                         onOpenAllCategories = onOpenAllCategories,
                         onOpenTaskCenter = onOpenTaskCenter,
-                        onOpenDedupSheet = { showDedupSheet = true },
+                        // 去重入口：有后台扫完还没看的结果就直接看结果，否则开配置弹层
+                        onOpenDedupSheet = { if (!viewModel.showBackgroundResults()) showDedupSheet = true },
                         onAnalyzeNow = onAnalyzeNow,
                         aiCleanupEnabled = aiCleanupEnabled,
                         aiCleanupOpening = aiCleanupOpening,
