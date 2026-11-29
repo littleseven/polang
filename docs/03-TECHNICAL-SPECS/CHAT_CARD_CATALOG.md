@@ -1,7 +1,7 @@
 # Chat 卡片目录（数据 · UI 样式 · 渲染技术 SSOT）
 
 > **定位**：聊天消息流中一切卡片/气泡的登记目录——每张卡片给出**协议实例**（入口 tool_call JSON + Room 落库 JSON）、**UI 样式**（Ardot 设计稿帧 + refs 图）、**渲染技术**（渲染组件与机制）。
-> **日期**：2026-09-27 建立（覆盖 app v1.0.39 卡片现状 + 已定稿待实施项）；同日登记 ADR-016 M1-M4 parts 改造落地态（**M4 真机验收待补**，见 §5.2/§7）
+> **日期**：2026-09-27 建立；2026-11-29 随主聊天协议复核修订（BrowserLive 占位、AG-UI v2 默认路径、OpenUI parts 顺序与测高接缝）
 > **上游**：ADR-016（chat 消息内容模型与渲染架构，宪法级——已整合原 ADR-014）、`JS_ENGINE_TECH_SPEC.md` §7/§7.1（图表/HTML 卡实现 SSOT）、`2026-09-26-html-card-two-tier-design.md`（双形态 + 任务卡 HTML 化）
 > **维护规则**：① 新增卡片 = 同一原子提交内登记本目录（协议/UI/渲染三列齐）；② 卡片视觉改版 = 先改 Ardot 画布 → 快照 refs → 回写本目录 UI 列与状态标注；③ 本目录只做登记与索引，实现细节以各上游文档为准，禁止反向漂移；④ 协议演进（parts/回灌）须过 §0.3 OpenAI 兼容对照六条硬约束。
 
@@ -78,7 +78,7 @@
 | 僵尸类型 | ✅ 已根治（2026-09-28 分类法重构）：~~`command` / `plan_preview` 主聊天流无专属渲染分支（真正消费者在平行浮动面板体系，§6）~~——两值删除并入 `text` |
 | type 值域混杂 | ✅ 已根治（2026-11-08 值域终态）：~~13 值扁平混杂，content/tool/data 不分，role 靠 user_/agent_ 前缀~~——4+1 分类 13 值 + `role` 独立列（见 §0 type 全集） |
 
-**parts 重构（✅ 终态，2026-11-08 值域一步到位）**：按 ADR-016 对齐 OpenAI Responses / Vercel parts 协议——一条消息 = 有序 parts 数组（`partsJson` 权威列，kotlinx JSON 鉴别字段 `type` 13 值 + `PartCategory` 五分类载体 getter，不进线格式；`ignoreUnknownKeys` 前向兼容 + `encodeDefaults=false` 紧凑落库）。**parts-first 持久化（D1a）**：写路径统一 `insertPartsMessage`/`insertPartsMessages`/`replacePartsMessage` 直建 parts，`type`/`content`/`metadata` 标量列由 `projectChatRow` 派生投影；读侧 `decodeParts` 直读（损坏行降级原文 Text 兜底）。legacy 转正机器（`LegacyChatTypeMigration`/`MessagePartsConverter`/双端回放过滤）已全删，v5 备份恢复粗映射只活在备份模块（§0.2 末表）。流式三件套（`domain/chat/streaming/`：TurnStreamEvent / ChatStreamTurnAdapter / TurnPartsReducer + `TaskCardOverlay`）：占位契约（`ToolInputStart` 即插占位 part，`draw_chart`/`render_html` 类型化占位）→ 产物原位填充；错误双轨（持久化错误轨 = TaskCard，Chart/HtmlCard/脚本错误瞬态不落库，详见 §4.3）；reasoning 三段式事件族 + 三分区排序立法（reasoning 恒前 / source 恒尾）已接线（§4.10）。正文 `AgentMarkdown`（§3.2）；渲染源 parts + Turn 聚合（§1.3）。落库线格式实例：
+**parts 重构（✅ 终态，2026-11-08 值域一步到位）**：按 ADR-016 对齐 OpenAI Responses / Vercel parts 协议——一条消息 = 有序 parts 数组（`partsJson` 权威列，kotlinx JSON 鉴别字段 `type` 13 值 + `PartCategory` 五分类载体 getter，不进线格式；`ignoreUnknownKeys` 前向兼容 + `encodeDefaults=false` 紧凑落库）。**parts-first 持久化（D1a）**：写路径统一 `insertPartsMessage`/`insertPartsMessages`/`replacePartsMessage` 直建 parts，`type`/`content`/`metadata` 标量列由 `projectChatRow` 派生投影；读侧 `decodeParts` 直读（损坏行降级原文 Text 兜底）。legacy 转正机器（`LegacyChatTypeMigration`/`MessagePartsConverter`/双端回放过滤）已全删，v5 备份恢复粗映射只活在备份模块（§0.2 末表）。流式三件套（`domain/chat/streaming/`：TurnStreamEvent / ChatStreamTurnAdapter / TurnPartsReducer + `TaskCardOverlay`）：占位契约（`ToolInputStart` 即插占位 part，`draw_chart`/`render_html`/`browser_open` 分别产 Chart/HtmlCard/BrowserLive 类型化占位）→ 产物原位填充；错误双轨（持久化错误轨 = TaskCard，Chart/HtmlCard/脚本错误瞬态不落库，详见 §4.3）；reasoning 三段式事件族 + 三分区排序立法（reducer 中 reasoning 恒前 / source 恒尾；本地 OpenUI 终稿持久化为 reasoning + source + OpenUiCard 特例）已接线（§4.10）。正文 `AgentMarkdown`（§3.2）；渲染源 parts + Turn 聚合（§1.3）。落库线格式实例：
 
 ```jsonc
 // partsJson 列（M1/M2 已落地；encodeDefaults=false → state="DONE"/saved=false 等缺省字段不写出）
@@ -584,7 +584,7 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
 ("tool_result", "render_html → NVIDIA 2026 Q3 业绩概览")
 ```
 
-（HTML 本体不回灌，只有 summary/长度。）**端到端**：① tool_call → `HtmlCardSanitizer`（空白/超 128KB Rejected：不落库 + reason 回传 + M2 瞬态标错）→ ② 落库 + metadata.html_card → 测高后 `persistHtmlCardDisplayMode` 幂等回写终判 → `withPartsJson` 重算 parts → 双形态渲染；M2 流式轨同 Chart（`INPUT_STREAMING` 占位 → 原位填充）。**M4 渲染源已切 part**：item contentType `html_card`，`HtmlCard` 全套组件原样复用，数据源消息 payload → part（`part.html`/`part.meta`）；**测高 LruCache key 由消息 id 改拍平 item key `"messageId:partId"`**（调用点 `cacheKey = item.key`，§1.2）；流式 OUTPUT_AVAILABLE 跳过防双显同 Chart（§1.3）。**红线**：零 JS 桥；128KB 硬限（@Tool 软引导 100KB，两级口径）；正文禁嵌渲染级 HTML。
+（HTML 本体不回灌，只有 summary/长度。）**端到端**：① tool_call → `HtmlCardSanitizer`（空白/超 128KB Rejected：不落库 + reason 回传 + M2 瞬态标错）→ ② 落库 + metadata.html_card → 测高后 `persistHtmlCardDisplayMode` 幂等回写终判 → `replacePartsMessage` 原位更新 part 并重算投影列 → 双形态渲染；M2 流式轨同 Chart（`INPUT_STREAMING` 占位 → 原位填充）。**M4 渲染源已切 part**：item contentType `html_card`，`HtmlCard` 全套组件原样复用，数据源消息 payload → part（`part.html`/`part.meta`）；**测高 LruCache key 由消息 id 改拍平 item key `"messageId:partId"`**（调用点 `cacheKey = item.key`，§1.2）；流式 OUTPUT_AVAILABLE 跳过防双显同 Chart（§1.3）。**红线**：零 JS 桥；128KB 硬限（@Tool 软引导 100KB，两级口径）；正文禁嵌渲染级 HTML。
 
 ### 4.3 工程师任务卡（tool_task）
 
@@ -841,7 +841,7 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
 **`reasoning`（思考链折叠块）**
 - **协议**：`MessagePart.Reasoning(partId, text, state: PartState)`（bare 值；§0.2 线格式示例）。三分区排序立法（`TurnPartsReducer`）：reasoning 恒插主区首 part 前（到达序无关）、source 恒尾、主区内部到达序。
 - **流式**：`TurnStreamEvent` reasoning 三段式事件族（`rsn-N` 合成 id，状态机语义同 text 三件套）+ `ChatStreamEvent.ReasoningSnapshot`（本轮累计快照）；Koog 接线——`KoogChatAgent.onLLMStreamingFrameReceived` 消费 `StreamFrame.ReasoningDelta` 逐帧累积发快照（Koog 1.3.0 有 ReasoningDelta/ReasoningComplete 帧，javap 实证）；**生产开关默认关**（RemoteModelFactory thinking=disabled + Thinking capability 不声明，上游启用 extended thinking 后整链自动工作零代码改动）。
-- **持久化**：sendMessage 成功路径收尾统一带 `reasoning parts + Text + source parts`（流式瞬态收编持久化，reasoning 落库前置 DONE；取消/错误行不附）；回灌剥离。
+- **持久化**：sendMessage 普通文本成功路径为 `reasoning + Text + source`（reasoning 落库前置 DONE；取消/错误行不附）；本地 OpenUI 成功路径当前为 `reasoning + source + OpenUiCard`，source 在卡前，是 reducer“source 恒尾”规则之外的持久化特例。两类均回灌剥离。
 - **渲染**：Android `ReasoningPartBlock`（默认折叠 `rememberSaveable`，chevron + `chat_reasoning_title`，展开 13sp onSurfaceVariant + animateContentSize 150ms）/ iOS `reasoningItem`（`@State` 折叠，13pt secondaryLabel）；item contentType `reasoning`。
 
 **`source_url` / `source_document`（引用 chips 行）**
@@ -928,12 +928,13 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
 - **协议**：`ChatMessageEntity.type = "data_genui_program"`（投影），content 投影 = 整颗 `MessagePart.OpenUiCard`
 
 > 端侧合成消费者（2026-11-02）：工程师任务卡信息区（`tool_task` part）同走 OpenUI 运行时渲染（`EngineerTaskProgram` 端侧确定性合成程序文本 → `OpenUiSession` → 解包根 Card 原生渲染）——openui 渲染器的第二个消费者，程序不出端、非 turn-native 产物；详见「工程师任务卡」节。
-  part JSON。**来源（双通道）**——① **云端回合终结 Message 事件（2026-11-01 起）**：
-  响应即程序：assistant
-  content 直接是 OpenUI Lang 1.0 程序文本，端上 `CloudAgentTurnRunner` message 分支经
-  `OpenUiProgramSummary.looksLikeProgram` 嗅探（root 行首声明 / Card 调用，字符串字面量
-  剥离后判定）→ 程序形态落 OpenUiCard 事件入库，非程序形态（理论上已被 server 双保险
-  兜住）按纯文本 AssistantText 降级上屏；`extractFallbackSummary` 提取降级摘要
+  part JSON。**来源（双通道）**——① **云端回合终结程序（2026-11-01 起；2026-11-28 起默认 AG-UI v2）**：
+  响应即程序，assistant content 直接是 OpenUI Lang 1.0 程序文本。Android 默认 v2、iOS 仅 v2：
+  `AgUiSseParser` → shared `AgUiCloudTurnTranslator` 聚合 TEXT_MESSAGE_*，经
+  `OpenUiProgramSummary.looksLikeProgram` 嗅探为 `CloudTurnEvent.OpenUiCard`，再由共享
+  `CloudTurnReducer`/`CloudTurnProjection` 产出最终 part（Android 落 Room，iOS 落 envelope v6）；
+  Android 的 v1 `CloudAgentTurnRunner` Message 分支仅作路由缺失时的兼容回落。非程序形态
+  （理论上已被 server 双保险兜住）按 AssistantText 降级；`extractFallbackSummary` 提取摘要
   （`// summary:` 首行注释 > 首个 Markdown/Text 字符串字面量，截 80 字）。
   ② **本地回合终结回复（2026-11-24 起，spec《2026-11-24-local-turn-openui-unification-design.md》）**：
   端侧 Koog 回合同口径 turn-native——策略层流式 + `OpenUiProgramGuard` 纠正回环（每回合
@@ -943,16 +944,13 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   OpenUiCard，modelUsed = 本地模型标签，langVersion = 本地真值）、`TextSnapshot` 程序前缀
   嗅探切 `OpenUiStreamingCard` 流式预览；DataStore 回滚闸（默认开）可整体退回文本气泡
   （协议链路口径见 `CHAT_PROTOCOL_TECH_SPEC.md` §2.10）。**流式预览（turn-native）**：服务端 `OpenUiContentStreamTracker` 跟踪 content
-  TextDelta 纯文本累计（响应即程序，无需 JSON 转义剥离——2026-10-26 P2 的
-  ToolCallDelta 路径已随发卡工具退役物理删除，2026-11-06，server 0.9.20），节流同口径
-  （≥48 字符增量且 ≥80ms，首发免时间窗）经 SSE `kind=openui_delta` 瞬态帧旁路下行
-  （不落 agent_event；旧端忽略未知 kind 后向兼容）；EventHandler `onLLMStreamingStarting`
-  调 `onRoundStart` 轮次重置——回合内多轮 LLM 输出（工具调用后的中间轮 → 终结整树）各自
-  从空累计，端上覆盖式替换预览；端侧合成瞬态预览消息（`OPENUI_STREAM_PREVIEW_ID`）挂
-  列表尾，ChatScreen 分流 `OpenUiStreamingCard`——每帧前缀新建 session 解析（parser
-  autoClose 流末规则 + forwardRefSkeletons 模式：未到位引用产 Skeleton 骨架占位
-  top-down reveal，卡片骨架先立随流补位，引擎终态语义零改动，见下方组合谱系 bullet），
-  空 resolver 不取数（Query 组件先渲 defaults 空态），只读不交互；终结 Message 落库后预览让位。
+  TextDelta 纯文本累计（≥48 字符增量且 ≥80ms，首发免时间窗，onRoundStart 轮次重置）。
+  **v1 兼容线**经 SSE `kind=openui_delta` 瞬态旁路下行（不落 agent_event）；**v2 默认线不产生
+  该 kind 帧**，由 AgUiFrameSink 发 TEXT_MESSAGE_*，shared 翻译器对多 chunk 程序前缀发
+  OpenUiCardDelta（单 chunk 整条不出预览）。端侧合成瞬态预览消息（`OPENUI_STREAM_PREVIEW_ID`）
+  挂列表尾，每帧前缀新建 session 解析（autoClose + forwardRefSkeletons 骨架占位，Skeleton
+  永不持久化），空 resolver 不取数、只读不交互；终结 part 落库后预览让位。本地回合复用同一
+  OpenUiStreamingCard 管线，但输入来自本地 TextSnapshot 嗅探与 OpenUiPreviewStreamThrottle。
   **服务端双保险**（端上永远收到合法树）：① `ProgramGuard` 策略层守卫——终结文本经
   `RenderOpenUiValidator.validateProgramToError`（结构校验 + 布局门禁，turn-native 口径
   文案「重新输出完整程序」）判定非法 → cloudAgentStrategy `correctInvalidProgram` 节点
@@ -963,14 +961,16 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   （该线无发卡工具，纠正文案指向不存在的工具会误导——此前经 `programGuard == null &&` 门控旁路）。
 - **parts 形态**：`MessagePart.OpenUiCard(partId, program, fallbackSummary, viewState, langVersion)`，
   category=DATA；持久轨 p0；viewState 同 part id 覆写（US-7 对偶）；`langVersion`（2026-11-11）
-  = 服务端 OpenUI 语言协议版本（server done 帧 `lang_version` 真引用 shared
-  `OpenUiContract.LANG_VERSION`），旧 server 无字段/旧 partsJson 解码均落 null（默认值双向兼容）；
+  = 服务端 OpenUI 语言协议版本（v1 done 帧 `lang_version`；v2 RUN_FINISHED metadata 扁平键
+  `openui_lang_version`，均真引用 shared `OpenUiContract.LANG_VERSION`），旧 server 无字段/旧
+  partsJson 解码均落 null（默认值双向兼容）；
   本地回合（2026-11-24 起）直接写 `OpenUiContract.LANG_VERSION` 本地真值（本地校验器与渲染器
   同源，无服务器协商）。
 - **协议版本协商 + 未知组件可见降级（2026-11-11）**：服务端先部署新组件而 App 未发包时的
-  前向兼容双保险（chat parts 层 Tombstone 口径在 OpenUI 程序层的对偶）——① done 帧
-  `lang_version`（server `AgentRoutes` 真引用 shared 常量）→ 端侧 `CloudFrame.Done.langVersion`
-  （缺省容忍）→ 落 OpenUiCard part；卡渲染时 `langVersion > OpenUiContract.LANG_VERSION` →
+  前向兼容双保险（chat parts 层 Tombstone 口径在 OpenUI 程序层的对偶）——① v1 done
+  `lang_version` / v2 RUN_FINISHED metadata `openui_lang_version`（均真引用 shared 常量）→
+  端侧统一归一到 `CloudTurnEvent.Done.langVersion`（缺省容忍）→ 落 OpenUiCard part；卡渲染时
+  `langVersion > OpenUiContract.LANG_VERSION` →
   `OpenUiCardHost` 卡顶部细提示行（五语 `openui_lang_newer_hint`）引导升级；② shared
   `OpenUiEval` 遇未知组件名不再记 `unknown-component` 后静默丢弃，产出
   `OpenUiValue.UnknownComponent(type, statementId)` 占位节点（错误照记）——COMPONENT_LIST
@@ -1306,13 +1306,13 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
   正典化、被取代的提案帧已删）。设计语言文档升 v14（§2.1 卡内上下文 / §3.1 / §4.8–4.10）。
   **P2（未实现，届时 `LANG_VERSION` 2→3）**：`ProgressRow` 组件 + Callout `actionLabel`/
   `action`。
-- **端到端例子（turn-native 时序，2026-11-01 起）**：「统计我今年的照片」→ 云端回合
-  search_media 取数（display=false）命中注册 handle → LLM 终结回复直接输出整颗
-  BarChart 程序（buckets = Query("local_handle", {handle: "local://scan/<id>"})；流式
-  content 增量经 `openui_delta` 前缀预览随流生长，ProgramGuard 门控 + ensureValidProgram
-  兜底保证终结消息恒为合法程序）→ 终结 Message 事件下行 → 端侧 `CloudAgentTurnRunner`
-  message 分支嗅探程序形态 → 落 `data_genui_program`（fallbackSummary 取自 `// summary:`
-  首行）→ OpenUiCardHost 求值填槽渲染。
+- **端到端例子（turn-native 时序，2026-11-29 复核）**：「统计我今年的照片」→ 云端回合
+  search_media 取数（无 display 形参）命中注册 handle → LLM 终结回复直接输出整颗
+  BarChart 程序（buckets = Query("local_handle", {handle: "local://scan/<id>"})；ProgramGuard
+  门控 + ensureValidProgram 兜底保证终结程序合法）→ 默认 v2 以 TEXT_MESSAGE_* 下行，多 chunk
+  程序前缀由 shared 翻译器产 OpenUiCardDelta 预览（Android 回落 v1 时才走 `openui_delta` +
+  终结 Message）→ CloudTurnProjection 落 `data_genui_program`（fallbackSummary 取自
+  `// summary:` 首行；Android Room / iOS envelope v6）→ OpenUiCardHost 求值填槽渲染。
 
 ---
 
