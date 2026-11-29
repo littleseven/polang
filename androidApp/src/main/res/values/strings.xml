@@ -1791,6 +1791,9 @@
     <string name="chat_cmd_browser_close">Close browser</string>
     <string name="chat_cmd_web_search">Web search</string>
     <string name="chat_cmd_load_skill">Load skill</string>
+    <string name="chat_cmd_prepare_cleanup_plan">Prepare cleanup plan</string>
+    <string name="chat_cmd_execute_cleanup_plan">Execute cleanup plan</string>
+    <string name="chat_cmd_get_storage_story">Storage overview</string>
     <string name="chat_write_no_valid_ids">No valid media IDs</string>
     <string name="chat_delete_started_pending">Deletion of %1$d item(s) initiated, awaiting system authorization</string>
     <string name="chat_deleted_n">Deleted %1$d item(s)</string>

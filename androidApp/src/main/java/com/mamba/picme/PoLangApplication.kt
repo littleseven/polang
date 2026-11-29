@@ -905,6 +905,8 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         Logger.i(TAG, "- MemoryCapability: CHAT-scoped fact memory (chat tool + JS dispatch)")
         orchestrator.registerCapability(container.chatHistoryRecallCapability)
         Logger.i(TAG, "- ChatHistoryRecallCapability: CHAT-scoped chat history recall tool")
+        orchestrator.registerCapability(container.chatCleanupCapability)
+        Logger.i(TAG, "- ChatCleanupCapability: CHAT-scoped AI cleanup tools (plan card / resume / storage story)")
         val memoryContextProvider = MemoryContextProviderImpl(
             memoryRepository = container.memoryRepository,
             personRepository = container.personRepository,

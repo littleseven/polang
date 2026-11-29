@@ -110,6 +110,7 @@ import com.mamba.picme.features.chat.ChatOptimizeGachaController
 import com.mamba.picme.features.chat.ChatViewModelDependencies
 import com.mamba.picme.features.chat.PrefsClaudeSidStore
 import com.mamba.picme.features.chat.buildAppToolExecutor
+import com.mamba.picme.features.chat.capability.ChatCleanupCapability
 import com.mamba.picme.features.chat.capability.ChatGallerySummaryCapability
 import com.mamba.picme.features.chat.capability.ChatHistoryRecallCapability
 import com.mamba.picme.features.chat.capability.ChatSearchCapability
@@ -141,6 +142,8 @@ import com.mamba.picme.data.preferences.DataStoreMemoryHiddenStore
 import com.mamba.picme.data.preferences.DataStoreSwipeKeepHistoryStore
 import com.mamba.picme.domain.memories.MemoryHiddenStore
 import com.mamba.picme.domain.swipe.SwipeKeepHistoryStore
+import com.mamba.picme.domain.cleanup.ChatCleanupGateway
+import com.mamba.picme.domain.cleanup.ChatCleanupTools
 import com.mamba.picme.domain.cleanup.CleanupPlanCardPublisher
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
 import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
@@ -474,6 +477,10 @@ interface AppContainer {
     val memoryCapability: MemoryCapability
     /** 聊天历史召回 Capability（CHAT 场景，recall_chat_history 工具 → Room 长期轨检索） */
     val chatHistoryRecallCapability: ChatHistoryRecallCapability
+    /** AI 清理对话路径（Agent 清理 M2）：三工具（prepare / execute / storage story）的执行面，直接落 CleanupPlanCoordinator。 */
+    val chatCleanupTools: ChatCleanupGateway
+    /** AI 清理 Capability（CHAT 场景，prepare_cleanup_plan / execute_cleanup_plan / get_storage_story 落点） */
+    val chatCleanupCapability: ChatCleanupCapability
     /** 受控词表（chat JS handler tag.audit 词表外标签比对 / Debug 演示共用） */
     val controlledVocab: ControlledVocab
     /** 服务端账号客户端（内含独立 OkHttpClient，进程级单例；设置页账号区与 chat 依赖共用） */
@@ -629,6 +636,24 @@ class AppContainerImpl(
 
     override val chatHistoryRecallCapability: ChatHistoryRecallCapability by lazy {
         ChatHistoryRecallCapability(chatMessageDao = database.chatMessageDao())
+    }
+
+    /** AI 清理对话路径（Agent 清理 M2）：三工具的执行面 + Capability。 */
+    override val chatCleanupTools: ChatCleanupGateway by lazy {
+        ChatCleanupTools(
+            coordinator = cleanupPlanCoordinator,
+            executor = cleanupPlanExecutor,
+            plans = cleanupPlanRepository,
+            organizeRepository = organizeRepository,
+            publisher = cleanupPlanCardPublisher,
+            userKeptUris = { dedupUserKeptUris.first() },
+            supported = { TrashPlatform.current.supportsTrashRequest },
+            scope = userTaskScope,
+        )
+    }
+
+    override val chatCleanupCapability: ChatCleanupCapability by lazy {
+        ChatCleanupCapability(tools = chatCleanupTools)
     }
 
     /** OPUS-MT 翻译引擎（SentencePiece + ONNX Runtime） */

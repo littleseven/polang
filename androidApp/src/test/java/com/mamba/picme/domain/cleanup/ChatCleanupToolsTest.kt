@@ -1,0 +1,454 @@
+package com.mamba.picme.domain.cleanup
+
+import com.mamba.picme.domain.chat.CleanupPlanNotice
+import com.mamba.picme.domain.organize.OrganizeCategorizer
+import com.mamba.picme.domain.organize.OrganizeItem
+import com.mamba.picme.domain.organize.StorageStory
+import com.mamba.picme.domain.repository.BackfillBatchResult
+import com.mamba.picme.domain.repository.OrganizeRepository
+import com.mamba.picme.domain.trash.TrashSessionController
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 聊天清理工具面：prepare（快路径 / 超预算后台补卡 / 失败与空方案可见 / 不重复生成 / 平台不支持 / 保留项保护）、
+ * execute（删除红线：草稿与作废的草稿一律拒绝、执行器零调用；只续跑带批准凭据的方案）、storageStory。
+ * 协调器与执行器都是真实现（跑在 backgroundScope，搭建方式同 [CleanupPlanCoordinatorTest]），发布器是记录调用的替身。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatCleanupToolsTest {
+
+    /** 整理仓库替身：loadItems 返回固定快照；[gate] 非 null 时挂在其上（模拟大库冷读），[failure] 非 null 时读数即抛。 */
+    private class FakeOrganizeRepository(
+        private val items: List<OrganizeItem>,
+        private val gate: CompletableDeferred<Unit>? = null,
+        private val failure: Exception? = null,
+    ) : OrganizeRepository {
+        var loadCalls = 0
+            private set
+
+        override fun observeItems(): Flow<List<OrganizeItem>> = flowOf(items)
+
+        override suspend fun loadItems(): List<OrganizeItem> {
+            loadCalls++
+            gate?.await()
+            failure?.let { error -> throw error }
+            return items
+        }
+
+        override suspend fun backfillQualitySignals(batchLimit: Int, excludeUris: Set<String>) =
+            BackfillBatchResult(attempted = 0, written = 0)
+    }
+
+    /** 发布器替身：记录方案卡与通知卡（会话 id → 内容）。 */
+    private class RecordingPublisher : CleanupPlanCardPublisher {
+        val cards = mutableListOf<Pair<String, String>>()
+        val notices = mutableListOf<Pair<String, CleanupPlanNotice>>()
+
+        override suspend fun publishPlanCard(sessionId: String, planId: String) {
+            cards += sessionId to planId
+        }
+
+        override suspend fun publishNotice(sessionId: String, notice: CleanupPlanNotice) {
+            notices += sessionId to notice
+        }
+    }
+
+    /** 一次测试的全部替身与产物；工具面、协调器、执行器在 harness 里构造。 */
+    private class Harness(
+        val repository: InMemoryCleanupPlanRepository,
+        val organize: FakeOrganizeRepository,
+        val backend: FakeCleanupTrashBackend,
+        val controller: TrashSessionController,
+        val executor: CleanupPlanExecutor,
+        val coordinator: CleanupPlanCoordinator,
+        val publisher: RecordingPublisher,
+        val tools: ChatCleanupTools,
+    )
+
+    // 工具面、执行器与 consent 控制器都跑在 backgroundScope；IO 用同一调度器的 StandardTestDispatcher。
+    private fun TestScope.harness(
+        repository: InMemoryCleanupPlanRepository = InMemoryCleanupPlanRepository(),
+        organize: FakeOrganizeRepository = FakeOrganizeRepository(DUPLICATES),
+        supported: Boolean = true,
+        userKeptUris: Set<String> = emptySet(),
+    ): Harness {
+        val backend = FakeCleanupTrashBackend(DEFAULT_LIBRARY.toMutableSet())
+        val controller = TrashSessionController(backend.consentView, backgroundScope, StandardTestDispatcher(testScheduler))
+        val executor = CleanupPlanExecutor(
+            plans = repository,
+            backend = backend,
+            consent = controller,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            scope = backgroundScope,
+            clock = { NOW },
+        )
+        val coordinator = CleanupPlanCoordinator(
+            plans = repository,
+            organizeRepository = organize,
+            protectionSource = CleanupProtectionSource.NONE,
+            executor = executor,
+            silentTrash = { backend.canSilentTrash() },
+            supported = { supported },
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            clock = { NOW },
+            newId = { NEW_PLAN_ID },
+        )
+        val publisher = RecordingPublisher()
+        val tools = ChatCleanupTools(
+            coordinator = coordinator,
+            executor = executor,
+            plans = repository,
+            organizeRepository = organize,
+            publisher = publisher,
+            userKeptUris = { userKeptUris },
+            supported = { supported },
+            scope = backgroundScope,
+            clock = { NOW },
+        )
+        settle() // outcomes / errorEvent 订阅就位（replay=0，订阅必须先于首个请求）
+        return Harness(repository, organize, backend, controller, executor, coordinator, publisher, tools)
+    }
+
+    /** 排空调度器：backgroundScope 里的协程要先推进 1ms 才会被跑（同 CleanupPlanCoordinatorTest.settle）。 */
+    private fun TestScope.settle() {
+        advanceTimeBy(1)
+        advanceUntilIdle()
+    }
+
+    /** 零执行断言：静默 / 系统确认都没碰、媒体库原样、没被批准、没翻状态、执行器空闲。 */
+    private fun assertNothingExecuted(h: Harness, planId: String) {
+        assertTrue("静默回收零调用", h.backend.silentBatches.isEmpty())
+        assertNull("没有系统确认请求", h.controller.pendingRequest.value)
+        assertEquals("媒体库原样", DEFAULT_LIBRARY, h.backend.library)
+        assertTrue("没有被批准", h.repository.approveCalls.isEmpty())
+        assertTrue("状态未被改动", h.repository.statusCalls.none { call -> call.first == planId })
+        assertFalse("执行器空闲", h.executor.isRunning)
+    }
+
+    // ── 删除红线：execute 永不替用户批准 ──
+
+    @Test
+    fun `execute 对草稿拒绝且执行器零调用`() = runTest {
+        val h = harness(repository = InMemoryCleanupPlanRepository(draft(id = "p1")))
+
+        val result = h.tools.execute("p1") as CleanupToolResult.Reply
+
+        assertEquals(CleanupToolTexts.NOT_APPROVED, result.text)
+        assertNothingExecuted(h, "p1")
+        assertEquals(CleanupPlanStatus.DRAFT, h.repository.plans.getValue("p1").status)
+
+        // 空串取「最近一份未结束的方案」落到这份草稿上：同样拒绝
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.NOT_APPROVED), h.tools.execute(""))
+        assertNothingExecuted(h, "p1")
+    }
+
+    @Test
+    fun `execute 对作废的草稿拒绝`() = runTest {
+        // 从没批准过的草稿被放弃：CANCELLED 且没有批准凭据——状态与「中途停止」相同，只有凭据分得出
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(draft(id = "p1", status = CleanupPlanStatus.CANCELLED)),
+        )
+        assertNull(h.repository.plans.getValue("p1").approvedAt)
+
+        val result = h.tools.execute("p1") as CleanupToolResult.Reply
+
+        assertEquals(CleanupToolTexts.DISCARDED, result.text)
+        assertEquals(CleanupPlanStatus.CANCELLED, h.repository.plans.getValue("p1").status)
+        assertNothingExecuted(h, "p1")
+        // 空串也取不到它：终态方案不算「未结束」
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.NO_PLAN), h.tools.execute(""))
+    }
+
+    // ── prepare ──
+
+    @Test
+    fun `prepare 在预算内完成：先出卡再回带数字的结论`() = runTest {
+        val h = harness()
+
+        val result = h.tools.prepare(SESSION) as CleanupToolResult.Reply
+
+        assertTrue("结论带 planId", result.text.contains(NEW_PLAN_ID))
+        assertTrue("结论带默认勾选数", result.text.contains("默认勾选 1 项")) // a=30 是 keeper，b=10 默认勾选
+        assertTrue("结论带类目名", result.text.contains("完全重复的照片 1 项"))
+        assertTrue("结论带预计释放", result.text.contains("预计释放 10 B"))
+        // 卡在结论返回前就已插进发起请求的会话
+        assertEquals(listOf(SESSION to NEW_PLAN_ID), h.publisher.cards)
+        assertTrue(h.publisher.notices.isEmpty())
+        assertEquals(1, h.organize.loadCalls)
+        assertEquals(CleanupPlanStatus.DRAFT, h.repository.plans.getValue(NEW_PLAN_ID).status)
+    }
+
+    @Test
+    fun `prepare 超预算：先回正在生成，完成后才出卡`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = harness(organize = FakeOrganizeRepository(DUPLICATES, gate))
+
+        val pending = async { h.tools.prepare(SESSION) }
+        advanceTimeBy(OVER_BUDGET_MS)
+
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), pending.await())
+        assertTrue("超预算返回时还没出卡", h.publisher.cards.isEmpty())
+        assertTrue(h.publisher.notices.isEmpty())
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(SESSION to NEW_PLAN_ID), h.publisher.cards)
+        assertTrue(h.publisher.notices.isEmpty())
+    }
+
+    @Test
+    fun `prepare 超预算且失败：补一张失败通知卡`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = harness(organize = FakeOrganizeRepository(DUPLICATES, gate, IOException("db closed")))
+
+        val pending = async { h.tools.prepare(SESSION) }
+        advanceTimeBy(OVER_BUDGET_MS)
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), pending.await())
+
+        gate.complete(Unit)
+        settle()
+
+        assertEquals(listOf(SESSION to CleanupPlanNotice.FAILED), h.publisher.notices)
+        assertTrue(h.publisher.cards.isEmpty())
+        assertTrue("失败不落草稿", h.repository.plans.isEmpty())
+    }
+
+    @Test
+    fun `prepare 超预算且方案为空：放弃草稿并补没有可清理内容通知卡`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = harness(organize = FakeOrganizeRepository(emptyList(), gate))
+
+        val pending = async { h.tools.prepare(SESSION) }
+        advanceTimeBy(OVER_BUDGET_MS)
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), pending.await())
+
+        gate.complete(Unit)
+        settle()
+
+        assertEquals(CleanupPlanStatus.CANCELLED, h.repository.plans.getValue(NEW_PLAN_ID).status)
+        assertEquals(listOf(NEW_PLAN_ID), h.repository.discardCalls)
+        assertEquals(listOf(SESSION to CleanupPlanNotice.NOTHING_TO_CLEAN), h.publisher.notices)
+        assertTrue(h.publisher.cards.isEmpty())
+    }
+
+    @Test
+    fun `prepare 进行中再次调用：不重复生成、不出第二张卡`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = harness(organize = FakeOrganizeRepository(DUPLICATES, gate))
+
+        val pending = async { h.tools.prepare(SESSION) }
+        advanceTimeBy(OVER_BUDGET_MS)
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), pending.await())
+
+        // 生成还在进行：第二次调用直接回「正在生成」，不再起第二次生成
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), h.tools.prepare(SESSION))
+        assertEquals(1, h.organize.loadCalls)
+
+        gate.complete(Unit)
+        settle()
+
+        assertEquals(listOf(SESSION to NEW_PLAN_ID), h.publisher.cards)
+        assertEquals(1, h.organize.loadCalls)
+    }
+
+    @Test
+    fun `prepare 平台不支持：回不支持文案，不触达协调器`() = runTest {
+        val h = harness(supported = false)
+
+        val result = h.tools.prepare(SESSION) as CleanupToolResult.Reply
+
+        assertEquals(CleanupToolTexts.UNSUPPORTED, result.text)
+        assertEquals(0, h.organize.loadCalls)
+        assertTrue(h.repository.plans.isEmpty())
+        assertTrue(h.repository.statusCalls.isEmpty())
+        assertTrue(h.publisher.cards.isEmpty())
+        assertTrue(h.publisher.notices.isEmpty())
+    }
+
+    @Test
+    fun `prepare 把去重里用户改过的保留项并进保护信号`() = runTest {
+        val h = harness(userKeptUris = setOf("b"))
+
+        val result = h.tools.prepare(SESSION) as CleanupToolResult.Reply
+
+        val plan = h.repository.plans.getValue(NEW_PLAN_ID)
+        assertFalse("用户保留过的 b 不进默认勾选", "b" in plan.selectedUris)
+        assertTrue(plan.groups.single().members.any { member -> member.uri == "b" && member.mustKeep })
+        assertTrue("结论如实说没有勾选", result.text.contains("默认勾选 0 项"))
+        assertEquals(listOf(SESSION to NEW_PLAN_ID), h.publisher.cards)
+    }
+
+    // ── execute：只续跑带批准凭据的方案 ──
+
+    @Test
+    fun `execute 对被停止且批准过的方案续跑`() = runTest {
+        // 用户批准后中途停止：CANCELLED，a 已在回收站；b、c 仍在库
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(
+                draft(
+                    id = "p1",
+                    uris = listOf("a", "b", "c"),
+                    executed = listOf("a"),
+                    status = CleanupPlanStatus.CANCELLED,
+                    approvedAt = NOW,
+                ),
+            ),
+        )
+        h.backend.library.remove("a")
+
+        val result = h.tools.execute("p1") as CleanupToolResult.Reply
+
+        assertEquals(CleanupToolTexts.STARTED, result.text)
+        settle()
+        val stored = h.repository.plans.getValue("p1")
+        assertEquals(CleanupPlanStatus.COMPLETED, stored.status)
+        assertEquals(listOf("a", "b", "c"), stored.executedUris) // 已执行的 a 不重复处理
+        assertEquals(listOf(listOf("b", "c")), h.backend.silentBatches)
+    }
+
+    @Test
+    fun `execute 对已批准但没启动的方案续跑`() = runTest {
+        // 进程死在「批准」与「启动」之间：用户批准过这份清单，续跑就是把它执行完
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(
+                draft(id = "p1", uris = listOf("a", "b"), status = CleanupPlanStatus.APPROVED, approvedAt = NOW - 1),
+            ),
+        )
+
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.STARTED), h.tools.execute("p1"))
+        settle()
+
+        val stored = h.repository.plans.getValue("p1")
+        assertEquals(CleanupPlanStatus.COMPLETED, stored.status)
+        assertEquals(listOf("a", "b"), stored.executedUris)
+        assertEquals(NOW - 1, stored.approvedAt) // 续跑不重盖凭据
+    }
+
+    @Test
+    fun `execute 空串取最近一份未结束的方案`() = runTest {
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(
+                draft(id = "done", uris = listOf("a", "b"), executed = listOf("a", "b"), status = CleanupPlanStatus.COMPLETED),
+                draft(id = "latest", uris = listOf("c", "d"), status = CleanupPlanStatus.APPROVED, approvedAt = NOW),
+            ),
+        )
+
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.STARTED), h.tools.execute(""))
+        settle()
+
+        assertEquals(listOf("c", "d"), h.repository.plans.getValue("latest").executedUris)
+        assertEquals(CleanupPlanStatus.COMPLETED, h.repository.plans.getValue("done").status) // 终态方案不被选中
+    }
+
+    @Test
+    fun `execute 已完成的方案回完成数字、不启动`() = runTest {
+        val done = draft(id = "done", uris = listOf("a", "b"), executed = listOf("a", "b"), status = CleanupPlanStatus.COMPLETED)
+        val h = harness(repository = InMemoryCleanupPlanRepository(done))
+
+        val result = h.tools.execute("done") as CleanupToolResult.Reply
+
+        assertEquals(CleanupToolTexts.done(done), result.text)
+        assertTrue(result.text.contains("移入回收站 2 项"))
+        assertTrue(result.text.contains("30 B")) // 10 + 20
+        assertNothingExecuted(h, "done")
+    }
+
+    @Test
+    fun `execute 执行中回进行中、不重复启动`() = runTest {
+        val h = harness(repository = InMemoryCleanupPlanRepository(draft(id = "p1", uris = listOf("a", "b"))))
+        h.backend.silentAvailable = false // p1 会卡在系统确认，占住执行器
+        assertEquals(CleanupApproveResult.Started, h.coordinator.approve("p1"))
+        settle()
+        assertTrue(h.executor.isRunning)
+        val statusBefore = h.repository.statusCalls.toList()
+
+        val result = h.tools.execute("p1") as CleanupToolResult.Reply
+
+        assertEquals(CleanupToolTexts.BUSY, result.text)
+        assertEquals("没有第二次启动", statusBefore, h.repository.statusCalls)
+        assertTrue(h.executor.isRunning)
+        assertNotNull("原请求还在等系统确认", h.controller.pendingRequest.value)
+        assertTrue(h.backend.silentBatches.isEmpty())
+    }
+
+    // ── storageStory ──
+
+    @Test
+    fun `storageStory 文本含三段占用、旧截图数、来源与预计可释放`() = runTest {
+        val h = harness(organize = FakeOrganizeRepository(STORY_ITEMS))
+        val story = StorageStory.of(STORY_ITEMS, OrganizeCategorizer.board(STORY_ITEMS, NOW), NOW)
+        assertTrue("夹具本身要有可释放内容", story.reclaimBytes > 0)
+
+        val result = h.tools.storageStory() as CleanupToolResult.Reply
+
+        assertTrue(result.text.contains("照片 ${CleanupToolTexts.bytes(story.photoPartBytes)}（不含截图）"))
+        assertTrue(result.text.contains("视频 ${CleanupToolTexts.bytes(story.videoPartBytes)}（不含录屏）"))
+        assertTrue(result.text.contains("截图 ${CleanupToolTexts.bytes(story.screenshotPartBytes)}（含录屏）"))
+        assertEquals(1, story.staleScreenshotCount)
+        assertTrue(result.text.contains("一年以上的旧截图 1 张"))
+        assertTrue(result.text.contains("相机"))
+        assertTrue(result.text.contains("微信"))
+        assertTrue(result.text.contains("预计可释放 ${CleanupToolTexts.bytes(story.reclaimBytes)}"))
+        assertTrue(result.text.contains("prepare_cleanup_plan"))
+        assertEquals(1, h.organize.loadCalls)
+    }
+
+    private companion object {
+        /** 发起请求的聊天会话。 */
+        const val SESSION = "session-1"
+
+        /** 推过工具内的等待预算（生产 8s；虚拟时间，不耗时）→ 走「先回正在生成」的慢路径。 */
+        const val OVER_BUDGET_MS = ChatCleanupTools.PREPARE_BUDGET_MS + 1
+
+        const val KB: Long = 1L shl 10
+        const val MB: Long = 1L shl 20
+
+        /** 存储叙事夹具：一组完全重复（DCIM）、一段 2 MB 视频、一张一年以上的 500 KB 截图、一张微信照片。 */
+        val STORY_ITEMS: List<OrganizeItem> = listOf(
+            dup("a", size = 30),
+            dup("b", size = 10),
+            media("v1", isVideo = true, captureDate = NOW, size = 2 * MB, path = "DCIM/Camera/v1.mp4"),
+            media(
+                "s1",
+                isVideo = false,
+                captureDate = NOW - StorageStory.STALE_SCREENSHOT_AGE_MS,
+                size = 500 * KB,
+                path = "Pictures/Screenshots/s1.png",
+            ),
+            wx("w1"),
+        )
+
+        private fun media(name: String, isVideo: Boolean, captureDate: Long, size: Long, path: String): OrganizeItem =
+            OrganizeItem(
+                uri = name,
+                isVideo = isVideo,
+                captureDate = captureDate,
+                sizeBytes = size,
+                relativePath = path,
+                ocrText = null,
+                pixelArea = null,
+                labels = null,
+                hasFace = false,
+                aestheticScore = null,
+                faceQualityScore = null,
+            )
+    }
+}

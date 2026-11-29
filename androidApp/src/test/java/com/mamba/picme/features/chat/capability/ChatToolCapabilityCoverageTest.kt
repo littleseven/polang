@@ -49,7 +49,10 @@ class ChatToolCapabilityCoverageTest {
         "browser_close" to "BrowserSessionCapability（BrowserTransport 容器注入）",
         "web_search" to "WebSearchCapability（WebSearchTransport 容器注入）",
         "load_skill" to "LoadSkillCapability（SkillRepository 容器注入，2026-11-08 端侧 skill 执行器）",
-        "query_tag_scan_status" to "别名→start_tag_scan（ChatStartTagScanCapability；2026-11-08 工具面更名，命令层不动）"
+        "query_tag_scan_status" to "别名→start_tag_scan（ChatStartTagScanCapability；2026-11-08 工具面更名，命令层不动）",
+        "prepare_cleanup_plan" to "ChatCleanupCapability（ChatCleanupTools 容器注入，2026-11-29 AI 清理对话路径）",
+        "execute_cleanup_plan" to "ChatCleanupCapability（ChatCleanupTools 容器注入，2026-11-29 AI 清理对话路径）",
+        "get_storage_story" to "ChatCleanupCapability（ChatCleanupTools 容器注入，2026-11-29 AI 清理对话路径）"
     )
 
     private val covered: Set<String> = (
