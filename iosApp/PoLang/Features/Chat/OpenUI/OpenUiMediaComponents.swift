@@ -5,9 +5,10 @@ import SharedKit
 
 // MARK: - OpenUI 媒体族组件（photoId → localIdentifier 解析 + ThumbnailLoader 渐进加载）
 //
-// photoId 解析经 ctx.resolvePhoto（iosMain IosOpenUiMediaSeam：单卡一次全量 fetch 快照）；
-// 显示经 ThumbnailLoader（localIdentifier → PHAsset 缩略图）——每图独立异步加载，
+// photoId 解析经各渲染件的 resolve 注入点（缺省 OpenUiMediaSources.resolveViaSeam：iosMain IosOpenUiMediaSeam
+// 单卡一次全量 fetch 快照）；显示经 ThumbnailLoader（localIdentifier → PHAsset 缩略图）——每图独立异步加载，
 // 单张完成即上屏（对齐 Android 2026-11-09 并行渐进行为）；uri 不进 program/payload（[PRIVACY]）。
+// 已删除媒体：解析完成无源 → 整件剔除不留灰块、兄弟项重排（PhotoGrid 先解析再分块）；解析中仍同形占位。
 
 // MARK: - 单图（Image：photo/src 二缺一；aspect 缺省 4:3，显式 clamp [0.3, 3.0]）
 
@@ -48,60 +49,98 @@ func clampedAspect(_ raw: Double?, fallback: Double) -> Double {
     return min(3.0, max(0.3, raw))
 }
 
+/// 媒体解析 / 缩略图加载缺省实现（宿主媒体缝单卡一次全量 fetch 快照 + ThumbnailLoader）；渲染件经参数注入，测试可替换。
+enum OpenUiMediaSources {
+    static func resolveViaSeam(_ id: Int64) async -> String? {
+        try? await IosAgentComposition.shared.openUiMediaSeam?.resolveUri(id: id)
+    }
+
+    static func loadViaThumbnailLoader(_ localIdentifier: String) async -> UIImage? {
+        await ThumbnailLoader.shared.thumbnail(for: localIdentifier, size: CGSize(width: 480, height: 480))
+    }
+}
+
 // MARK: - 异步照片视图（photoId / https src 双源）
 
+/// 媒体帧阶段（纯值）：解析中 → 同形占位；就绪 → 缩略图；解析完成无源（已删除 / photo·src 皆无）→ 整件剔除。
+enum OpenUiMediaPhase: Equatable {
+    case loading
+    case ready(String)
+    case missing
+}
+
+/// 有状态外壳：photoId → localIdentifier 异步解析（resolve 注入，缺省宿主媒体缝），阶段交无状态帧渲染。
 struct OpenUiAsyncPhoto: View {
     let photoId: Int64?
     let remoteSrc: String?
     var aspect: Double = 4.0 / 3.0
     var cornerRadius: CGFloat = OpenUiTokens.imageCornerRadius
     var onTap: (() -> Void)? = nil
+    var resolve: (Int64) async -> String? = OpenUiMediaSources.resolveViaSeam
+    var loadThumbnail: (String) async -> UIImage? = OpenUiMediaSources.loadViaThumbnailLoader
 
     @State private var localId: String? = nil
     @State private var resolved = false
 
     var body: some View {
-        Group {
-            if let localId {
-                OpenUiLocalPhoto(localIdentifier: localId, aspect: aspect, cornerRadius: cornerRadius, onTap: onTap)
-            } else if let remoteSrc, let url = URL(string: remoteSrc) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        Color(.tertiarySystemBackground)
-                    }
+        OpenUiMediaFrame(phase: Self.phase(localId: localId, resolved: resolved), remoteSrc: remoteSrc,
+                         aspect: aspect, cornerRadius: cornerRadius, onTap: onTap, loadThumbnail: loadThumbnail)
+            .task(id: photoId) {
+                if let photoId {
+                    localId = await resolve(photoId)
                 }
-                .aspectRatio(aspect, contentMode: .fill)
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-                .contentShape(Rectangle())
-                .onTapGesture { onTap?() }
-            } else if resolved {
-                // 解析完成但无源（photo/src 皆无或已删除）：占位灰块
-                ZStack {
-                    Color(.tertiarySystemBackground)
-                    Image(systemName: "photo")
-                        .font(.system(size: 20))
-                        .foregroundColor(Color(.tertiaryLabel))
-                }
-                .aspectRatio(aspect, contentMode: .fill)
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-            } else {
-                // 解析中（photoId → localIdentifier 异步）
-                Color(.tertiarySystemBackground)
-                    .aspectRatio(aspect, contentMode: .fill)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-                    .opacity(0.6)
+                resolved = true
             }
+    }
+
+    /// 阶段判定：解析出 localIdentifier → 就绪；解析完仍无 → 已删除（剔除）；未解析完 → 占位。
+    static func phase(localId: String?, resolved: Bool) -> OpenUiMediaPhase {
+        if let localId { return .ready(localId) }
+        return resolved ? .missing : .loading
+    }
+}
+
+/// 无状态媒体帧：就绪 → 缩略图；远端 src（photo 未解析/已删除时的兜底）→ AsyncImage；已删除 → EmptyView
+/// 让兄弟项重排；解析中 → 同形占位。
+struct OpenUiMediaFrame: View {
+    let phase: OpenUiMediaPhase
+    let remoteSrc: String?
+    var aspect: Double = 4.0 / 3.0
+    var cornerRadius: CGFloat = OpenUiTokens.imageCornerRadius
+    var onTap: (() -> Void)? = nil
+    var loadThumbnail: (String) async -> UIImage? = OpenUiMediaSources.loadViaThumbnailLoader
+
+    var body: some View {
+        switch phase {
+        case let .ready(localId):
+            OpenUiLocalPhoto(localIdentifier: localId, aspect: aspect, cornerRadius: cornerRadius,
+                             onTap: onTap, load: loadThumbnail)
+        case .missing where remoteSrc != nil, .loading where remoteSrc != nil:
+            remoteImage
+        case .missing:
+            EmptyView()
+        case .loading:
+            Color(.tertiarySystemBackground)
+                .aspectRatio(aspect, contentMode: .fill)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                .opacity(0.6)
         }
-        .task(id: photoId) {
-            guard let photoId, localId == nil else { return }
-            // 解析经上下文媒体缝（宿主注入；流式预览传 nil 时直接落占位）
-            if let seam = IosAgentComposition.shared.openUiMediaSeam {
-                localId = try? await seam.resolveUri(id: photoId)
+    }
+
+    @ViewBuilder private var remoteImage: some View {
+        if let remoteSrc, let url = URL(string: remoteSrc) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFill()
+                default:
+                    Color(.tertiarySystemBackground)
+                }
             }
-            resolved = true
+            .aspectRatio(aspect, contentMode: .fill)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .contentShape(Rectangle())
+            .onTapGesture { onTap?() }
         }
     }
 }
@@ -113,6 +152,7 @@ struct OpenUiLocalPhoto: View {
     var cornerRadius: CGFloat = OpenUiTokens.imageCornerRadius
     var onTap: (() -> Void)? = nil
     var square: Bool = false
+    var load: (String) async -> UIImage? = OpenUiMediaSources.loadViaThumbnailLoader
 
     @State private var image: UIImage? = nil
 
@@ -131,9 +171,7 @@ struct OpenUiLocalPhoto: View {
         .contentShape(Rectangle())
         .onTapGesture { onTap?() }
         .task(id: localIdentifier) {
-            let side: CGFloat = 480
-            image = try? await ThumbnailLoader.shared.thumbnail(
-                for: localIdentifier, size: CGSize(width: side, height: side))
+            image = await load(localIdentifier)
         }
     }
 }
@@ -209,23 +247,65 @@ struct OpenUiVideoComponent: View {
     }
 }
 
-// MARK: - PhotoGrid（方形 1:1 密缝网格，take(12) 护栏）
+// MARK: - PhotoGrid（方形 1:1 密缝网格，take(12) 护栏；已删除格剔除后重排）
 
+/// 网格格位：photoId + 解析出的 localIdentifier（nil = 解析中占位）。
+struct OpenUiGridCellRef: Hashable {
+    let photoId: Int64
+    let localId: String?
+
+    /// 解析结果 → 格位列表：解析为 nil（已删除）直接剔除，存活格保持原序。
+    /// 注意 `[K: V?]` 下标返回 `V??`：须模式匹配到 `.some(.some)` 才算命中，`.some(.none)` 是「已解析但已删除」。
+    static func cells(ids: [Int64], resolved: [Int64: String?]) -> [OpenUiGridCellRef] {
+        ids.compactMap { id in
+            guard case .some(.some(let localId)) = resolved[id] else { return nil }
+            return OpenUiGridCellRef(photoId: id, localId: localId)
+        }
+    }
+}
+
+/// 有状态外壳：先解析全部 photoId 再交无状态网格分块（已删除格剔除后重排）；解析中全量占位。
 struct OpenUiPhotoGridComponent: View {
     let node: IosOpenUiNodeMirror
     let ctx: OpenUiRenderContext
+    var resolve: (Int64) async -> String? = OpenUiMediaSources.resolveViaSeam
+    var loadThumbnail: (String) async -> UIImage? = OpenUiMediaSources.loadViaThumbnailLoader
+
+    /// 解析完成后的存活格；nil = 解析中（全量占位，与解析后同形不等数）。
+    @State private var resolvedCells: [OpenUiGridCellRef]? = nil
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
         let columns = max(2, min(4, Int(ouNumber(props.raw("columns")) ?? 3)))
-        let photoIds = ouItems(props.raw("photos")).compactMap { ouNumber($0).map(Int64.init) }
-        let cells = Array(photoIds.prefix(12))
-        let rows = stride(from: 0, to: cells.count, by: columns).map { Array(cells[$0..<min($0 + columns, cells.count)]) }
+        let photoIds = Array(ouItems(props.raw("photos")).compactMap { ouNumber($0).map(Int64.init) }.prefix(12))
+        let cells = resolvedCells ?? photoIds.map { OpenUiGridCellRef(photoId: $0, localId: nil) }
+        return OpenUiPhotoGridView(cells: cells, columns: columns, ctx: ctx, loadThumbnail: loadThumbnail)
+            .task(id: photoIds) {
+                var resolved: [Int64: String?] = [:]
+                for photoId in photoIds {
+                    guard !Task.isCancelled else { return }
+                    resolved[photoId] = await resolve(photoId)
+                }
+                guard !Task.isCancelled else { return }
+                resolvedCells = OpenUiGridCellRef.cells(ids: photoIds, resolved: resolved)
+            }
+    }
+}
+
+/// 无状态方形密缝网格：末行补空位保持等宽。
+struct OpenUiPhotoGridView: View {
+    let cells: [OpenUiGridCellRef]
+    let columns: Int
+    let ctx: OpenUiRenderContext
+    var loadThumbnail: (String) async -> UIImage? = OpenUiMediaSources.loadViaThumbnailLoader
+
+    var body: some View {
+        let rows = stride(from: 0, to: cells.count, by: max(1, columns)).map { Array(cells[$0..<min($0 + max(1, columns), cells.count)]) }
         return VStack(spacing: OpenUiTokens.photoGridGap) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: OpenUiTokens.photoGridGap) {
-                    ForEach(row, id: \.self) { photoId in
-                        OpenUiGridCell(photoId: photoId, ctx: ctx)
+                    ForEach(row, id: \.photoId) { cell in
+                        OpenUiGridCell(cell: cell, ctx: ctx, load: loadThumbnail)
                     }
                     // 行尾补位（末行不满时保持等宽）
                     ForEach(0..<max(0, columns - row.count), id: \.self) { _ in
@@ -240,32 +320,20 @@ struct OpenUiPhotoGridComponent: View {
 }
 
 private struct OpenUiGridCell: View {
-    let photoId: Int64
+    let cell: OpenUiGridCellRef
     let ctx: OpenUiRenderContext
-
-    @State private var localId: String? = nil
-    @State private var missed = false
+    let load: (String) async -> UIImage?
 
     var body: some View {
-        ZStack {
-            if let localId {
+        Group {
+            if let localId = cell.localId {
                 OpenUiLocalPhoto(localIdentifier: localId, aspect: 1, cornerRadius: 0,
-                                 onTap: { [ctx] in ctx.onPhotoTap(localId) })
-            } else if missed {
-                Color(.tertiarySystemBackground)
+                                 onTap: { [ctx] in ctx.onPhotoTap(localId) }, load: load)
             } else {
                 Color(.tertiarySystemBackground).opacity(0.6)
             }
         }
         .aspectRatio(1, contentMode: .fill)
-        .task(id: photoId) {
-            if let seam = IosAgentComposition.shared.openUiMediaSeam {
-                localId = try? await seam.resolveUri(id: photoId)
-                missed = (localId == nil)
-            } else {
-                missed = true
-            }
-        }
     }
 }
 
@@ -274,6 +342,7 @@ private struct OpenUiGridCell: View {
 struct OpenUiAvatarRowComponent: View {
     let node: IosOpenUiNodeMirror
     let ctx: OpenUiRenderContext
+    var resolve: (Int64) async -> String? = OpenUiMediaSources.resolveViaSeam
 
     var body: some View {
         let items = ouItems(OpenUiPropsBag(node: node).raw("items"))
@@ -282,7 +351,7 @@ struct OpenUiAvatarRowComponent: View {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     let obj = ouObject(item)
                     OpenUiAvatarCell(photoId: ouNumber(obj["photo"]).map(Int64.init),
-                                     label: ouText(obj["label"]), ctx: ctx)
+                                     label: ouText(obj["label"]), ctx: ctx, resolve: resolve)
                 }
             }
             .padding(.vertical, 2)
@@ -295,41 +364,44 @@ private struct OpenUiAvatarCell: View {
     let photoId: Int64?
     let label: String?
     let ctx: OpenUiRenderContext
+    let resolve: (Int64) async -> String?
 
     @State private var localId: String? = nil
+    @State private var resolved = false
     @State private var image: UIImage? = nil
 
     var body: some View {
-        VStack(spacing: 4) {
-            ZStack {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Color(.tertiarySystemBackground)
-                        .overlay(Image(systemName: "person.fill")
-                            .font(.system(size: 20))
-                            .foregroundColor(Color(.tertiaryLabel)))
+        if resolved && localId == nil {
+            EmptyView() // 已删除：整格（头像 + 名字）剔除，横滑条重排
+        } else {
+            VStack(spacing: 4) {
+                ZStack {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Color(.tertiarySystemBackground)
+                            .overlay(Image(systemName: "person.fill")
+                                .font(.system(size: 20))
+                                .foregroundColor(Color(.tertiaryLabel)))
+                    }
+                }
+                .frame(width: OpenUiTokens.avatarRowSize, height: OpenUiTokens.avatarRowSize)
+                .clipShape(Circle())
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if let localId { ctx.onPhotoTap(localId) }
+                }
+                if let label {
+                    OpenUiSecondaryCaptionText(text: label, maxLines: 1)
                 }
             }
-            .frame(width: OpenUiTokens.avatarRowSize, height: OpenUiTokens.avatarRowSize)
-            .clipShape(Circle())
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if let localId { ctx.onPhotoTap(localId) }
-            }
-            if let label {
-                Text(label)
-                    .font(OpenUiTokens.font(role: "CAPTION"))
-                    .foregroundColor(Color(.secondaryLabel))
-                    .lineLimit(1)
-            }
-        }
-        .task(id: photoId) {
-            guard let photoId, let seam = IosAgentComposition.shared.openUiMediaSeam else { return }
-            localId = try? await seam.resolveUri(id: photoId)
-            if let localId {
-                image = try? await ThumbnailLoader.shared.thumbnail(
-                    for: localId, size: CGSize(width: 112, height: 112))
+            .task(id: photoId) {
+                guard let photoId else { return }
+                localId = await resolve(photoId)
+                resolved = true
+                if let localId {
+                    image = await OpenUiMediaSources.loadViaThumbnailLoader(localId)
+                }
             }
         }
     }
@@ -434,23 +506,29 @@ struct OpenUiTimelineComponent: View {
 private struct OpenUiTimelineThumb: View {
     let photoId: Int64
     let ctx: OpenUiRenderContext
+    var resolve: (Int64) async -> String? = OpenUiMediaSources.resolveViaSeam
 
     @State private var localId: String? = nil
+    @State private var resolved = false
 
     var body: some View {
-        ZStack {
+        Group {
             if let localId {
                 OpenUiLocalPhoto(localIdentifier: localId, aspect: 1, cornerRadius: 8,
                                  onTap: { [ctx] in ctx.onPhotoTap(localId) })
+                    .frame(width: OpenUiTokens.timelineThumbSize, height: OpenUiTokens.timelineThumbSize)
+            } else if resolved {
+                EmptyView() // 已删除：缩略图位剔除，行内文字保留
             } else {
                 Color(.tertiarySystemBackground)
+                    .frame(width: OpenUiTokens.timelineThumbSize, height: OpenUiTokens.timelineThumbSize)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .opacity(0.6)
             }
         }
-        .frame(width: OpenUiTokens.timelineThumbSize, height: OpenUiTokens.timelineThumbSize)
         .task(id: photoId) {
-            if let seam = IosAgentComposition.shared.openUiMediaSeam {
-                localId = try? await seam.resolveUri(id: photoId)
-            }
+            localId = await resolve(photoId)
+            resolved = true
         }
     }
 }

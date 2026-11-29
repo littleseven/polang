@@ -11,12 +11,17 @@ import com.mamba.picme.agent.core.model.context.SearchIntent
 import com.mamba.picme.agent.core.model.context.TimeRange
 import com.mamba.picme.agent.core.runtime.state.SceneManager
 import com.mamba.picme.data.IosChatSearchBridge
+import com.mamba.picme.data.IosLocalHandleStore
 import com.mamba.picme.data.IosMediaRepositoryBridge
 import com.mamba.picme.data.IosSearchResultItem
+import com.mamba.picme.domain.chat.openui.OpenUiContract
+import com.mamba.picme.domain.chat.openui.ScanPhotoEntry
 import com.mamba.picme.domain.repository.MediaRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import kotlin.coroutines.resume
 
 /**
@@ -33,9 +38,9 @@ import kotlin.coroutines.resume
  *   （查不到返回 0 结果，不做「返回最新 N 张」的误导兜底）。
  *
  * 横滑卡退役（2026-11）：search/refine 回执 = [AgentAction.TextReply] 计数 +
- * 前 24 个媒体 id 文案（2026-11-14 id 下发兑现工具描述契约，逐字对齐 Android
- * `SearchOutcome.toTextReply`/`buildCountWithIds`）；全量命中 id 清单由
- * [lastSearchAssets] 搜索基数快照承载，LLM 出图集卡经 render_html + media://{id} 引用。
+ * 前 24 个媒体 id 文案（逐字对齐 Android `SearchOutcome.buildCountWithIds`）。
+ * 本地 turn-native OpenUI 另将全量命中集注册为 local://scan 句柄，供卡片 #photos/#videos
+ * 投影；[lastSearchAssets] 同时保留为 refine 的搜索基数快照。
  * feedback/more/exclude 三命令随横滑卡交互一并下线。
  *
  * 其余命令与 Android 三件套（ChatGallerySummaryCapability / ChatSearchCapability /
@@ -50,8 +55,11 @@ import kotlin.coroutines.resume
 class IosChatGalleryCapability(
     private val repository: MediaRepository,
     private val bridge: IosMediaRepositoryBridge,
-    private val searchBridge: IosChatSearchBridge? = null
+    private val searchBridge: IosChatSearchBridge? = null,
+    private val handleStore: IosLocalHandleStore? = null,
 ) : BaseCapability() {
+
+    private val handleJson = Json
 
     override val name: String = "chat_gallery"
 
@@ -137,7 +145,7 @@ class IosChatGalleryCapability(
         val videos = all.count { it.type == MediaType.VIDEO }
         val message = "当前相册共有 ${all.size} 个媒体（$photos 张照片，$videos 个视频）。" +
             "iOS 端暂未开启标签/人脸索引，暂无人物与场景统计。"
-        return Result.success(AgentAction.TextReply(command.commandId, message))
+        return Result.success(AgentAction.TextReply(command.commandId, appendHandleSuffix(message, all)))
     }
 
     // ── 搜索 / 细化 ─────────────────────────────────────────────────────────
@@ -230,11 +238,28 @@ class IosChatGalleryCapability(
         val ids = assets.map { it.id }
         val shown = ids.take(MAX_OBSERVATION_IDS)
         val suffix = shown.joinToString(",")
-        return if (ids.size <= MAX_OBSERVATION_IDS) {
+        val text = if (ids.size <= MAX_OBSERVATION_IDS) {
             "$prefix，媒体 id：$suffix"
         } else {
             "$prefix，前 $MAX_OBSERVATION_IDS 个媒体 id：$suffix" +
                 "（共 ${ids.size} 个，更多 id 用 run_gallery_script 的 gallery.query 获取）"
+        }
+        return appendHandleSuffix(text, assets)
+    }
+
+    private fun appendHandleSuffix(prefix: String, assets: List<MediaAsset>): String {
+        val store = handleStore ?: return prefix
+        if (assets.isEmpty()) return prefix
+        return try {
+            val entries = assets.map { asset ->
+                ScanPhotoEntry(asset.id, asset.captureDate, asset.type.name)
+            }
+            val payload = handleJson.encodeToString(ListSerializer(ScanPhotoEntry.serializer()), entries)
+            "$prefix（数据句柄 ${store.put(OpenUiContract.DOMAIN_SCAN, payload)}）"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            prefix
         }
     }
 

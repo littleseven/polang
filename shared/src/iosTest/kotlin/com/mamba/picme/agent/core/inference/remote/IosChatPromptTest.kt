@@ -14,17 +14,21 @@ class IosChatPromptTest {
     private val prompt = IosChatPrompt.build(ChatToolManifest.buildDescriptors())
 
     @Test
-    fun `prompt contains tool inventory for the 9 registered tools`() {
-        // 2026-08-16 抽卡追齐：8 相册工具 + ai_optimize；2026-09-26 意图路由 M1：view_media 移出 chat 工具面（9aacc1fa4），现 7 相册工具 + ai_optimize；
-        // 2026-11-08 横滑卡退役追齐（终审 🔴2）：补登 render_html（search/refine 描述指引的出卡工具必须在场）；
-        // 同日端侧 load_skill iOS 接线：+load_skill（跨意图元能力，技能清单段由 KoogChatAgent 恒拼最末）
-        assertTrue(prompt.contains("可用工具（10）"), "应含 10 工具清单头，实际 prompt 头部：${prompt.take(200)}")
+    fun `prompt contains tool inventory for all registered tools`() {
+        assertTrue(prompt.contains("可用工具（11）"), "应含 11 工具清单头，实际 prompt 头部：${prompt.take(200)}")
         assertTrue(prompt.contains("search_media"))
         assertTrue(prompt.contains("refine_media_search"))
         assertTrue(prompt.contains("delete_media"))
         assertTrue(prompt.contains("ai_optimize"))
         assertTrue(prompt.contains("render_html"))
         assertTrue(prompt.contains("load_skill"))
+        assertTrue(prompt.contains("download_model"))
+    }
+
+    @Test
+    fun `required model request maps to an empty model id`() {
+        assertTrue(prompt.contains("必需/必须模型"))
+        assertTrue(prompt.contains("download_model(modelId=\"\")"))
     }
 
     @Test
@@ -43,6 +47,12 @@ class IosChatPromptTest {
         for (token in banned) {
             assertFalse(rulesOnly.contains(token), "iOS prompt 规则段不应引用未注册能力：$token")
         }
+    }
+
+    @Test
+    fun `photo browse display follows the active open ui contract`() {
+        assertFalse(prompt.contains("看照片/图集 → render_html"))
+        assertTrue(prompt.contains("展示方式遵循系统提示词的展示规则"))
     }
 
     @Test

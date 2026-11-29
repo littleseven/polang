@@ -12,7 +12,7 @@ import SharedKit
 //   方向名本地化（ai_optimize_direction_* 三语）；
 // - 按钮行（仅 interactive）：换一组（文本）+ 就用这张（filled，选中未淘汰才可用）；
 //   rerolling 时整行替换为 16pt spinner。
-// 交互（§17 interaction_model）：点卡 → 选中 + 全屏预览（复用 ChatImagePreview，无保存按钮）。
+// 交互（§17 interaction_model）：点卡 → 选中 + 全屏 MediaPager 预览。
 
 /// 方向名 → 本地化文案（editor.yaml §17.3 direction_labels：
 /// base/clarity/vivid/warm/cool/brighten/crisp → 原图基准/清晰/鲜艳/暖色/冷色/提亮/锐利；
@@ -49,7 +49,7 @@ struct GachaCandidateStrip: View {
     var onSelection: (Int) -> Void = { _ in }
     var onReroll: () -> Void = {}
     var onConfirm: () -> Void = {}
-    /// 点卡全屏预览（携 thumbPath；上层加载 UIImage 后打开 ChatImagePreview）
+    /// 点卡全屏预览（携 thumbPath；上层打开 MediaPager）
     var onCardTap: (String?) -> Void = { _ in }
 
     var body: some View {

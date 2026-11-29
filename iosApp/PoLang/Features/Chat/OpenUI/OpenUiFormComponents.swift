@@ -924,32 +924,35 @@ struct OpenUiModalComponent: View {
         let props = OpenUiPropsBag(node: node)
         if let open = ouBool(props.raw("open"), ctx.state) {
             let bindingName = ouBindingName(props.raw("open"))
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(ouText(props.raw("title")) ?? "")
-                        .font(OpenUiTokens.font(role: "SUBHEAD"))
-                        .foregroundColor(Color(.label))
-                    Spacer()
-                    Button {
-                        guard let bindingName else { return }
-                        ctx.onAction([ouSetAction(target: bindingName, bool: false)])
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(Color(.secondaryLabel))
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
+            // 弹窗是独立窗口表面：内容显式脱离卡内上下文（设计语言 v14 §2.1）
+            OpenUiInCardScope(inCard: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Text(ouText(props.raw("title")) ?? "")
+                            .font(OpenUiTokens.font(role: "SUBHEAD"))
+                            .foregroundColor(Color(.label))
+                        Spacer()
+                        Button {
+                            guard let bindingName else { return }
+                            ctx.onAction([ouSetAction(target: bindingName, bool: false)])
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(Color(.secondaryLabel))
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    .padding(.bottom, 10)
+                    OpenUiChildren(ouChildren(props), ctx: ctx)
                 }
-                .padding(.bottom, 10)
-                OpenUiChildren(ouChildren(props), ctx: ctx)
+                .padding(16)
+                .background(Color(.systemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+                .padding(.vertical, 8)
             }
-            .padding(16)
-            .background(Color(.systemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
-            .padding(.vertical, 8)
         }
     }
 }

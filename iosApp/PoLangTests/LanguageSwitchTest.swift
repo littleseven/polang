@@ -2,6 +2,18 @@ import XCTest
 @testable import PoLang
 
 final class LanguageSwitchTest: XCTestCase {
+    private var originalLanguage: String!
+
+    override func setUp() {
+        super.setUp()
+        originalLanguage = LanguageManager.shared.currentLanguage
+    }
+
+    override func tearDown() {
+        LanguageManager.shared.currentLanguage = originalLanguage
+        originalLanguage = nil
+        super.tearDown()
+    }
 
     func testLprojBundlesExist() {
         XCTAssertNotNil(Bundle.main.path(forResource: "en", ofType: "lproj"))

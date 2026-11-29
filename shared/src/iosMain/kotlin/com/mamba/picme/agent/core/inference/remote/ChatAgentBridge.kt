@@ -79,7 +79,7 @@ class ChatAgentBridge(
         persona: String,
         replyLanguage: String,
         onStreamEvent: (ChatStreamEvent) -> Unit,
-        onComplete: (summary: String, errorMessage: String?) -> Unit
+        onComplete: (summary: String, errorMessage: String?, metrics: StreamMetrics?) -> Unit
     ) {
         val personaEnum = runCatching { AssistantPersona.valueOf(persona) }
             .getOrDefault(AssistantPersona.DEFAULT)
@@ -115,18 +115,18 @@ class ChatAgentBridge(
                 )
                 result.fold(
                     onSuccess = { streamResult ->
-                        onComplete(streamResult.fullResponse, null)
+                        onComplete(streamResult.fullResponse, null, streamResult.metrics)
                     },
                     onFailure = { e ->
                         Logger.e(tag, "sendMessage failed", e)
-                        onComplete("", e.message ?: "未知错误")
+                        onComplete("", e.message ?: "未知错误", null)
                     }
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 Logger.e(tag, "sendMessage exception", e)
-                onComplete("", e.message ?: "未知错误")
+                onComplete("", e.message ?: "未知错误", null)
             }
         }
     }

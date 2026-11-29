@@ -12,8 +12,8 @@ import SharedKit
 ///   （feedToolError 瞬态 OUTPUT_ERROR），observation = 拒绝原因（引导 LLM 重新生成）。
 ///
 /// SharedBridge 铁律（同 `ChartRendererBridge`）：方法绝不抛异常跨边界；
-/// `onResult` **必须**被调用（Kotlin 侧 suspendCancellableCoroutine 等待恢复），
-/// 与主线程通道派发无先后依赖（resume 线程安全）。
+/// `onResult` **必须**被调用（Kotlin 侧 suspendCancellableCoroutine 等待恢复）；
+/// 有卡片接收方时，先在主线程落卡再恢复 Agent，保证产物先于最终总结。
 @objc final class RenderHtmlBridge: NSObject, IosRenderHtmlBridge {
 
     static let shared = RenderHtmlBridge()
@@ -61,8 +61,12 @@ import SharedKit
             observation = "sanitize failed"
         }
         if let onRenderHtml = RenderHtmlBridge.onRenderHtml {
-            DispatchQueue.main.async { onRenderHtml(outcome) }
+            DispatchQueue.main.async {
+                onRenderHtml(outcome)
+                onResult(observation)
+            }
+        } else {
+            onResult(observation)
         }
-        onResult(observation)
     }
 }

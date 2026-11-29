@@ -4,21 +4,27 @@ import SharedKit
 
 // MARK: - OpenUI 杂项组件（Progress/Tag/ListBlock/ListItem/Carousel/卡块族/Html 沙箱叶）
 
+/// 通用进度条（v14）：6pt 圆角轨道 onSurface × 0.12 + primary 填充；value 0..100 渲染期截断。
 struct OpenUiProgressComponent: View {
     let node: IosOpenUiNodeMirror
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         let value = min(max(ouNumber(OpenUiPropsBag(node: node).raw("value")) ?? 0, 0), 100)
+        let scheme = appScheme(colorScheme)
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color(.label).opacity(0.08))
-                Capsule()
-                    .fill(Color.accentColor)
-                    .frame(width: max(4, geo.size.width * CGFloat(value / 100)))
+                    .fill(scheme.onSurface.opacity(OpenUiTokens.progressTrackAlpha))
+                if value > 0 {
+                    Capsule()
+                        .fill(scheme.primary)
+                        .frame(width: max(OpenUiTokens.progressHeight, geo.size.width * CGFloat(value / 100)))
+                }
             }
         }
-        .frame(height: 4)
+        .frame(height: OpenUiTokens.progressHeight)
         .frame(maxWidth: .infinity)
     }
 }
@@ -146,6 +152,7 @@ struct OpenUiRowEntry: View {
     let ctx: OpenUiRenderContext
 
     @State private var localId: String? = nil
+    @State private var resolved = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -188,9 +195,10 @@ struct OpenUiRowEntry: View {
         }
         .padding(.vertical, 8)
         .task(id: photoId) {
-            if let photoId, let seam = IosAgentComposition.shared.openUiMediaSeam {
-                localId = try? await seam.resolveUri(id: photoId)
+            if let photoId {
+                localId = await OpenUiMediaSources.resolveViaSeam(photoId)
             }
+            resolved = true
         }
     }
 
@@ -199,7 +207,8 @@ struct OpenUiRowEntry: View {
             OpenUiLocalPhoto(localIdentifier: localId, aspect: 1, cornerRadius: 8,
                              onTap: { [ctx] in ctx.onPhotoTap(localId) })
                 .frame(width: OpenUiTokens.listLeadingImageSize, height: OpenUiTokens.listLeadingImageSize)
-        } else if let photoId, localId == nil {
+        } else if photoId != nil, !resolved {
+            // 解析中占位；解析完成无源（已删除）→ 不留灰块，落到后续前件（image / icon / 序号）
             Color(.tertiarySystemBackground)
                 .frame(width: OpenUiTokens.listLeadingImageSize, height: OpenUiTokens.listLeadingImageSize)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -438,6 +447,8 @@ struct OpenUiHtmlLeaf: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(
+            LocalMediaSchemeHandler.shared, forURLScheme: LocalMediaWebViewAssets.urlScheme)
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.scrollView.isScrollEnabled = false
         webView.isOpaque = false

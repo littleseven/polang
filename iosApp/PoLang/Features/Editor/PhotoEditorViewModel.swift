@@ -100,10 +100,17 @@ final class PhotoEditorViewModel: ObservableObject {
         state = .loading
         sourceLocalId = localIdentifier
         loadTask = Task {
-            let image = await ThumbnailLoader.shared.thumbnail(
-                for: localIdentifier,
-                size: CGSize(width: 2048, height: 2048),
-                highQuality: true)
+            let image: UIImage?
+            if let path = ChatMediaPath.path(from: localIdentifier) {
+                image = await Task.detached(priority: .userInitiated) {
+                    UIImage(contentsOfFile: path)
+                }.value
+            } else {
+                image = await ThumbnailLoader.shared.thumbnail(
+                    for: localIdentifier,
+                    size: CGSize(width: 2048, height: 2048),
+                    highQuality: true)
+            }
             guard !Task.isCancelled else { return }
             guard let image, let ci = CIImage(image: image) else {
                 if !Task.isCancelled { state = .error(String(localized: "Failed to load image")) }

@@ -147,6 +147,15 @@ remote_model:
           ios: "UserDefaults cloud_agent_byok_consent (Bool)"
         effect: "云端 Agent 调试页通道解析（CloudAgentChannelResolver 语义）：有 BYOK 配置且本开关 on → Byok 通道；有配置但 off → NeedConsent 弹窗（不静默回退）；无配置 → Gateway"
         spec_ref: "cloud-agent.yaml §2（弹窗）/§4（通道解析状态机）"
+    - local_turn_openui:
+        type: switch
+        icon: rectangle.on.rectangle
+        icon_block: vibrantPurple
+        title: local_turn_openui_title
+        subtitle: local_turn_openui_subtitle
+        default: true
+        persistence: "Android DataStore / iOS @AppStorage，共用 local_turn_openui_enabled"
+        effect: "下一条本地消息生效；关闸后 prompt、流式预览和终结落库均回退纯文本，见 chat.yaml §20"
 
 # ============================================================================
 # 3b. 本地模型分类页（local_model，2026-10-02 补 spec；Android :554-704）
