@@ -2,9 +2,10 @@
 
 > **版本**：2.6（治理机制版）  
 > **状态**：生效中  
-> **最后更新**：2026-09-28  
+> **最后更新**：2026-11-26  
 > **维护者**：项目开发者  
 >
+> 2026-11-26 更新：§3.5 物理模型绑定同步 GLM-5.4（2026-11-23 发布）——CC 各档（opus/sonnet/haiku/fable）与 kimi secondary 统一绑 `glm-5.4`；智谱端已废弃 `[1m]` 后缀写法，模型 ID 用裸 `glm-5.4`。
 > 2026-09-28 更新：新增 §4.3 活文档×过程文档「单向引用 + 沉淀管线」机制（治理总纲：系统性/结构性/简洁性/准确性 > 兼容性/过程性）；check_doc_sync.py 新增第 5/6 项检查强制执行。
 > 2026-09-27 更新：文档瘦身——删除头部历史更新日志与 §7 架构说明中的模块级细节（模块结构/依赖链由根 `CLAUDE.md` 承载，实现细节由各模块 `AGENTS.md` 与技术专项文档承载）；Koog 远程协议接入坑位移至 `shared/AGENTS.md` §2；删除与 §4.1/§6.2 重复的附录 B。git 历史可查全部被删内容。
 
@@ -169,10 +170,10 @@ Logger.log(AgentCommandParsedEvent(...))
 
 | 逻辑档 | 含义 | Claude Code 绑定 | kimi-code 绑定 |
 |--------|------|------------------|----------------|
-| **STRONG** | 复杂推理:架构/评审/调试/规划 | glm-5.2(Fable 档) | K3(primary) |
-| **WEAK** | 便宜 fan-out:搜索/探索/梳理/摘要 | glm-5.1(Haiku 档) | glm-5.2(secondary) |
+| **STRONG** | 复杂推理:架构/评审/调试/规划 | glm-5.4(Fable 档) | K3(primary) |
+| **WEAK** | 便宜 fan-out:搜索/探索/梳理/摘要 | glm-5.4(Haiku 档) | glm-5.4(secondary) |
 
-> 「强模型」在两工具指代**不同物理模型**(CC=glm-5.2、kimi=K3),但逻辑语义一致:都指「该工具能用的最强模型」。两套机制不同(CC 用 frontmatter 别名(`fable`)、kimi 用派发 `model=primary/secondary`),语义统一。
+> 「强模型」在两工具指代**不同物理模型**(CC=glm-5.4、kimi=K3),但逻辑语义一致:都指「该工具能用的最强模型」。两套机制不同(CC 用 frontmatter 别名(`fable`)、kimi 用派发 `model=primary/secondary`),语义统一。
 
 **角色 → 档位是各工具的策略,可以不同**:
 
@@ -181,12 +182,12 @@ Logger.log(AgentCommandParsedEvent(...))
 | 架构/规划 | STRONG(`.claude/agents/planner.md`) | STRONG(K3) | 一致 |
 | 强推理兜底 | STRONG(`reasoner.md`) | STRONG(K3 主循环) | 一致 |
 | 根因调试 | STRONG(`debugger.md`) | STRONG(K3 主循环) | 一致 |
-| 代码评审 | STRONG(`reviewer.md`,`fable`) | **WEAK**(glm-5.2,`review.md`) | kimi 故意用 GLM 审 K3 → **跨模型交叉验证** |
-| 搜索/探索 | WEAK(内置 Explore,glm-5.1) | WEAK(内置 explore) | 一致 |
+| 代码评审 | STRONG(`reviewer.md`,`fable`) | **WEAK**(glm-5.4,`review.md`) | kimi 故意用 GLM 审 K3 → **跨模型交叉验证** |
+| 搜索/探索 | WEAK(内置 Explore,glm-5.4) | WEAK(内置 explore) | 一致 |
 
 > 同一「评审」角色，CC 给最强档、kimi 故意用弱档——**角色→档是策略，随工具而定**，档→模型的绑定各管各。
 >
-> **CC 子代理模型注意**：本环境 frontmatter `model:`（及 Agent 工具 `model` 参数）对子代理实际是**空操作**——子代理恒继承主会话模型（当前 fable→glm-5.2，含上表 WEAK 档的内置 Explore 亦然），frontmatter 写 `fable` 仅作语义占位，实际档位由主会话 `model:fable` 决定。kimi 原生用 `model=primary/secondary` 逻辑档。
+> **CC 子代理模型注意**：本环境 frontmatter `model:`（及 Agent 工具 `model` 参数）对子代理实际是**空操作**——子代理恒继承主会话模型（当前 fable→glm-5.4，含上表 WEAK 档的内置 Explore 亦然），frontmatter 写 `fable` 仅作语义占位，实际档位由主会话 `model:fable` 决定。kimi 原生用 `model=primary/secondary` 逻辑档。
 
 ---
 
