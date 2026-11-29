@@ -38,9 +38,11 @@ interface ChatCleanupGateway {
  * - `prepare`：走 [CleanupPlanCoordinator.openPlan]（复用 30 分钟内的草稿），方案卡由端侧插进发起请求的会话。
  *   工具调用有 20s 级的超时，大库冷读可能更慢——所以只等 [PREPARE_BUDGET_MS]：没好就先回「正在生成」，
  *   结局（卡 / 失败 / 没有可清理内容）由后台补进会话，绝不出现「说在生成然后没下文」。
+ *   生成进行期间别的会话来问同样先回「正在生成」：这些会话被登记，生成完成后每个会话各补一份结局（同一会话只补一次）。
  *   D5：拿到方案后读一次去重分析状态（[refresher]），结论里按状态多说一句；分析完成后草稿的更新与回联
  *   由应用级观察者 `CleanupDedupRefresher.start` 负责，这里不为整个生命周期订阅。
  * - `execute`：**永不批准**。只对 `CleanupPlanOps.isResumable(plan)`（带批准凭据且已离开草稿态）的方案续跑；草稿、作废的草稿一律拒绝。
+ *   没有剩余项的也照常交给续跑：执行器把空清单直接补成 COMPLETED 并发战报（被停止的方案不会永远停在 CANCELLED）。
  * - `storageStory`：同步算账本，只回计数与字节。
  */
 // 第 10 个构造参数 = D5 的去重分析状态源；其余 9 个是三工具执行面既有的依赖，不为凑数分组
@@ -64,16 +66,27 @@ class ChatCleanupTools @Suppress("LongParameterList") constructor(
 
     /** 进行中的方案生成（同一时刻只起一个；后来的调用直接回「正在生成」）。 */
     private val preparing = AtomicReference<Deferred<Result<Prepared>>?>()
+
+    /**
+     * 本轮生成结束后要补发结局的会话（发起方走慢路径时 + 生成期间来问的别的会话）；同一会话只记一次，所以同一个会话
+     * 再来问不会出第二张卡。生成换新一轮时清空。只在 [prepareMutex] 内读写。
+     */
+    private val outcomeSessions = mutableSetOf<String>()
     private val prepareMutex = Mutex()
 
     override suspend fun prepare(sessionId: String): CleanupToolResult {
         if (!supported()) return CleanupToolResult.Reply(CleanupToolTexts.UNSUPPORTED)
         return prepareMutex.withLock {
-            if (preparing.get()?.isCompleted == false) {
+            val inFlight = preparing.get()
+            if (inFlight?.isCompleted == false) {
+                // 生成还在进行（发起方已先回「正在生成」）：这个会话也被承诺「完成后方案卡会自动出现在聊天里」——
+                // 记下它，完成后由它的后台协程补一份结局；同一会话再来问只记一次，不重复出卡
+                if (outcomeSessions.add(sessionId)) launchWatcher { relayOutcome(inFlight, sessionId) }
                 return@withLock CleanupToolResult.Reply(CleanupToolTexts.PREPARING)
             }
             val deferred = launchPreparation(sessionId)
             preparing.set(deferred)
+            outcomeSessions.clear()
             val outcome = withTimeoutOrNull(PREPARE_BUDGET_MS) { deferred.await() }
             if (outcome == null) return@withLock watchSlowPath(deferred, sessionId)
             outcome.fold(
@@ -91,9 +104,10 @@ class ChatCleanupTools @Suppress("LongParameterList") constructor(
             // 删除红线：没有批准凭据（草稿 / 作废的草稿）一律不执行
             !CleanupPlanOps.isResumable(plan) -> unapproved(plan, sessionId)
             executor.isRunning -> CleanupToolResult.Reply(CleanupToolTexts.BUSY)
-            CleanupPlanOps.remainingUris(plan).isEmpty() -> CleanupToolResult.Reply(CleanupToolTexts.NOTHING_LEFT)
-            coordinator.retry(plan.id) -> CleanupToolResult.Reply(CleanupToolTexts.STARTED)
-            else -> CleanupToolResult.Reply(CleanupToolTexts.BUSY)
+            // 没有剩余项也照常交给续跑：执行器对空清单直接补成 COMPLETED 并发战报——停在「中途停止、其实已全部回收」
+            // 的方案由此自愈，不会永远留在 CANCELLED
+            CleanupPlanOps.remainingUris(plan).isEmpty() -> resume(plan, CleanupToolTexts.NOTHING_LEFT)
+            else -> resume(plan, CleanupToolTexts.STARTED)
         }
     }
 
@@ -104,11 +118,15 @@ class ChatCleanupTools @Suppress("LongParameterList") constructor(
         return CleanupToolResult.Reply(CleanupToolTexts.story(story))
     }
 
-    /** 空串 = 最近一份未结束的方案（用户说「执行吧」时模型不一定带着 planId）。 */
+    /** 空串 = 最近一份聊天可以继续的方案（未结束，或被停止但批准过的；用户说「执行吧」时模型不一定带着 planId）。 */
     private suspend fun resolvePlan(planId: String): CleanupPlan? {
         val id = planId.ifBlank { plans.latestOpenPlan()?.id ?: return null }
         return plans.getPlan(id)
     }
+
+    /** 续跑（[CleanupPlanCoordinator.retry]）：启动成功回 [startedText]，没抢到执行器回「进行中」。 */
+    private suspend fun resume(plan: CleanupPlan, startedText: String): CleanupToolResult.Reply =
+        CleanupToolResult.Reply(if (coordinator.retry(plan.id)) startedText else CleanupToolTexts.BUSY)
 
     private suspend fun unapproved(plan: CleanupPlan, sessionId: String?): CleanupToolResult.Reply {
         // 真机 2026-11-29：模型会沿用会话历史里的 planId 直接调 execute，回复让用户「往上翻到那张方案卡」——
@@ -143,15 +161,23 @@ class ChatCleanupTools @Suppress("LongParameterList") constructor(
     }
 
     private fun watchSlowPath(deferred: Deferred<Result<Prepared>>, sessionId: String): CleanupToolResult {
+        // 发起方记在册：生成期间它再来问会走上面「生成还在进行」的分支，不会被当成别的会话再补一张卡
+        outcomeSessions += sessionId
+        launchWatcher { finishSlowPath(deferred, sessionId) }
+        return CleanupToolResult.Reply(CleanupToolTexts.PREPARING)
+    }
+
+    /** 后台等生成结束、把结局补进会话的协程：永不抛（取消除外），不让异常漏进 applicationScope。 */
+    private fun launchWatcher(block: suspend () -> Unit) {
         scope.launch {
-            runCatching { finishSlowPath(deferred, sessionId) }.onFailure { error ->
+            runCatching { block() }.onFailure { error ->
                 if (error is CancellationException) throw error
                 Logger.e(TAG, "slow path finish failed", error)
             }
         }
-        return CleanupToolResult.Reply(CleanupToolTexts.PREPARING)
     }
 
+    /** 发起方的慢路径结局：方案卡已在生成协程里先出，这里只补失败 / 没有可清理内容（空草稿由它放弃）。 */
     private suspend fun finishSlowPath(deferred: Deferred<Result<Prepared>>, sessionId: String) {
         val outcome = deferred.await()
         val plan = outcome.getOrNull()?.plan
@@ -161,6 +187,20 @@ class ChatCleanupTools @Suppress("LongParameterList") constructor(
                 coordinator.discard(plan.id)
                 publisher.publishNotice(sessionId, CleanupPlanNotice.NOTHING_TO_CLEAN)
             }
+        }
+    }
+
+    /**
+     * 生成期间来问的会话（不是发起方）在生成结束后拿到同一份结局：有分组 → 方案卡；空方案 → 没有可清理内容通知卡
+     * （空草稿由发起方的 [finishSlowPath] 放弃，这里不重复）；失败 → 失败通知卡。
+     */
+    private suspend fun relayOutcome(deferred: Deferred<Result<Prepared>>, sessionId: String) {
+        val outcome = deferred.await()
+        val plan = outcome.getOrNull()?.plan
+        when {
+            plan == null -> publisher.publishNotice(sessionId, CleanupPlanNotice.FAILED)
+            plan.groups.isEmpty() -> publisher.publishNotice(sessionId, CleanupPlanNotice.NOTHING_TO_CLEAN)
+            else -> publishCard(sessionId, plan)
         }
     }
 

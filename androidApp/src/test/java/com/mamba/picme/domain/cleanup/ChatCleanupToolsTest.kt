@@ -316,6 +316,64 @@ class ChatCleanupToolsTest {
     }
 
     @Test
+    fun `慢路径里另一个会话再来问，完成后那个会话也补一张卡`() = runTest {
+        // 大库：会话 A 发起的生成超过 8 s 预算（先回「正在生成」）；用户开了新会话 B 再问——B 也被承诺
+        // 「完成后方案卡会自动出现在聊天里」，卡必须也落到 B，不能只记得发起方那一个会话
+        val gate = CompletableDeferred<Unit>()
+        val h = harness(organize = FakeOrganizeRepository(DUPLICATES, gate))
+
+        val pending = async { h.tools.prepare(SESSION) }
+        advanceTimeBy(OVER_BUDGET_MS)
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), pending.await())
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), h.tools.prepare(OTHER_SESSION))
+
+        gate.complete(Unit)
+        settle()
+
+        assertEquals(listOf(SESSION to NEW_PLAN_ID, OTHER_SESSION to NEW_PLAN_ID), h.publisher.cards)
+        assertTrue(h.publisher.notices.isEmpty())
+        assertEquals(1, h.organize.loadCalls) // 同一份方案，不重复生成
+    }
+
+    @Test
+    fun `慢路径失败时两个会话都收到失败通知`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = harness(organize = FakeOrganizeRepository(DUPLICATES, gate, IOException("db closed")))
+
+        val pending = async { h.tools.prepare(SESSION) }
+        advanceTimeBy(OVER_BUDGET_MS)
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), pending.await())
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), h.tools.prepare(OTHER_SESSION))
+
+        gate.complete(Unit)
+        settle()
+
+        assertEquals(
+            listOf(SESSION to CleanupPlanNotice.FAILED, OTHER_SESSION to CleanupPlanNotice.FAILED),
+            h.publisher.notices,
+        )
+        assertTrue(h.publisher.cards.isEmpty())
+        assertTrue("失败不落草稿", h.repository.plans.isEmpty())
+    }
+
+    @Test
+    fun `同一会话再来问不重复出卡`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val h = harness(organize = FakeOrganizeRepository(DUPLICATES, gate))
+
+        val pending = async { h.tools.prepare(SESSION) }
+        advanceTimeBy(OVER_BUDGET_MS)
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), pending.await())
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.PREPARING), h.tools.prepare(SESSION))
+
+        gate.complete(Unit)
+        settle()
+
+        assertEquals(listOf(SESSION to NEW_PLAN_ID), h.publisher.cards)
+        assertTrue(h.publisher.notices.isEmpty())
+    }
+
+    @Test
     fun `prepare 平台不支持：回不支持文案，不触达协调器`() = runTest {
         val h = harness(supported = false)
 
@@ -430,6 +488,73 @@ class ChatCleanupToolsTest {
     }
 
     @Test
+    fun `execute 不带 planId 时能找到被停止的方案并续跑`() = runTest {
+        // 用户批准后中途停止（CANCELLED，凭据在）；之后还有更新的作废草稿与已完成方案。模型不带 planId 调 execute
+        // 时要找到那份可续跑的，而不是回「还没有清理方案」
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(
+                draft(
+                    id = "stopped",
+                    uris = listOf("a", "b", "c"),
+                    executed = listOf("a"),
+                    status = CleanupPlanStatus.CANCELLED,
+                    approvedAt = NOW,
+                ),
+                draft(id = "discarded", status = CleanupPlanStatus.CANCELLED).copy(createdAt = NOW + 1),
+                draft(id = "done", uris = listOf("d"), executed = listOf("d"), status = CleanupPlanStatus.COMPLETED)
+                    .copy(createdAt = NOW + 2),
+            ),
+        )
+        h.backend.library.remove("a")
+
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.STARTED), h.tools.execute(""))
+        settle()
+
+        val stopped = h.repository.plans.getValue("stopped")
+        assertEquals(CleanupPlanStatus.COMPLETED, stopped.status)
+        assertEquals(listOf("a", "b", "c"), stopped.executedUris) // 已执行的 a 不重复处理
+        assertEquals(listOf(listOf("b", "c")), h.backend.silentBatches)
+        // 作废的草稿原样（删除红线：它永不被执行）
+        assertEquals(CleanupPlanStatus.CANCELLED, h.repository.plans.getValue("discarded").status)
+        assertNull(h.repository.plans.getValue("discarded").approvedAt)
+    }
+
+    @Test
+    fun `execute 对没有剩余的被中断方案补记完成`() = runTest {
+        // 停在「中途停止、其实已全部回收」的方案：勾选的都已在回收站，行却停在 CANCELLED——「执行吧」把它补成 COMPLETED
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(
+                draft(
+                    id = "p1",
+                    uris = listOf("a", "b"),
+                    executed = listOf("a", "b"),
+                    status = CleanupPlanStatus.CANCELLED,
+                    approvedAt = NOW,
+                ),
+            ),
+        )
+        h.backend.library.remove("a")
+        h.backend.library.remove("b")
+
+        assertEquals(CleanupToolResult.Reply(CleanupToolTexts.NOTHING_LEFT), h.tools.execute("p1"))
+        settle()
+
+        val row = h.repository.plans.getValue("p1")
+        assertEquals(CleanupPlanStatus.COMPLETED, row.status)
+        assertEquals(NOW, row.completedAt)
+        assertEquals(listOf("a", "b"), row.executedUris)
+        assertEquals(NOW, row.approvedAt) // 凭据不动
+        assertEquals(
+            listOf("p1" to CleanupPlanStatus.EXECUTING, "p1" to CleanupPlanStatus.COMPLETED),
+            h.repository.statusCalls,
+        )
+        assertTrue("没有新东西可回收", h.backend.silentBatches.isEmpty())
+        assertNull(h.controller.pendingRequest.value)
+        assertEquals(setOf("c", "d", "e"), h.backend.library)
+        assertFalse(h.executor.isRunning)
+    }
+
+    @Test
     fun `execute 已完成的方案回完成数字、不启动`() = runTest {
         val done = draft(id = "done", uris = listOf("a", "b"), executed = listOf("a", "b"), status = CleanupPlanStatus.COMPLETED)
         val h = harness(repository = InMemoryCleanupPlanRepository(done))
@@ -485,6 +610,9 @@ class ChatCleanupToolsTest {
     private companion object {
         /** 发起请求的聊天会话。 */
         const val SESSION = "session-1"
+
+        /** 生成还在进行时又来问的另一个会话（用户开了新聊天）。 */
+        const val OTHER_SESSION = "session-2"
 
         /** 推过工具内的等待预算（生产 8s；虚拟时间，不耗时）→ 走「先回正在生成」的慢路径。 */
         const val OVER_BUDGET_MS = ChatCleanupTools.PREPARE_BUDGET_MS + 1

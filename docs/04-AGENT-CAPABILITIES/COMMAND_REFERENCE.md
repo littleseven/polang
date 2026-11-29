@@ -533,10 +533,10 @@ try {
 | 自然语言 | 解析命令 | 风险级 | 说明 |
 |---------|---------|--------|------|
 | "帮我清理相册" / "相册太乱了" / "删掉重复照片" / "空间不够了" | `PrepareCleanupPlan()` | READ_ONLY | 按当前相册生成 AI 清理方案（重复照片、过期截图、社交 App 转存、大文件照片），端侧把**方案摘要卡**（`data_cleanup_plan`）插进聊天；回给 LLM 的是计数 / 字节 / 类目名 / planId 与引导语。超过 8 s 没生成完先回「正在后台生成」，完成后自动出卡 |
-| "执行吧" / "继续清理" / "开始清理" | `ExecuteCleanupPlan(planId)` | **DESTRUCTIVE** | `planId` 传 `prepare_cleanup_plan` 返回的方案 id，空串 = 最近一份未结束的方案。只对**已批准**（或被中断 / 停止但批准过）的方案续跑；未批准的草稿拒绝并回引导（不删任何东西），作废的草稿同样拒绝 |
+| "执行吧" / "继续清理" / "开始清理" | `ExecuteCleanupPlan(planId)` | **DESTRUCTIVE** | `planId` 传 `prepare_cleanup_plan` 返回的方案 id，空串 = 最近一份聊天可以继续的方案（未结束的，或被停止但批准过的——带 `approvedAt` 的 CANCELLED；作废的草稿与已完成的除外）。只对**已批准**（或被中断 / 停止但批准过）的方案续跑；没有剩余项的照常交给续跑，由执行器补记为已完成并发战报；未批准的草稿拒绝并回引导（不删任何东西），作废的草稿同样拒绝 |
 | "空间被什么占了" / "存储不够了" / "相册占了多少" | `GetStorageStory()` | READ_ONLY | 查询存储空间叙事：照片 / 视频 / 截图各占多少、一年以上旧截图数、占用最多的来源、AI 清理口径预计可释放。只问空间情况时用它，不要顺手生成方案 |
 
-**参数说明**：仅 `ExecuteCleanupPlan` 有参——`planId: String`（空串 = `plans.latestOpenPlan()`，没有则回「还没有清理方案」）。
+**参数说明**：仅 `ExecuteCleanupPlan` 有参——`planId: String`（空串 = `plans.latestOpenPlan()` = 最近一份聊天可以继续的方案：未终态，或带批准凭据 `approvedAt` 的 CANCELLED——用户批准后中途停止的方案；作废的草稿与 COMPLETED 不算，没有则回「还没有清理方案」）。
 
 **给 LLM 的结论**（`CleanupToolTexts`，中文，模型按用户语言转述；**不含任何 uri / 文件路径**，[PRIVACY]）：
 
@@ -548,12 +548,12 @@ try {
 | `execute` 草稿 | 「方案还没有被批准，所以没有执行任何清理。清理只会在用户亲自确认后进行…不要替用户批准，也不要说已经开始清理」（并把方案卡重新插到当前会话） |
 | `execute` 作废草稿 | 「这份方案已经作废（用户放弃了它，且从未批准），不能执行…请重新调用 prepare_cleanup_plan」 |
 | `execute` 可续跑 | 「已开始执行清理方案（用户此前已批准），进度可以在任务中心查看，完成后会自动发送战报」 |
-| `execute` 执行中 / 无剩余 / 已完成 | 「已有清理任务正在进行…」/「这份方案没有剩余可清理的内容」/「这份方案已经清理完成：移入回收站 N 项，释放 X。战报卡已发在聊天里」 |
+| `execute` 执行中 / 无剩余 / 已完成 | 「已有清理任务正在进行…」/「这份方案没有剩余可清理的内容」（没有剩余项的照常交给 `coordinator.retry`：执行器把空清单补成 COMPLETED 并发战报，停在「中途停止、其实已全部回收」的方案由此收口）/「这份方案已经清理完成：移入回收站 N 项，释放 X。战报卡已发在聊天里」 |
 | `storageStory` | 「存储概况（端侧统计）：相册共 …；照片 …、视频 …、截图 …。一年以上的旧截图 N 张。占用最多的来源：…。AI 清理口径预计可释放 …」 |
 
 **超时层级**：三工具 `dispatchCommand` 外层等待 `ChatToolService.CLEANUP_DISPATCH_TIMEOUT_MS` = 24 s（< registry 内层 25 s，`CommandTimeoutLayeringTest` 钉住）；`prepare` 的快路径预算 `ChatCleanupTools.PREPARE_BUDGET_MS` = 8 s 在执行面内。
 
-**云端 Agent 例外**：设置页实验开关「云端 Agent」开着时，清理类请求仍留在本地 agent loop（shared `ChatLocalOnlyRequests`）——云端会话没有这三个设备工具，送云端只会得到一段相册盘点建议、不出方案卡。
+**云端 Agent 例外**：设置页实验开关「云端 Agent」开着时，清理类请求仍留在本地 agent loop（shared `ChatLocalOnlyRequests`：`isLocalOnly` 认「清理 / 整理相册 / 腾空间 / 释放空间」及路由器、工具描述里引用的说法——「相册太乱」「删掉重复 / 重复照片」「空间去哪」「被什么占」「存储被」与英 / 西 / 法对应说法，不分大小写）——云端会话没有这三个设备工具，送云端只会得到一段相册盘点建议、不出方案卡。清理对话里的**接续指令**（「执行吧」「开始」「继续」「好的」…「go ahead」「do it」等 ≤ 16 字的短句，`isFollowUp`）只在本会话已有清理方案卡 / 战报卡时才留下（`staysLocal`；`ChatViewModel` 云端回合闸经 `ChatMessageDao.hasCleanupCards(sessionId)` 查 `partsJson LIKE '%data_cleanup_%'`，且只对像是接续指令的消息才查）——云端没有 `execute_cleanup_plan`，送上去只会得到一段无关回答；没有清理卡时「继续」可能在说别的事，照常上云。
 
 **iOS**：未接入（`ChatToolManifest` 不含三工具、无 `CLEANUP_PHOTOS` 意图）。
 

@@ -76,9 +76,15 @@ internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : Clea
         put(planId, current.copy(executedUris = (current.executedUris + uris).distinct()))
     }
 
-    /** 最近一条未终态方案（DRAFT / APPROVED / EXECUTING），按 updatedAt 倒序——同 DAO getLatestOpen。 */
+    /**
+     * 最近一份聊天可以继续的方案，按 updatedAt 倒序——同 DAO getLatestOpen：未终态（DRAFT / APPROVED / EXECUTING），
+     * 或带批准凭据的 CANCELLED（被停止、可续跑）；作废的草稿与 COMPLETED 不算。
+     */
     override suspend fun latestOpenPlan(): CleanupPlan? = plans.values
-        .filter { plan -> !CleanupPlanOps.isTerminal(plan.status) }
+        .filter { plan ->
+            !CleanupPlanOps.isTerminal(plan.status) ||
+                (plan.status == CleanupPlanStatus.CANCELLED && plan.approvedAt != null)
+        }
         .maxByOrNull { plan -> updatedAt.getValue(plan.id) }
 
     /** 全部未终态方案（DRAFT / APPROVED / EXECUTING），最近更新的在前——同 DAO getOpen。 */

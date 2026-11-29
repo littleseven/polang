@@ -991,6 +991,73 @@ class CleanupPlanCoordinatorTest {
     }
 
     @Test
+    fun `openPlan 复用草稿时在锁内重读，不冲掉等锁期间的原地重建`() = runTest {
+        // 旧草稿 a、b 都勾着（截图单组）；D5 重建读媒体库的 1–3 s 里握着串行锁，这期间首页点「让 AI 整理」复用这份草稿：
+        // openPlan 在锁外读到的是重建前的旧行——不能拿它去补保护信号再整份写回，否则重建并进来的重复组被冲掉
+        var now = NOW
+        val h = harness(
+            repository = InMemoryCleanupPlanRepository(draft(id = "p1")),
+            clock = { now },
+        )
+        // 重建在草稿生成 5 s 后开始：createdAt 取重建开始那一刻（读媒体库之前），仍在 30 分钟保鲜期内
+        now = NOW + REBUILT_AT_OFFSET
+        val gate = CompletableDeferred<Unit>()
+        h.organize.loadGate = gate
+        val rebuildJob = launch { h.coordinator.rebuild(h.repository.plans.getValue("p1")) }
+        settle()
+        assertEquals(1, h.organize.loadCalls) // 重建卡在 loadItems 上，握着串行锁
+        assertEquals(setOf("a", "b"), h.repository.plans.getValue("p1").selectedUris) // 还没写
+
+        // 等锁期间冒出的保护信号：复用草稿要按现在的信号补一次（有变化才落库——正是这一笔会冲掉重建结果）
+        h.protections.protections = CleanupProtections(keepSuppressedUris = setOf("a"))
+        var opened: CleanupPlan? = null
+        val openJob = launch { opened = h.coordinator.openPlan() }
+        settle()
+        assertEquals(setOf("a", "b"), h.repository.plans.getValue("p1").selectedUris) // openPlan 在等锁
+
+        gate.complete(Unit)
+        settle()
+        rebuildJob.join()
+        openJob.join()
+
+        val row = h.repository.plans.getValue("p1")
+        // 行是重建后的方案：明细换成了重复组（a=30 是 keeper、b 默认勾选），生成时间取重建那一刻
+        assertEquals(CleanupCategory.EXACT_DUP, row.groups.single().category)
+        assertEquals(setOf("a", "b"), row.groups.single().members.map { member -> member.uri }.toSet())
+        assertEquals(NOW + REBUILT_AT_OFFSET, row.createdAt)
+        assertEquals(CleanupPlanStatus.DRAFT, row.status)
+        // 返回给首页的是同一份重建后的行（补保护信号落在它上面），不是锁外读到的旧草稿
+        assertEquals(row, opened)
+        assertEquals(1, h.organize.loadCalls) // 复用分支照旧不重新取数
+        assertTrue(h.backend.silentBatches.isEmpty()) // 零写操作
+    }
+
+    @Test
+    fun `openPlan 等锁期间草稿已被放弃则重新生成`() = runTest {
+        // 等锁期间这份草稿被用户放弃（或被批准）：锁内重读到它已不是草稿，按重新生成处理，而不是把一份 CANCELLED 的行当草稿返回
+        val h = harness(repository = InMemoryCleanupPlanRepository(draft(id = "p1")))
+        val gate = CompletableDeferred<Unit>()
+        h.organize.loadGate = gate
+        val rebuildJob = launch { h.coordinator.rebuild(h.repository.plans.getValue("p1")) }
+        settle()
+        var opened: CleanupPlan? = null
+        val openJob = launch { opened = h.coordinator.openPlan() }
+        settle()
+        h.coordinator.discard("p1") // 等锁期间用户放弃了它（discard 不经串行锁）
+        assertEquals(CleanupPlanStatus.CANCELLED, h.repository.plans.getValue("p1").status)
+
+        gate.complete(Unit)
+        settle()
+        rebuildJob.join()
+        openJob.join()
+
+        assertEquals(NEW_PLAN_ID, opened?.id)
+        assertEquals(CleanupPlanStatus.DRAFT, opened?.status)
+        assertEquals(CleanupPlanStatus.CANCELLED, h.repository.plans.getValue("p1").status)
+        assertNull(h.repository.plans.getValue("p1").approvedAt)
+    }
+
+    @Test
     fun `editDraft 只在草稿态落库、变换返回同一实例不写`() = runTest {
         val base = InMemoryCleanupPlanRepository(
             draft(id = "d"),

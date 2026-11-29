@@ -110,5 +110,9 @@ interface ChatMessageDao {
     /** 快照导出：全量消息（备份用） */
     @Query("SELECT * FROM chat_messages ORDER BY timestamp ASC")
     suspend fun getAllMessages(): List<ChatMessageEntity>
+
+    /** 会话里是否已有 AI 清理方案卡 / 战报卡（partsJson 的类型鉴别串）：云端开关开着时，清理对话的接续指令据此留在本地。 */
+    @Query("SELECT EXISTS(SELECT 1 FROM chat_messages WHERE sessionId = :sessionId AND partsJson LIKE '%data_cleanup_%')")
+    suspend fun hasCleanupCards(sessionId: String): Boolean
 }
 

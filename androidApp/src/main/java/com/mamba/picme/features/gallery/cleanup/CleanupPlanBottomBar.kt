@@ -1,5 +1,6 @@
 package com.mamba.picme.features.gallery.cleanup
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,8 +29,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
+import com.mamba.picme.core.common.Logger
 import com.mamba.picme.features.gallery.dedup.formatBytes
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
+import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 主按钮高度与圆角（Ardot 帧：44dp 高、22dp 圆角的胶囊）。 */
 private val PRIMARY_BUTTON_HEIGHT = 44.dp
@@ -40,6 +53,9 @@ private val PROGRESS_HEIGHT = 6.dp
 
 /** 进度文案分隔符（执行器写的是「已处理/总数」）。 */
 private const val PROGRESS_SEPARATOR = "/"
+
+/** 「分享战报」渲染 / 落盘失败的日志标签（Logger 自带 `PoLang:` 前缀）。 */
+private const val TAG = "CleanupPlan"
 
 /** 执行进度文本「已处理/总数」拆成两个数；格式不对返回 null（界面退回显示原文）。 */
 internal fun parseProgressCounts(progressText: String?): Pair<Int, Int>? {
@@ -146,6 +162,8 @@ private fun CleanupPlanRunningBar(bar: CleanupPlanBottomBar.Running, onCancel: (
 @Composable
 private fun CleanupPlanDoneBar(bar: CleanupPlanBottomBar.Done, onNavigateBack: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -174,13 +192,11 @@ private fun CleanupPlanDoneBar(bar: CleanupPlanBottomBar.Done, onNavigateBack: (
         }
         OutlinedButton(
             onClick = {
-                val file = CleanupPlanReportCard.render(
-                    context = context,
-                    freedBytes = bar.freedBytes,
-                    trashedCount = bar.trashedCount,
-                )
-                CleanupPlanReportCard.share(context, file)
+                // 点击即禁用：渲染 + 落盘 + 发起分享期间不响应第二次点击
+                sharing = true
+                shareReport(context, scope, bar.freedBytes, bar.trashedCount) { sharing = false }
             },
+            enabled = !sharing,
             shape = RoundedCornerShape(PRIMARY_BUTTON_CORNER),
             contentPadding = PaddingValues(horizontal = BAR_PADDING_H, vertical = 0.dp),
             modifier = Modifier
@@ -198,6 +214,34 @@ private fun CleanupPlanDoneBar(bar: CleanupPlanBottomBar.Done, onNavigateBack: (
                 .height(PRIMARY_BUTTON_HEIGHT),
         ) {
             Text(text = stringResource(R.string.done), fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/**
+ * 分享图渲染 + PNG 落盘放 IO 线程（1080×1350 位图，同聊天战报卡 `CleanupReportPartBlock.shareReport`）：
+ * 失败只记日志（不炸方案页），出了文件才发起分享；无论成败最后回调 [onFinished] 恢复按钮。
+ */
+private fun shareReport(
+    context: Context,
+    scope: CoroutineScope,
+    freedBytes: Long,
+    trashedCount: Int,
+    onFinished: () -> Unit,
+) {
+    scope.launch {
+        try {
+            val file: File? = runCatching {
+                withContext(Dispatchers.IO) {
+                    CleanupPlanReportCard.render(context = context, freedBytes = freedBytes, trashedCount = trashedCount)
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                Logger.w(TAG, "render cleanup report card failed", error)
+            }.getOrNull()
+            if (file != null) CleanupPlanReportCard.share(context, file)
+        } finally {
+            onFinished()
         }
     }
 }

@@ -923,6 +923,7 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
 // observation（给 LLM 的文字结论，CleanupToolTexts.summary：只含计数 / 字节 / 类目名 / planId，不含任何 uri）
 "清理方案已生成，方案卡已由端侧插入聊天（planId: 3f2a…）。默认勾选 45 项，预计释放 712.5 MB。分类：完全重复的照片 30 项（…）、…。下一步：请用户点方案卡上的「查看方案」，在方案页核对后点「批准清理」——清理只在用户批准后执行。…"
 // 超过 ChatCleanupTools.PREPARE_BUDGET_MS（8 s）没生成完：先回 PREPARING「正在后台生成…」，结局（卡 / 失败 / 没有可清理内容）由后台补进会话
+// 生成进行期间别的会话来问同样先回 PREPARING：这些会话被登记（outcomeSessions），生成完成后每个会话各补一份结局；同一会话只补一次
 ```
 
 ```jsonc
@@ -962,6 +963,8 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
 **渲染组件**：`ChatListFlattener` → `ChatListItem.TYPE_CLEANUP_PLAN`（值 `cleanup_plan`，与战报卡分桶）→ `ChatScreen` 分支 → `CleanupPlanPartBlock(part, planFlow = cleanupPlanFlow, onOpenPlan = onOpenCleanupPlan)`；`MainActivity` 传 `cleanupPlanFlow = { planId -> cleanupPlanCoordinator.observePlan(planId) }`。整消息判型防御性落 `ChatMessageType.TEXT`。
 
 **回灌** → `toModelInput` 剥离（模型只看 `prepare_cleanup_plan` 的 observation）。
+
+**慢路径的补发范围**：生成进行期间（`ChatCleanupTools` 的 `preparing` 未完成）任何一个会话来调 `prepare_cleanup_plan` 都先回 PREPARING 并被登记；生成完成后**每个登记的会话**各由一个后台协程补一份结局——有分组 → 方案卡、空方案 → 「相册已经很干净了」通知卡（空草稿只由发起方那条路径放弃）、失败 → 「清理方案生成失败」通知卡。同一会话重复来问只登记一次，不重复出卡。真机场景：大库生成超过 8 s，用户开了新聊天再问一次。
 
 **测试**：shared `MessagePartsCodecTest`（`cleanup report part round trips with category counts` / `cleanup plan part round trips with plan id and notice` + 分类法锁 15 值）/ `ChatListFlattenerTest`（两卡各自 content type）；androidApp `ChatCleanupPlanCardPublisherTest` / `ChatCleanupReportPublisherTest` / `CleanupPlanCardUiTest` / `CleanupReportPartBlockTest`；执行面 `ChatCleanupToolsTest`、`ChatCleanupCapabilityTest`（fake gateway）。
 

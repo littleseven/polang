@@ -141,7 +141,16 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
             // D5：复用草稿同样先看去重结果——这份草稿可能就是在没有去重结果时生成的
             dedupHook.ensureAnalysis()
             // 这份草稿开着期间用户可能又保留了别的照片（滑动整理 KEEP / 去重结果改保留项）：按现在的信号补一次
-            edits.withLock { recheckProtections(draft) }
+            edits.withLock {
+                // 行在锁内重读：等锁期间（如 D5 重建握着锁读 1–3 s 媒体库）它可能已被整份改写，拿锁外读到的旧行补信号
+                // 再写回会把重建结果冲掉；已不存在 / 已不是草稿（被批准、被放弃）就按重新生成处理
+                val latest = plans.getPlan(draft.id)
+                if (latest == null || latest.status != CleanupPlanStatus.DRAFT) {
+                    prepareDraft(userKeptUris, category, itemsSnapshot)
+                } else {
+                    recheckProtections(latest)
+                }
+            }
         } else {
             prepareDraft(userKeptUris, category, itemsSnapshot)
         }

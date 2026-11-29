@@ -456,7 +456,7 @@ cleanup_plan_page:
   scope:                               # 方案范围 CleanupPlan.scopeCategory（存 payloadJson，表结构不变）
     full: "null = 整份方案（五类目）；标题 cleanup_plan_title「AI 清理方案」；来自 Hero 主按钮 /「方案详情 ›」/ 聊天 prepare_cleanup_plan"
     single_category: "非 null = 只含这一类（类目 = CleanupSuggestionKind，与清理建议行同一枚举）；标题 = 类目名（cleanupCategoryLabelRes，同建议行）；批准只清理这一类，清单里绝不含其它类目；来自入口开启时的建议行点击"
-    drafts: "每个范围各留一份草稿（用户 2026-11-29「各留一份」）：生成只作废同范围的其它草稿，别的范围的草稿连同用户勾选原样保留、互不影响；各自 30 分钟（CleanupPlanCoordinator.DRAFT_TTL_MS）后过期重新生成"
+    drafts: "每个范围各留一份草稿（用户 2026-11-29「各留一份」）：生成只作废同范围的其它草稿（coordinator 走 discardDraft：只对仍是草稿的行生效），别的范围的草稿连同用户勾选原样保留、互不影响；各自 30 分钟（CleanupPlanCoordinator.DRAFT_TTL_MS）后过期——过期草稿点「批准清理」被拒（snackbar cleanup_plan_expired），返回再进（openPlan）重新生成"
   top_bar:
     type: top_app_bar
     title: "scopeCategory != null ? 类目名 : cleanup_plan_title"
@@ -578,8 +578,15 @@ cleanup_plan_page:
     nav_bar_padding: true             # 系统导航栏透明悬浮：底栏外包 navigationBarsPadding（真机：不避让时末个按钮压在手势必区下，点不准）
     shape: { primary_button: { height: 44, corner_radius: 22 }, padding: { horizontal: 16, vertical: 12 }, gap: 8, progress_height: 6 }
     draft:                            # CleanupPlanBottomBar.Approve
-      primary: { text_key: cleanup_plan_approve, text: "「批准清理 N 项 · 释放 X」", enabled_when: "selectedCount > 0 且平台支持 且不在防双击期（首次点击即置 approveRequested 并禁用，直到被拒 / 离开草稿态）" }
+      primary: { text_key: cleanup_plan_approve, text: "「批准清理 N 项 · 释放 X」", enabled_when: "selectedCount > 0 且不在防双击期（首次点击即置 approveRequested 并禁用，直到被拒 / 离开草稿态）；平台不支持由协调器在批准时拒绝并提示" }
       secondary: { text_key: cleanup_plan_discard, style: text_button, color: secondary_text, behavior: "coordinator.discard → CANCELLED（从未批准 → approvedAt 恒 null，永不续跑）" }
+      approve_rejects:                   # coordinator.approve 回 Rejected → snackbar（CleanupPlanMessages.text(event)），approveRequested 复位、按钮可再点
+        not_found: { text_key: cleanup_plan_not_found }
+        not_draft: { text_key: cleanup_plan_not_found }
+        expired: { show_when: "草稿生成已超过 DRAFT_TTL_MS（如从聊天卡「查看方案」进来、或页面开着没动）才点批准", text_key: cleanup_plan_expired, behavior: "零写操作；返回再进按过期草稿重新生成" }
+        nothing_selected: { text_key: cleanup_plan_nothing_selected, note: "补迟到的保护信号后勾选为空同样按此提示" }
+        unsupported: { text_key: org_trash_unsupported }
+        busy: { text_key: cleanup_plan_busy }
     running:                          # CleanupPlanBottomBar.Running
       progress: "LinearProgressIndicator：progressText 可解析成「a/b」→ 定长进度；否则不定态（等待系统确认）"
       text: "cleanup_plan_running「正在清理 · 已处理 a / b」；不可解析 → cleanup_plan_waiting_consent「请在系统弹窗中确认…」"
@@ -591,7 +598,7 @@ cleanup_plan_page:
       sub: { text_key: cleanup_plan_done_sub, font: bodySmall, color: secondary_text }
       partial: { show_when: "failedCount > 0（任务 errorCode = PARTIAL_FAILURES，errorDetail = 数量）", text_key: cleanup_plan_partial, font: bodySmall, color: error }
       actions:
-        - { text_key: swipe_share_report, type: outlined_button, behavior: "CleanupPlanReportCard.render（PNG）→ share（FileProvider）" }
+        - { text_key: swipe_share_report, type: outlined_button, enabled_when: "不在分享中（点击即禁用，渲染与发起分享结束后恢复）", behavior: "rememberCoroutineScope：CleanupPlanReportCard.render（1080×1350 位图 + PNG 落盘）放 Dispatchers.IO，出了文件再 share（FileProvider）；失败只记日志不崩页（同聊天战报卡 CleanupReportPartBlock.shareReport）" }
         - { text_key: done, type: button, behavior: popBackStack }
     stopped:                          # CleanupPlanBottomBar.Stopped：被停止 / 被中断 / 已批准未启动 / 被放弃的草稿
       title: "discarded → cleanup_plan_card_closed「方案已结束」（中性）；否则 cleanup_plan_stopped_title「已停止」（titleMedium semibold）"
@@ -600,12 +607,13 @@ cleanup_plan_page:
       retry: { show_when: "canRetry = 有批准凭据 且 离开草稿态 且 剩余项非空", text_key: cleanup_plan_continue, type: button, behavior: "coordinator.retry → executor.start（从已执行集之后续跑）" }
       close: { text_key: done, type: text_button, behavior: popBackStack }
   trash_flow:
-    approval_gate: "「批准清理」= 唯一批准闸门：coordinator.approve（草稿 / 勾选非空 / 平台支持 / 无其它执行）→ cleanup_plan.approve（草稿 → APPROVED + approvedAt 批准凭据，单语句）→ executor.start"
+    approval_gate: "「批准清理」= 唯一批准闸门：coordinator.approve（草稿 / 未过期 / 补迟到的保护信号后勾选非空 / 平台支持 / 无其它执行）→ cleanup_plan.approve（草稿 → APPROVED + approvedAt 批准凭据，单语句）→ executor.start；改勾选（editDraft）/ 原地重建（rebuild）/ 批准 / 续跑（retry）共用协调器内一把串行锁，页面与 D5 后台观察者都经它改方案行"
     silent: "canSilentTrash（「删除不再询问」开 且 持 MANAGE_MEDIA）→ TrashBackend.trySilentTrash 每批 50（CleanupPlanExecutor.SILENT_BATCH_SIZE），批间落库 executedUris + 更新进度，批间可取消"
     consent: "否则（或静默漏网）剩余 uri 合成一次系统确认请求 → 执行器独占的 TrashSessionController（cleanupConsentController）→ MainActivity 根 TrashConsentLauncher 拉起系统弹窗（RESUMED 门控，后台执行时等回前台再弹）；用户拒绝 = 停止"
     invariants:
       - "批准前零写操作：生成 / 改勾选 / 放弃都不碰媒体库"
       - "keeper 与 mustKeep 成员永不可勾选（selectableUris 排除；toggleMember 对它们原样返回）"
+      - "迟到的保护信号：方案生成之后才变成「必须保留」的照片（滑动整理 KEEP / 去重结果改保留项 / 人物被命名）在重新打开草稿、批准前、执行器启动时各补一次（CleanupPlanOps.applyLateProtections）——页面上它带「保留」标签并离开勾选集，不再可勾（protectedCount 同步 +1）"
       - "已移入回收站的项永不回滚：取消只停后续批次，续跑从已执行集之后开始"
       - "执行前按 queryExisting 复算清单：已不存在的 uri 计入 skippedCount，不算失败"
       - "同一时刻只跑一个方案（执行器单运行标志；被占时批准被拒并退回草稿）"
@@ -865,11 +873,11 @@ i18n_keys:
                       cleanup_plan_approve, cleanup_plan_discard, cleanup_plan_running, cleanup_plan_waiting_consent,
                       cleanup_plan_stop, cleanup_plan_done_title, cleanup_plan_done_sub, cleanup_plan_partial,
                       cleanup_plan_stopped_title, cleanup_plan_continue, cleanup_plan_interrupted, cleanup_plan_busy,
-                      cleanup_plan_nothing_selected, cleanup_plan_not_found, cleanup_plan_silent_hint,
+                      cleanup_plan_nothing_selected, cleanup_plan_not_found, cleanup_plan_expired, cleanup_plan_silent_hint,
                       cleanup_plan_silent_action, cleanup_plan_card_closed, cleanup_plan_discarded_summary,
                       cleanup_plan_action_failed, cleanup_plan_dedup_analyzing, cleanup_plan_dedup_stale,
                       cleanup_plan_dedup_updated, cleanup_plan_dedup_start, cleanup_plan_dedup_update]
-  #     cleanup_plan_busy / cleanup_plan_nothing_selected / cleanup_plan_action_failed / org_trash_unsupported 走 snackbar（批准被拒 / 操作失败）；
+  #     cleanup_plan_busy / cleanup_plan_nothing_selected / cleanup_plan_expired / cleanup_plan_action_failed / org_trash_unsupported 走 snackbar（批准被拒 / 操作失败）；
   #     复用他域键：done、back、org_cleaned_meta、swipe_share_report、media_type_photo、media_state_*、
   #     org_suggest_*（类目名）、org_source_*（来源名）、org_trash_unsupported；战报 PNG（CleanupPlanReportCard 1080×1350）
   #     另用 cleanup_report_title / report_freed_label / report_app_caption / app_name。

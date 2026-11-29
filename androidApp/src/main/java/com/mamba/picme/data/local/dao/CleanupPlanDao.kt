@@ -30,10 +30,14 @@ interface CleanupPlanDao {
     @Query("SELECT * FROM cleanup_plan WHERE id = :id")
     suspend fun getById(id: String): CleanupPlanEntity?
 
-    /** 最近一条未终态方案（DRAFT / APPROVED / EXECUTING），首页「方案详情」入口复用。 */
+    /**
+     * 最近一份聊天可以继续的方案（对话「执行吧」不带 planId 时用）：未终态（DRAFT / APPROVED / EXECUTING），
+     * 或被停止 / 被中断后仍带批准凭据的 CANCELLED（用户批准过，可续跑）；作废的草稿（CANCELLED 且 approvedAt 为 NULL）
+     * 与 COMPLETED 不算。最近更新的优先。
+     */
     @Query(
         "SELECT * FROM cleanup_plan WHERE status IN ('DRAFT', 'APPROVED', 'EXECUTING') " +
-            "ORDER BY updatedAt DESC LIMIT 1"
+            "OR (status = 'CANCELLED' AND approvedAt IS NOT NULL) ORDER BY updatedAt DESC LIMIT 1"
     )
     suspend fun getLatestOpen(): CleanupPlanEntity?
 

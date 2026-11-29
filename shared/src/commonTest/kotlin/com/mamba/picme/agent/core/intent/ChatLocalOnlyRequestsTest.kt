@@ -4,7 +4,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.Test
 
-/** 端侧专属请求的判定（AI 清理在云端 Agent 会话里不可用 → 清理类说法一律走本地循环）。 */
+/** 端侧专属请求的判定（AI 清理在云端 Agent 会话里不可用 → 清理类说法一律走本地循环；清理对话的接续指令同理）。 */
 class ChatLocalOnlyRequestsTest {
 
     @Test
@@ -20,6 +20,35 @@ class ChatLocalOnlyRequestsTest {
     }
 
     @Test
+    fun `phrasings the feature itself advertises stay on device`() {
+        // 路由器 / 工具描述里引用的说法不带「清理」二字：真机实证云端开关开着时它们被送去云端，只回一段相册盘点
+        listOf(
+            "相册太乱",
+            "相册太乱了",
+            "删掉重复照片",
+            "删除重复的照片",
+            "重复照片太多了",
+            "空间去哪了",
+            "手机空间被什么占了",
+            "存储被照片占满了",
+            "Clean up my gallery",
+            "clean up my photos",
+            "tidy up my album",
+            "free up space",
+            "Free up storage on my phone",
+            "remove duplicate photos",
+            "libera espacio",
+            "limpiar mi galería",
+            "limpiar el álbum",
+            "hacer sitio",
+            "nettoyer mon album",
+            "nettoyer la galerie",
+            "libérer de l'espace",
+            "faire de la place",
+        ).forEach { text -> assertTrue(ChatLocalOnlyRequests.isLocalOnly(text), "应判为端侧处理：$text") }
+    }
+
+    @Test
     fun `other requests are not intercepted`() {
         listOf(
             "找一下去年夏天的照片",
@@ -29,5 +58,78 @@ class ChatLocalOnlyRequestsTest {
             "今天天气怎么样",
             "",
         ).forEach { text -> assertFalse(ChatLocalOnlyRequests.isLocalOnly(text), "不应拦截：$text") }
+    }
+
+    @Test
+    fun `cleanup phrases stay tied to the gallery and leave unrelated tidy-ups alone`() {
+        // 「整理照片」是普通相册请求（云端可答）；英文 / 西语 / 法语的说法都带着「我的相册 / 空间」才命中
+        listOf(
+            "整理照片",
+            "clean up this table",
+            "tidy up the layout",
+            "delete the repeated rows in the sheet",
+        ).forEach { text -> assertFalse(ChatLocalOnlyRequests.isLocalOnly(text), "不应拦截：$text") }
+    }
+
+    @Test
+    fun `short go-ahead replies count as follow-ups`() {
+        listOf(
+            "执行吧",
+            "开始",
+            "继续",
+            "批准",
+            "确认",
+            "好的",
+            "可以",
+            "去吧",
+            "来吧",
+            "行吧",
+            "Go ahead",
+            "do it",
+            "run it",
+            "proceed",
+            "start",
+            "continue",
+            "yes",
+            "OK",
+            "okay",
+            "sure",
+            "adelante",
+            "hazlo",
+            "sí",
+            "vale",
+            "sigue",
+            "vas-y",
+            "fais-le",
+            "oui",
+            "d'accord",
+            "  执行吧  ",
+        ).forEach { text -> assertTrue(ChatLocalOnlyRequests.isFollowUp(text), "应判为接续指令：$text") }
+    }
+
+    @Test
+    fun `empty text and longer messages are not follow-ups`() {
+        listOf(
+            "",
+            "   ",
+            "好的好的好的好的好的好的好的好的好的好的好的好的好的好的好的", // 30 字：是完整的一句话，不是一句接续指令
+            "帮我找一下去年夏天在海边拍的照片",
+            "把这张照片调亮一点然后裁成正方形",
+        ).forEach { text -> assertFalse(ChatLocalOnlyRequests.isFollowUp(text), "不应判为接续指令：$text") }
+    }
+
+    @Test
+    fun `staysLocal keeps a follow-up local only when the session already has cleanup cards`() {
+        // 接续指令 + 本会话已有清理方案卡 / 战报卡 → 留在本地（云端没有 execute_cleanup_plan）
+        assertTrue(ChatLocalOnlyRequests.staysLocal("执行吧", sessionHasCleanupCards = true))
+        assertTrue(ChatLocalOnlyRequests.staysLocal("go ahead", sessionHasCleanupCards = true))
+        // 接续指令但没有清理卡：「继续」可能在说别的事 → 照常上云
+        assertFalse(ChatLocalOnlyRequests.staysLocal("执行吧", sessionHasCleanupCards = false))
+        assertFalse(ChatLocalOnlyRequests.staysLocal("go ahead", sessionHasCleanupCards = false))
+        // 清理类说法：有没有卡都留在本地
+        assertTrue(ChatLocalOnlyRequests.staysLocal("帮我清理相册", sessionHasCleanupCards = false))
+        assertTrue(ChatLocalOnlyRequests.staysLocal("相册太乱了", sessionHasCleanupCards = true))
+        // 普通文本：有清理卡也照常上云
+        assertFalse(ChatLocalOnlyRequests.staysLocal("找一下去年夏天的照片", sessionHasCleanupCards = true))
     }
 }

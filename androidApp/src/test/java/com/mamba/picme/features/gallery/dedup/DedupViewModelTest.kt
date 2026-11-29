@@ -495,6 +495,28 @@ class DedupViewModelTest {
     }
 
     @Test
+    fun `用户自己发起扫描后不再端出后台暂存的旧结果`() = runTest {
+        // 后台扫完先收着 R1 → 用户从别处（如全部类目页）自己点了「开始扫描」（不经暂存）→ 看完自己这份（R2）回到首页
+        // 再点去重入口：不能把比 R2 旧的 R1 端出来（里面可能已经有经 R2 回收掉的照片）
+        val g = group("g1", DedupLevel.EXACT, listOf(member("a", sizeBytes = 3_000L), member("b", sizeBytes = 2_000L)))
+        val session = FakeSession()
+        val vm = viewModel(session, scope = backgroundScope, ioDispatcher = StandardTestDispatcher(testScheduler))
+
+        session.progress.value = activeProgress(DedupScanState.RUNNING)
+        settle()
+        session.progress.value = completedProgress(listOf(g))
+        settle()
+        assertTrue(vm.uiState.value is DedupUiState.Config) // R1 暂存中，页面没被接管
+
+        vm.startScan(DedupScanConfig())
+        settle()
+        val afterStart = vm.uiState.value
+
+        assertFalse(vm.showBackgroundResults())
+        assertEquals(afterStart, vm.uiState.value) // 状态原样，没有被换成暂存的 R1
+    }
+
+    @Test
     fun `deleteSelected on API30 path emits PendingTrash and refusal returns to Results with groups intact`() =
         runTest {
             // a 文件更大：完成按 BEST_QUALITY 重算后排序恒等，deleteUris 仍为 [b]

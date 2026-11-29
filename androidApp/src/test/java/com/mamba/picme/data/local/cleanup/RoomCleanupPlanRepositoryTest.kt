@@ -162,6 +162,30 @@ class RoomCleanupPlanRepositoryTest {
     }
 
     @Test
+    fun `latestOpenPlan also returns a stopped plan that carries the approval credential`() = runTest {
+        val repository = repository()
+        // 用户批准后中途停止：CANCELLED 但批准凭据还在——对话里「执行吧」不带 planId 也要能找到它续跑
+        now = 10L
+        repository.save(plan("stopped"))
+        repository.approve("stopped", now = 11L)
+        repository.updateStatus("stopped", CleanupPlanStatus.EXECUTING)
+        repository.updateStatus("stopped", CleanupPlanStatus.CANCELLED)
+        // 之后更新的作废草稿（从未批准、没有凭据）与已完成方案：都不算「聊天可以继续的方案」
+        now = 20L
+        repository.save(plan("discarded", status = CleanupPlanStatus.CANCELLED))
+        now = 30L
+        repository.save(plan("done", status = CleanupPlanStatus.COMPLETED))
+
+        assertEquals("stopped", repository.latestOpenPlan()?.id)
+        assertEquals(11L, repository.latestOpenPlan()?.approvedAt)
+
+        // 续跑完（COMPLETED）之后不再返回
+        now = 40L
+        repository.updateStatus("stopped", CleanupPlanStatus.COMPLETED, completedAt = 40L)
+        assertNull(repository.latestOpenPlan())
+    }
+
+    @Test
     fun `saving over an executing plan keeps status and executed uris`() = runTest {
         val repository = repository()
         val draft = plan("p1", status = CleanupPlanStatus.DRAFT)

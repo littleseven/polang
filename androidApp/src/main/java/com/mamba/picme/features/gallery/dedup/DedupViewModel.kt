@@ -316,9 +316,14 @@ class DedupViewModel(
 
     // ---------- 扫描生命周期（转发 + 观察，执行归服务会话） ----------
 
+    /**
+     * 用户在本页点「开始扫描」。用户自己的扫描优先于后台扫完暂存的那份：暂存结果作废（它可能比这一份旧、
+     * 里面的照片可能已经被这次扫描的结果回收掉），之后走去重入口不再把它端出来。
+     */
     fun startScan(config: DedupScanConfig) {
         if (_uiState.value is DedupUiState.Scanning) return // 防重入；会话侧亦有活跃态守卫
         scanStartedHere = true
+        backgroundResults = null
         session.startScan(config)
         // 后台扫描正在进行时用户点了开始：会话侧按活跃态守卫忽略重入，这里按当前进度立刻接管页面
         //（否则要等下一次进度跳动才从首页切成扫描态）

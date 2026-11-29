@@ -28,7 +28,10 @@ interface CleanupPlanRepository {
      * 绝不拿新 uri 覆盖一条损坏的轨迹。
      */
     suspend fun appendExecuted(planId: String, uris: List<String>)
-    /** 最近一条未终态方案；没有则 null。 */
+    /**
+     * 最近一份聊天可以继续的方案（对话「执行吧」不带 planId 时用）：未终态，或带批准凭据的 CANCELLED（被停止、可续跑）；
+     * 作废的草稿（没有凭据的 CANCELLED）与 COMPLETED 不算。没有则 null。
+     */
     suspend fun latestOpenPlan(): CleanupPlan?
     /** 全部未终态方案（DRAFT / APPROVED / EXECUTING），最近更新的在前；每个范围各留一份草稿，按范围在这里面找。 */
     suspend fun openPlans(): List<CleanupPlan>

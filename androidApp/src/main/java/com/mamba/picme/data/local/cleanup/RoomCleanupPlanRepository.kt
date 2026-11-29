@@ -111,6 +111,7 @@ class RoomCleanupPlanRepository(
         dao.updateExecuted(planId, CleanupPlanCodec.encodeExecuted(all), clock())
     }
 
+    /** 同 DAO `getLatestOpen`：未终态，或带批准凭据的 CANCELLED（被停止、可续跑）；作废的草稿与 COMPLETED 不算。 */
     override suspend fun latestOpenPlan(): CleanupPlan? = withContext(ioDispatcher) {
         dao.getLatestOpen()?.let(CleanupPlanCodec::decode)
     }
