@@ -27,10 +27,14 @@ class AgUiCloudTurnTranslator {
         onEvent: (CloudTurnEvent) -> Unit,
         onToolRequest: (CloudDeviceToolRequest) -> Unit,
     ) {
-        if (frame is AgUiFrame.TextMessageStart && frame.isFinalAssistantBlock) {
-            pendingFinal = null
-        } else {
-            flushPendingFinal(onEvent)
+        when {
+            // evt-*（assistant）权威全文到达：stream 块的终结候选作废
+            frame is AgUiFrame.TextMessageStart && frame.isFinalAssistantBlock -> pendingFinal = null
+            // 程序候选遇到工具调用边界即作废。模型会在同一轮里先吐一整份程序草稿、再发起工具调用
+            // （服务端 agent_event 里没有这条草稿的 Message），之后还会有真正的终答，落卡即双卡；
+            // 纯文本候选（中途说明）不受此限，照旧先 flush。
+            pendingFinal is CloudTurnEvent.OpenUiCard && frame.isToolBoundary -> pendingFinal = null
+            else -> flushPendingFinal(onEvent)
         }
         when (frame) {
             is AgUiFrame.RunStarted -> Unit
@@ -118,6 +122,11 @@ class AgUiCloudTurnTranslator {
 
     private val AgUiFrame.TextMessageStart.isFinalAssistantBlock: Boolean
         get() = messageId.startsWith(FINAL_MESSAGE_PREFIX) && role == "assistant"
+
+    /** 工具调用边界帧：TOOL_CALL_RESULT 不算——迟到的观察帧可能排在新一轮文本之后，不能据此丢终答。 */
+    private val AgUiFrame.isToolBoundary: Boolean
+        get() = this is AgUiFrame.ToolCallStart || this is AgUiFrame.ToolCallArgs ||
+            this is AgUiFrame.ToolCallEnd || this is AgUiFrame.Custom
 
     private fun flushPendingFinal(onEvent: (CloudTurnEvent) -> Unit) {
         pendingFinal?.let(onEvent)
