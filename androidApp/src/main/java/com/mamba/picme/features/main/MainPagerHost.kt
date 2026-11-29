@@ -267,7 +267,11 @@ fun MainPagerHost(
                 onTaskAnchorConsumed = onTaskAnchorConsumed,
                 onHorizontalSwipeEnabledChange = { enabled -> chatSwipeEnabled = enabled },
                 isActivePage = pagerState.currentPage == MAIN_PAGE_CHAT,
-                activeUserTaskCount = activeUserTaskCount
+                activeUserTaskCount = activeUserTaskCount,
+                // AI 清理回联战报卡「查看方案」（Agent 清理 M2）：进方案详情页，同整理首页入口的路由与选项
+                onOpenCleanupPlan = { planId ->
+                    navController.navigate(Screen.CleanupPlan.createRoute(planId), navOptions { launchSingleTop = true })
+                }
             )
 
             MAIN_PAGE_PEOPLE -> PersonScreen(

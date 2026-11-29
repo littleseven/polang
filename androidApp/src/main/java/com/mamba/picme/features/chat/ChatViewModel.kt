@@ -3802,6 +3802,9 @@ class ChatViewModel(
                 // 前向兼容/退役兜底（未知/损坏 part）：整消息判型防御性落文本，
                 // 实际渲染走拍平 item（TYPE_TOMBSTONE 占位卡）
                 is MessagePart.Tombstone -> ChatMessageType.TEXT
+                // AI 清理回联战报（data part，2026-11-29；ChatMessageType 不加值）：整消息判型落文本，
+                // 实际渲染走拍平 item（TYPE_CLEANUP_REPORT 原生战报卡）
+                is MessagePart.CleanupReport -> ChatMessageType.TEXT
                 null -> ChatMessageType.TEXT
             },
             role = role,

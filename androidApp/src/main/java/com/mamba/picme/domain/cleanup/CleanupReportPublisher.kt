@@ -9,8 +9,3 @@ fun interface CleanupReportPublisher {
 suspend fun CleanupReportPublisher.publishIfCompleted(plan: CleanupPlan) {
     if (plan.status == CleanupPlanStatus.COMPLETED) publish(plan)
 }
-
-/** 回联战报卡（Task 10）落地前的临时空实现：容器先绑它，落地后换成聊天实现。 */
-object NoopCleanupReportPublisher : CleanupReportPublisher {
-    override suspend fun publish(plan: CleanupPlan) = Unit
-}

@@ -146,8 +146,8 @@ import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
 import com.mamba.picme.domain.cleanup.CleanupPlanRepository
 import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.cleanup.CleanupReportPublisher
-import com.mamba.picme.domain.cleanup.NoopCleanupReportPublisher
 import com.mamba.picme.domain.cleanup.publishIfCompleted
+import com.mamba.picme.data.local.cleanup.ChatCleanupReportPublisher
 import com.mamba.picme.data.local.cleanup.DataCleanupProtectionSource
 import com.mamba.picme.data.local.cleanup.RoomCleanupPlanRepository
 import com.mamba.picme.data.local.cleanup.PersonDaoNamedOrSelfUris
@@ -507,7 +507,7 @@ interface AppContainer {
     val cleanupConsentController: TrashSessionController
     val cleanupPlanExecutor: CleanupPlanExecutor
     val cleanupPlanCoordinator: CleanupPlanCoordinator
-    /** 方案执行完成后的回联口（Task 10 前为空实现，之后换成聊天战报卡实现）。 */
+    /** 方案执行完成后的回联口（实现 = 向当前聊天会话插战报卡，Agent 清理 M2 Task 10）。 */
     val cleanupReportPublisher: CleanupReportPublisher
 
     /** 后台预分析调度器（Agent 清理 M1）：hub「立即分析」手动入口接缝；与 Receiver/闲时闹钟链共享同实例。 */
@@ -1297,7 +1297,13 @@ class AppContainerImpl(
         )
     }
 
-    override val cleanupReportPublisher: CleanupReportPublisher by lazy { NoopCleanupReportPublisher }
+    override val cleanupReportPublisher: CleanupReportPublisher by lazy {
+        ChatCleanupReportPublisher(
+            chatMessageDao = database.chatMessageDao(),
+            chatSessionDao = database.chatSessionDao(),
+            settingsRepository = userPreferencesRepository,
+        )
+    }
 
     override val cleanupPlanExecutor: CleanupPlanExecutor by lazy {
         CleanupPlanExecutor(

@@ -149,6 +149,38 @@ class MessagePartsCodecTest {
     }
 
     @Test
+    fun `cleanup report part round trips with category counts`() {
+        // AI 清理回联战报（Agent 清理 spec §9，2026-11-29）：端侧生成的 data part，
+        // byCategory 键 = CleanupCategory.name；归类 DATA、不回灌 LLM
+        val withCounts = listOf(
+            MessagePart.CleanupReport(
+                partId = "p0",
+                planId = "plan-1",
+                freedBytes = 123_456_789L,
+                trashedCount = 5,
+                selectedCount = 6,
+                byCategory = mapOf("EXACT_DUP" to 4, "APP_NOISE" to 1),
+                completedAt = 99L,
+            ),
+        )
+        assertEquals(withCounts, decode(encode(withCounts)))
+        assertEquals(PartCategory.DATA, withCounts.single().category)
+
+        // 默认空 byCategory 不写出（encodeDefaults=false），解码回填默认值
+        val bare = listOf(
+            MessagePart.CleanupReport(
+                partId = "p0",
+                planId = "plan-2",
+                freedBytes = 0L,
+                trashedCount = 0,
+                selectedCount = 0,
+                completedAt = 1L,
+            ),
+        )
+        assertEquals(bare, decode(encode(bare)))
+    }
+
+    @Test
     fun `browser live part round-trips`() {
         val parts = listOf(
             MessagePart.BrowserLive(
@@ -330,15 +362,16 @@ class MessagePartsCodecTest {
     }
 
     @Test
-    fun `sealed descriptor locks the 13-value terminal taxonomy`() {
+    fun `sealed descriptor locks the 14-value terminal taxonomy`() {
         // kotlinx.serialization 1.10.0 起 sealed 描述符为 {type, value} 两元素包装，
         // 子类描述符收纳在 "value"（CONTEXTUAL kotlinx.serialization.Sealed<...>）内层——
         // 外层 elementsCount 恒为 2，须下沉一层枚举子类 @SerialName。
         // 10→13（2026-11-08 值域终态）：+reasoning/source_url/source_document 三新 part；
         // `unsupported` 随转正改名 `tombstone`；`data_ui_openui` 改名 `data_genui_program`
         //（命名规约第 2 条「禁嵌实现技术名」首次执行）。
+        // 13→14（2026-11-29 Agent 清理 M2 Task 10）：+`data_cleanup_report`（AI 清理回联战报卡，data 类）。
         val sealed = MessagePart.serializer().descriptor.getElementDescriptor(1)
-        assertEquals(13, sealed.elementsCount)
+        assertEquals(14, sealed.elementsCount)
         val serialNames = (0 until sealed.elementsCount)
             .map { sealed.getElementDescriptor(it).serialName }
             .toSet()
@@ -347,7 +380,7 @@ class MessagePartsCodecTest {
                 "text", "image",
                 "reasoning",
                 "tool_chart", "tool_html", "tool_task", "tool_image_edit", "tool_browser",
-                "data_optimize_candidates", "data_genui_program",
+                "data_optimize_candidates", "data_genui_program", "data_cleanup_report",
                 "source_url", "source_document",
                 // 兜底鉴别值（读时投影，永不出现于生产写路径；归类 DATA 但不携前缀——
                 // 同旧 `unsupported` 先例的约定外保留值）
@@ -392,6 +425,7 @@ class MessagePartsCodecTest {
             ),
             MessagePart.SourceUrl("p0", sourceId = "src-1", url = "https://example.com"),
             MessagePart.SourceDocument("p0", sourceId = "doc-1", mediaType = "application/pdf", title = "报告"),
+            MessagePart.CleanupReport("p0", "plan-1", 10L, 2, 3, completedAt = 1L),
         )
         parts.forEach { part ->
             val json = MessagePartsCodec.encode(listOf(part))

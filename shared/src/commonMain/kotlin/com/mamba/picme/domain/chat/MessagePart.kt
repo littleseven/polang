@@ -33,9 +33,10 @@ enum class PartCategory {
  * Compose 稳定性注解属 M4 性能清单的 androidApp 侧收口。
  *
  * 序列化：kotlinx JSON（[MessagePartsCodec]），`type` 鉴别字段值遵循「4+1 分类 13 值」
- * 终态（spec《chat-value-domain-ideal》§3）：content（text/image）+ reasoning +
+ * 终态（spec《chat-value-domain-ideal》§3）+ Agent 清理 M2 增补的 `data_cleanup_report`（14 值）：
+ * content（text/image）+ reasoning +
  * tool_（tool_chart/tool_html/tool_task/tool_image_edit/tool_browser）+ data_
- * （data_optimize_candidates/data_genui_program）+ source_（source_url/source_document）
+ * （data_optimize_candidates/data_genui_program/data_cleanup_report）+ source_（source_url/source_document）
  * 五分类，另含 tombstone 兜底值（归类 DATA）——未知/退役鉴别值解码原位落 [Tombstone]
  * 占位（part 级前向兼容）；`ignoreUnknownKeys` 保证字段级前向兼容（新版本 part 字段旧版本可读）。
  */
@@ -157,6 +158,24 @@ sealed interface MessagePart {
         val fallbackSummary: String,
         val viewState: String? = null,
         val langVersion: Int? = null,
+    ) : MessagePart {
+        override val category: PartCategory get() = PartCategory.DATA
+    }
+
+    /**
+     * AI 清理战报（Agent 清理 spec §9 回联卡）：`CLEANUP_EXECUTE` 任务终态后由端侧生成插入，
+     * 数据同源 `CleanupPlan`（数字由引擎算，不经 LLM）。`byCategory` 键 = `CleanupCategory.name`。
+     */
+    @Serializable
+    @SerialName("data_cleanup_report")
+    data class CleanupReport(
+        override val partId: String,
+        val planId: String,
+        val freedBytes: Long,
+        val trashedCount: Int,
+        val selectedCount: Int,
+        val byCategory: Map<String, Int> = emptyMap(),
+        val completedAt: Long,
     ) : MessagePart {
         override val category: PartCategory get() = PartCategory.DATA
     }

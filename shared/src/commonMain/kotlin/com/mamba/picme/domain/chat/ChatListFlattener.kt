@@ -235,6 +235,8 @@ private fun contentTypeOf(message: ChatMessage, part: MessagePart): String = whe
     is MessagePart.TaskCard -> ChatListItem.TYPE_TASK_CARD
     is MessagePart.OptimizeCandidates -> ChatListItem.TYPE_OPTIMIZE_CANDIDATES
     is MessagePart.OpenUiCard -> ChatListItem.TYPE_OPENUI_CARD
+    // AI 清理回联战报卡（data_cleanup_report，Agent 清理 M2）：原生卡片独立桶，不落正文
+    is MessagePart.CleanupReport -> ChatListItem.TYPE_CLEANUP_REPORT
     // Image/EditResult 按消息类型已整消息路由，到不了这里；防御性落 legacy 整消息
     is MessagePart.Image, is MessagePart.EditResult -> ChatListItem.TYPE_LEGACY_MESSAGE
     // 直播卡全状态自渲染（占位/运行/定格/错误都由卡片处理，不走通用 placeholder chip）
@@ -292,6 +294,9 @@ data class ChatListItem(
 
         /** OpenUI GenUI 卡（data_genui_program，openui P1）。 */
         const val TYPE_OPENUI_CARD = "openui_card"
+
+        /** AI 清理回联战报卡（data_cleanup_report，Agent 清理 M2 Task 10：方案执行完成后的原生战报卡）。 */
+        const val TYPE_CLEANUP_REPORT = "cleanup_report"
 
         /** 卡片工具占位（INPUT_STREAMING/INPUT_AVAILABLE，spec §4 占位契约）。 */
         const val TYPE_TOOL_PLACEHOLDER = "tool_placeholder"

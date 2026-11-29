@@ -285,6 +285,30 @@ class ChatModelInputTest {
     }
 
     @Test
+    fun `cleanup report data part never enters the model context`() {
+        // AI 清理回联战报（Agent 清理 M2 Task 10）：端侧生成的 data part，数字不入上下文——
+        // 与 OptimizeCandidates/OpenUiCard/Tombstone 同口径（spec §6）
+        val message = ChatMessage(
+            id = "m-cleanup-report",
+            type = ChatMessageType.TEXT,
+            content = "",
+            role = ModelInputRole.ASSISTANT,
+            parts = listOf(
+                MessagePart.CleanupReport(
+                    partId = "p0",
+                    planId = "plan-1",
+                    freedBytes = 10L,
+                    trashedCount = 2,
+                    selectedCount = 3,
+                    byCategory = mapOf("EXACT_DUP" to 2),
+                    completedAt = 1L,
+                ),
+            ),
+        )
+        assertEquals(emptyList(), message.toModelInput())
+    }
+
+    @Test
     fun `reasoning part is stripped from model context`() {
         // 值域终态（2026-11-08）：思考链回灌剥离——对齐 Vercel convertToModelMessages
         // 丢弃规则（spec §3/§6），reasoning 永不回灌 LLM

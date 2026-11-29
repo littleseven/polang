@@ -1916,6 +1916,7 @@
     <string name="cleanup_plan_card_closed">方案已结束</string>
     <string name="cleanup_plan_action_failed">操作失败，请重试</string>
     <string name="cleanup_report_title">AI 清理完成</string>
+    <string name="cleanup_report_open_plan">查看方案</string>
     <string name="cd_user_task_card">%1$s任务卡</string>
     <string name="user_task_status_pending">等待中</string>
     <string name="user_task_status_running">进行中</string>
