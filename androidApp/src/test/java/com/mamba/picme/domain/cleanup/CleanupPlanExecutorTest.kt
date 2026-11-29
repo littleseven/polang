@@ -2,6 +2,9 @@ package com.mamba.picme.domain.cleanup
 
 import com.mamba.picme.domain.trash.TrashBackend
 import com.mamba.picme.domain.trash.TrashSessionController
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
@@ -21,12 +24,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 执行器：静默分批回收、取消、跳过已不存在的 uri、系统确认兜底、续跑、单实例。
+ * 执行器：静默分批回收、取消、跳过已不存在的 uri、系统确认兜底、续跑、单实例、健壮性（异常落失败态 / 取消竞态 / 最后一道闸）。
  * consent 控制器用真 [TrashSessionController]（后端是「静默永远不可用」的视图，只走系统确认一条路，
  * 对应生产 `silentTrashEnabled = { false }`）；系统弹窗由测试扮演——读 [TrashSessionController.pendingRequest]
  * 后调 [TrashSessionController.onTrashResult]。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // 同 DedupViewModelTest：替身 + 用例同文件才读得通（仓库对它走 baseline，这里不动基线文件）
 class CleanupPlanExecutorTest {
 
     /** 媒体库替身：[library] = 现存（未回收）uri；静默直写与系统确认放行都从这里移除。 */
@@ -69,7 +73,12 @@ class CleanupPlanExecutorTest {
 
         override fun buildRestoreToken(uris: List<String>): Any = "restore-token"
 
-        override fun queryExisting(uris: List<String>): List<String> = uris.filter { uri -> uri in library }
+        var queryCalls = 0
+
+        override fun queryExisting(uris: List<String>): List<String> {
+            queryCalls++
+            return uris.filter { uri -> uri in library }
+        }
 
         /** 系统确认弹窗放行：这些 uri 离开媒体库。 */
         fun systemAllows(uris: List<String>) {
@@ -89,9 +98,25 @@ class CleanupPlanExecutorTest {
         val appendCalls = mutableListOf<List<String>>()
         val statusCalls = mutableListOf<CleanupPlanStatus>()
 
+        /** 下一次 appendExecuted 抛异常（磁盘满 / DB 损坏）。 */
+        var failNextAppend: Boolean = false
+
+        /** 下一次 getPlan 抛异常。 */
+        var failNextGetPlan: Boolean = false
+
+        /** 非 null 时 getPlan 挂起等它完成：模拟慢 DB 读，用来在 start 挂起期间插入调用。 */
+        var getPlanGate: CompletableDeferred<Unit>? = null
+
         override fun observePlan(planId: String): Flow<CleanupPlan?> = flowOf(plans[planId])
 
-        override suspend fun getPlan(planId: String): CleanupPlan? = plans[planId]
+        override suspend fun getPlan(planId: String): CleanupPlan? {
+            getPlanGate?.await()
+            if (failNextGetPlan) {
+                failNextGetPlan = false
+                error("db read failed")
+            }
+            return plans[planId]
+        }
 
         override suspend fun save(plan: CleanupPlan) {
             error("executor must never call save: status is driven by updateStatus only")
@@ -107,6 +132,10 @@ class CleanupPlanExecutorTest {
         }
 
         override suspend fun appendExecuted(planId: String, uris: List<String>) {
+            if (failNextAppend) {
+                failNextAppend = false
+                error("db write failed")
+            }
             appendCalls += uris
             val current = plans[planId] ?: return
             plans[planId] = current.copy(executedUris = (current.executedUris + uris).distinct())
@@ -128,11 +157,18 @@ class CleanupPlanExecutorTest {
         val snapshots = mutableListOf<CleanupExecuteProgress>()
         val trashedBatches = mutableListOf<List<String>>()
         val completedPlans = mutableListOf<CleanupPlan>()
+
+        /** 执行器作用域里漏出来的未处理异常（执行器应自己兜住一切非取消异常，这里必须恒为空）。 */
+        val uncaught = mutableListOf<Throwable>()
+
+        /** 置位后 onCompleted（战报发布器）抛异常。 */
+        var failOnCompleted: Boolean = false
     }
 
     /**
      * 执行器与 consent 控制器都跑在 backgroundScope，IO 用同一调度器的 StandardTestDispatcher；
      * 进度用 Unconfined 收集——每次 publish 同步落一条快照，不被 StateFlow 合并。
+     * 执行器的作用域挂在 backgroundScope 上并带异常处理器：run 里漏出的异常被记进 [Harness.uncaught]，可以断言。
      */
     private fun TestScope.harness(
         backend: FakeBackend,
@@ -142,17 +178,24 @@ class CleanupPlanExecutorTest {
     ): Harness {
         val controller = TrashSessionController(backend.consentView, backgroundScope, StandardTestDispatcher(testScheduler))
         val h = Harness(backend, repository, controller)
+        val executorScope = CoroutineScope(
+            backgroundScope.coroutineContext +
+                CoroutineExceptionHandler { _, error -> h.uncaught += error },
+        )
         h.executor = CleanupPlanExecutor(
             plans = repository,
             backend = backend,
             consent = controller,
             ioDispatcher = StandardTestDispatcher(testScheduler),
-            scope = backgroundScope,
+            scope = executorScope,
             onTrashed = { uris ->
                 h.trashedBatches += uris
                 h.afterBatch(uris)
             },
-            onCompleted = { plan -> h.completedPlans += plan },
+            onCompleted = { plan ->
+                if (h.failOnCompleted) error("report publisher down")
+                h.completedPlans += plan
+            },
             batchSize = batchSize,
             clock = { NOW },
         )
@@ -200,6 +243,32 @@ class CleanupPlanExecutorTest {
         executedUris = executed,
         status = status,
     )
+
+    /** 手搭方案（不经构建器）：勾选集里混进了 keeper `k`。正常路径不可达，用来钉删除前最后一道闸。 */
+    private fun planWithKeeperInSelection(): CleanupPlan {
+        val members = listOf("k", "a", "b").mapIndexed { index, uri ->
+            CleanupPlanMember(
+                uri = uri,
+                sizeBytes = BYTES_PER_INDEX * (index + 1),
+                captureDate = 0L,
+                keeper = uri == "k",
+            )
+        }
+        return CleanupPlan(
+            id = PLAN_ID,
+            createdAt = NOW,
+            groups = listOf(
+                CleanupPlanGroup(
+                    category = CleanupCategory.STALE_SCREENSHOT,
+                    sourceApp = null,
+                    members = members,
+                    preselectedUris = setOf("a", "b"),
+                ),
+            ),
+            selectedUris = setOf("k", "a", "b"),
+            status = CleanupPlanStatus.APPROVED,
+        )
+    }
 
     @Test
     fun `静默可用时按批回收并逐批落库进度`() = runTest {
@@ -620,6 +689,303 @@ class CleanupPlanExecutorTest {
         // 终态里没有 FAILED：方案行停在 EXECUTING
         assertEquals(listOf(CleanupPlanStatus.EXECUTING), repository.statusCalls)
         assertEquals(CleanupPlanStatus.EXECUTING, repository.plans.getValue(PLAN_ID).status)
+    }
+
+    // ── X1 任何非取消异常都落可见终态（绝不卡在 RUNNING）──
+
+    @Test
+    fun `落库抛异常时执行落失败态且执行器可再次启动`() = runTest {
+        val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(URIS))
+        repository.failNextAppend = true // 第 1 批落库就炸（磁盘满 / DB 损坏）
+        val h = harness(backend, repository, batchSize = 2)
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.FAILED, final.phase)
+        assertFalse(final.isActive)
+        assertEquals(2, final.trashedCount) // 已回收的照常记账
+        assertFalse(h.executor.isRunning)
+        assertTrue(h.uncaught.isEmpty()) // 异常被兜住，没有漏到作用域
+        // FAILED 不写方案状态：行停在 EXECUTING，任务 FAILED + RETRY 从已执行集续跑
+        assertEquals(listOf(CleanupPlanStatus.EXECUTING), repository.statusCalls)
+        assertEquals(CleanupPlanStatus.EXECUTING, repository.plans.getValue(PLAN_ID).status)
+        assertTrue(h.completedPlans.isEmpty())
+
+        // 槽位已释放：同一方案可以再次启动（不再像僵尸任务那样永远 BUSY）
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+        assertFalse(h.executor.isRunning)
+        assertEquals(CleanupExecutePhase.COMPLETED, h.executor.progress.value?.phase)
+    }
+
+    @Test
+    fun `通知宿主刷新抛异常时执行落失败态`() = runTest {
+        val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(URIS))
+        val h = harness(backend, repository, batchSize = 2, afterBatch = { error("host refresh crashed") })
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.FAILED, final.phase)
+        assertFalse(final.isActive)
+        assertEquals(2, final.trashedCount)
+        assertFalse(h.executor.isRunning)
+        assertTrue(h.uncaught.isEmpty())
+        assertEquals(listOf(listOf("a", "b")), repository.appendCalls)
+        assertEquals(listOf(listOf("a", "b")), backend.silentBatches) // 第 2 批没有发出
+        assertEquals(CleanupPlanStatus.EXECUTING, repository.plans.getValue(PLAN_ID).status)
+    }
+
+    @Test
+    fun `战报发布器抛异常不改变已完成结局也不漏到作用域`() = runTest {
+        val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(URIS))
+        val h = harness(backend, repository, batchSize = 2).apply { failOnCompleted = true }
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.COMPLETED, final.phase)
+        assertEquals(5, final.trashedCount)
+        assertFalse(final.isActive)
+        assertFalse(h.executor.isRunning)
+        assertTrue(h.uncaught.isEmpty())
+        assertEquals(CleanupPlanStatus.COMPLETED, repository.plans.getValue(PLAN_ID).status)
+        assertTrue(h.completedPlans.isEmpty())
+    }
+
+    @Test
+    fun `启动时读方案抛异常则释放执行槽并把异常抛给调用方`() = runTest {
+        val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(URIS)).apply { failNextGetPlan = true }
+        val h = harness(backend, repository)
+
+        val raised = runCatching { h.executor.start(PLAN_ID) }.exceptionOrNull()
+
+        assertTrue(raised is IllegalStateException)
+        assertFalse(h.executor.isRunning) // 槽位没被占死
+        assertNull(h.executor.progress.value)
+        assertTrue(backend.silentBatches.isEmpty())
+        // 下一次启动照常可用
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+        assertEquals(CleanupExecutePhase.COMPLETED, h.executor.progress.value?.phase)
+        assertEquals(5, h.executor.progress.value?.trashedCount)
+    }
+
+    // ── X3 启动阶段的取消竞态 ──
+
+    @Test
+    fun `启动后进度发布前取消立即生效`() = runTest {
+        val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(URIS))
+        val h = harness(backend, repository, batchSize = 2)
+        assertTrue(h.executor.start(PLAN_ID)) // run 还在调度队列里：没有任何进度发布
+        assertNull(h.executor.progress.value)
+
+        h.executor.cancel(PLAN_ID)
+        settle()
+
+        assertTrue(backend.silentBatches.isEmpty()) // 一张都没动
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.CANCELLED, final.phase)
+        assertEquals(0, final.trashedCount)
+        assertEquals(0, final.failedCount)
+        assertFalse(final.isActive)
+        assertFalse(h.executor.isRunning)
+        assertEquals(URIS.toSet(), backend.library)
+        assertEquals(CleanupPlanStatus.CANCELLED, repository.plans.getValue(PLAN_ID).status)
+    }
+
+    @Test
+    fun `启动时读方案挂起期间到达的取消不会被冲掉`() = runTest {
+        val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(URIS))
+        val gate = CompletableDeferred<Unit>()
+        repository.getPlanGate = gate // 慢 DB 读：start 挂在 getPlan 上
+        val h = harness(backend, repository, batchSize = 2)
+        val accepted = CompletableDeferred<Boolean>()
+        backgroundScope.launch { accepted.complete(h.executor.start(PLAN_ID)) }
+        settle()
+        assertFalse(accepted.isCompleted)
+        assertTrue(h.executor.isRunning)
+
+        h.executor.cancel(PLAN_ID) // 用户此刻按了停止
+        gate.complete(Unit)
+        settle()
+
+        assertTrue(accepted.await())
+        assertTrue(backend.silentBatches.isEmpty()) // 取消没有被 start 里的复位冲掉
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.CANCELLED, final.phase)
+        assertEquals(0, final.trashedCount)
+        assertFalse(h.executor.isRunning)
+        assertEquals(URIS.toSet(), backend.library)
+        assertEquals(CleanupPlanStatus.CANCELLED, repository.plans.getValue(PLAN_ID).status)
+    }
+
+    // ── X4 小防线 ──
+
+    @Test
+    fun `后端不支持时不先查媒体库`() = runTest {
+        val backend = FakeBackend(isSupported = false, library = URIS.toMutableSet())
+        val repository = FakeRepository(plan(URIS))
+        val h = harness(backend, repository)
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        assertEquals(CleanupExecutePhase.FAILED, h.executor.progress.value?.phase)
+        assertEquals(0, backend.queryCalls) // 不支持的设备上不必逐 uri 查库
+    }
+
+    @Test
+    fun `删除前最后一道闸：勾选集里的 keeper 永不进静默批`() = runTest {
+        val backend = FakeBackend(library = setOf("k", "a", "b").toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(planWithKeeperInSelection())
+        val h = harness(backend, repository)
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        assertEquals(listOf(listOf("a", "b")), backend.silentBatches)
+        assertEquals(setOf("k"), backend.library) // keeper 原样在库
+        assertEquals(listOf("a", "b"), repository.plans.getValue(PLAN_ID).executedUris)
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.COMPLETED, final.phase)
+        assertEquals(2, final.trashedCount)
+        assertEquals(0, final.failedCount) // 被闸挡下的不算失败
+    }
+
+    @Test
+    fun `删除前最后一道闸：勾选集里的 keeper 永不进系统确认请求`() = runTest {
+        val backend = FakeBackend(library = setOf("k", "a", "b").toMutableSet()) // silentAvailable = false
+        val repository = FakeRepository(planWithKeeperInSelection())
+        val h = harness(backend, repository)
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        assertEquals(listOf("a", "b"), h.controller.pendingRequest.value?.uris)
+        assertEquals(listOf(listOf("a", "b")), backend.builtTokens)
+
+        backend.systemAllows(listOf("a", "b"))
+        h.controller.onTrashResult(ok = true)
+        settle()
+
+        assertEquals(CleanupExecutePhase.COMPLETED, h.executor.progress.value?.phase)
+        assertEquals(setOf("k"), backend.library)
+        assertEquals(listOf("a", "b"), repository.plans.getValue(PLAN_ID).executedUris)
+    }
+
+    // ── X5 更多用例 ──
+
+    @Test
+    fun `第二批静默直写抛异常时已回收的照常落库且剩余项不丢`() = runTest {
+        val backend = FakeBackend(library = URIS.toMutableSet()).apply { silentAvailable = true }
+        val repository = FakeRepository(plan(URIS))
+        val h = harness(
+            backend,
+            repository,
+            batchSize = 2,
+            afterBatch = { uris -> if (uris.contains("a")) backend.failNextSilent = true }, // 第 2 批 IPC 异常
+        )
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        // 第 1 批已记账落库；第 3 批照常；抛异常的第 2 批没记
+        assertEquals(listOf(listOf("a", "b"), listOf("e")), repository.appendCalls)
+        // c、d 没丢：合成一次系统确认请求
+        assertEquals(listOf("c", "d"), h.controller.pendingRequest.value?.uris)
+        assertEquals(CleanupExecutePhase.WAITING_CONSENT, h.executor.progress.value?.phase)
+        assertEquals(3, h.executor.progress.value?.trashedCount)
+        assertTrue(h.executor.isRunning)
+
+        backend.systemAllows(listOf("c", "d"))
+        h.controller.onTrashResult(ok = true)
+        settle()
+
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.COMPLETED, final.phase)
+        assertEquals(5, final.trashedCount)
+        assertEquals(0, final.failedCount)
+        // 已执行集按执行顺序追加：静默批 a、b、e 在前，系统确认的 c、d 在后
+        assertEquals(listOf("a", "b", "e", "c", "d"), repository.plans.getValue(PLAN_ID).executedUris)
+        assertTrue(backend.library.isEmpty())
+    }
+
+    @Test
+    fun `续跑遇系统确认时请求只含剩余项`() = runTest {
+        val backend = FakeBackend(library = setOf("b", "c").toMutableSet()) // a 已在回收站；静默不可用
+        val repository = FakeRepository(
+            plan(listOf("a", "b", "c"), status = CleanupPlanStatus.EXECUTING, executed = listOf("a")),
+        )
+        val h = harness(backend, repository)
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        assertEquals(listOf("b", "c"), h.controller.pendingRequest.value?.uris) // a 不再进请求
+        assertEquals(CleanupPlanExecutor.tagFor(PLAN_ID), h.controller.pendingRequest.value?.tag)
+        assertEquals(1, h.executor.progress.value?.trashedCount)
+
+        backend.systemAllows(listOf("b", "c"))
+        h.controller.onTrashResult(ok = true)
+        settle()
+
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.COMPLETED, final.phase)
+        assertEquals(3, final.trashedCount)
+        assertEquals(listOf("a", "b", "c"), repository.plans.getValue(PLAN_ID).executedUris)
+        assertEquals(listOf(CleanupPlanStatus.COMPLETED), repository.statusCalls) // 续跑不重写 EXECUTING
+    }
+
+    @Test
+    fun `errorEvent 路径：连续两次请求构造失败都能等到结局`() = runTest {
+        val backend = FakeBackend(library = URIS.take(2).toMutableSet()).apply { failNextBuild = true }
+        val repository = FakeRepository(plan(URIS.take(2), id = PLAN_ID), plan(URIS.take(2), id = OTHER_PLAN_ID))
+        val h = harness(backend, repository)
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        assertEquals(CleanupExecutePhase.COMPLETED, h.executor.progress.value?.phase)
+        assertEquals(2, h.executor.progress.value?.failedCount) // 未能删除的按失败结算（既定口径）
+        assertFalse(h.executor.isRunning)
+        // errorEvent 是一次性事件：执行器消费后复位——不复位的话下一次置位不构成状态变化，第二次就等不到
+        assertFalse(h.controller.errorEvent.value)
+
+        backend.failNextBuild = true
+        assertTrue(h.executor.start(OTHER_PLAN_ID))
+        settle()
+
+        assertEquals(OTHER_PLAN_ID, h.executor.progress.value?.planId)
+        assertEquals(CleanupExecutePhase.COMPLETED, h.executor.progress.value?.phase)
+        assertEquals(2, h.executor.progress.value?.failedCount)
+        assertFalse(h.executor.isRunning) // 第二次也等到了结局，没有挂死
+        assertEquals(setOf("a", "b"), backend.library)
+    }
+
+    @Test
+    fun `系统确认请求被控制器丢弃时落失败态而不是挂死`() = runTest {
+        val backend = FakeBackend(library = URIS.take(2).toMutableSet())
+        val repository = FakeRepository(plan(URIS.take(2)))
+        val h = harness(backend, repository)
+        assertTrue(h.controller.requestTrash(listOf("x"), tag = "other")) // 别的宿先把确认通道占住（请求挂着没人拉起）
+        settle()
+        assertNotNull(h.controller.pendingRequest.value)
+
+        assertTrue(h.executor.start(PLAN_ID))
+        settle()
+
+        val final = h.executor.progress.value!!
+        assertEquals(CleanupExecutePhase.FAILED, final.phase) // 删除通道被堵：不能算完成，用户须重试
+        assertEquals(2, final.failedCount)
+        assertEquals(0, final.trashedCount)
+        assertFalse(final.isActive)
+        assertFalse(h.executor.isRunning)
+        assertEquals(listOf("x"), h.controller.pendingRequest.value?.uris) // 别人的请求原样不动
+        assertEquals(setOf("a", "b"), backend.library)
+        assertEquals(CleanupPlanStatus.EXECUTING, repository.plans.getValue(PLAN_ID).status) // 行停在 EXECUTING：RETRY 续跑
+        assertTrue(h.completedPlans.isEmpty())
     }
 
     companion object {

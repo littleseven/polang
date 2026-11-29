@@ -26,7 +26,7 @@ data class CleanupExecuteProgress(
     val total: Int,
     val trashedCount: Int,
     val freedBytes: Long,
-    /** 开始执行时已不在媒体库的 uri 数（不算失败）。 */
+    /** 开始执行时已不在媒体库、或被删除前最后一道闸挡下（不可选成员）的 uri 数（不算失败）。 */
     val skippedCount: Int = 0,
     /** 系统确认后仍未删除的 uri 数。 */
     val failedCount: Int = 0,
@@ -49,7 +49,9 @@ data class CleanupExecuteProgress(
  * - 静默可用：`TrashBackend.trySilentTrash` 分批（[SILENT_BATCH_SIZE]），批间更新进度、落库、可取消；
  * - 否则 / 漏网：剩余 uri 合成一个系统确认请求，经独占的 [TrashSessionController] 等界面宿主拉起弹窗；
  * - 已回收的不回滚（回收站即撤销通道），CANCEL 只停后续；
- * - 同一时刻只跑一个方案（单授权通道）。
+ * - 同一时刻只跑一个方案（单授权通道）；
+ * - 任何非取消异常 / 系统确认请求被丢弃 → 落 FAILED（方案行停在 EXECUTING，RETRY 从已执行集续跑），
+ *   绝不停在「运行中」。
  */
 class CleanupPlanExecutor(
     private val plans: CleanupPlanRepository,
@@ -64,6 +66,14 @@ class CleanupPlanExecutor(
 ) {
     private val running = AtomicBoolean(false)
     private val cancelRequested = AtomicBoolean(false)
+
+    /**
+     * 当前执行中的方案 id：自 [start] 取到运行标志起、到 [run] 收尾止。[cancel] 以它为准，
+     * 不依赖首帧进度——否则进度发布前的取消会被忽略，或被 start 末尾的复位冲掉。
+     */
+    @Volatile
+    private var activePlanId: String? = null
+
     private val _progress = MutableStateFlow<CleanupExecuteProgress?>(null)
     val progress: StateFlow<CleanupExecuteProgress?> = _progress.asStateFlow()
 
@@ -91,50 +101,88 @@ class CleanupPlanExecutor(
     /** 启动或续跑：方案须为 APPROVED（首次）或 EXECUTING（续跑）；已有执行在跑返回 false。 */
     suspend fun start(planId: String): Boolean {
         if (!running.compareAndSet(false, true)) return false
-        val plan = plans.getPlan(planId)
+        // 先登记活动方案再复位取消标志：读方案期间到达的 cancel 既不会被忽略，也不会被复位冲掉
+        activePlanId = planId
+        cancelRequested.set(false)
+        val plan = runCatching { plans.getPlan(planId) }
+            .onFailure { error ->
+                // 读方案失败 / 被取消都不能把运行标志占死——否则此后每次 start 都返回 false
+                release()
+                if (error is CancellationException) throw error
+                Logger.e(TAG, "cannot read plan, start aborted plan=$planId", error)
+            }
+            .getOrThrow()
         if (plan == null ||
             (plan.status != CleanupPlanStatus.APPROVED && plan.status != CleanupPlanStatus.EXECUTING)
         ) {
-            running.set(false)
+            release()
             return false
         }
-        cancelRequested.set(false)
         scope.launch { run(plan) }
         return true
     }
 
     /** 停止后续批次；已回收的不回滚。系统确认弹窗开着时等于撤回该请求。 */
     fun cancel(planId: String) {
-        if (!running.get() || _progress.value?.planId != planId) return
+        if (!running.get() || activePlanId != planId) return
         cancelRequested.set(true)
         consent.cancelPendingRequest(tagFor(planId))
     }
 
+    @Suppress("TooGenericExceptionCaught") // 删除路径兜底语义：任何非取消异常都必须落可见终态（FAILED），不得漏回作用域
     private suspend fun run(plan: CleanupPlan) {
         val planId = plan.id
+        val tally = Tally(plan)
         try {
             if (plan.status != CleanupPlanStatus.EXECUTING) {
                 plans.updateStatus(planId, CleanupPlanStatus.EXECUTING)
             }
-            val tally = Tally(plan)
             publish(CleanupExecutePhase.RUNNING, tally, planId)
-            val remaining = CleanupPlanOps.remainingUris(plan)
-            val existing = withContext(ioDispatcher) { backend.queryExisting(remaining) }.toSet()
-            val targets = remaining.filter { uri -> uri in existing }
-            tally.skipped = remaining.size - targets.size
+            // 不支持的设备上不必逐 uri 查库（上千次 binder IPC）
             if (!backend.isSupported) {
                 settle(planId, CleanupExecutePhase.FAILED, tally)
                 return
             }
+            val remaining = CleanupPlanOps.remainingUris(plan)
+            val existing = withContext(ioDispatcher) { backend.queryExisting(remaining) }.toSet()
+            val targets = deletable(plan, remaining, existing)
+            tally.skipped = remaining.size - targets.size
             val leftovers = if (backend.canSilentTrash()) trashSilently(planId, tally, targets) else targets
             if (leftovers.isNotEmpty() && !cancelRequested.get()) {
                 tally.failed = requestConsent(planId, tally, leftovers).size
             }
-            val phase = if (cancelRequested.get()) CleanupExecutePhase.CANCELLED else CleanupExecutePhase.COMPLETED
+            val phase = when {
+                tally.aborted -> CleanupExecutePhase.FAILED
+                cancelRequested.get() -> CleanupExecutePhase.CANCELLED
+                else -> CleanupExecutePhase.COMPLETED
+            }
             settle(planId, phase, tally)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            // 任何非取消异常都落可见终态（任务卡绝不停在「运行中」）。FAILED 不写方案状态：行停在 EXECUTING，
+            // 任务 FAILED + RETRY 从已落库的已执行集续跑。
+            Logger.e(TAG, "run failed, settling FAILED plan=$planId", error)
+            settle(planId, CleanupExecutePhase.FAILED, tally)
         } finally {
-            running.set(false)
+            outcomeAwaiter = null
+            release()
         }
+    }
+
+    /**
+     * 删除前最后一道闸：执行清单里只留「仍在媒体库 ∧ 是方案的可选成员」的 uri。keeper / mustKeep 不在
+     * 可选集里，正常路径到不了这里（构建器与解码都不会把它们放进勾选集）——这是删除红线的兜底。
+     * 被挡下的 uri 计入 skipped（不算失败），不进任何回收请求。
+     */
+    private fun deletable(plan: CleanupPlan, remaining: List<String>, existing: Set<String>): List<String> {
+        val selectable = plan.groups.flatMapTo(mutableSetOf()) { group -> group.selectableUris }
+        val present = remaining.filter { uri -> uri in existing }
+        val targets = present.filter { uri -> uri in selectable }
+        if (targets.size != present.size) {
+            Logger.w(TAG, "selectable gate dropped ${present.size - targets.size} uri(s) plan=${plan.id}")
+        }
+        return targets
     }
 
     /** 静默分批；返回静默没搞定的 uri（留待系统确认）。 */
@@ -166,14 +214,26 @@ class CleanupPlanExecutor(
             )
     }
 
-    /** 发一次系统确认并等结局；返回确认后仍未删除的 uri。 */
+    /**
+     * 发一次系统确认并等结局；返回确认后仍未删除的 uri。
+     * 请求被控制器同步丢弃（别的请求占着确认通道）时没有结局可等：整批按失败记账并标记 [Tally.aborted]，
+     * 本次执行落 FAILED（删除通道被堵，用户须重试），而不是干等或冒充完成。
+     */
     private suspend fun requestConsent(planId: String, tally: Tally, uris: List<String>): List<String> {
-        if (consent.pendingRequest.value != null) return uris
         val awaiter = CompletableDeferred<TrashOutcome?>()
         outcomeAwaiter = awaiter
+        val accepted = consent.requestTrash(uris, tagFor(planId))
+        if (!accepted) {
+            Logger.e(TAG, "consent request dropped (channel busy), plan=$planId count=${uris.size}")
+            outcomeAwaiter = null
+            tally.aborted = true
+            return uris
+        }
         publish(CleanupExecutePhase.WAITING_CONSENT, tally, planId)
-        consent.requestTrash(uris, tagFor(planId))
-        return when (val outcome = awaiter.await()) {
+        val outcome = awaiter.await()
+        // 结局已到手：立刻断开等待句柄，迟到的 outcome / errorEvent 不可能再去完成一个过期的等待者
+        outcomeAwaiter = null
+        return when (outcome) {
             is TrashOutcome.Trashed -> {
                 // 只认本次请求里的 uri：已执行集永远 ⊆ 勾选集
                 val requested = uris.toSet()
@@ -212,9 +272,28 @@ class CleanupPlanExecutor(
         }
         if (status != null) plans.updateStatus(planId, status, clock())
         publish(phase, tally, planId)
-        if (phase == CleanupExecutePhase.COMPLETED) {
+        if (phase == CleanupExecutePhase.COMPLETED) publishReport(planId)
+    }
+
+    /**
+     * 终态进度发布之后的战报发布：报告器抛异常只记日志——不得把已完成的执行改写成失败，
+     * 也不得把异常漏回作用域。
+     */
+    @Suppress("TooGenericExceptionCaught") // 战报是尽力而为：报告器抛什么都只记日志，终态已发布
+    private suspend fun publishReport(planId: String) {
+        try {
             plans.getPlan(planId)?.let { finalPlan -> onCompleted(finalPlan) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Logger.e(TAG, "report publisher failed after completion plan=$planId", error)
         }
+    }
+
+    /** 释放运行槽。先清活动方案再还标志：反过来的话，随后 start 刚写入的 id 会被这里清掉。 */
+    private fun release() {
+        activePlanId = null
+        running.set(false)
     }
 
     private fun publish(phase: CleanupExecutePhase, tally: Tally, planId: String) {
@@ -234,6 +313,10 @@ class CleanupPlanExecutor(
         var trashed: MutableList<String> = plan.executedUris.toMutableList()
         var skipped = 0
         var failed = 0
+
+        /** 系统确认请求被控制器同步丢弃（删除通道被堵）：本次执行不能算完成，须落 FAILED 让用户重试。 */
+        var aborted: Boolean = false
+
         private val sizes: Map<String, Long> = plan.groups
             .flatMap { group -> group.members }
             .associate { member -> member.uri to member.sizeBytes }

@@ -89,19 +89,24 @@ class TrashSessionController(
     private var requestInFlightTag: String? = null
     private var requestInFlightCancelled = false
 
-    fun requestTrash(uris: List<String>, tag: String? = null) =
+    /**
+     * 发起回收。返回 `false` 仅表示请求被**同步丢弃**（空列表 / 已有 pending 请求 / 请求在途），调用方据此决定
+     * 是否等结局；`true` 表示请求已受理——包括不支持平台的短路分支（它经 [outcomes] 发 [TrashOutcome.Unsupported]）。
+     */
+    fun requestTrash(uris: List<String>, tag: String? = null): Boolean =
         request(uris, isRestore = false, tag = tag)
 
-    fun requestRestore(uris: List<String>) =
+    /** 同 [requestTrash]：`false` = 同步丢弃。 */
+    fun requestRestore(uris: List<String>): Boolean =
         request(uris, isRestore = true, tag = null)
 
-    private fun request(uris: List<String>, isRestore: Boolean, tag: String?) {
-        if (uris.isEmpty() || _pendingRequest.value != null || requestInFlight) return
+    private fun request(uris: List<String>, isRestore: Boolean, tag: String?): Boolean {
+        if (uris.isEmpty() || _pendingRequest.value != null || requestInFlight) return false
         if (!backend.isSupported) {
             // API<30：errorEvent 供 UI snackbar；Unsupported outcome 供 VM 编排层回滚在途提交状态
             _errorEvent.value = true
             _outcomes.tryEmit(TrashOutcome.Unsupported)
-            return
+            return true
         }
         requestInFlight = true
         requestInFlightTag = tag
@@ -166,6 +171,7 @@ class TrashSessionController(
                 else -> _pendingRequest.value = PendingTrashRequest(targetUris, token, isRestore, tag)
             }
         }
+        return true
     }
 
     /**
