@@ -23,9 +23,10 @@ import org.robolectric.annotation.Config
  * MIGRATION_29_30 端到端测试（Agent 清理 M2：新表 cleanup_plan）。
  * 构造策略同 [Migration2829Test]（exportSchema=false 无 schema JSON）：
  * 1. Room 以 v30 现行 Entity 真建库并灌 media fixture；
- * 2. 裸 SQLite 降回 v29 形态：DROP TABLE cleanup_plan、user_version=29、清 room_master 身份；
- * 3. 重开挂 MIGRATION_29_30——onUpgrade 建表，身份缺失触发全库 schema 校验
- *    （迁移 DDL 与 v30 Entity 逐列比对，不一致直接抛 IllegalStateException）；
+ * 2. 裸 SQLite 降回 v29 形态：DROP TABLE cleanup_plan、user_version=29、DROP TABLE room_master_table；
+ * 3. 重开挂 MIGRATION_29_30——版本号变更触发 onUpgrade：迁移建表后 Room 即做全库 schema 校验
+ *    （迁移 DDL 与 v30 Entity 逐列比对，不一致直接抛 IllegalStateException）并重写身份哈希；
+ *    room_master 表已被删掉，这一步额外走到「重建 room_master + 写入新哈希」的身份重写路径；
  * 4. 断言表存在、存量行不变、版本号 30，且新表可经 DAO 往返。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -83,14 +84,15 @@ class Migration2930Test {
         db.close()
     }
 
-    /** 把 v30 库降回 v29 形态：DROP 新表、版本号 29、room_master 身份清空。 */
+    /** 把 v30 库降回 v29 形态：DROP 新表、版本号 29、DROP room_master 表。 */
     private fun downgradeToV29Fixture() {
         val db = SQLiteDatabase.openDatabase(context.getDatabasePath(DB_NAME).absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
         db.use { raw ->
             raw.execSQL("DROP TABLE IF EXISTS `cleanup_plan`")
             raw.execSQL("PRAGMA user_version = 29")
-            // 身份哈希清空：重开时强制走全库 onValidateSchema（迁移 DDL 与 Entity 逐字段比对）
-            raw.execSQL("DELETE FROM `room_master_table`")
+            // 删掉 room_master：schema 校验本就随版本号变更在 onUpgrade 里跑，不靠它触发；
+            // 删表额外走到身份重写路径（Room 须重建 room_master_table 再写入新哈希）
+            raw.execSQL("DROP TABLE IF EXISTS `room_master_table`")
         }
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.mamba.picme.data.local.AppDatabase
+import com.mamba.picme.data.local.entity.CleanupPlanEntity
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanMember
@@ -25,8 +26,9 @@ import org.robolectric.annotation.Config
 
 /**
  * [RoomCleanupPlanRepository] 单测（Robolectric + Room 内存库，真实 DAO）。
- * 覆盖：save → observePlan 收到；updateStatus 落库且 completedAt 写入；appendExecuted 追加不丢勾选集；
- * cancelOtherDrafts 只作废别的草稿；latestOpenPlan 按 updatedAt 取最近一条未终态方案。
+ * 覆盖：save → observePlan 收到；save 只条件更新草稿行的 payload（执行态 / 草稿行的 status、executedJson 不碰）；
+ * updateStatus 落库且终态 completedAt 由仓库派生（非终态清空）；appendExecuted 追加不丢勾选集、
+ * 轨迹损坏时中止写入、方案不存在不建行；cancelOtherDrafts 只作废别的草稿；latestOpenPlan 按 updatedAt 取最近一条未终态方案。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -130,6 +132,103 @@ class RoomCleanupPlanRepositoryTest {
         now = 51L
         repository.updateStatus("older", CleanupPlanStatus.CANCELLED)
         assertNull(repository.latestOpenPlan())
+    }
+
+    @Test
+    fun `saving over an executing plan keeps status and executed uris`() = runTest {
+        val repository = repository()
+        val draft = plan("p1", status = CleanupPlanStatus.DRAFT)
+        repository.save(draft)
+        repository.updateStatus("p1", CleanupPlanStatus.EXECUTING)
+        repository.appendExecuted("p1", listOf("content://x/1"))
+
+        // 执行中再保存勾选（这里甚至想把 keeper 勾进去）：仓库只条件更新草稿行，执行态整行不动
+        now = 1L
+        repository.save(draft.copy(selectedUris = setOf("content://x/2")))
+
+        val reloaded = repository.getPlan("p1")
+        assertEquals(CleanupPlanStatus.EXECUTING, reloaded?.status)
+        assertEquals(listOf("content://x/1"), reloaded?.executedUris)
+        assertEquals(setOf("content://x/1"), reloaded?.selectedUris)
+        assertEquals(0L, db.cleanupPlanDao().getById("p1")?.updatedAt)
+    }
+
+    @Test
+    fun `saving over an existing draft row updates only the payload`() = runTest {
+        val repository = repository()
+        db.cleanupPlanDao().upsert(
+            CleanupPlanEntity(
+                id = "p1", createdAt = 1L, updatedAt = 0L, status = "DRAFT",
+                payloadJson = CleanupPlanCodec.encodePayload(plan("p1")),
+                executedJson = CleanupPlanCodec.encodeExecuted(listOf("content://x/1")),
+                completedAt = null,
+            ),
+        )
+
+        // 行仍是草稿：勾选集落库；内存里的 status / executedUris 不写回各自的列
+        now = 5L
+        repository.save(plan("p1", status = CleanupPlanStatus.APPROVED).copy(selectedUris = emptySet()))
+
+        val reloaded = repository.getPlan("p1")
+        assertEquals(emptySet<String>(), reloaded?.selectedUris)
+        assertEquals(CleanupPlanStatus.DRAFT, reloaded?.status)
+        assertEquals(listOf("content://x/1"), reloaded?.executedUris)
+        assertEquals(5L, db.cleanupPlanDao().getById("p1")?.updatedAt)
+    }
+
+    @Test
+    fun `appendExecuted leaves a corrupt executed trail byte identical`() = runTest {
+        val repository = repository()
+        db.cleanupPlanDao().upsert(
+            CleanupPlanEntity(
+                id = "p1", createdAt = 1L, updatedAt = 1L, status = "EXECUTING",
+                payloadJson = CleanupPlanCodec.encodePayload(plan("p1")), executedJson = "not json", completedAt = null,
+            ),
+        )
+
+        repository.appendExecuted("p1", listOf("content://x/9"))
+
+        // 损坏的轨迹原样保留（绝不被新 uri 覆盖成只剩新 uri），整行一个字节都不写
+        assertEquals("not json", db.cleanupPlanDao().getById("p1")?.executedJson)
+        assertEquals(1L, db.cleanupPlanDao().getById("p1")?.updatedAt)
+    }
+
+    @Test
+    fun `appendExecuted for an unknown plan does not create a row`() = runTest {
+        val repository = repository()
+        repository.appendExecuted("missing", listOf("content://x/9"))
+        assertNull(db.cleanupPlanDao().getById("missing"))
+    }
+
+    @Test
+    fun `moving a completed plan back to executing clears completedAt`() = runTest {
+        val repository = repository()
+        repository.save(plan("p1"))
+        now = 99L
+        repository.updateStatus("p1", CleanupPlanStatus.COMPLETED, completedAt = 99L)
+        assertEquals(99L, repository.getPlan("p1")?.completedAt)
+
+        now = 100L
+        repository.updateStatus("p1", CleanupPlanStatus.EXECUTING)
+
+        val reloaded = repository.getPlan("p1")
+        assertEquals(CleanupPlanStatus.EXECUTING, reloaded?.status)
+        assertNull(reloaded?.completedAt)
+    }
+
+    @Test
+    fun `terminal status without an explicit time is stamped with the clock`() = runTest {
+        val repository = repository()
+        repository.save(plan("done"))
+        repository.save(plan("discarded"))
+
+        now = 77L
+        repository.updateStatus("done", CleanupPlanStatus.COMPLETED)
+        now = 78L
+        repository.updateStatus("discarded", CleanupPlanStatus.CANCELLED)
+
+        assertEquals(77L, repository.getPlan("done")?.completedAt)
+        assertEquals(78L, repository.getPlan("discarded")?.completedAt)
     }
 
     private fun TestScope.repository(): RoomCleanupPlanRepository =

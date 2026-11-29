@@ -10,7 +10,9 @@ import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupProtections
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeItem
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,6 +105,55 @@ class CleanupPlanCodecTest {
         val decoded = CleanupPlanCodec.decode(entity)
         assertEquals(false, decoded?.groups?.single()?.members?.single()?.mustKeep)
     }
+
+    @Test
+    fun `payload stores neither id nor createdAt and decode takes them from the entity columns`() {
+        val entity = CleanupPlanCodec.toEntity(plan(id = "p1", createdAt = 11L), updatedAt = 42L)
+        val root = JSONObject(entity.payloadJson)
+        assertFalse(root.has("id"))
+        assertFalse(root.has("createdAt"))
+        val decoded = CleanupPlanCodec.decode(entity)
+        assertEquals("p1", decoded?.id)
+        assertEquals(11L, decoded?.createdAt)
+    }
+
+    @Test
+    fun `payloads written by the previous codec still decode with id and createdAt from the columns`() {
+        // 旧版 codec 把 id / createdAt 也写进了 payload：多出来的键忽略，值仍以实体列为准（单一事实来源）
+        val legacyPayload = """
+            {"id":"legacy-payload","createdAt":1,"protectedCount":2,"selectedUris":["content://x/1"],
+             "groups":[{"category":"APP_NOISE","sourceApp":"WECHAT","preselectedUris":["content://x/1"],
+                        "members":[{"uri":"content://x/1","sizeBytes":700,"captureDate":5,"keeper":false}]}]}
+        """.trimIndent()
+        val entity = CleanupPlanEntity(
+            id = "legacy-row", createdAt = 7L, updatedAt = 1L, status = "DRAFT",
+            payloadJson = legacyPayload, executedJson = "[]", completedAt = null,
+        )
+        val decoded = CleanupPlanCodec.decode(entity)
+        assertEquals("legacy-row", decoded?.id)
+        assertEquals(7L, decoded?.createdAt)
+        assertEquals(2, decoded?.protectedCount)
+    }
+
+    @Test
+    fun `decodeExecuted returns null on malformed json instead of an empty list`() {
+        assertEquals(listOf("content://x/1"), CleanupPlanCodec.decodeExecuted("""["content://x/1"]"""))
+        assertNull(CleanupPlanCodec.decodeExecuted("not json"))
+    }
+
+    private fun plan(id: String, createdAt: Long): CleanupPlan = CleanupPlan(
+        id = id,
+        createdAt = createdAt,
+        groups = listOf(
+            CleanupPlanGroup(
+                category = CleanupSuggestionKind.APP_NOISE,
+                sourceApp = AppSource.WECHAT,
+                members = listOf(CleanupPlanMember("content://x/1", 700L, 5L, keeper = false)),
+                preselectedUris = setOf("content://x/1"),
+            ),
+        ),
+        selectedUris = setOf("content://x/1"),
+    )
 
     private fun exactDup(uri: String, sizeBytes: Long): OrganizeItem = OrganizeItem(
         uri = uri, isVideo = false, captureDate = 1L, sizeBytes = sizeBytes, relativePath = null, ocrText = null,

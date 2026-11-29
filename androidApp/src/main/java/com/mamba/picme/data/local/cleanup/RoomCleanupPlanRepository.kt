@@ -1,7 +1,9 @@
 package com.mamba.picme.data.local.cleanup
 
+import com.mamba.picme.core.common.Logger
 import com.mamba.picme.data.local.dao.CleanupPlanDao
 import com.mamba.picme.domain.cleanup.CleanupPlan
+import com.mamba.picme.domain.cleanup.CleanupPlanOps
 import com.mamba.picme.domain.cleanup.CleanupPlanRepository
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
 import kotlinx.coroutines.CoroutineDispatcher
@@ -12,8 +14,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * [CleanupPlanRepository] 的 Room 实现（`cleanup_plan` 表）。
- * `save` 整行 REPLACE（明细 + 勾选集 + 已执行集）；`updateStatus` / `appendExecuted` 只动各自的列，
- * 不重写方案明细。`appendExecuted` 由执行器串行调用，无并发写。
+ * `save` 只写草稿：没有行就整行插入；有行就只在行仍是 DRAFT 时改写 payloadJson（明细 + 勾选集），
+ * `status` / `executedJson` 两列绝不由 `save` 触碰。`updateStatus` 只动状态列，终态的 completedAt 由仓库派生；
+ * `appendExecuted` 只动已执行集，轨迹损坏时中止写入。`appendExecuted` 由执行器串行调用，无并发写。
  */
 class RoomCleanupPlanRepository(
     private val dao: CleanupPlanDao,
@@ -30,17 +33,35 @@ class RoomCleanupPlanRepository(
     }
 
     override suspend fun save(plan: CleanupPlan) = withContext(ioDispatcher) {
-        dao.upsert(CleanupPlanCodec.toEntity(plan, updatedAt = clock()))
+        val existing = dao.getById(plan.id)
+        if (existing == null) {
+            dao.upsert(CleanupPlanCodec.toEntity(plan, clock()))
+        } else {
+            val rows = dao.updateDraftPayload(plan.id, CleanupPlanCodec.encodePayload(plan), clock())
+            if (rows == 0) Logger.w(TAG, "plan not a draft, selection not saved id=${plan.id}")
+        }
     }
 
     override suspend fun updateStatus(planId: String, status: CleanupPlanStatus, completedAt: Long?) =
         withContext(ioDispatcher) {
-            dao.updateStatus(planId, status.name, clock(), completedAt)
+            val now = clock()
+            // 终态一定带时间（调用方没给就用时钟）；任何非终态流转（如 CANCELLED → EXECUTING 续跑）都清掉它
+            val effectiveCompletedAt = if (CleanupPlanOps.isTerminal(status)) completedAt ?: now else null
+            dao.updateStatus(planId, status.name, now, effectiveCompletedAt)
         }
 
     override suspend fun appendExecuted(planId: String, uris: List<String>) = withContext(ioDispatcher) {
-        val existing = dao.getById(planId) ?: return@withContext
+        val existing = dao.getById(planId)
+        if (existing == null) {
+            Logger.w(TAG, "appendExecuted skipped: plan row missing id=$planId")
+            return@withContext
+        }
         val executed = CleanupPlanCodec.decodeExecuted(existing.executedJson)
+        if (executed == null) {
+            // 已执行轨迹损坏：宁可这一批不记账，也绝不用新 uri 覆盖旧轨迹（会把已回收的照片当成没回收）
+            Logger.e(TAG, "appendExecuted refused: executed trail is corrupt id=$planId")
+            return@withContext
+        }
         val all = (executed + uris).distinct()
         if (all == executed) return@withContext
         dao.updateExecuted(planId, CleanupPlanCodec.encodeExecuted(all), clock())
@@ -52,5 +73,9 @@ class RoomCleanupPlanRepository(
 
     override suspend fun cancelOtherDrafts(keepPlanId: String, now: Long) = withContext(ioDispatcher) {
         dao.cancelOtherDrafts(keepPlanId, now)
+    }
+
+    companion object {
+        private const val TAG = "PoLang:CleanupPlan"
     }
 }

@@ -106,8 +106,20 @@ object CleanupPlanOps {
 object CleanupPlanBuilder {
 
     /**
+     * 单个方案最多收录的成员数：明细整体存进一个 TEXT 列，须远低于 Android CursorWindow 单行 2 MB 的上限
+     * （上万候选时读取会抛 SQLiteBlobTooBigException）。
+     */
+    const val MAX_MEMBERS_PER_PLAN = 2500
+
+    /** 大文件照片只列出不预选，单独给个更小的上限。 */
+    const val MAX_LISTED_ONLY_MEMBERS = 200
+
+    private val DUPLICATE_CATEGORIES = setOf(CleanupCategory.EXACT_DUP, CleanupCategory.VISUAL_DUP)
+
+    /**
      * 由当前媒体库快照建方案；[CleanupPlan.protectedCount] = 完全无保护 与 给定保护信号 两次默认勾选数之差。
      * 基线连收藏 / 稀缺人物 / 老照片三条只看 item 自带信号的规则也关掉，方案页「已自动排除 N 张」才是全口径。
+     * 两次分组用同一个 [maxMembers] 预算，差值才不会因截断而失真。
      */
     fun build(
         items: List<OrganizeItem>,
@@ -115,10 +127,11 @@ object CleanupPlanBuilder {
         protections: CleanupProtections,
         id: String,
         createdAt: Long,
+        maxMembers: Int = MAX_MEMBERS_PER_PLAN,
     ): CleanupPlan {
-        val groups = planGroups(items, now, protections)
+        val groups = planGroups(items, now, protections, maxMembers)
         val selected = defaultSelection(groups)
-        val baseline = defaultSelectionSize(items, now, CleanupProtections(intrinsicRules = false))
+        val baseline = defaultSelectionSize(items, now, maxMembers)
         return CleanupPlan(
             id = id,
             createdAt = createdAt,
@@ -128,8 +141,13 @@ object CleanupPlanBuilder {
         )
     }
 
-    private fun planGroups(items: List<OrganizeItem>, now: Long, protections: CleanupProtections): List<CleanupPlanGroup> =
-        CleanupCandidateGrouper.group(items, now, protections).map { group -> toPlanGroup(group) }
+    private fun planGroups(
+        items: List<OrganizeItem>,
+        now: Long,
+        protections: CleanupProtections,
+        maxMembers: Int,
+    ): List<CleanupPlanGroup> =
+        capMembers(CleanupCandidateGrouper.group(items, now, protections), maxMembers).map { group -> toPlanGroup(group) }
 
     private fun toPlanGroup(group: CleanupCandidateGroup): CleanupPlanGroup = CleanupPlanGroup(
         category = group.kind,
@@ -151,7 +169,41 @@ object CleanupPlanBuilder {
         .filter { group -> group.suggested }
         .flatMapTo(mutableSetOf()) { group -> group.preselectedUris }
 
-    /** 给定保护信号下的默认勾选数（基线统计用，不建方案实例）。 */
-    private fun defaultSelectionSize(items: List<OrganizeItem>, now: Long, protections: CleanupProtections): Int =
-        defaultSelection(planGroups(items, now, protections)).size
+    /** 给定保护信号下的默认勾选数（基线统计用，不建方案实例）；预算与方案一致。 */
+    private fun defaultSelectionSize(items: List<OrganizeItem>, now: Long, maxMembers: Int): Int =
+        defaultSelection(planGroups(items, now, CleanupProtections(intrinsicRules = false), maxMembers)).size
+
+    /** 按预算沿分组器产出顺序截断成员；方案分组与基线分组都走这里。 */
+    private fun capMembers(groups: List<CleanupCandidateGroup>, maxMembers: Int): List<CleanupCandidateGroup> {
+        var budget = maxMembers
+        val kept = mutableListOf<CleanupCandidateGroup>()
+        for (group in groups) {
+            val fitted = fit(group, budget)
+            if (fitted != null) {
+                budget -= fitted.members.size
+                kept += fitted
+            }
+        }
+        return kept
+    }
+
+    /**
+     * 把一个组装进剩余预算：返回保留后的组（占用预算 = 其成员数），放不下或已无预算返回 null。
+     * 重复组（EXACT_DUP / VISUAL_DUP）整组收录，放不下就整组跳过——绝不存没有 keeper 的组；
+     * 非重复组按成员顺序取到预算为止（大文件照片另有 [MAX_LISTED_ONLY_MEMBERS] 上限），
+     * 预选集与留下的成员求交，一个成员都不剩视为丢弃。
+     */
+    private fun fit(group: CleanupCandidateGroup, budget: Int): CleanupCandidateGroup? {
+        if (budget <= 0) return null
+        if (group.kind in DUPLICATE_CATEGORIES) {
+            return group.takeIf { candidate -> candidate.members.size <= budget }
+        }
+        val cap = if (group.kind == CleanupCategory.LARGE_PHOTO) MAX_LISTED_ONLY_MEMBERS else budget
+        val members = group.members.take(minOf(budget, cap))
+        if (members.isEmpty()) return null
+        return group.copy(
+            members = members,
+            preselectedUris = group.preselectedUris intersect members.mapTo(mutableSetOf()) { member -> member.uri },
+        )
+    }
 }

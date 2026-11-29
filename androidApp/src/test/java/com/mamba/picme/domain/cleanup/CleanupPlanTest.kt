@@ -127,6 +127,57 @@ class CleanupPlanTest {
         assertEquals(plan, CleanupPlanOps.setGroupSelected(plan, foreign, selected = false))
     }
 
+    @Test
+    fun `duplicate groups are kept whole when the cap truncates`() {
+        // 3 个完全重复组 × 2 成员、预算 4：前两组整组收录（keeper + 1 成员），第三组放不下整组就跳过——绝不存没有 keeper 的组
+        val items = (1..3).flatMap { index ->
+            listOf(item("k$index", size = 30, exact = "m$index"), item("d$index", size = 10, exact = "m$index"))
+        }
+        val plan = CleanupPlanBuilder.build(items, now, CleanupProtections.NONE, "p", now, maxMembers = 4)
+        assertEquals(2, plan.groups.size)
+        assertTrue(
+            plan.groups.all { group ->
+                group.members.size == 2 && group.members.count { member -> member.keeper } == 1
+            },
+        )
+        assertEquals(setOf("d1", "d2"), plan.selectedUris)
+    }
+
+    @Test
+    fun `large photos are capped at the listed-only limit`() {
+        // 大文件只列出不预选，且另有更小的上限：5 张、预算 3 → 只留 3 张，一张都不预选
+        val items = (1..5).map { index -> item("big$index", size = 30L * 1024 * 1024, pixelArea = 60_000_000L) }
+        val plan = CleanupPlanBuilder.build(items, now, CleanupProtections.NONE, "p", now, maxMembers = 3)
+        assertEquals(3, plan.groups.single().members.size)
+        assertTrue(plan.selectedUris.isEmpty())
+        // 默认预算下也只列到 MAX_LISTED_ONLY_MEMBERS，远低于成员总上限
+        val many = (1..250).map { index -> item("big$index", size = 30L * 1024 * 1024, pixelArea = 60_000_000L) }
+        val listed = CleanupPlanBuilder.build(many, now, CleanupProtections.NONE, "p", now)
+        assertEquals(CleanupPlanBuilder.MAX_LISTED_ONLY_MEMBERS, listed.groups.single().members.size)
+    }
+
+    @Test
+    fun `selection only contains kept members`() {
+        // App 转存组 3 张、预算 1：只留第 1 张，默认勾选集与预选集都只剩它
+        val items = (1..3).map { index -> item("wx$index", size = 7, path = "Pictures/WeChat/$index.jpg") }
+        val plan = CleanupPlanBuilder.build(items, now, CleanupProtections.NONE, "p", now, maxMembers = 1)
+        val group = plan.groups.single()
+        assertEquals(listOf("wx1"), group.members.map { member -> member.uri })
+        assertEquals(setOf("wx1"), group.preselectedUris)
+        assertEquals(setOf("wx1"), plan.selectedUris)
+    }
+
+    @Test
+    fun `protected count applies the same member cap to the baseline pass`() {
+        // 3 张微信图、其中 1 张用户保留过、预算 2：方案留 2 张全预选；基线同样封顶 2 张 → 因保护规则排除 0 张（不是 1）
+        val items = (1..3).map { index -> item("wx$index", size = 7, path = "Pictures/WeChat/$index.jpg") }
+        val plan = CleanupPlanBuilder.build(
+            items, now, CleanupProtections(keepSuppressedUris = setOf("wx2")), "p", now, maxMembers = 2,
+        )
+        assertEquals(setOf("wx1", "wx3"), plan.selectedUris)
+        assertEquals(0, plan.protectedCount)
+    }
+
     private fun planWithDup(): CleanupPlan = CleanupPlanBuilder.build(
         items = listOf(item("a", size = 10, exact = "m1"), item("b", size = 30, exact = "m1")),
         now = now,

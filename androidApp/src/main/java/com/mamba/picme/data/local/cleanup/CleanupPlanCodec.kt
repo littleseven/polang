@@ -14,6 +14,8 @@ import org.json.JSONObject
 /**
  * [CleanupPlanEntity] ↔ [CleanupPlan]：成员明细（分组 / 成员 / 勾选集）用 `org.json` 手工编解码进
  * TEXT 列（模块无 kotlinx.serialization 插件与 TypeConverter，先例 `LocalHandleEntity.payloadJson`）。
+ * `id` / `createdAt` / `status` / `completedAt` 以实体列为单一事实来源，payload 里不再重复存
+ * （旧版 codec 写进去的 `id` / `createdAt` 键解码时直接忽略）。
  * [decode] 任何解析失败返回 null 并 `Logger.w`，不让一条坏行拖垮方案页。
  */
 object CleanupPlanCodec {
@@ -30,8 +32,6 @@ object CleanupPlanCodec {
     )
 
     fun encodePayload(plan: CleanupPlan): String = JSONObject()
-        .put("id", plan.id)
-        .put("createdAt", plan.createdAt)
         .put("protectedCount", plan.protectedCount)
         .put("selectedUris", JSONArray(plan.selectedUris.toList()))
         .put("groups", JSONArray().also { array -> plan.groups.forEach { group -> array.put(encodeGroup(group)) } })
@@ -43,7 +43,7 @@ object CleanupPlanCodec {
         val groups = (0 until groupsJson.length()).map { index -> decodeGroup(groupsJson.getJSONObject(index)) }
         CleanupPlan(
             id = entity.id,
-            createdAt = root.getLong("createdAt"),
+            createdAt = entity.createdAt,
             groups = groups,
             selectedUris = toStringSet(root.getJSONArray("selectedUris")),
             executedUris = toStringList(JSONArray(entity.executedJson)),
@@ -56,10 +56,13 @@ object CleanupPlanCodec {
 
     internal fun encodeExecuted(uris: List<String>): String = JSONArray(uris).toString()
 
-    /** 已执行集单独解析（appendExecuted 用）：坏 JSON 当作空集并告警，不中断执行期记账。 */
-    internal fun decodeExecuted(json: String): List<String> = runCatching { toStringList(JSONArray(json)) }
-        .onFailure { error -> Logger.w(TAG, "cleanup plan executed decode failed", error) }
-        .getOrDefault(emptyList())
+    /**
+     * 已执行集单独解析（appendExecuted 用）：坏 JSON 返回 null 并记 error——调用方据此中止写入，
+     * 绝不把损坏的轨迹当成空集、拿新 uri 覆盖掉。
+     */
+    internal fun decodeExecuted(json: String): List<String>? = runCatching { toStringList(JSONArray(json)) }
+        .onFailure { error -> Logger.e(TAG, "cleanup plan executed decode failed", error) }
+        .getOrNull()
 
     private fun encodeGroup(group: CleanupPlanGroup): JSONObject = JSONObject()
         .put("category", group.category.name)

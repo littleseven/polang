@@ -6,9 +6,17 @@ import kotlinx.coroutines.flow.Flow
 interface CleanupPlanRepository {
     fun observePlan(planId: String): Flow<CleanupPlan?>
     suspend fun getPlan(planId: String): CleanupPlan?
+    /**
+     * 保存草稿：没有行就整行插入；有行就只在行仍是 DRAFT 时改写明细（勾选集）。
+     * `status` 与已执行集永不被 [save] 覆盖——执行中保存只是静默不生效（记一条 warn）。
+     */
     suspend fun save(plan: CleanupPlan)
+    /** 终态（COMPLETED / CANCELLED）没传 [completedAt] 就由仓库盖时间戳；非终态流转一律清空它。 */
     suspend fun updateStatus(planId: String, status: CleanupPlanStatus, completedAt: Long? = null)
-    /** 执行期逐批追加已回收 uri。 */
+    /**
+     * 执行期逐批追加已回收 uri。方案行不存在、或已执行轨迹损坏时不写入（分别记 warn / error），
+     * 绝不拿新 uri 覆盖一条损坏的轨迹。
+     */
     suspend fun appendExecuted(planId: String, uris: List<String>)
     /** 最近一条未终态方案；没有则 null。 */
     suspend fun latestOpenPlan(): CleanupPlan?

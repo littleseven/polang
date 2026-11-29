@@ -13,6 +13,13 @@ interface CleanupPlanDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(plan: CleanupPlanEntity)
 
+    /**
+     * 只在行仍是草稿时改写明细 payload（勾选集随行）；`status` / `executedJson` 不碰。
+     * 行不存在或已不是草稿返回 0 行——保存草稿绝不能覆盖执行态。
+     */
+    @Query("UPDATE cleanup_plan SET payloadJson = :payloadJson, updatedAt = :updatedAt WHERE id = :id AND status = 'DRAFT'")
+    suspend fun updateDraftPayload(id: String, payloadJson: String, updatedAt: Long): Int
+
     @Query("SELECT * FROM cleanup_plan WHERE id = :id")
     fun observeById(id: String): Flow<CleanupPlanEntity?>
 
