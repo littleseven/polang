@@ -60,7 +60,6 @@ class LlmModelDownloadManager(
 
         /** 单文件大于此阈值走分块并行下载（默认 32MB）；小于则单连接 */
         private const val PARALLEL_DOWNLOAD_THRESHOLD = 32L * 1024 * 1024
-        private const val MODEL_MARKET_URL = "https://meta.alicdn.com/data/mnn/apis/model_market.json"
 
         /**
          * 下载中文件的临时后缀：所有下载先写入 `文件名.part`，完整性校验（大小+SHA256）
@@ -210,7 +209,7 @@ class LlmModelDownloadManager(
         /**
          * 根据模型 ID 解析其文件清单（纯函数，供 [getModelFiles] 复用，便于单测）。
          *
-         * 新增模型时在此与 [getModelFilesByTags] 同步加分支。
+         * 新增模型时在此同步加分支。
          */
         fun modelFilesForId(modelId: String): List<String> = when {
             modelId.contains("kws", ignoreCase = true) -> KWS_MODEL_FILES
@@ -362,173 +361,6 @@ class LlmModelDownloadManager(
     }
 
     /**
-     * 从 MNN 官方模型市场获取模型列表和标签翻译
-     */
-    private fun fetchMarketData(): ModelMarketData {
-        return try {
-            val request = Request.Builder()
-                .url(MODEL_MARKET_URL)
-                .header("User-Agent", "PoLang-Android/1.0")
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Logger.w(TAG, "Model market fetch failed: HTTP ${response.code}")
-                    return ModelMarketData(emptyList(), defaultTagTranslations(java.util.Locale.getDefault()))
-                }
-
-                val body = response.body?.string() ?: return ModelMarketData(emptyList(), defaultTagTranslations(java.util.Locale.getDefault()))
-                parseMarketJson(body)
-            }
-        } catch (e: Exception) {
-            Logger.w(TAG, "Failed to fetch model market, fallback to local", e)
-            ModelMarketData(emptyList(), defaultTagTranslations(java.util.Locale.getDefault()))
-        }
-    }
-
-    /**
-     * 解析 model_market.json 响应体
-     */
-    private fun parseMarketJson(jsonBody: String): ModelMarketData {
-        val json = JSONObject(jsonBody)
-
-        // 解析标签翻译
-        val tagTranslations = mutableMapOf<String, String>()
-        val tagTranslationsObj = json.optJSONObject("tagTranslations")
-        if (tagTranslationsObj != null) {
-            tagTranslationsObj.keys().forEach { key ->
-                tagTranslations[key] = tagTranslationsObj.getString(key)
-            }
-        }
-
-        val result = mutableListOf<ModelConfig>()
-
-        // 解析主模型列表
-        val modelsArray = json.optJSONArray("models")
-        if (modelsArray != null) {
-            for (i in 0 until modelsArray.length()) {
-                parseModelObject(modelsArray.getJSONObject(i))?.let { result.add(it) }
-            }
-        }
-
-        // 解析 TTS 模型
-        val ttsArray = json.optJSONArray("tts_models")
-        if (ttsArray != null) {
-            for (i in 0 until ttsArray.length()) {
-                parseModelObject(ttsArray.getJSONObject(i), defaultTags = listOf("TTS"))?.let { result.add(it) }
-            }
-        }
-
-        // 解析 ASR 模型
-        val asrArray = json.optJSONArray("asr_models")
-        if (asrArray != null) {
-            for (i in 0 until asrArray.length()) {
-                parseModelObject(asrArray.getJSONObject(i), defaultTags = listOf("ASR"))?.let { result.add(it) }
-            }
-        }
-
-        Logger.i(TAG, "Parsed ${result.size} models from MNN market")
-        return ModelMarketData(result, tagTranslations)
-    }
-
-    /**
-     * 解析单个模型 JSON 对象
-     */
-    private fun parseModelObject(obj: JSONObject, defaultTags: List<String> = emptyList()): ModelConfig? {
-        val modelName = obj.optString("modelName", "")
-        if (modelName.isBlank()) return null
-
-        val sourcesObj = obj.optJSONObject("sources")
-        val sources = mutableMapOf<String, String>()
-        if (sourcesObj != null) {
-            sourcesObj.keys().forEach { key ->
-                sources[key] = sourcesObj.getString(key)
-            }
-        }
-        if (sources.isEmpty()) return null
-
-        // 解析标签
-        val tagsArray = obj.optJSONArray("tags")
-        val tags = if (tagsArray != null) {
-            (0 until tagsArray.length()).map { tagsArray.getString(it) }
-        } else defaultTags
-
-        // 从 JSON 读取文件列表，若不存在则根据模型类型推断
-        val filesArray = obj.optJSONArray("files")
-        val modelFiles = if (filesArray != null) {
-            (0 until filesArray.length()).map { filesArray.getString(it) }
-        } else {
-            getModelFilesByTags(modelName, tags)
-        }
-
-        return ModelConfig(
-            id = modelName.lowercase().replace("-mnn", "").replace(".", "-"),
-            name = modelName,
-            description = buildDescription(obj),
-            size = obj.optLong("file_size", 0L),
-            sources = sources,
-            files = modelFiles,
-            tags = tags
-        )
-    }
-
-    /**
-     * 本地缓存文件路径
-     */
-    private val cacheFile: File
-        get() = File(appContext.cacheDir, "model_market_cache.json")
-
-    /**
-     * 从本地缓存加载市场数据
-     */
-    private fun loadCachedMarketData(): ModelMarketData? {
-        return try {
-            val file = cacheFile
-            if (!file.exists() || !file.canRead()) return null
-
-            // 检查缓存是否过期（7天）
-            val maxAgeMs = 7L * 24 * 60 * 60 * 1000
-            if (System.currentTimeMillis() - file.lastModified() > maxAgeMs) {
-                Logger.d(TAG, "Market cache expired")
-                return null
-            }
-
-            val jsonBody = file.readText()
-            parseMarketJson(jsonBody)
-        } catch (e: Exception) {
-            Logger.w(TAG, "Failed to load cached market data", e)
-            null
-        }
-    }
-
-    /**
-     * 保存市场数据到本地缓存
-     */
-    private fun saveCachedMarketData(data: ModelMarketData) {
-        try {
-            val modelsArray = JSONArray()
-            data.models.forEach { model ->
-                modelsArray.put(JSONObject().apply {
-                    put("modelName", model.name)
-                    put("file_size", model.size)
-                    put("vendor", "")
-                    put("tags", JSONArray(model.tags))
-                    put("sources", JSONObject(model.sources.toMap()))
-                    put("files", JSONArray(model.files))
-                })
-            }
-            val json = JSONObject().apply {
-                put("tagTranslations", JSONObject(data.tagTranslations.toMap()))
-                put("models", modelsArray)
-            }
-            cacheFile.writeText(json.toString())
-            Logger.d(TAG, "Market data cached: ${data.models.size} models")
-        } catch (e: Exception) {
-            Logger.w(TAG, "Failed to cache market data", e)
-        }
-    }
-
-    /**
      * 从本地 raw 资源加载模型配置
      */
     private fun loadLocalModels(): List<ModelConfig> {
@@ -574,23 +406,6 @@ class LlmModelDownloadManager(
         }
     }
 
-    private fun buildDescription(obj: JSONObject): String {
-        val vendor = obj.optString("vendor", "")
-        val tags = obj.optJSONArray("tags")
-        val tagList = if (tags != null) {
-            (0 until tags.length()).map { tags.getString(it) }
-        } else emptyList()
-
-        return buildString {
-            append(vendor)
-            if (tagList.isNotEmpty()) {
-                append(" ")
-                append(tagList.joinToString(", "))
-            }
-            append(appContext.getString(R.string.model_local_inference_suffix))
-        }
-    }
-
 /**
  * 检查模型是否已下载完成
  */
@@ -611,33 +426,6 @@ fun isModelDownloaded(modelId: String): Boolean {
      * 根据模型 ID 获取对应的文件列表（委托 [modelFilesForId]，复用同一映射便于单测）
      */
     private fun getModelFiles(modelId: String): List<String> = modelFilesForId(modelId)
-
-    /**
-     * 根据模型标签推断文件列表
-     */
-    private fun getModelFilesByTags(modelId: String, tags: List<String>): List<String> {
-        return when {
-            tags.any { it.equals("ASR", ignoreCase = true) } -> ASR_MODEL_FILES
-            tags.any { it.equals("TTS", ignoreCase = true) } -> TTS_MODEL_FILES
-            tags.any { it.equals("FACE_DETECTION", ignoreCase = true) } -> FACE_DETECTION_ROI_MNN_FILES
-            modelId.contains("zipformer", ignoreCase = true) -> ASR_MODEL_FILES
-            modelId.contains("whisper", ignoreCase = true) -> ASR_MODEL_FILES
-            modelId == "face-det-retina10g-mnn" -> FACE_DETECTION_ROI_MNN_FILES
-            modelId == "face-landmark-2d106-mnn" -> FACE_DETECTION_LANDMARK_MNN_FILES
-            modelId == "face-det-retina500m-mnn" -> FACE_DETECTION_ROI_500M_MNN_FILES
-            modelId == "face-embedding-glint360k-r100-mnn" -> FACE_EMBEDDING_GLINT360K_R100_MNN_FILES
-            modelId == "mobileclip-onnx" -> MOBILECLIP_MODEL_FILES
-            modelId == "opus-mt-zh-en" -> ModelPathConfig.OPUS_MT_MODEL_FILES
-            modelId == "opus-mt-en-zh" -> ModelPathConfig.OPUS_MT_EN_ZH_MODEL_FILES
-            modelId == "florence2_base" -> ModelPathConfig.FLORENCE2_MODEL_FILES
-            modelId == "modnet-onnx" -> MODNET_MODEL_FILES
-            modelId == "u2netp-onnx" -> U2NETP_MODEL_FILES
-            modelId == "ediffiqa-face-quality-onnx" -> EDIFFIQA_MODEL_FILES
-            modelId == "nima-aesthetic-onnx" -> NIMA_MODEL_FILES
-            modelId.contains("face", ignoreCase = true) -> FACE_DETECTION_ROI_MNN_FILES
-            else -> LLM_MODEL_FILES
-        }
-    }
 
     /**
      * 获取已下载模型的目录路径

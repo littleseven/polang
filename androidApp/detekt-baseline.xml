@@ -1102,9 +1102,6 @@
     <ID>UnusedPrivateMember:CameraPreviewContent.kt$@Composable private fun mapProviderFailReason(reason: String): String</ID>
     <ID>UnusedPrivateMember:CameraScreen.kt$private fun BeautySettings.requiresFaceDetection(): Boolean</ID>
     <ID>UnusedPrivateMember:FloatingChatBubbleService.kt$FloatingChatBubbleService$private fun updateBubblePosition(deltaX: Float, deltaY: Float)</ID>
-    <ID>UnusedPrivateMember:LlmModelDownloadManager.kt$LlmModelDownloadManager$private fun fetchMarketData(): ModelMarketData</ID>
-    <ID>UnusedPrivateMember:LlmModelDownloadManager.kt$LlmModelDownloadManager$private fun loadCachedMarketData(): ModelMarketData?</ID>
-    <ID>UnusedPrivateMember:LlmModelDownloadManager.kt$LlmModelDownloadManager$private fun saveCachedMarketData(data: ModelMarketData)</ID>
     <ID>UnusedPrivateMember:LlmModelDownloadManager.kt$LlmModelDownloadManager$private suspend fun fetchFileInfos(sources: Map&lt;String, String&gt;): List&lt;ModelFileInfo&gt;</ID>
     <ID>UnusedPrivateMember:MemoryFactsScreen.kt$@Composable private fun PersonRelationRow( relation: RelationDisplayItem, onEdit: () -&gt; Unit, onDelete: () -&gt; Unit )</ID>
     <ID>UnusedPrivateMember:OpenUiContentRenderers.kt$@Composable private fun OpenUiContentImagePlaceholder(modifier: Modifier = Modifier)</ID>

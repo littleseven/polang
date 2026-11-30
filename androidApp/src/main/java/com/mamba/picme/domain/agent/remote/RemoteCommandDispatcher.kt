@@ -139,7 +139,7 @@ class RemoteCommandDispatcher(
                 Logger.i(tag, "远程命令执行完毕，回复：$reply")
 
                 // [飞书拍照] 如果包含拍照命令，Agent 回复改为"处理中"提示
-                // 实际拍照成功/失败由 observeFeishuPhotoCapture 通知
+                // 实际拍照成功/失败由 PoLangApplication.observeRemotePhotoCapture 经激活通道回传
                 val isPhotoCommand = text.contains("拍照") || text.contains("拍张") || text.contains("拍照片")
                 val finalReply = if (isPhotoCommand) {
                     // 回复像是在确认"拍好了/拍照成功/完成"时替换为处理中提示，其余保持原回复
