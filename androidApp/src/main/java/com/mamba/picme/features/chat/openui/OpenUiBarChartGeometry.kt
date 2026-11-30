@@ -39,7 +39,7 @@ internal fun barChartBarHeight(count: Int, maxCount: Int): Dp {
 /**
  * 单系列柱压暗判定（v14 spec §10 D1：柱色统一 colorScheme.primary，选中态只靠未选中柱压暗区分，
  * 不再整图压暗）：无选中态（[hasSelection] = false）全部实色；有选中态时仅未选中柱压到
- * `A2uiCardTokens.barUnselectedAlpha`。纯函数供单测钉住；颜色本身由渲染侧取主题 primary。
+ * `OpenUiCardTokens.barUnselectedAlpha`（v16：0.30）。纯函数供单测钉住；颜色本身由渲染侧取主题 primary。
  */
 internal fun isBarChartBarDimmed(isSelected: Boolean, hasSelection: Boolean): Boolean = hasSelection && !isSelected
 

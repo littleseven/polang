@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
@@ -37,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -147,7 +149,7 @@ internal fun OpenUiFormNode(
         "RadioGroup" -> OpenUiRadioGroup(node, state, onAction, modifier)
         "Chips" -> OpenUiChips(node, state, onAction, modifier)
         "OptionCards" -> OpenUiOptionCards(node, state, onAction, modifier)
-        "EditableTable" -> OpenUiEditableTable(node, onAction, modifier)
+        "EditableTable" -> OpenUiEditableTable(node, state, onAction, modifier)
         else -> Box(modifier = modifier)
     }
 }
@@ -251,6 +253,17 @@ private fun OpenUiFormControl(
 
 // ── Input / TextArea ─────────────────────────────────────────────────────
 
+/** v16 输入框皮肤（§5 表单族，对帧 style-template-samples）：S2 surfaceVariant 填充 + hairline 描边、圆角 8；聚焦描边 outline。 */
+private val inputFieldShape = RoundedCornerShape(OpenUiCardTokens.controlCornerRadius)
+
+@Composable
+private fun inputFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+    focusedBorderColor = MaterialTheme.colorScheme.outline,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+)
+
 /**
  * Input/TextArea：OutlinedTextField fillMaxWidth。本地 remember(node) 文本态为编辑期真相；
  * 外部 state 值变化且与本地不同时回写本地（相等不赋值，防光标跳动）。提交制（review 🟡9，
@@ -294,6 +307,8 @@ private fun OpenUiInputField(
             value = text,
             onValueChange = { newText -> text = newText },
             modifier = commitModifier,
+            shape = inputFieldShape,
+            colors = inputFieldColors(),
             placeholder = placeholder?.let { hint -> { Text(text = hint) } },
             minLines = rows,
         )
@@ -310,6 +325,8 @@ private fun OpenUiInputField(
             value = text,
             onValueChange = { newText -> text = newText },
             modifier = commitModifier,
+            shape = inputFieldShape,
+            colors = inputFieldColors(),
             placeholder = placeholder?.let { hint -> { Text(text = hint) } },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
@@ -780,15 +797,15 @@ private fun OpenUiOptionCards(
 
 // ── EditableTable ─────────────────────────────────────────────────────────
 
-private data class OpenUiEditColumn(val type: String, val key: String, val header: String)
-private data class OpenUiEditRow(val id: String, val cells: List<String>)
+internal data class OpenUiEditColumn(val type: String, val key: String, val header: String)
+internal data class OpenUiEditRow(val id: String, val cells: List<String>)
 
 /**
  * 重拼全表 JSON（行对象 {id, values:{列key: 单元格值}}；number 列可解析时写数值）。
  * values 键控对象形态对齐官方 EditableTable 数据语义（schema 输入侧是受 prop 类型所限的
  * 按列序数组，输出侧以 key 键控保持自描述）。
  */
-private fun buildEditableTableJson(
+internal fun buildEditableTableJson(
     columns: List<OpenUiEditColumn>,
     rows: List<OpenUiEditRow>,
     edited: Map<String, String>,
@@ -814,6 +831,29 @@ private fun buildEditableTableJson(
     return table.toString()
 }
 
+internal fun parseEditableTableEdits(
+    columns: List<OpenUiEditColumn>,
+    rows: List<OpenUiEditRow>,
+    stateJson: String?,
+): Map<String, String> {
+    if (stateJson.isNullOrBlank()) return emptyMap()
+    val table = runCatching { JSONArray(stateJson) }.getOrNull() ?: return emptyMap()
+    val edits = mutableMapOf<String, String>()
+    rows.forEachIndexed { rowIndex, row ->
+        val rowObject = table.optJSONObject(rowIndex) ?: return@forEachIndexed
+        if (rowObject.optString("id") != row.id) return@forEachIndexed
+        val values = rowObject.optJSONObject("values") ?: return@forEachIndexed
+        columns.forEach { column ->
+            val raw = values.opt(column.key) ?: return@forEach
+            edits[row.id + "|" + column.key] = when (raw) {
+                is Number -> if (raw.toDouble() % 1.0 == 0.0) raw.toLong().toString() else raw.toString()
+                else -> raw.toString()
+            }
+        }
+    }
+    return edits
+}
+
 /**
  * EditableTable：表头行 + 数据行（等宽列，列宽合计超容器宽时横滑，主文件 OpenUiTable 同径）。
  * 单元格 BasicTextField 内联编辑：本地 cell 态 map（key = rowId|colKey）为编辑期真相，IME
@@ -824,6 +864,7 @@ private fun buildEditableTableJson(
 @Composable
 private fun OpenUiEditableTable(
     node: OpenUiValue.ComponentVal,
+    state: Map<String, OpenUiValue>,
     onAction: (List<OpenUiAction>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -848,8 +889,11 @@ private fun OpenUiEditableTable(
         return
     }
     val stateKey = formStateKey(name)
-    // 本地 cell 编辑态（编辑期真相）；node 相等性在 @Set 后不变（props 与 state 分离），编辑态跨重组保持
-    val edited = remember(node) { mutableStateMapOf<String, String>() }
+    // 本地 cell 编辑态（编辑期真相）；先从 $name 恢复，后续以用户编辑为准
+    val edited = remember(node) {
+        val restored = parseEditableTableEdits(columns, rows, openUiFormText(state[stateKey]))
+        mutableStateMapOf<String, String>().apply { putAll(restored) }
+    }
     val focusManager = LocalFocusManager.current
     val cellTextStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface)
 

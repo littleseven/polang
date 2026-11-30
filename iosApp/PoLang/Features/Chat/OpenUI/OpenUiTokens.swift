@@ -5,35 +5,64 @@ struct OpenUiTypeScale: Equatable {
     let size: CGFloat
     let lineHeight: CGFloat
 
-    var font: Font { .system(size: size) }
+    var font: Font { OpenUiTokens.font(size: size) }
 }
 
 // MARK: - OpenUI 卡内视觉 token（对齐 androidApp OpenUiCardTokens，PARITY 双端同刻度）
 
 /// 字阶 / 间距阶梯 / 图表色板 / 分隔线 / 圆角 / tone 色板 / 图标 SF Symbols 映射。
-/// 视觉细节 SSOT = Android 定稿 tokens；iOS 侧为镜像常量（与 ChatBubbleTokens 同层，不进
-/// design-tokens.json 生成物——OpenUI 渲染器专属样式面，双端各自收口）。
+/// 原始视觉值 SSOT = design-tokens.json 的 openUiCard 组，双端 OpenUiCardTokens 由 codegen 生成；
+/// 本文件只保留 OpenUI 语义角色到 SwiftUI 的映射。
 enum OpenUiTokens {
 
-    // ── 字阶（HEADLINE 20/Bold、SUBHEAD 15/SemiBold、BODY 14、CAPTION 12、DISPLAY 32 Bold tnum） ──
+    static func scaledUIFont(size: CGFloat, weight: UIFont.Weight = .regular,
+                             category: UIContentSizeCategory? = nil) -> UIFont {
+        let base = UIFont.systemFont(ofSize: size, weight: weight)
+        if let category {
+            let traits = UITraitCollection(preferredContentSizeCategory: category)
+            return UIFontMetrics.default.scaledFont(for: base, compatibleWith: traits)
+        }
+        return UIFontMetrics.default.scaledFont(for: base)
+    }
+
+    static func font(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+        let uiWeight: UIFont.Weight = switch weight {
+        case .ultraLight: .ultraLight
+        case .thin: .thin
+        case .light: .light
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        case .heavy: .heavy
+        case .black: .black
+        default: .regular
+        }
+        let base = design == .monospaced
+            ? UIFont.monospacedSystemFont(ofSize: size, weight: uiWeight)
+            : UIFont.systemFont(ofSize: size, weight: uiWeight)
+        return Font(UIFontMetrics.default.scaledFont(for: base))
+    }
+
+    // ── 字阶（v16 七级，§2：HEADLINE 17/SemiBold、SUBHEAD 14/SemiBold、BODY 14/22、CAPTION 12/18、DISPLAY 28 Bold tnum；
+    //    MICRO 11/16 与 Banner 标题 20/28 为组件内建档，不是 LLM 可选 role） ──
 
     static func font(role: String?) -> Font {
         switch role {
-        case "HEADLINE": return .system(size: 20, weight: .bold)
-        case "SUBHEAD": return .system(size: 15, weight: .semibold)
-        case "CAPTION": return .system(size: 12)
-        case "DISPLAY": return .system(size: 32, weight: .bold).monospacedDigit()
-        default: return .system(size: 14)
+        case "HEADLINE": return OpenUiTokens.font(size: OpenUiCardTokens.headlineFontSize, weight: .semibold)
+        case "SUBHEAD": return OpenUiTokens.font(size: OpenUiCardTokens.subheadFontSize, weight: .semibold)
+        case "CAPTION": return OpenUiTokens.font(size: OpenUiCardTokens.captionFontSize)
+        case "DISPLAY": return OpenUiTokens.font(size: OpenUiCardTokens.displayFontSize, weight: .bold).monospacedDigit()
+        default: return OpenUiTokens.font(size: OpenUiCardTokens.bodyFontSize)
         }
     }
 
     static func lineHeight(role: String?) -> CGFloat {
         switch role {
-        case "HEADLINE": return 26
-        case "SUBHEAD": return 21
-        case "CAPTION": return 16
-        case "DISPLAY": return 38
-        default: return 20
+        case "HEADLINE": return OpenUiCardTokens.headlineLineHeight
+        case "SUBHEAD": return OpenUiCardTokens.subheadLineHeight
+        case "CAPTION": return OpenUiCardTokens.captionLineHeight
+        case "DISPLAY": return OpenUiCardTokens.displayLineHeight
+        default: return OpenUiCardTokens.bodyLineHeight
         }
     }
 
@@ -42,81 +71,124 @@ enum OpenUiTokens {
     static func spacing(_ raw: String?) -> CGFloat {
         switch raw {
         case "none": return 0
-        case "xs", "COMPACT": return 4
-        case "s": return 8
-        case "l", "COMFORTABLE": return 16
-        case "xl": return 24
-        case "2xl": return 32
-        default: return 12 // m / STANDARD / 缺省 / 未知
+        case "xs", "COMPACT": return Spacing.xs
+        case "s": return Spacing.sm
+        case "l", "COMFORTABLE": return Spacing.lg
+        case "xl": return Spacing.xl
+        case "2xl": return Spacing.xxl
+        default: return Spacing.md // m / STANDARD / 缺省 / 未知
         }
     }
 
-    // ── 细节 token ──
+    /// MICRO 11/16：图表轴标签 / 图例、StatRow 标签、Tag 文字、输入框标签（§2 第七级）。
+    static let microScale = OpenUiTypeScale(size: OpenUiCardTokens.microFontSize, lineHeight: OpenUiCardTokens.microLineHeight)
+    /// Banner 通栏题图标题 20/28 SemiBold（模块标题档）。
+    static let bannerTitleScale = OpenUiTypeScale(size: OpenUiCardTokens.bannerTitleFontSize, lineHeight: OpenUiCardTokens.bannerTitleLineHeight)
 
-    static let dividerAlpha: Double = 0.08
-    static let imageCornerRadius: CGFloat = 12
-    static let barCornerRadius: CGFloat = 4
-    static let barTrackAlpha: Double = 0.06
-    static let pieRingWidth: CGFloat = 26
-    static let photoGridGap: CGFloat = 2
-    static let photoGridCornerRadius: CGFloat = 12
-    static let avatarRowSize: CGFloat = 56
-    static let timelineThumbSize: CGFloat = 48
-    static let listLeadingImageSize: CGFloat = 48
+    /// 图表标题字阶（§3.1 唯一口径）：ChartGrid 内 → MICRO；卡内独立图表 → SUBHEAD 14 SemiBold；卡外 → CAPTION 12。
+    static func chartTitleFont(compact: Bool, inCard: Bool) -> Font {
+        switch true {
+        case compact: return OpenUiTokens.font(size: microScale.size)
+        case inCard: return OpenUiTokens.font(size: OpenUiCardTokens.subheadFontSize, weight: .semibold)
+        default: return OpenUiTokens.font(size: OpenUiCardTokens.captionFontSize)
+        }
+    }
+
+    static func chartTitleLineSpacing(compact: Bool, inCard: Bool) -> CGFloat {
+        let scale: OpenUiTypeScale = compact ? microScale
+            : (inCard ? OpenUiTypeScale(size: OpenUiCardTokens.subheadFontSize, lineHeight: OpenUiCardTokens.subheadLineHeight)
+                      : OpenUiTypeScale(size: OpenUiCardTokens.captionFontSize, lineHeight: OpenUiCardTokens.captionLineHeight))
+        return scale.lineHeight - scale.size
+    }
+
+    // ── 细节 token（v16 §1.2 / §5） ──
+
+    /// hairline 分隔线厚度 1（颜色由渲染侧取 scheme.outlineVariant）。
+    static let dividerThickness: CGFloat = OpenUiCardTokens.dividerThickness
+    /// Tabs 分段控件：S2 容器 + hairline + 圆角 10 + 内边距 3 / 块间 2；选中块 S3 surfaceHigh 提亮。
+    static let tabsContainerPadding: CGFloat = OpenUiCardTokens.tabsContainerPadding
+    static let tabsItemGap: CGFloat = OpenUiCardTokens.tabsItemGap
+    static let tabsItemPaddingH: CGFloat = Spacing.md
+    static let tabsItemPaddingV: CGFloat = OpenUiCardTokens.tabsItemPaddingV
+    static let tabsCornerRadius: CGFloat = OpenUiCardTokens.tabsCornerRadius
+    /// 控件圆角 8（Button / 输入框）。
+    static let controlCornerRadius: CGFloat = OpenUiCardTokens.controlCornerRadius
+    /// 列表行 / 追问行：S2 底 + hairline + 圆角 12。
+    static let listRowCornerRadius: CGFloat = OpenUiCardTokens.listRowCornerRadius
+    static let listRowPadding: CGFloat = OpenUiCardTokens.listRowPadding
+    static let followupRowPaddingH: CGFloat = OpenUiCardTokens.followupRowPaddingH
+    static let followupRowPaddingV: CGFloat = OpenUiCardTokens.followupRowPaddingV
+    /// Tag 胶囊：内边距 10/6，soft 底 = 状态色 × 0.12。
+    static let tagPaddingH: CGFloat = OpenUiCardTokens.tagPaddingH
+    static let tagPaddingV: CGFloat = OpenUiCardTokens.tagPaddingV
+    static let tagSoftAlpha: Double = OpenUiCardTokens.tagSoftAlpha
+    static let imageCornerRadius: CGFloat = OpenUiCardTokens.imageCornerRadius
+    static let barCornerRadius: CGFloat = OpenUiCardTokens.barCornerRadius
+    static let barTrackAlpha: Double = OpenUiCardTokens.barTrackAlpha
+    static let pieRingWidth: CGFloat = OpenUiCardTokens.pieRingWidth
+    static let photoGridGap: CGFloat = OpenUiCardTokens.photoGridGap
+    static let photoGridCornerRadius: CGFloat = OpenUiCardTokens.photoGridCornerRadius
+    static let avatarRowSize: CGFloat = OpenUiCardTokens.avatarRowSize
+    static let timelineThumbSize: CGFloat = OpenUiCardTokens.timelineThumbSize
+    static let listLeadingImageSize: CGFloat = OpenUiCardTokens.listLeadingImageSize
 
     // ── v14 卡内皮肤 token（设计语言 OPENUI_CARD_DESIGN_LANGUAGE.md §2 / §3.1 / §5，Android OpenUiCardTokens 镜像） ──
 
-    static let cardPadding: CGFloat = 16
+    static let cardPadding: CGFloat = OpenUiCardTokens.cardPadding
     /// 分区起头（SUBHEAD 字阶 Text / 图表 / Table）前距升到至少 16。
-    static let sectionMinGap: CGFloat = 16
+    static let sectionMinGap: CGFloat = Spacing.lg
     /// 卡内次级文字 = onSurface × 0.62（onSurfaceVariant 落在 surfaceContainer 卡底仅 3.49:1 读不清）。
-    static let secondaryTextAlpha: Double = 0.62
-    static let calloutCornerRadius: CGFloat = 12
-    static let calloutRailWidth: CGFloat = 3
-    static let calloutIconSize: CGFloat = 18
-    static let calloutTitleGap: CGFloat = 6
-    static let calloutBodyGap: CGFloat = 4
-    static let calloutNoTitleGap: CGFloat = 8
-    static let calloutBodyAlpha: Double = 0.8
-    static let progressHeight: CGFloat = 6
-    static let progressCornerRadius: CGFloat = 3
-    static let progressTrackAlpha: Double = 0.12
-    static let statValueLineHeight: CGFloat = 34
-    static let statAutoSizeMin: CGFloat = 20
-    static let statAutoSizeStep: CGFloat = 2
-    static let statDividerHeight: CGFloat = 36
-    static let statDividerThickness: CGFloat = 1
-    static let statCellPaddingH: CGFloat = 8
-    static let statVerticalPadding: CGFloat = 2
-    static let statLabelGap: CGFloat = 2
-    static let barPlotHeight: CGFloat = 72
+    static let secondaryTextAlpha: Double = OpenUiCardTokens.secondaryTextAlpha
+    static let calloutCornerRadius: CGFloat = OpenUiCardTokens.calloutCornerRadius
+    static let calloutRailWidth: CGFloat = OpenUiCardTokens.calloutRailWidth
+    static let calloutIconSize: CGFloat = OpenUiCardTokens.calloutIconSize
+    static let calloutTitleGap: CGFloat = OpenUiCardTokens.calloutIconTitleGap
+    static let calloutBodyGap: CGFloat = OpenUiCardTokens.calloutBodyGap
+    static let calloutNoTitleGap: CGFloat = OpenUiCardTokens.calloutNoTitleGap
+    /// Callout 内容内边距：横 14 / 纵 12（v16 对帧 pattern-album-stats）。
+    static let calloutContentPaddingH: CGFloat = OpenUiCardTokens.calloutContentPaddingH
+    static let calloutContentPaddingV: CGFloat = OpenUiCardTokens.calloutContentPaddingV
+    static let progressHeight: CGFloat = OpenUiCardTokens.progressHeight
+    static let progressCornerRadius: CGFloat = OpenUiCardTokens.progressCornerRadius
+    static let statValueLineHeight: CGFloat = OpenUiCardTokens.statValueLineHeight
+    static let statAutoSizeMin: CGFloat = OpenUiCardTokens.statAutoSizeMin
+    static let statAutoSizeStep: CGFloat = OpenUiCardTokens.statAutoSizeStep
+    static let statDividerHeight: CGFloat = OpenUiCardTokens.statDividerHeight
+    static let statDividerThickness: CGFloat = OpenUiCardTokens.statDividerThickness
+    static let statCellPaddingH: CGFloat = OpenUiCardTokens.statCellPadding
+    static let statVerticalPadding: CGFloat = OpenUiCardTokens.statRowVerticalPadding
+    static let statLabelGap: CGFloat = OpenUiCardTokens.statLabelGap
+    static let barPlotHeight: CGFloat = OpenUiCardTokens.barPlotHeight
     static let barLabelHeight: CGFloat = A2uiCardTokens.barLabelHeight
     static let barGap: CGFloat = A2uiCardTokens.barGap
-    static let barUnselectedAlpha: Double = A2uiCardTokens.barUnselectedAlpha
+    /// 有选中态时未选中柱透明度（v16：0.30）。
+    static let barUnselectedAlpha: Double = OpenUiCardTokens.barUnselectedAlpha
     /// 轴标签定宽（单行不折行）；首尾按越界量向图表内收。
-    static let barLabelWidth: CGFloat = 68
+    static let barLabelWidth: CGFloat = OpenUiCardTokens.barLabelWidth
     /// 标签抽稀：桶数 > 12 时按 ceil(count / 8) 间隔抽稀（A2UI 时代沿用规则），选中桶与末桶恒显示。
-    static let barLabelThinThreshold = 12
-    static let barLabelTargetCount = 8
+    static let barLabelThinThreshold = OpenUiCardTokens.barLabelThinThreshold
+    static let barLabelTargetCount = OpenUiCardTokens.barLabelTargetCount
 
-    // ── v14 字阶 / 规则纯函数 ──
+    // ── 字阶 / 规则纯函数 ──
 
-    /// StatRow / StatItem 数字 28 Bold tnum（不再走 DISPLAY 32）。
+    /// StatRow / StatItem 数字 = DISPLAY 28 Bold tnum / 行高 36。
     static func statValueScale() -> OpenUiTypeScale {
-        OpenUiTypeScale(size: 28, lineHeight: statValueLineHeight)
+        OpenUiTypeScale(size: OpenUiCardTokens.statValueFontSize, lineHeight: statValueLineHeight)
     }
 
-    /// CAPTION 字阶：卡外 12/16，卡内 13/17（§2.1）。
+    /// CAPTION 字阶 12/18（v16 七级归一：卡内外同阶，卡内只换次级色；`inCard` 仅为调用方签名保留）。
     static func captionScale(inCard: Bool) -> OpenUiTypeScale {
-        inCard ? OpenUiTypeScale(size: 13, lineHeight: 17) : OpenUiTypeScale(size: 12, lineHeight: 16)
+        OpenUiTypeScale(size: OpenUiCardTokens.captionFontSize, lineHeight: OpenUiCardTokens.captionLineHeight)
     }
 
-    /// Markdown 正文字阶：卡外 16/24，卡内 15/22（§2）。
+    /// Markdown 正文字阶：卡外 16/24，卡内 = BODY 14/22（§2，v16 原 15/22 中间值退役）。
     static func markdownScale(inCard: Bool) -> OpenUiTypeScale {
-        inCard ? OpenUiTypeScale(size: 15, lineHeight: 22) : OpenUiTypeScale(size: 16, lineHeight: 24)
+        inCard
+            ? OpenUiTypeScale(size: OpenUiCardTokens.bodyFontSize, lineHeight: OpenUiCardTokens.bodyLineHeight)
+            : OpenUiTypeScale(size: OpenUiCardTokens.markdownFontSize, lineHeight: OpenUiCardTokens.markdownLineHeight)
     }
 
-    /// 卡内 CAPTION 升档规则只命中「role = CAPTION 且未声明 colorRole」；ON_SURFACE 是 colorRole 缺省值 = 未声明。
+    /// 卡内 CAPTION 次级色规则只命中「role = CAPTION 且未声明 colorRole」；ON_SURFACE 是 colorRole 缺省值 = 未声明。
     static func isSecondaryCaption(role: String?, colorRole: String?) -> Bool {
         role == "CAPTION" && (colorRole == nil || colorRole == "ON_SURFACE")
     }
@@ -170,14 +242,14 @@ enum OpenUiTokens {
 
     static func sectionTopPadding(base: CGFloat) -> CGFloat { max(0, sectionMinGap - base) }
 
-    /// 图表 6 色相离散色板（蓝/橙/绿/紫/红/青，Material 300 系 tone——深底可读）。
+    /// 图表 6 色相离散色板（v16 §1.1 主色优先：绿 primary / 琥珀 / 灰 = 正典帧环图三色，蓝 / 紫 / 青为 ≥4 系列保留）。
     static let chartPalette: [Color] = [
-        Color(red: 0x64 / 255, green: 0xB5 / 255, blue: 0xF6 / 255),
-        Color(red: 0xFF / 255, green: 0xB7 / 255, blue: 0x4D / 255),
-        Color(red: 0x81 / 255, green: 0xC7 / 255, blue: 0x84 / 255),
-        Color(red: 0xBA / 255, green: 0x68 / 255, blue: 0xC8 / 255),
-        Color(red: 0xE5 / 255, green: 0x73 / 255, blue: 0x73 / 255),
-        Color(red: 0x4D / 255, green: 0xD0 / 255, blue: 0xE1 / 255),
+        OpenUiCardTokens.chartPrimary,
+        OpenUiCardTokens.chartAmber,
+        OpenUiCardTokens.chartGray,
+        OpenUiCardTokens.chartBlue,
+        OpenUiCardTokens.chartPurple,
+        OpenUiCardTokens.chartCyan,
     ]
     static var chartSingleSeries: Color { chartPalette[0] }
 
@@ -185,34 +257,31 @@ enum OpenUiTokens {
 
     struct ToneColors { let fg: Color; let bg: Color }
 
-    /// 语义 tone（统一收小写官方五档 + Callout 大写五档同色板）。
-    static func tone(_ raw: String?) -> ToneColors {
+    /// 语义 tone（统一收小写官方五档 + Callout 大写五档同色板）。v16：状态色一律 soft 底（× [tagSoftAlpha]），
+    /// neutral → S3 `surfaceHigh` 底 + `onSurfaceVariant`（样板「5 位人物」）。
+    static func tone(_ raw: String?, scheme: SchemeColors) -> ToneColors {
+        let alpha = tagSoftAlpha
         switch raw?.lowercased() {
         case "info":
-            return ToneColors(fg: Color(red: 0x1B / 255, green: 0x6C / 255, blue: 0xE8 / 255),
-                              bg: Color(red: 0x64 / 255, green: 0xB5 / 255, blue: 0xF6 / 255).opacity(0.18))
+            return ToneColors(fg: StatusColor.info, bg: StatusColor.info.opacity(alpha))
         case "success":
-            return ToneColors(fg: Color(red: 0x2E / 255, green: 0x7D / 255, blue: 0x4F / 255),
-                              bg: Color(red: 0x81 / 255, green: 0xC7 / 255, blue: 0x84 / 255).opacity(0.18))
+            return ToneColors(fg: StatusColor.success, bg: StatusColor.success.opacity(alpha))
         case "warning", "warn":
-            return ToneColors(fg: Color(red: 0xB2 / 255, green: 0x6A / 255, blue: 0x00 / 255),
-                              bg: Color(red: 0xFF / 255, green: 0xB7 / 255, blue: 0x4D / 255).opacity(0.20))
+            return ToneColors(fg: StatusColor.warning, bg: StatusColor.warning.opacity(alpha))
         case "error", "danger":
-            return ToneColors(fg: Color(red: 0xC6 / 255, green: 0x28 / 255, blue: 0x28 / 255),
-                              bg: Color(red: 0xEF / 255, green: 0x9A / 255, blue: 0x9A / 255).opacity(0.20))
-        default: // neutral / NEUTRAL / 缺省
-            return ToneColors(fg: Color(.label).opacity(0.75),
-                              bg: Color(.secondarySystemBackground))
+            return ToneColors(fg: StatusColor.error, bg: StatusColor.error.opacity(alpha))
+        default:
+            return ToneColors(fg: scheme.onSurfaceVariant, bg: scheme.surfaceHigh)
         }
     }
 
     /// colorRole（Text/Icon 语义色板：PRIMARY/SURFACE/ERROR/ON_SURFACE）。
-    static func colorRole(_ raw: String?) -> Color {
+    static func colorRole(_ raw: String?, scheme: SchemeColors) -> Color {
         switch raw {
-        case "PRIMARY": return .accentColor
-        case "SURFACE": return Color(.secondarySystemBackground)
-        case "ERROR": return .red
-        default: return Color(.label)
+        case "PRIMARY": return scheme.primary
+        case "SURFACE": return scheme.onSurfaceVariant
+        case "ERROR": return scheme.error
+        default: return scheme.onSurface
         }
     }
 

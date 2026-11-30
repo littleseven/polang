@@ -301,22 +301,22 @@ class OpenUiPromptAssetsTest {
         }
     }
 
-    // v14 评审修复（2026-11-29，spec《openui-card-refinement-design》§4 皮肤表）：规则 3 的皮肤描述仍停在
-    // v13（Progress「4dp 圆角轨道」、StatRow「DISPLAY 大数字 + CAPTION 弱色标签」…），与端侧 v14 皮肤脱节——
-    // 规则 3 是 LLM 唯一可见的组件文档，描述文字须与真机一致；签名逐字不动。
+    // v14 评审修复（2026-11-29）→ v16「克制的深色」（2026-11-30）：规则 3 的皮肤描述须与端侧皮肤一致
+    // （Progress 4dp / StatRow 28sp + 11sp 标签 / Markdown 卡内 14sp / CAPTION 卡内 12sp 次级色 / Tag tone 淡底）；
+    // 规则 3 是 LLM 唯一可见的组件文档；签名逐字不动。
     @Test
-    fun `rule 3 describes v14 skins and keeps every signature verbatim`() {
+    fun `rule 3 describes v16 skins and keeps every signature verbatim`() {
         val rules = OpenUiPromptAssets.DSL_RULES
         val rule3 = rules.substring(rules.indexOf("3. 可用组件签名"), rules.indexOf("4. 数据禁令"))
         assertTrue("规则 3 段应存在", rule3.isNotEmpty())
-        // Progress：6dp 轨道（原 4dp）
-        assertTrue("规则 3 残留 v13「4dp 圆角轨道」", !rule3.contains("4dp 圆角轨道"))
-        assertTrue("Progress 应写 6dp 圆角轨道 + 主色填充", rule3.contains("Progress(value*)：通用进度条——6dp 圆角轨道 + 主色填充"))
+        // Progress：4dp 轨道（v16，原 v14 6dp）
+        assertTrue("规则 3 残留 v14「6dp 圆角轨道」", !rule3.contains("6dp 圆角轨道"))
+        assertTrue("Progress 应写 4dp 圆角轨道 + 主色填充", rule3.contains("Progress(value*)：通用进度条——4dp 圆角轨道 + 主色填充"))
         // StatRow：28sp 数字 + 格间细分隔线 + 次级色标签（原「每项 DISPLAY 大数字 + CAPTION 弱色标签」）
         assertTrue("规则 3 残留 v13「每项 DISPLAY 大数字 + CAPTION 弱色标签」", !rule3.contains("每项 DISPLAY 大数字 + CAPTION 弱色标签"))
         assertTrue("StatRow 应写 28sp 数字", rule3.contains("每项 28sp 粗体等宽数字"))
         assertTrue("StatRow 应写格间细分隔线", rule3.contains("格间细分隔线"))
-        assertTrue("StatRow 应写次级色标签", rule3.contains("13sp 次级色标签"))
+        assertTrue("StatRow 应写次级色标签", rule3.contains("11sp 次级色标签"))
         assertTrue("StatItem 应注明与 StatRow 同款单元皮肤", rule3.contains("StatItem 同款单元皮肤"))
         // Card：surfaceContainer 卡底
         assertTrue("Card 应写明 surfaceContainer 卡底", rule3.contains("卡底 surfaceContainer"))
@@ -325,17 +325,18 @@ class OpenUiPromptAssetsTest {
         // Callout：左侧语义色竖导轨提示块
         val callout = rule3.substring(rule3.indexOf("Callout(text*"), rule3.indexOf("（默认 INFO）；"))
         assertTrue("Callout 应写明左导轨提示块", callout.contains("结论/告警高亮块（左侧语义色竖导轨提示块）"))
-        // 卡内正文 15sp、说明文字 13sp 次级色
-        assertTrue("Markdown 应写明卡内正文 15sp", rule3.contains("卡内正文 15sp"))
-        assertTrue("CAPTION 应写明卡内 13sp 次级色", rule3.contains("CAPTION 是说明文字，卡内 13sp 次级色"))
-        // 签名不动（逐字保留）
+        // 卡内正文 14sp（= BODY）、说明文字 12sp 次级色（v16 七级归一）；Tag tone 淡底
+        assertTrue("Markdown 应写明卡内正文 14sp", rule3.contains("卡内正文 14sp"))
+        assertTrue("CAPTION 应写明卡内 12sp 次级色", rule3.contains("CAPTION 是说明文字，卡内 12sp 次级色"))
+        assertTrue("Tag tone 应写状态色淡底", rule3.contains("tone 是状态 chip 档：状态色淡底+同色文字"))
+        // 当前公开签名（无行为可选 prop 不再公开）
         listOf(
             "Progress(value*)",
             "StatRow(items*=[{value*, label?}])",
             "Callout(text*, title?, tone?)",
             "BarChart(title?, buckets?, selected?, labels?, series?, variant?)",
             "Card(children*, spacing?, title?, align?)",
-            "Markdown(text*) / MarkDownRenderer(textMarkdown*, variant?)",
+            "Markdown(text*) / MarkDownRenderer(textMarkdown*)",
         ).forEach { signature ->
             assertTrue("规则 3 签名不得改动：$signature", rule3.contains(signature))
         }

@@ -186,6 +186,10 @@ di/                       ← AppContainer 手动 DI（无 Hilt/Dagger）
 
 ---
 
+> **OpenUI v15（2026-11-29，在途）**：Android OpenUI token 改读 codegen `core.designsystem.OpenUiCardTokens`，平台文件仅做语义映射；`OpenUiDispatchCoverageTest` 直接消费 shared `elementShapeNames`。主要图表新增数据驱动 contentDescription，EditableTable 从 `$name` 恢复编辑值，Button 无 action 禁用，DISPLAY 字阶与 shared 枚举对齐。
+>
+> **OpenUI v16（2026-11-30，「克制的深色」风格模板）**：`Theme.kt` 新增 `LocalSurfaceHighColor` / `ColorScheme.surfaceHigh`（非 M3 槽，S3 胶囊档）；`OpenUiCardTokens.kt` 字阶七级（HEADLINE SemiBold、`microStyle` 11、`bannerTitleStyle` 20）+ 主色优先色板 + 图表标题统一入口 `OpenUiChartHeading`（`LocalOpenUiChartCompact`：ChartGrid 内降 MICRO）；渲染器皮肤：Button secondary = S2 + hairline / 圆角 8、Tabs 选中块 S3 提亮不用 primary、Divider 1dp outlineVariant、单系列柱未选中 0.30 / 绘图区 84、轴标签图例 MICRO、StatRow 标签 MICRO、Tag soft 底 10/6（tone 实心退役）、Progress 4dp S3 轨道、Callout 内边距 14/12 + 正文 Caption 12 次级色、CardHeader 标题 HEADLINE 17 + 动作位 primary + chevron、ListItem / FollowupBar / 输入框 S2 + hairline、Banner 标题 20 SemiBold。卡内 CAPTION 不再升档（只换次级色），卡内 Markdown = BODY。Ardot 快照 OpenUILayouts 页 13 帧已刷新进 `docs/08-UI-SPECS/screens/refs/ardot/`。
+
 ## 3. 模块集成 (Module Integration)
 
 ### 3.1 依赖关系

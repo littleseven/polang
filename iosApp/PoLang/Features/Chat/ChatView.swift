@@ -1456,9 +1456,11 @@ struct FlowLayout: Layout {
             let rowWidth = row.map(\.size.width).reduce(0, +) + hSpacing * CGFloat(row.count - 1)
             var px = centered
                 ? bounds.minX + max(0, (bounds.width - rowWidth) / 2)
-                : bounds.minX
+                : (subviews.layoutDirection == .rightToLeft ? bounds.maxX - rowWidth : bounds.minX)
             for item in row {
-                item.subview.place(at: CGPoint(x: px, y: y), proposal: .init(item.size))
+                let itemX = ouMirroredX(px - bounds.minX, width: item.size.width, boundsWidth: bounds.width,
+                                        rightToLeft: subviews.layoutDirection == .rightToLeft)
+                item.subview.place(at: CGPoint(x: itemX, y: y), proposal: .init(item.size))
                 px += item.size.width + hSpacing
             }
             y += rowHeight + vSpacing

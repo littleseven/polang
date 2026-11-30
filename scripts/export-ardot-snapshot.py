@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import re
+import re
 import shutil
 import time
 import urllib.request
@@ -31,6 +32,14 @@ DEFAULT_ENDPOINT = "http://127.0.0.1:50501/api/v1/mcp"
 DEFAULT_OUT = "docs/08-UI-SPECS/screens/refs/ardot"
 PNG_BATCH = 5  # export_nodes PNG 每批上限（工具约束）
 EXPORT_LINE = re.compile(r"^\s*(\S+)\s*→\s*(\S+)\s*$")
+# 大帧 batch_read 不回 JSON，只回一段文本指针："full data written to:\n  <path>.jsonl"——落盘时解析成内联树
+RAW_READ_POINTER = re.compile(r"written to:\s*\n\s*(\S+\.jsonl)", re.M)
+EXPORT_SETTLE_TIMEOUT_S = 60  # export_nodes 响应先回、PNG 异步落盘：每批最多等这么久让文件齐
+# 多帧批量 export_nodes 常以异步任务返回（"status: pending / taskId: …"），须带 taskId 再调同一工具取结果；
+# 偶发 "Another task is still running"（上一批未完）——稍等后原参数重试
+PENDING_TASK = re.compile(r"taskId:\s*(\S+)", re.I)
+PENDING_STATUS = re.compile(r"status:\s*pending", re.I)
+EXPORT_POLL_TIMEOUT_S = 180
 
 
 def rpc(endpoint, method, params=None, rid=1, sid=None):
@@ -69,6 +78,55 @@ def call_tool(endpoint, sid, name, arguments, rid):
 
 def frame_slug(name):
     return re.sub(r"[^A-Za-z0-9._-]+", "-", name.strip()).strip("-")
+
+
+def resolve_raw_read(result):
+    """batch_read 超节点预算时只返回临时 JSONL 指针（`{"_raw": "…written to: <path>"}`）。
+    临时文件会被系统清理，快照里不能留指针——解析成与普通读取同形的 `{"nodes": [...]}` 内联树；
+    解析失败原样返回（总比丢帧强）。"""
+    if not (isinstance(result, dict) and set(result.keys()) == {"_raw"}):
+        return result
+    match = RAW_READ_POINTER.search(result["_raw"])
+    if not match:
+        return result
+    try:
+        lines = [l for l in open(match.group(1), encoding="utf-8").read().splitlines() if l.strip()]
+        return {"nodes": [json.loads(l) for l in lines if not l.startswith('{"_meta"')]}
+    except (OSError, ValueError):
+        return result
+
+
+def export_batch(endpoint, sid, arguments, rid):
+    """export_nodes 一次调用：同步完成 → 直接返回 "nodeId → path" 文本；异步 pending → 带 taskId 轮询到完成。
+    轮询期间 / 完成后文件仍可能未写完，调用方再经 [wait_for_files] 等齐。"""
+    deadline = time.time() + EXPORT_POLL_TIMEOUT_S
+    task_id = None
+    while True:
+        args = dict(arguments, taskId=task_id) if task_id else arguments
+        result, _ = rpc(endpoint, "tools/call", {"name": "export_nodes", "arguments": args}, rid=rid, sid=sid)
+        rid += 1
+        payload = result.get("result", {})
+        if payload.get("isError"):
+            raise RuntimeError(f"export_nodes 错误: {payload.get('content', [{}])[0].get('text', '')[:300]}")
+        text = payload.get("content", [{}])[0].get("text", "")
+        if PENDING_STATUS.search(text) or "still running" in text:
+            PENDING_TASK.search(text) and (task_id := PENDING_TASK.search(text).group(1))
+            if time.time() > deadline:
+                raise RuntimeError(f"export_nodes 轮询超时（{EXPORT_POLL_TIMEOUT_S}s）: {text[:200]}")
+            time.sleep(0.5)
+            continue
+        return text
+
+
+def wait_for_files(paths, timeout_s=EXPORT_SETTLE_TIMEOUT_S):
+    """export_nodes 的 PNG 由客户端异步落盘（响应已回、文件可能还没写完）：轮询到齐或超时。"""
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        missing = [p for p in paths if not os.path.isfile(p)]
+        if not missing:
+            return []
+        time.sleep(0.25)
+    return missing
 
 
 def main():
@@ -131,8 +189,8 @@ def main():
     for pg in pages:
         for fr in pg["frames"]:
             rid += 1
-            structures[fr["id"]] = call_tool(args.endpoint, sid, "batch_read",
-                                             {"nodeIds": [fr["id"]], "readDepth": 12}, rid=rid)
+            structures[fr["id"]] = resolve_raw_read(call_tool(
+                args.endpoint, sid, "batch_read", {"nodeIds": [fr["id"]], "readDepth": 12}, rid=rid))
     structure_doc = {
         "source": "ardot-canvas",
         "file": {"id": info["fileId"], "name": info["fileName"], "url": file_url},
@@ -149,17 +207,21 @@ def main():
     for i in range(0, len(all_frames), PNG_BATCH):
         rid += 1
         batch = all_frames[i:i + PNG_BATCH]
-        data = call_tool(args.endpoint, sid, "export_nodes", {
+        text = export_batch(args.endpoint, sid, {
             "nodeIds": [fr["id"] for fr in batch],
             "outputDir": out,
             "format": "png",
             "scale": args.scale,
             "fileUrl": file_url,
         }, rid=rid)
-        for line in data.get("_raw", "").splitlines():
+        for line in text.splitlines():
             m = EXPORT_LINE.match(line)
             if m:
                 png_paths[m.group(1)] = m.group(2)
+        # 任务完成 ≠ 文件写完：等这一批 PNG 落盘再进入下一批（下一批 pending 会被上一批阻塞）
+        missing_now = wait_for_files(list(png_paths.values()))
+        if missing_now:
+            print(f"  ⚠️导出 PNG 未在 {EXPORT_SETTLE_TIMEOUT_S}s 内落盘: {[os.path.basename(p) for p in missing_now]}")
 
     # 4. 落盘：语义命名 PNG + structure.json + manifest.json
     manifest_pages = []
@@ -197,11 +259,13 @@ def main():
     if os.path.isdir(raw_dir):
         shutil.rmtree(raw_dir)
 
-    missing = [mfr["name"] for mfr in manifest_frames if mfr["id"] not in png_paths]
+    # 缺失统计覆盖全部页面（原实现只看最后一页的 manifest_frames——循环变量泄漏，其余页缺图不报）
+    missing = [(pg["name"], mfr["name"]) for pg in manifest_pages for mfr in pg["frames"] if mfr["id"] not in png_paths]
     print(f"✅ 快照导出完成 → {out}/")
-    for mfr in manifest_frames:
-        mark = " " if mfr["id"] in png_paths else "⚠️缺"
-        print(f"  {mark} {mfr['png']}  ({mfr['name']})")
+    for pg in manifest_pages:
+        for mfr in pg["frames"]:
+            mark = " " if mfr["id"] in png_paths else "⚠️缺"
+            print(f"  {mark} {mfr['png']}  ({mfr['name']})")
     print(f"   structure.json  sha256={manifest['structureSha256'][:12]}…")
     if missing:
         raise SystemExit(f"❌ {len(missing)} 帧 PNG 缺失: {missing}")

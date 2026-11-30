@@ -129,7 +129,8 @@ final class OrganizeHubViewModel: ObservableObject {
         // SKIE 直消费（shared/AGENTS §1：StateFlow → AsyncSequence，Task 取消经 SKIE 双向传播）
         tasksWatch = Task { [weak self, registry] in
             for await tasks in registry.tasks {
-                self?.recentTasks = OrganizeHubProjections.recentOrganizeTasks(tasks.map(OrganizeRecentTask.init(task:)))
+                // CLEANUP_EXECUTE 的 iOS 镜像尚未跟随（ios-follow）：可失败映射 + compactMap 跳过，不阻断其余任务
+                self?.recentTasks = OrganizeHubProjections.recentOrganizeTasks(tasks.compactMap(OrganizeRecentTask.init(task:)))
             }
         }
         scanCancellable = scanEvents.sink { [weak self] event in
@@ -153,10 +154,12 @@ final class OrganizeHubViewModel: ObservableObject {
 // MARK: - shared UserTask → Swift 镜像（纯投影不依赖 Kotlin 对象，单测直构造）
 
 extension OrganizeRecentTask {
-    init(task: UserTask) {
+    /// `nil` = shared UserTaskKind 新增而 iOS 尚未跟随的种类（如 CLEANUP_EXECUTE，随 /ios-follow 补齐）。
+    init?(task: UserTask) {
+        guard let kind = OrganizeRecentTaskKind(task.kind) else { return nil }
         self.init(
             id: task.id,
-            kind: OrganizeRecentTaskKind(task.kind),
+            kind: kind,
             displayName: task.displayName,
             status: OrganizeTaskStatus(task.status),
             progressText: task.progressText,
@@ -165,11 +168,12 @@ extension OrganizeRecentTask {
 }
 
 private extension OrganizeRecentTaskKind {
-    init(_ kind: UserTaskKind) {
+    init?(_ kind: UserTaskKind) {
         switch kind {
         case .tagScan: self = .tagScan
         case .dedupScan: self = .dedupScan
         case .modelDownload: self = .modelDownload
+        case .cleanupExecute: return nil
         }
     }
 }

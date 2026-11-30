@@ -10,8 +10,8 @@ import kotlinx.coroutines.test.runTest
 /**
  * OpenUI 组件库注册 Html 组件（2026-11-01，spec《2026-11-01-openui-turn-native-design》§3.6，
  * turn-native T1）：L2 沙箱卡入树——完整自包含 HTML 字符串，端侧 WebView 沙箱渲染
- * （网络默认关死、dispatch 白名单）；display = INLINE（缺省，限高约 320dp）/ FULLPAGE
- * （点击弹全屏查看器）。校验入口沿用既有 OpenUiSession.prepare() 会话口径（M2 测试同形态）。
+ * （网络默认关死、dispatch 白名单）；公开签名仅 Inline。历史 display prop 由 unknown-prop
+ * 容错，不改变既有形态。校验入口沿用既有 OpenUiSession.prepare() 会话口径。
  */
 class OpenUiLibraryHtmlTest {
 
@@ -31,19 +31,15 @@ class OpenUiLibraryHtmlTest {
     fun htmlComponentRegistered() {
         val html = OpenUiLibrary.components["Html"]
         assertNotNull(html, "Html 组件未注册")
-        assertEquals(2, html.props.size)
+        assertEquals(1, html.props.size)
         assertEquals("html", html.props[0].name)
         assertEquals(OpenUiPropType.STRING, html.props[0].type)
         assertTrue(html.props[0].required)
-        assertEquals("display", html.props[1].name)
-        assertEquals(OpenUiPropType.ENUM, html.props[1].type)
-        assertEquals(OpenUiValue.Str("INLINE"), html.props[1].default)
-        assertEquals(listOf("INLINE", "FULLPAGE"), html.props[1].enumValues)
     }
 
     @Test
     fun `html component validates with required html string`() = runTest {
-        // 合法：必填 html 字符串（不报 unknown-component）；display 缺省物化 INLINE
+        // 合法：必填 html 字符串（不报 unknown-component）
         val result = rendered(
             OpenUiSession("""root = Card([Html("<b>hi</b>")])""", noTools).prepare(),
         )
@@ -52,7 +48,6 @@ class OpenUiLibraryHtmlTest {
         assertIs<OpenUiValue.ComponentVal>(html)
         assertEquals("Html", html.type)
         assertEquals(OpenUiValue.Str("<b>hi</b>"), html.props["html"])
-        assertEquals(OpenUiValue.Str("INLINE"), html.props["display"])
     }
 
     @Test

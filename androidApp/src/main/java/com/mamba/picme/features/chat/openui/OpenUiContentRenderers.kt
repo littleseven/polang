@@ -1,6 +1,7 @@
 package com.mamba.picme.features.chat.openui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.VerticalDivider
@@ -62,9 +62,9 @@ import coil.compose.AsyncImage
 import com.mamba.picme.R
 import com.mamba.picme.core.designsystem.AppShapes
 import com.mamba.picme.core.image.faceAwareVerticalAlignment
-import com.mamba.picme.core.designsystem.BadgeTokens
 import com.mamba.picme.core.designsystem.IconSize
 import com.mamba.picme.core.designsystem.Spacing
+import com.mamba.picme.core.designsystem.surfaceHigh
 import com.mamba.picme.core.designsystem.StatusColor
 import com.mamba.picme.domain.chat.openui.OpenUiTextRole
 import com.mamba.picme.domain.chat.openui.OpenUiAction
@@ -590,10 +590,10 @@ private fun OpenUiContentChildren(
     }
 }
 
-/** Separator：orientation=vertical→VerticalDivider / 缺省 horizontal→HorizontalDivider（0.5dp 弱色线，M4 token）。 */
+/** Separator：orientation=vertical→VerticalDivider / 缺省 horizontal→HorizontalDivider（v16：1dp outlineVariant hairline，Divider 同皮肤）。 */
 @Composable
 private fun OpenUiContentSeparator(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
-    val dividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = OpenUiCardTokens.dividerAlpha)
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant
     if ((node.props["orientation"] as? OpenUiValue.Str)?.v == "vertical") {
         VerticalDivider(
             modifier = modifier,
@@ -648,33 +648,62 @@ private fun OpenUiContentHeader(
     // 合成 @ToAssistant 上行（点击即回话展开分组，不再渲染无效按钮）
     if (actionLabel == null) {
         Column(modifier = modifier) {
-            Text(text = title, style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD))
+            Text(
+                text = title,
+                style = OpenUiCardTokens.textStyle(OpenUiTextRole.HEADLINE),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             subtitle?.let { text -> OpenUiSecondaryCaptionText(text) }
         }
         return
     }
+    // v16 对帧（pattern-album-groups cardHeader）：标题 HEADLINE 17 + 副题 CAPTION 12 同行左组，
+    // 尾部动作 = primary CAPTION 12 + 10dp chevron（原弱色 CAPTION）
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD))
-            subtitle?.let { text -> OpenUiSecondaryCaptionText(text) }
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = title,
+                style = OpenUiCardTokens.textStyle(OpenUiTextRole.HEADLINE),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            subtitle?.let { text -> OpenUiSecondaryCaptionText(text, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        Text(
-            text = actionLabel,
-            // 2026-10-31 对帧校准（OpenUILayouts pattern-album-groups）：尾部动作位
-            // CAPTION 12 弱一档（帧 SSOT；原 BODY 14）
-            style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.clickable(
-                enabled = actions.isNotEmpty(),
-                onClickLabel = actionLabel,
-                role = Role.Button,
-            ) {
-                onAction(actions)
-            },
-        )
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(
+                    enabled = actions.isNotEmpty(),
+                    onClickLabel = actionLabel,
+                    role = Role.Button,
+                ) {
+                    onAction(actions)
+                }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = actionLabel,
+                style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(12.dp),
+            )
+        }
     }
 }
 
@@ -853,31 +882,40 @@ private fun OpenUiContentTagNode(node: OpenUiValue.ComponentVal, modifier: Modif
     }
 }
 
-/** 实心状态 chip（任务卡 OpenUI 化 2026-11-02）：r6 + 10sp SemiBold + tone 实心底/前景。 */
+/**
+ * 状态 chip（`tone` 档，v16 改 soft 底）：状态色 × [OpenUiCardTokens.tagSoftAlpha] 底 + 同色文字；
+ * neutral → S3 `surfaceHigh` 底 + `onSurfaceVariant`。与 [OpenUiContentTagChip] 同胶囊几何（原实心底退役）。
+ */
 @Composable
 private fun OpenUiSolidTagChip(text: String, tone: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val (bg, fg) = when (tone) {
-        "primary" -> scheme.primary to scheme.onPrimary
-        "error" -> scheme.error to scheme.onError
-        else -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
+    val toneColor = when (tone) {
+        "primary" -> scheme.primary
+        "error" -> scheme.error
+        else -> null
     }
-    Surface(color = bg, shape = RoundedCornerShape(6.dp), modifier = modifier) {
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(
+                toneColor?.copy(alpha = OpenUiCardTokens.tagSoftAlpha) ?: scheme.surfaceHigh
+            )
+            .padding(horizontal = OpenUiCardTokens.tagPaddingH, vertical = OpenUiCardTokens.tagPaddingV),
+    ) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = fg,
+            style = OpenUiCardTokens.microStyle(),
+            color = toneColor ?: scheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 /**
  * Progress：通用进度条（任务卡 OpenUI 化 2026-11-02）——圆角轨道 + primary 填充；value 渲染期 clamp [0,100]
- * （schema 只保证数字）。v14（2026-11-29，spec《openui-card-refinement-design》§4）：轨道
- * [OpenUiCardTokens.progressHeight] 6dp / 圆角 [OpenUiCardTokens.progressCornerRadius] 3dp、底色
- * onSurface × [OpenUiCardTokens.progressTrackAlpha]（原 4dp / 2dp / surfaceVariant）。
+ * （schema 只保证数字）。v16（§5）：轨道 [OpenUiCardTokens.progressHeight] 4dp / 圆角 2dp、底色
+ * S3 `surfaceHigh`（v14 的 onSurface × alpha 轨道退役）。
  */
 @Composable
 private fun OpenUiContentProgress(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
@@ -888,7 +926,7 @@ private fun OpenUiContentProgress(node: OpenUiValue.ComponentVal, modifier: Modi
             .fillMaxWidth()
             .height(OpenUiCardTokens.progressHeight)
             .clip(RoundedCornerShape(OpenUiCardTokens.progressCornerRadius))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = OpenUiCardTokens.progressTrackAlpha)),
+            .background(MaterialTheme.colorScheme.surfaceHigh),
     ) {
         Box(
             modifier = Modifier
@@ -915,17 +953,14 @@ private fun OpenUiContentTagChip(
         "lg" -> 16.dp
         else -> 14.dp
     }
-    val textRole = when (size) {
-        "sm" -> OpenUiTextRole.CAPTION
-        "lg" -> OpenUiTextRole.SUBHEAD
-        else -> OpenUiTextRole.BODY
-    }
+    // v16（§5 Tag / style-template-samples）：胶囊内边距 10/6，文字 MICRO 11（lg = SUBHEAD 14；iOS 同径）
+    val chipStyle = if (size == "lg") OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD) else OpenUiCardTokens.microStyle()
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(toneColor.copy(alpha = BadgeTokens.tagBackgroundAlpha))
-            .padding(horizontal = BadgeTokens.tagPaddingH, vertical = BadgeTokens.tagPaddingV),
-        horizontalArrangement = Arrangement.spacedBy(BadgeTokens.tagDotLabelGap),
+            .background(toneColor.copy(alpha = OpenUiCardTokens.tagSoftAlpha))
+            .padding(horizontal = OpenUiCardTokens.tagPaddingH, vertical = OpenUiCardTokens.tagPaddingV),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let { name -> openUiIcon(name) }?.let { image ->
@@ -938,7 +973,7 @@ private fun OpenUiContentTagChip(
         }
         Text(
             text = text,
-            style = OpenUiCardTokens.textStyle(textRole),
+            style = chipStyle,
             color = toneColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1293,35 +1328,11 @@ private fun OpenUiContentListBlock(
                         overflow = TextOverflow.Ellipsis,
                     )
                     item.subtitle?.let { text ->
-                        Text(
-                            text = text,
-                            style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        OpenUiSecondaryCaptionText(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 item.actionLabel?.let { label ->
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                MaterialTheme.colorScheme.primary
-                                    .copy(alpha = BadgeTokens.tagBackgroundAlpha)
-                            )
-                            .padding(
-                                horizontal = BadgeTokens.tagPaddingH,
-                                vertical = BadgeTokens.tagPaddingV,
-                            ),
-                    ) {
-                        Text(
-                            text = label,
-                            style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                        )
-                    }
+                    OpenUiSoftPill(text = label, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -1340,7 +1351,7 @@ private fun OpenUiContentSteps(node: OpenUiValue.ComponentVal, modifier: Modifie
         Box(modifier = modifier)
         return
     }
-    val lineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = OpenUiCardTokens.dividerAlpha)
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
     Column(modifier = modifier.fillMaxWidth()) {
         items.forEachIndexed { index, (title, details) ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -1473,13 +1484,19 @@ private fun OpenUiContentFollowupBar(
             val button = item as? OpenUiValue.ComponentVal ?: return@forEach
             val label = (button.props["label"] as? OpenUiValue.Str)?.v ?: return@forEach
             val actions = labeledActionsOrDefault(label, null, contentActions(button.props["action"]))
+            // v16：追问行 S2 底 + hairline 描边（§5 FollowupBar）
+            val rowShape = RoundedCornerShape(OpenUiCardTokens.listRowCornerRadius)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(rowShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(OpenUiCardTokens.dividerThickness, MaterialTheme.colorScheme.outlineVariant, rowShape)
                     .clickable(role = Role.Button) { onAction(actions) }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(
+                        horizontal = OpenUiCardTokens.followupRowPaddingH,
+                        vertical = OpenUiCardTokens.followupRowPaddingV,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
@@ -1641,10 +1658,12 @@ private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modif
             ),
         )
         label?.let { text ->
+            // v16：统计标签 MICRO 11（正典帧 statItem.label = Micro 11），卡内次级色
             OpenUiSecondaryCaptionText(
                 text = text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                micro = true,
             )
         }
     }
@@ -1793,9 +1812,8 @@ private fun OpenUiContentBanner(
             }
             Text(
                 text = title,
-                // 2026-10-31 对帧校准（OpenUILayouts pattern-stats-report）：题字升 HEADLINE
-                // 20 Bold（帧 SSOT；原 SUBHEAD 15+Bold 覆写）
-                style = OpenUiCardTokens.textStyle(OpenUiTextRole.HEADLINE),
+                // v16 对帧（pattern-stats-report bannerTitle = Title 20 SemiBold）：模块标题档，原 HEADLINE 20 Bold
+                style = OpenUiCardTokens.bannerTitleStyle,
                 color = textColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -1835,16 +1853,23 @@ private fun OpenUiContentListItem(
     val actionLabel = (node.props["actionLabel"] as? OpenUiValue.Str)?.v
     // review Y6：与 CardHeader 同兜底——actionLabel 在场 action 缺省合成 @ToAssistant（行可点上行）
     val actions = labeledActionsOrDefault(actionLabel, title, contentActions(node.props["action"]))
+    // v16 对帧（style-template-samples 列表行）：S2 surfaceVariant 底 + hairline 描边 + 圆角 12 + 内边距 12；
+    // 前件图标徽章改 S3 圆角方块；有 action 且无 actionLabel 胶囊时尾部 16dp chevron
+    val rowShape = RoundedCornerShape(OpenUiCardTokens.listRowCornerRadius)
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .clip(rowShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(OpenUiCardTokens.dividerThickness, MaterialTheme.colorScheme.outlineVariant, rowShape)
             .then(
                 if (actions.isNotEmpty()) {
                     Modifier.clickable { onAction(actions) }
                 } else {
                     Modifier
                 }
-            ),
+            )
+            .padding(OpenUiCardTokens.listRowPadding),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1863,8 +1888,8 @@ private fun OpenUiContentListItem(
             icon != null -> Box(
                 modifier = Modifier
                     .size(CONTENT_ICON_BADGE_SIZE)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .clip(RoundedCornerShape(OpenUiCardTokens.controlCornerRadius))
+                    .background(MaterialTheme.colorScheme.surfaceHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1879,50 +1904,45 @@ private fun OpenUiContentListItem(
             Text(
                 text = title,
                 style = OpenUiCardTokens.textStyle(OpenUiTextRole.BODY),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             subtitle?.let { text ->
-                Text(
-                    text = text,
-                    style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                OpenUiSecondaryCaptionText(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         trailing?.let { text ->
-            Text(
-                text = text,
-                style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            OpenUiSecondaryCaptionText(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         actionLabel?.let { label ->
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(
-                        MaterialTheme.colorScheme.primary
-                            .copy(alpha = BadgeTokens.tagBackgroundAlpha)
-                    )
-                    .padding(
-                        horizontal = BadgeTokens.tagPaddingH,
-                        vertical = BadgeTokens.tagPaddingV,
-                    ),
-            ) {
-                Text(
-                    text = label,
-                    style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                )
-            }
+            OpenUiSoftPill(text = label, color = MaterialTheme.colorScheme.primary)
+        }
+        if (actionLabel == null && actions.isNotEmpty()) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
+}
+
+/** soft 胶囊（状态色 × [OpenUiCardTokens.tagSoftAlpha] 底 + 同色 CAPTION 文字）：ListItem / ListBlock actionLabel 共用（v16）。 */
+@Composable
+private fun OpenUiSoftPill(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(color.copy(alpha = OpenUiCardTokens.tagSoftAlpha))
+            .padding(horizontal = OpenUiCardTokens.tagPaddingH, vertical = OpenUiCardTokens.tagPaddingV),
+    )
 }
 
 // ── 相册 APP 组合方式批次（2026-10-31）────────────────────────────────────
@@ -2381,15 +2401,18 @@ private fun OpenUiContentChartGrid(
     }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val weightsUsable = maxWidth != Dp.Infinity
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            children.chunked(2).forEach { rowChildren ->
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    rowChildren.forEach { child ->
-                        val cellModifier = if (weightsUsable) Modifier.weight(1f) else Modifier
-                        OpenUiNodeRenderer(child, state, photoResolver, onAction, cellModifier)
-                    }
-                    if (rowChildren.size == 1 && weightsUsable) {
-                        Spacer(modifier = Modifier.weight(1f))
+        // v16：格内图表标题降 MICRO 11（正典帧 pattern-stats-report 迷你图），见 [OpenUiChartHeading]
+        CompositionLocalProvider(LocalOpenUiChartCompact provides true) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                children.chunked(2).forEach { rowChildren ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        rowChildren.forEach { child ->
+                            val cellModifier = if (weightsUsable) Modifier.weight(1f) else Modifier
+                            OpenUiNodeRenderer(child, state, photoResolver, onAction, cellModifier)
+                        }
+                        if (rowChildren.size == 1 && weightsUsable) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }

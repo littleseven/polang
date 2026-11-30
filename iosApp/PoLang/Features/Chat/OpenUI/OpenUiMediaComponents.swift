@@ -21,6 +21,7 @@ struct OpenUiImageComponent: View {
         OpenUiAsyncPhoto(photoId: ouNumber(props.raw("photo")).map(Int64.init),
                          remoteSrc: ouText(props.raw("src")),
                          aspect: clampedAspect(ouNumber(props.raw("aspect")), fallback: 4.0 / 3.0),
+                         useIntrinsicAspect: ouNumber(props.raw("aspect")) == nil,
                          cornerRadius: OpenUiTokens.imageCornerRadius,
                          onTap: tapUri(props))
             .frame(maxWidth: .infinity)
@@ -34,7 +35,7 @@ struct OpenUiImageComponent: View {
                 var uri: String?
                 if let photoId = ouNumber(props.raw("photo")).map(Int64.init) {
                     uri = try? await ctx.resolvePhoto(photoId)
-                } else if let src = ouText(props.raw("src")), let url = URL(string: src) {
+                } else if let src = ouText(props.raw("src")), let url = ouSecureRemoteUrl(src) {
                     uri = url.absoluteString
                 }
                 if let uri { ctx.onPhotoTap(uri) }
@@ -74,6 +75,7 @@ struct OpenUiAsyncPhoto: View {
     let photoId: Int64?
     let remoteSrc: String?
     var aspect: Double = 4.0 / 3.0
+    var useIntrinsicAspect: Bool = true
     var cornerRadius: CGFloat = OpenUiTokens.imageCornerRadius
     var onTap: (() -> Void)? = nil
     var resolve: (Int64) async -> String? = OpenUiMediaSources.resolveViaSeam
@@ -84,7 +86,8 @@ struct OpenUiAsyncPhoto: View {
 
     var body: some View {
         OpenUiMediaFrame(phase: Self.phase(localId: localId, resolved: resolved), remoteSrc: remoteSrc,
-                         aspect: aspect, cornerRadius: cornerRadius, onTap: onTap, loadThumbnail: loadThumbnail)
+                         aspect: aspect, useIntrinsicAspect: useIntrinsicAspect,
+                         cornerRadius: cornerRadius, onTap: onTap, loadThumbnail: loadThumbnail)
             .task(id: photoId) {
                 if let photoId {
                     localId = await resolve(photoId)
@@ -106,6 +109,7 @@ struct OpenUiMediaFrame: View {
     let phase: OpenUiMediaPhase
     let remoteSrc: String?
     var aspect: Double = 4.0 / 3.0
+    var useIntrinsicAspect: Bool = true
     var cornerRadius: CGFloat = OpenUiTokens.imageCornerRadius
     var onTap: (() -> Void)? = nil
     var loadThumbnail: (String) async -> UIImage? = OpenUiMediaSources.loadViaThumbnailLoader
@@ -113,8 +117,8 @@ struct OpenUiMediaFrame: View {
     var body: some View {
         switch phase {
         case let .ready(localId):
-            OpenUiLocalPhoto(localIdentifier: localId, aspect: aspect, cornerRadius: cornerRadius,
-                             onTap: onTap, load: loadThumbnail)
+            OpenUiLocalPhoto(localIdentifier: localId, aspect: aspect, useIntrinsicAspect: useIntrinsicAspect,
+                             cornerRadius: cornerRadius, onTap: onTap, load: loadThumbnail)
         case .missing where remoteSrc != nil, .loading where remoteSrc != nil:
             remoteImage
         case .missing:
@@ -128,19 +132,42 @@ struct OpenUiMediaFrame: View {
     }
 
     @ViewBuilder private var remoteImage: some View {
-        if let remoteSrc, let url = URL(string: remoteSrc) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
-                    Color(.tertiarySystemBackground)
-                }
+        if let remoteSrc, let url = ouSecureRemoteUrl(remoteSrc) {
+            OpenUiRemotePhoto(url: url, aspect: aspect, useIntrinsicAspect: useIntrinsicAspect,
+                              cornerRadius: cornerRadius, onTap: onTap)
+        }
+    }
+}
+
+/// HTTPS 远程图：下载成功后与本地图共用真实比例决策链。
+private struct OpenUiRemotePhoto: View {
+    let url: URL
+    var aspect: Double
+    var useIntrinsicAspect: Bool
+    var cornerRadius: CGFloat
+    var onTap: (() -> Void)?
+
+    @State private var image: UIImage? = nil
+    @State private var loadedAspect: Double? = nil
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color(.tertiarySystemBackground)
             }
-            .aspectRatio(aspect, contentMode: .fill)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .contentShape(Rectangle())
-            .onTapGesture { onTap?() }
+        }
+        .aspectRatio(useIntrinsicAspect ? (loadedAspect ?? aspect) : aspect, contentMode: .fill)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .contentShape(Rectangle())
+        .onTapGesture { onTap?() }
+        .task(id: url) {
+            guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+            image = UIImage(data: data)
+            if let image, image.size.height > 0 {
+                loadedAspect = image.size.width / image.size.height
+            }
         }
     }
 }
@@ -149,12 +176,14 @@ struct OpenUiMediaFrame: View {
 struct OpenUiLocalPhoto: View {
     let localIdentifier: String
     var aspect: Double = 4.0 / 3.0
+    var useIntrinsicAspect: Bool = true
     var cornerRadius: CGFloat = OpenUiTokens.imageCornerRadius
     var onTap: (() -> Void)? = nil
     var square: Bool = false
     var load: (String) async -> UIImage? = OpenUiMediaSources.loadViaThumbnailLoader
 
     @State private var image: UIImage? = nil
+    @State private var loadedAspect: Double? = nil
 
     var body: some View {
         ZStack {
@@ -166,12 +195,15 @@ struct OpenUiLocalPhoto: View {
                 Color(.tertiarySystemBackground)
             }
         }
-        .aspectRatio(square ? 1 : aspect, contentMode: .fill)
+        .aspectRatio(square ? 1 : (useIntrinsicAspect ? (loadedAspect ?? aspect) : aspect), contentMode: .fill)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .contentShape(Rectangle())
         .onTapGesture { onTap?() }
         .task(id: localIdentifier) {
             image = await load(localIdentifier)
+            if let image, image.size.height > 0 {
+                loadedAspect = image.size.width / image.size.height
+            }
         }
     }
 }
@@ -201,7 +233,7 @@ struct OpenUiVideoComponent: View {
 
     @ViewBuilder private func videoPoster(props: OpenUiPropsBag, aspect: Double) -> some View {
         ZStack {
-            if let src = ouText(props.raw("src")), let url = URL(string: src) {
+            if let src = ouText(props.raw("src")), let url = ouSecureRemoteUrl(src) {
                 AsyncImage(url: url) { phase in
                     if case .success(let image) = phase {
                         image.resizable().scaledToFill()
@@ -211,6 +243,7 @@ struct OpenUiVideoComponent: View {
                 }
             } else if let photoId = ouNumber(props.raw("photo")).map(Int64.init) {
                 OpenUiAsyncPhoto(photoId: photoId, remoteSrc: nil, aspect: aspect,
+                                 useIntrinsicAspect: ouNumber(props.raw("aspect")) == nil,
                                  cornerRadius: 0, onTap: nil)
             } else {
                 Color(.tertiarySystemBackground)
@@ -219,7 +252,7 @@ struct OpenUiVideoComponent: View {
                 .fill(Color.black.opacity(0.45))
                 .frame(width: 44, height: 44)
             Image(systemName: "play.fill")
-                .font(.system(size: 18))
+                .font(OpenUiTokens.font(size: 18))
                 .foregroundColor(.white)
         }
         .aspectRatio(aspect, contentMode: .fill)
@@ -381,7 +414,7 @@ private struct OpenUiAvatarCell: View {
                     } else {
                         Color(.tertiarySystemBackground)
                             .overlay(Image(systemName: "person.fill")
-                                .font(.system(size: 20))
+                                .font(OpenUiTokens.font(size: 20))
                                 .foregroundColor(Color(.tertiaryLabel)))
                     }
                 }
@@ -419,23 +452,28 @@ struct OpenUiCompareRowComponent: View {
         return HStack(spacing: 8) {
             compareSide(photoId: ouNumber(props.raw("beforePhoto")).map(Int64.init),
                         src: ouText(props.raw("beforeSrc")),
-                        label: ouText(props.raw("beforeLabel")), aspect: aspect)
+                        label: ouText(props.raw("beforeLabel")), aspect: aspect,
+                        useIntrinsicAspect: ouNumber(props.raw("aspect")) == nil)
             compareSide(photoId: ouNumber(props.raw("afterPhoto")).map(Int64.init),
                         src: ouText(props.raw("afterSrc")),
-                        label: ouText(props.raw("afterLabel")), aspect: aspect)
+                        label: ouText(props.raw("afterLabel")), aspect: aspect,
+                        useIntrinsicAspect: ouNumber(props.raw("aspect")) == nil)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func compareSide(photoId: Int64?, src: String?, label: String?, aspect: Double) -> some View {
+    @ViewBuilder private func compareSide(
+        photoId: Int64?, src: String?, label: String?, aspect: Double, useIntrinsicAspect: Bool
+    ) -> some View {
         VStack(spacing: 4) {
             OpenUiAsyncPhoto(photoId: photoId, remoteSrc: src, aspect: aspect,
+                             useIntrinsicAspect: useIntrinsicAspect,
                              cornerRadius: OpenUiTokens.imageCornerRadius,
                              onTap: { [ctx] in
                                  Task { @MainActor in
                                      var uri: String?
                                      if let photoId { uri = try? await ctx.resolvePhoto(photoId) }
-                                     else if let src { uri = src }
+                                     else if let src, let url = ouSecureRemoteUrl(src) { uri = url.absoluteString }
                                      if let uri { ctx.onPhotoTap(uri) }
                                  }
                              })
@@ -477,11 +515,11 @@ struct OpenUiTimelineComponent: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ouText(obj["title"]) ?? "")
-                            .font(.system(size: 14, weight: .medium))
+                            .font(OpenUiTokens.font(size: 14, weight: .medium))
                             .foregroundColor(Color(.label))
                         if let subtitle = ouText(obj["subtitle"]) {
                             Text(subtitle)
-                                .font(.system(size: 12))
+                                .font(OpenUiTokens.font(size: 12))
                                 .foregroundColor(Color(.secondaryLabel))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -540,7 +578,7 @@ struct OpenUiImageBlockComponent: View {
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
-        if let src = ouText(props.raw("src")), let url = URL(string: src) {
+        if let src = ouText(props.raw("src")), let url = ouSecureRemoteUrl(src) {
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
@@ -565,7 +603,7 @@ struct OpenUiImageGalleryComponent: View {
             HStack(spacing: 8) {
                 ForEach(Array(images.enumerated()), id: \.offset) { _, item in
                     let obj = ouObject(item)
-                    if let src = ouText(obj["src"]), let url = URL(string: src) {
+                    if let src = ouText(obj["src"]), let url = ouSecureRemoteUrl(src) {
                         AsyncImage(url: url) { phase in
                             if case .success(let image) = phase {
                                 image.resizable().scaledToFill()
@@ -595,6 +633,7 @@ struct OpenUiBannerComponent: View {
         return ZStack(alignment: .bottomLeading) {
             if let photoId = ouNumber(props.raw("photo")).map(Int64.init) {
                 OpenUiAsyncPhoto(photoId: photoId, remoteSrc: nil, aspect: aspect,
+                                 useIntrinsicAspect: ouNumber(props.raw("aspect")) == nil,
                                  cornerRadius: OpenUiTokens.imageCornerRadius,
                                  onTap: { [ctx] in
                                      Task { @MainActor in
@@ -603,6 +642,7 @@ struct OpenUiBannerComponent: View {
                                  })
             } else if let src = ouText(props.raw("src")) {
                 OpenUiAsyncPhoto(photoId: nil, remoteSrc: src, aspect: aspect,
+                                 useIntrinsicAspect: ouNumber(props.raw("aspect")) == nil,
                                  cornerRadius: OpenUiTokens.imageCornerRadius, onTap: nil)
             } else {
                 Color(.secondarySystemBackground) // 双源皆缺：纯色底
@@ -610,13 +650,16 @@ struct OpenUiBannerComponent: View {
             LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0)],
                            startPoint: .bottom, endPoint: .center)
             VStack(alignment: .leading, spacing: 2) {
+                // v16 对帧：Banner 标题 = Title 20 SemiBold / 行高 28（模块标题档）
                 Text(ouText(props.raw("title")) ?? "")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(OpenUiTokens.font(size: OpenUiTokens.bannerTitleScale.size, weight: .semibold))
+                    .lineSpacing(OpenUiTokens.bannerTitleScale.lineHeight - OpenUiTokens.bannerTitleScale.size)
                     .foregroundColor(.white)
                     .lineLimit(2)
                 if let subtitle = ouText(props.raw("subtitle")) {
                     Text(subtitle)
-                        .font(.system(size: 12))
+                        .font(OpenUiTokens.font(size: OpenUiCardTokens.captionFontSize))
+                        .lineSpacing(OpenUiCardTokens.captionLineHeight - OpenUiCardTokens.captionFontSize)
                         .foregroundColor(.white.opacity(0.85))
                         .lineLimit(2)
                 }
@@ -641,7 +684,7 @@ struct OpenUiImageTextComponent: View {
         return HStack(spacing: 10) {
             OpenUiAsyncPhoto(photoId: ouNumber(props.raw("photo")).map(Int64.init),
                              remoteSrc: ouText(props.raw("src")),
-                             aspect: 1, cornerRadius: 8,
+                             aspect: 1, useIntrinsicAspect: false, cornerRadius: 8,
                              onTap: { [ctx] in
                                  Task { @MainActor in
                                      if let id = ouNumber(props.raw("photo")).map(Int64.init),
@@ -653,12 +696,12 @@ struct OpenUiImageTextComponent: View {
                 .frame(width: imageSize, height: imageSize)
             VStack(alignment: .leading, spacing: 2) {
                 Text(ouText(props.raw("title")) ?? "")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(OpenUiTokens.font(size: 14, weight: .medium))
                     .foregroundColor(Color(.label))
                     .lineLimit(1)
                 if let subtitle = ouText(props.raw("subtitle")) {
                     Text(subtitle)
-                        .font(.system(size: 12))
+                        .font(OpenUiTokens.font(size: 12))
                         .foregroundColor(Color(.secondaryLabel))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -695,7 +738,7 @@ struct OpenUiImageTextLargeComponent: View {
                     .foregroundColor(Color(.label))
                 if let subtitle = ouText(props.raw("subtitle")) {
                     Text(subtitle)
-                        .font(.system(size: 13))
+                        .font(OpenUiTokens.font(size: 13))
                         .foregroundColor(Color(.secondaryLabel))
                         .fixedSize(horizontal: false, vertical: true)
                 }

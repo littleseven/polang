@@ -107,6 +107,17 @@ val ColorScheme.cell: Color
     @Composable @ReadOnlyComposable get() = LocalCellColor.current
 
 /**
+ * OpenUI 卡 S3「胶囊 / 悬浮」表面档（token v3.2.0 新增槽位，非 M3 标准槽；设计语言 v16 §1.2）：
+ * 比 surfaceVariant 高一档，供 OpenUI 分段控件选中块、中性标签、进度轨道消费
+ * （`MaterialTheme.colorScheme.surfaceHigh`）。动态取色时回退 surfaceContainerHighest 保持近似。
+ */
+val LocalSurfaceHighColor = staticCompositionLocalOf { SurfaceHighLight }
+
+/** 便捷访问：`MaterialTheme.colorScheme.surfaceHigh`（实为 [LocalSurfaceHighColor]，非 M3 槽）。 */
+val ColorScheme.surfaceHigh: Color
+    @Composable @ReadOnlyComposable get() = LocalSurfaceHighColor.current
+
+/**
  * 全局主题入口。
  *
  * 动态取色决策（2026-08-19 签核）：全局关闭壁纸动态取色，钉青玉品牌色 scheme。
@@ -144,6 +155,11 @@ fun PoLangTheme(
                     colorScheme.surfaceContainerLowest
                 else -> if (darkTheme) CellDark else CellLight
             },
+            LocalSurfaceHighColor provides when {
+                dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                    colorScheme.surfaceContainerHighest
+                else -> if (darkTheme) SurfaceHighDark else SurfaceHighLight
+            },
             content = content
         )
     }
@@ -174,6 +190,7 @@ fun PoLangForcedDarkTheme(
     ) {
         CompositionLocalProvider(
             LocalCellColor provides CellDark,
+            LocalSurfaceHighColor provides SurfaceHighDark,
             content = content
         )
     }

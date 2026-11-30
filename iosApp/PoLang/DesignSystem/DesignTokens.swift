@@ -148,6 +148,7 @@ struct SchemeColors {
     let surfaceContainer: Color
     let surfaceContainerHigh: Color
     let surfaceContainerHighest: Color
+    let surfaceHigh: Color
     let warmGrayIcon: Color
     let cell: Color
 }
@@ -183,6 +184,7 @@ enum AppColorScheme {
         surfaceContainer: Color(hex: "FFF7F7F7"),
         surfaceContainerHigh: Color(hex: "FFEDEDED"),
         surfaceContainerHighest: Color(hex: "FFE5E5E5"),
+        surfaceHigh: Color(hex: "FFE6E6EA"),
         warmGrayIcon: Color(hex: "FF888888"),
         cell: Color.white
     )
@@ -217,6 +219,7 @@ enum AppColorScheme {
         surfaceContainer: Color(hex: "FF1A1A1A"),
         surfaceContainerHigh: Color(hex: "FF222222"),
         surfaceContainerHighest: Color(hex: "FF2C2C2C"),
+        surfaceHigh: Color(hex: "FF38383C"),
         warmGrayIcon: Color(hex: "FF7F7F7F"),
         cell: Color(hex: "FF1A1A1A")
     )
@@ -701,6 +704,84 @@ enum A2uiCardTokens {
     static let listMaxHeight: CGFloat = 320
     static let debugBadgeRadius: CGFloat = 12
     static let debugMaxHeight: CGFloat = 420
+}
+
+// MARK: - OpenUI Card（原生卡字阶/几何/alpha/图表色）
+
+enum OpenUiCardTokens {
+    static let displayFontSize: CGFloat = 28
+    static let displayLineHeight: CGFloat = 36
+    static let headlineFontSize: CGFloat = 17
+    static let headlineLineHeight: CGFloat = 24
+    static let subheadFontSize: CGFloat = 14
+    static let subheadLineHeight: CGFloat = 20
+    static let bodyFontSize: CGFloat = 14
+    static let bodyLineHeight: CGFloat = 22
+    static let captionFontSize: CGFloat = 12
+    static let captionLineHeight: CGFloat = 18
+    static let microFontSize: CGFloat = 11
+    static let microLineHeight: CGFloat = 16
+    static let bannerTitleFontSize: CGFloat = 20
+    static let bannerTitleLineHeight: CGFloat = 28
+    static let markdownFontSize: CGFloat = 16
+    static let markdownLineHeight: CGFloat = 24
+    static let statValueFontSize: CGFloat = 28
+    static let statValueLineHeight: CGFloat = 36
+    static let statAutoSizeMin: CGFloat = 20
+    static let statAutoSizeStep: CGFloat = 2
+    static let calloutActionFontSize: CGFloat = 12
+    static let calloutActionLineHeight: CGFloat = 18
+    static let cardPadding: CGFloat = 16
+    static let dividerThickness: CGFloat = 1
+    static let imageCornerRadius: CGFloat = 12
+    static let horizontalImageWidth: CGFloat = 200
+    static let barCornerRadius: CGFloat = 4
+    static let barTrackAlpha: Double = 0.06
+    static let barUnselectedAlpha: Double = 0.3
+    static let pieRingWidth: CGFloat = 26
+    static let tabsContainerPadding: CGFloat = 3
+    static let tabsItemGap: CGFloat = 2
+    static let tabsItemPaddingV: CGFloat = 6
+    static let tabsCornerRadius: CGFloat = 10
+    static let secondaryTextAlpha: Double = 0.62
+    static let statDividerHeight: CGFloat = 36
+    static let statDividerThickness: CGFloat = 1
+    static let statCellPadding: CGFloat = 8
+    static let statRowVerticalPadding: CGFloat = 2
+    static let statLabelGap: CGFloat = 2
+    static let calloutRailWidth: CGFloat = 3
+    static let calloutCornerRadius: CGFloat = 12
+    static let calloutIconTitleGap: CGFloat = 6
+    static let calloutIconSize: CGFloat = 18
+    static let calloutBodyGap: CGFloat = 6
+    static let calloutNoTitleGap: CGFloat = 8
+    static let calloutContentPaddingH: CGFloat = 14
+    static let calloutContentPaddingV: CGFloat = 12
+    static let progressHeight: CGFloat = 4
+    static let progressCornerRadius: CGFloat = 2
+    static let barPlotHeight: CGFloat = 84
+    static let barLabelWidth: CGFloat = 68
+    static let barLabelThinThreshold: Int = 12
+    static let barLabelTargetCount: Int = 8
+    static let photoGridGap: CGFloat = 2
+    static let photoGridCornerRadius: CGFloat = 12
+    static let avatarRowSize: CGFloat = 56
+    static let timelineThumbSize: CGFloat = 48
+    static let listLeadingImageSize: CGFloat = 48
+    static let controlCornerRadius: CGFloat = 8
+    static let listRowCornerRadius: CGFloat = 12
+    static let listRowPadding: CGFloat = 12
+    static let followupRowPaddingH: CGFloat = 14
+    static let followupRowPaddingV: CGFloat = 12
+    static let tagPaddingH: CGFloat = 10
+    static let tagPaddingV: CGFloat = 6
+    static let tagSoftAlpha: Double = 0.12
+    static let chartPrimary = Color(hex: "FF07C160")
+    static let chartAmber = Color(hex: "FFF2A93B")
+    static let chartGray = Color(hex: "FF8A8A92")
+    static let chartBlue = Color(hex: "FF64B5F6")
+    static let chartPurple = Color(hex: "FFBA68C8")
+    static let chartCyan = Color(hex: "FF4DD0E1")
 }
 
 // MARK: - Color(hex:) 工具（ARGB 十六进制，与 JSON 一致）

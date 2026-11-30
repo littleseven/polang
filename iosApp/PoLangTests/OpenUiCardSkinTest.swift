@@ -98,17 +98,34 @@ final class OpenUiCardSkinTest: XCTestCase {
         return maxY >= 0 ? CGFloat(maxY - minY + 1) : 0
     }
 
-    // MARK: - 1. token 数值（§2 字阶 / §3.1 / §5）
+    // MARK: - 1. token 数值（v16「克制的深色」：§1.2 表面阶梯 / §2 七级字阶 / §3.1 / §5）
 
-    func testV14TokenValues() {
+    func testV16TokenValues() {
         XCTAssertEqual(OpenUiTokens.secondaryTextAlpha, 0.62)
-        XCTAssertEqual(OpenUiTokens.calloutBodyAlpha, 0.8)
-        XCTAssertEqual(OpenUiTokens.progressTrackAlpha, 0.12)
-        XCTAssertEqual(OpenUiTokens.progressHeight, 6)
-        XCTAssertEqual(OpenUiTokens.progressCornerRadius, 3)
+        XCTAssertEqual(OpenUiTokens.tagSoftAlpha, 0.12)
+        XCTAssertEqual(OpenUiTokens.dividerThickness, 1)
+        XCTAssertEqual(OpenUiTokens.progressHeight, 4)
+        XCTAssertEqual(OpenUiTokens.progressCornerRadius, 2)
+        XCTAssertEqual(OpenUiTokens.tabsContainerPadding, 3)
+        XCTAssertEqual(OpenUiTokens.tabsItemGap, 2)
+        XCTAssertEqual(OpenUiTokens.tabsCornerRadius, 10)
+        XCTAssertEqual(OpenUiTokens.controlCornerRadius, 8)
+        XCTAssertEqual(OpenUiTokens.listRowCornerRadius, 12)
+        XCTAssertEqual(OpenUiTokens.listRowPadding, 12)
+        XCTAssertEqual(OpenUiTokens.tagPaddingH, 10)
+        XCTAssertEqual(OpenUiTokens.tagPaddingV, 6)
+        XCTAssertEqual(OpenUiTokens.calloutContentPaddingH, 14)
+        XCTAssertEqual(OpenUiTokens.calloutContentPaddingV, 12)
         XCTAssertEqual(OpenUiTokens.cardPadding, 16)
         XCTAssertEqual(OpenUiTokens.sectionMinGap, 16)
-        XCTAssertEqual(OpenUiTokens.statValueScale(), OpenUiTypeScale(size: 28, lineHeight: 34))
+        XCTAssertEqual(OpenUiTokens.statValueScale(), OpenUiTypeScale(size: 28, lineHeight: 36), "统计数字 = DISPLAY 28/36")
+        XCTAssertEqual(OpenUiTokens.microScale, OpenUiTypeScale(size: 11, lineHeight: 16))
+        XCTAssertEqual(OpenUiTokens.bannerTitleScale, OpenUiTypeScale(size: 20, lineHeight: 28))
+        XCTAssertEqual(OpenUiCardTokens.headlineFontSize, 17)
+        XCTAssertEqual(OpenUiCardTokens.subheadFontSize, 14)
+        XCTAssertEqual(OpenUiCardTokens.bodyLineHeight, 22)
+        XCTAssertEqual(OpenUiCardTokens.captionLineHeight, 18)
+        XCTAssertEqual(OpenUiCardTokens.displayFontSize, 28)
         XCTAssertEqual(OpenUiTokens.statAutoSizeMin, 20)
         XCTAssertEqual(OpenUiTokens.statAutoSizeStep, 2)
         XCTAssertEqual(OpenUiTokens.statDividerHeight, 36)
@@ -116,17 +133,24 @@ final class OpenUiCardSkinTest: XCTestCase {
         XCTAssertEqual(OpenUiTokens.statCellPaddingH, 8)
         XCTAssertEqual(OpenUiTokens.calloutRailWidth, 3)
         XCTAssertEqual(OpenUiTokens.calloutIconSize, 18)
-        XCTAssertEqual(OpenUiTokens.barPlotHeight, 72)
+        XCTAssertEqual(OpenUiTokens.barPlotHeight, 84)
         XCTAssertEqual(OpenUiTokens.barLabelHeight, 20)
         XCTAssertEqual(OpenUiTokens.barLabelWidth, 68)
-        XCTAssertEqual(OpenUiTokens.barUnselectedAlpha, 0.45)
+        XCTAssertEqual(OpenUiTokens.barUnselectedAlpha, 0.30)
+        // 色板主色优先：绿 / 琥珀 / 灰 = 正典帧环图三色
+        XCTAssertEqual(OpenUiTokens.chartPalette.prefix(3),
+                       [OpenUiCardTokens.chartPrimary, OpenUiCardTokens.chartAmber, OpenUiCardTokens.chartGray])
+        XCTAssertEqual(OpenUiTokens.chartSingleSeries, OpenUiCardTokens.chartPrimary)
+        // S3 表面档随主题（colorScheme.surfaceHigh）
+        XCTAssertEqual(appScheme(.dark).surfaceHigh, srgb(0x38, 0x38, 0x3C), "surfaceHigh dark = #38383C")
+        XCTAssertEqual(appScheme(.light).surfaceHigh, srgb(0xE6, 0xE6, 0xEA), "surfaceHigh light = #E6E6EA")
     }
 
-    // MARK: - 2. 卡内字阶（§2 / §2.1）
+    // MARK: - 2. 卡内字阶（§2 / §2.1，v16：卡内只换次级色、字阶不升档）
 
-    func testCaptionScaleSwitchesInCardOnlyWithoutColorRole() {
-        XCTAssertEqual(OpenUiTokens.captionScale(inCard: false), OpenUiTypeScale(size: 12, lineHeight: 16))
-        XCTAssertEqual(OpenUiTokens.captionScale(inCard: true), OpenUiTypeScale(size: 13, lineHeight: 17))
+    func testCaptionScaleIsTwelveEighteenInOutsideAndSecondaryRuleOnlyInCard() {
+        XCTAssertEqual(OpenUiTokens.captionScale(inCard: false), OpenUiTypeScale(size: 12, lineHeight: 18))
+        XCTAssertEqual(OpenUiTokens.captionScale(inCard: true), OpenUiTypeScale(size: 12, lineHeight: 18), "v16 七级归一：卡内 CAPTION 不再 13/17")
         XCTAssertTrue(OpenUiTokens.isSecondaryCaption(role: "CAPTION", colorRole: nil))
         XCTAssertTrue(OpenUiTokens.isSecondaryCaption(role: "CAPTION", colorRole: "ON_SURFACE"),
                       "ON_SURFACE 是 colorRole 缺省值 = 未声明")
@@ -139,7 +163,7 @@ final class OpenUiCardSkinTest: XCTestCase {
 
     func testMarkdownScaleSwitchesInCard() {
         XCTAssertEqual(OpenUiTokens.markdownScale(inCard: false), OpenUiTypeScale(size: 16, lineHeight: 24))
-        XCTAssertEqual(OpenUiTokens.markdownScale(inCard: true), OpenUiTypeScale(size: 15, lineHeight: 22))
+        XCTAssertEqual(OpenUiTokens.markdownScale(inCard: true), OpenUiTypeScale(size: 14, lineHeight: 22), "卡内 Markdown = BODY 14/22")
     }
 
     func testInCardScopeProvidesEnvironment() {
@@ -156,14 +180,14 @@ final class OpenUiCardSkinTest: XCTestCase {
         XCTAssertEqual(card.height - bare.height, 32, accuracy: 0.5, "Card 内边距须 16（上下合计 32）")
     }
 
-    /// 卡内 CAPTION（无 colorRole）比卡外高一档（13 vs 12）；声明 colorRole 则卡内外等高（显式 colorRole 胜出）。
-    func testInCardCaptionIsLargerThanOutsideAndExplicitColorRoleWins() async throws {
+    /// 卡内 CAPTION（无 colorRole）与卡外同字阶 12/18（v16 只换次级色）；声明 colorRole 卡内外同样等高。
+    func testInCardCaptionKeepsScaleInOutsideAndExplicitColorRoleWins() async throws {
         let cardPad = try await measuredCardPadding()
         let inCard = try await renderSize("root = Card([Text(\"说明\", \"CAPTION\")])")
         let outCard = try await renderSize("root = Text(\"说明\", \"CAPTION\")")
         let inCardText = inCard.height - cardPad
-        XCTAssertGreaterThan(inCardText, outCard.height + 0.5,
-                             "卡内 CAPTION 须 13pt（卡外 12pt）：\(inCardText) vs \(outCard.height)")
+        XCTAssertEqual(inCardText, outCard.height, accuracy: 0.5,
+                       "卡内 CAPTION 须与卡外同为 12/18：\(inCardText) vs \(outCard.height)")
         let explicitIn = try await renderSize("root = Card([Text(\"说明\", \"CAPTION\", colorRole = \"PRIMARY\")])")
         let explicitOut = try await renderSize("root = Text(\"说明\", \"CAPTION\", colorRole = \"PRIMARY\")")
         XCTAssertEqual(explicitIn.height - cardPad, explicitOut.height, accuracy: 0.5, "显式 colorRole 的 CAPTION 卡内不升档")
@@ -176,10 +200,10 @@ final class OpenUiCardSkinTest: XCTestCase {
         let outCard = try await renderSize("root = Markdown(\"Hello **world**\")")
         let inCardText = inCard.height - cardPad
         XCTAssertGreaterThanOrEqual(outCard.height - inCardText, 1.0,
-                                    "卡内 Markdown 须 15/22（卡外 16/24）：\(inCardText) vs \(outCard.height)")
+                                    "卡内 Markdown 须 14/22（卡外 16/24）：\(inCardText) vs \(outCard.height)")
     }
 
-    /// Modal 弹窗是独立窗口表面：卡内嵌 Modal，其 CAPTION 子级不得吃到卡内 13pt（与显式 colorRole 的 12pt 等高）。
+    /// Modal 弹窗是独立窗口表面：卡内嵌 Modal，其 CAPTION 子级不得吃到卡内次级规则（与显式 colorRole 的同字阶等高）。
     func testModalContentLeavesInCardContext() async throws {
         let plain = try await renderSize("root = Card([Modal(\"m\", true, [Text(\"x\", \"CAPTION\")])])")
         let explicit = try await renderSize("root = Card([Modal(\"m\", true, [Text(\"x\", \"CAPTION\", colorRole = \"SURFACE\")])])")
@@ -227,11 +251,11 @@ final class OpenUiCardSkinTest: XCTestCase {
     }
 
     func testCalloutTitleRowIsIconHeightAndNoTitlePutsIconBesideBodyAndEmptyIsNotRendered() async throws {
-        // 标题行由 18pt 图标撑高（14pt SemiBold 标题 ≈ 16.7 < 18），其下 4pt 接单行正文，上下各 12 内边距
+        // 标题行由 18pt 图标撑高（SUBHEAD 14 SemiBold 标题 ≈ 16.7 < 18），其下 6pt 接单行正文，上下各 12 内边距（v16）
         let withTitle = try await renderSize("root = Callout(\"正文内容\", \"标题\", \"INFO\")")
-        let body14 = textSize("正文内容", size: 14).height
-        XCTAssertEqual(withTitle.height, OpenUiTokens.calloutIconSize + OpenUiTokens.calloutBodyGap + body14 + 24,
-                       accuracy: 0.6, "标题行 = 18pt 语义色图标 + 标题，其下 4pt 接 14pt 正文：\(withTitle.height)")
+        let body12 = textSize("正文内容", size: 12).height
+        XCTAssertEqual(withTitle.height, OpenUiTokens.calloutIconSize + OpenUiTokens.calloutBodyGap + body12 + 24,
+                       accuracy: 0.6, "标题行 = 18pt 语义色图标 + 标题，其下 6pt 接 Caption 12 正文：\(withTitle.height)")
         let noTitle = try await renderSize("root = Callout(\"正文内容\", tone = \"INFO\")")
         XCTAssertEqual(noTitle.height, OpenUiTokens.calloutIconSize + 24, accuracy: 0.6,
                        "无标题 = 图标与正文同行顶对齐，行高由 18pt 图标撑起：\(noTitle.height)")
@@ -408,6 +432,113 @@ final class OpenUiCardSkinTest: XCTestCase {
         XCTAssertLessThanOrEqual(after.height, 320 / 3 + 1, "剔除后 3 格一行：\(after.height)")
         XCTAssertGreaterThan(before.height, after.height * 1.8, "解析前 4 格全占位两行（3 + 1）须明显高于一行：\(before.height) vs \(after.height)")
     }
+
+    // MARK: - 9. 表单状态键与标量文本契约
+
+    func testFormStateKeyUsesSharedBindingNamespace() {
+        XCTAssertEqual(ouFormStateKey("q"), "$q")
+        XCTAssertEqual(ouFormStateKey("$q"), "$q", "重复调用不得叠加 $ 前缀")
+    }
+
+    func testPrimitiveTextAcceptsNumberAndBoolean() {
+        XCTAssertEqual(ouText(IosOpenUiValNumVal(v: 42)), "42")
+        XCTAssertEqual(ouText(IosOpenUiValNumVal(v: 3.5)), "3.5")
+        XCTAssertEqual(ouText(IosOpenUiValBoolVal(v: true)), "true")
+        XCTAssertEqual(ouText(IosOpenUiValBoolVal(v: false)), "false")
+    }
+
+    // MARK: - 10. Html、远程媒体与趋势语义
+
+    func testOpenUiHtmlUsesSharedSanitizer() {
+        XCTAssertEqual(ouSanitizedOpenUiHtml("<p>ok</p>"), "<p>ok</p>")
+        let externalScript = ouSanitizedOpenUiHtml("<script src='https://evil.invalid/x.js'></script><p>ok</p>")
+        XCTAssertEqual(externalScript, "<p>ok</p>")
+        XCTAssertNil(ouSanitizedOpenUiHtml("   "))
+        XCTAssertNil(ouSanitizedOpenUiHtml(String(repeating: "x", count: 129 * 1024)))
+    }
+
+    func testRemoteMediaOnlyAcceptsHttps() {
+        XCTAssertEqual(ouSecureRemoteUrl("https://cdn.invalid/a.jpg")?.absoluteString, "https://cdn.invalid/a.jpg")
+        XCTAssertNil(ouSecureRemoteUrl("http://cdn.invalid/a.jpg"))
+        XCTAssertNil(ouSecureRemoteUrl("file:///tmp/a.jpg"))
+        XCTAssertNil(ouSecureRemoteUrl("content://media/1"))
+        XCTAssertNil(ouSecureRemoteUrl("not a url"))
+    }
+
+    func testMetricTrendUsesSuccessForUpAndErrorForDown() {
+        XCTAssertTrue(ouTrendIsSuccess("up"))
+        XCTAssertFalse(ouTrendIsSuccess("down"))
+    }
+
+    // MARK: - 11. 动作、日期与多选值契约
+
+    func testMultiValueTogglePreservesInsertionOrder() {
+        XCTAssertEqual(ouToggleMultiValue("", member: "b"), "b")
+        XCTAssertEqual(ouToggleMultiValue("b", member: "a"), "b,a")
+        XCTAssertEqual(ouToggleMultiValue("b,a", member: "b"), "a")
+        XCTAssertEqual(ouToggleMultiValue("b,a", member: "a"), "b")
+    }
+
+    func testLabeledActionFallsBackToAssistantWithTitleContext() {
+        let actions = ouLabeledActionsOrDefault([], label: "查看全部", title: "2026年7月")
+        XCTAssertEqual(actions.count, 1)
+        XCTAssertEqual(actions[0].name, OpenUiContract.Actions.shared.TO_ASSISTANT)
+        XCTAssertEqual((actions[0].args.first as? OpenUiValueStr)?.v, "查看全部：2026年7月")
+    }
+
+    func testDateRangeAndSliderFallbackSemantics() {
+        XCTAssertEqual(ouDateRangeValue(start: "2026-01-01", end: "2026-01-31"), "2026-01-01..2026-01-31")
+        let range = ouSafeSliderRange(min: 10, max: 10)
+        XCTAssertEqual(range.lowerBound, 10)
+        XCTAssertEqual(range.upperBound, 11)
+    }
+
+    func testJustifySpacingMatchesCssDistribution() {
+        let between = ouAxisSpacing("between", remaining: 90, count: 3, base: 10)
+        XCTAssertEqual(between.leading, 0)
+        XCTAssertEqual(between.between, 55)
+        XCTAssertEqual(between.trailing, 0)
+        let around = ouAxisSpacing("around", remaining: 90, count: 3, base: 10)
+        XCTAssertEqual(around.leading, 15)
+        XCTAssertEqual(around.between, 40)
+        XCTAssertEqual(around.trailing, 15)
+        let evenly = ouAxisSpacing("evenly", remaining: 90, count: 3, base: 10)
+        XCTAssertEqual(evenly.leading, 22.5)
+        XCTAssertEqual(evenly.between, 32.5)
+        XCTAssertEqual(evenly.trailing, 22.5)
+    }
+
+    func testLineChartSplitsSegmentsAtNullWithoutFillingZero() {
+        let values: [Double?] = [1, nil, 3, 4, nil, 6]
+        let segments = ouLineSegments(values)
+        XCTAssertEqual(segments.map(\.count), [1, 2, 1])
+        XCTAssertEqual(segments[0][0].index, 0)
+        XCTAssertEqual(segments[1].map(\.index), [2, 3])
+        XCTAssertEqual(segments[2][0].index, 5)
+    }
+
+    func testDynamicTypeKeepsDefaultAndScalesAccessibilitySizes() {
+        let baseline = OpenUiTokens.scaledUIFont(size: 20, category: .large).pointSize
+        let accessibility = OpenUiTokens.scaledUIFont(
+            size: 20, category: .accessibilityExtraExtraExtraLarge).pointSize
+        XCTAssertEqual(baseline, 20, accuracy: 0.1)
+        XCTAssertGreaterThan(accessibility, baseline)
+    }
+
+    func testRightToLeftMirrorsOnlyHorizontalPlacement() {
+        XCTAssertEqual(ouMirroredX(10, width: 30, boundsWidth: 200, rightToLeft: false), 10)
+        XCTAssertEqual(ouMirroredX(10, width: 30, boundsWidth: 200, rightToLeft: true), 160)
+        XCTAssertEqual(ouMirroredX(0, width: 0, boundsWidth: 200, rightToLeft: true), 200)
+    }
+
+    func testChartSummaryAndSelectionAccessibility() {
+        let values: [Double?] = [12, 3.5]
+        XCTAssertEqual(ouChartSummary(title: "按月新增", labels: ["1月", "2月"], values: values), "按月新增, 1月 12, 2月 3.5")
+        XCTAssertEqual(ouChartSummary(title: nil, labels: [], values: []), "")
+        XCTAssertEqual(ouSelectionTraits(true), .isSelected)
+        XCTAssertEqual(ouSelectionTraits(false), [])
+        XCTAssertTrue(ouNumberText(3.5, locale: Locale(identifier: "fr_FR")).contains(","))
+    }
 }
 
 /// 卡内上下文探针：读到 openUiInCard 时宽 100，否则 10。
@@ -416,5 +547,10 @@ private struct OpenUiInCardProbe: View {
 
     var body: some View {
         Color.red.frame(width: inCard ? 100 : 10, height: 10)
+    }
+
+    /// 与 DesignTokens.swift `Color(hex:)` 同构的 sRGB 构造（该扩展为 private，测试内自持一份）。
+    private func srgb(_ r: UInt32, _ g: UInt32, _ b: UInt32) -> Color {
+        Color(.sRGB, red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255, opacity: 1)
     }
 }

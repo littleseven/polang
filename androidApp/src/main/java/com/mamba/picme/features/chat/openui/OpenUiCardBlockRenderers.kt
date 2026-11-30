@@ -335,8 +335,7 @@ private fun OpenUiCompositeCardBlock(
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = Spacing.xs),
                         thickness = OpenUiCardTokens.dividerThickness,
-                        color = MaterialTheme.colorScheme.onSurface
-                            .copy(alpha = OpenUiCardTokens.dividerAlpha),
+                        color = MaterialTheme.colorScheme.outlineVariant,
                     )
                 }
                 OpenUiCardBlockSlot(item.body, state, photoResolver, onAction)
@@ -344,8 +343,7 @@ private fun OpenUiCompositeCardBlock(
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = Spacing.xs),
                         thickness = OpenUiCardTokens.dividerThickness,
-                        color = MaterialTheme.colorScheme.onSurface
-                            .copy(alpha = OpenUiCardTokens.dividerAlpha),
+                        color = MaterialTheme.colorScheme.outlineVariant,
                     )
                     OpenUiCardBlockSlot(item.footer, state, photoResolver, onAction)
                 }
