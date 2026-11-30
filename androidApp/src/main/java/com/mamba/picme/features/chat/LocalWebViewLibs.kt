@@ -9,7 +9,7 @@ import com.mamba.picme.core.common.Logger
 private const val LIB_HOST = "polang-lib.invalid"
 
 /**
- * HTML 卡预制 JS 库声明式注入层（2026-11-08，ECharts 低成本落地）。
+ * HTML 卡预制 JS 库声明式注入层。
  *
  * 契约：LLM 在 render_html 的 html 里写 `<meta name="polang-lib" content="echarts">`
  * 声明依赖（meta 标签过 [HtmlCardSanitizer] 不被剔除——只剔 meta refresh）；渲染期

@@ -5,7 +5,7 @@ package com.mamba.picme.domain.organize
  * - 模糊 = Laplacian 4 邻域卷积的方差（越大越清晰；运动/失焦模糊会抹平高频 → 方差塌缩）
  * - 曝光 = 平均亮度归一（0~1）
  * 输入约定：≤256px 降采样灰度图（data 层 Bitmap 提取负责），毫秒级完成。
- * 升级位（spec §11 方案 2 预留）：未来可在此接口后替换为 MNN 模糊检测模型。
+ * 升级位：未来可在此接口后替换为 MNN 模糊检测模型。
  */
 object BlurAnalyzer {
 

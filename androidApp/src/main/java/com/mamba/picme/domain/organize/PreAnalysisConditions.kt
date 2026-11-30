@@ -1,7 +1,7 @@
 package com.mamba.picme.domain.organize
 
 /**
- * 后台预分析触发条件纯函数（Agent 清理 M1 Task 6；Task 7 评审 R-1 补 manual 豁免）。
+ * 后台预分析触发条件纯函数（manual 豁免）。
  *
  * 决策序（短路，前序优先）：
  * 1. [manual] = false（自动触发：插电/闲时闹钟）：非充电 ∨ 亮屏 ∨ TAG 扫描活跃 →

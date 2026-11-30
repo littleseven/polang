@@ -334,7 +334,8 @@ class TagGenerationPipeline(
     }
 
     /**
-     * Stage 3 合并结果：MobileCLIP 分类 + Qwen activity/summary
+     * Stage 3 打标结果（scene/activity/objects/tags/summary 由 VLM 全量输出；
+     * MobileCLIP 已不参与打标，见 [runStage3Combined]）。
      */
     private data class Stage3CombinedResult(
         val scene: String = "",
@@ -407,11 +408,9 @@ class TagGenerationPipeline(
     }
 
     /**
-     * 预热 MobileCLIP 标签分类器
+     * 预热 MobileCLIP 标签分类器（预计算候选标签文本 embedding）；分类器未注入时返回 false。
      *
-     * 在 Pass 3 开始前调用，预计算候选标签文本 embedding。
-     *
-     * @return 是否成功。失败时 Stage 3 会回退到 Qwen 全量输出。
+     * MobileCLIP 已不参与 Pass 3 打标（Stage 3 恒为 VLM 全量输出），Pass 3 不依赖本预热结果。
      */
     fun warmUpMobileClipClassifier(): Boolean {
         return mobileClipTagClassifier?.warmUp() ?: false
@@ -558,6 +557,13 @@ class TagGenerationPipeline(
     // ═══════════════════════════════════════════════════
 
     /**
+     * 对外人脸检测 + 5 点 landmarks（复用扫描级检测管线，供美学/人脸画质打分等使用）。
+     * @return 人脸列表（每人脸含 roi 与 landmarks5；landmarks5 个别情况可能为 null）
+     */
+    fun detectFacesWithLandmarks5(bitmap: Bitmap): List<FaceRoi> =
+        stage1FaceDetection(bitmap, androidx.camera.core.CameraSelector.LENS_FACING_BACK).faces
+
+    /**
      * [方案 B] 人脸检测 — 获取 ROI + 2D106 重新计算 5 点 landmarks
      *
      * 1. 用 RetinaFace 获取所有人脸 ROI（含其自带的 5 点，作为 fallback）。
@@ -572,13 +578,6 @@ class TagGenerationPipeline(
      * - 左嘴角（画面右侧）: 94
      * - 右嘴角（画面左侧）: 84
      */
-    /**
-     * 对外人脸检测 + 5 点 landmarks（复用扫描级检测管线，供美学/人脸画质打分等使用）。
-     * @return 人脸列表（每人脸含 roi 与 landmarks5；landmarks5 个别情况可能为 null）
-     */
-    fun detectFacesWithLandmarks5(bitmap: Bitmap): List<FaceRoi> =
-        stage1FaceDetection(bitmap, androidx.camera.core.CameraSelector.LENS_FACING_BACK).faces
-
     private fun stage1FaceDetection(bitmap: Bitmap, lensFacing: Int): Stage1Result {
         val detections = faceDetector.detectFacesWithLandmarks(bitmap)
 
@@ -859,6 +858,14 @@ class TagGenerationPipeline(
     }
 
     /**
+     * [公开] 加载 Bitmap（Florence-2 打标等外部调用者用）。
+     *
+     * maxSize 默认对齐 Florence-2 输入尺寸（[Florence2Tagger.IMAGE_SIZE]=768，当前默认打标器）。
+     * Qwen/MobileCLIP 等内部路径走 [loadBitmap] 显式传 [MAX_VISION_SIZE]，不受影响。
+     */
+    fun loadBitmapPublic(uri: String, maxSize: Int = Florence2Tagger.IMAGE_SIZE): Bitmap? = loadBitmap(uri, maxSize)
+
+    /**
      * 从 Content URI 加载 Bitmap，缩放到指定最长边，并校正 EXIF 方向。
      *
      * 内存安全（修复 OOM 闪退）：不再用 readBytes() 把整个文件一次性读入 byte[]——否则遇到
@@ -870,14 +877,6 @@ class TagGenerationPipeline(
      * inSampleSize 会被 BitmapFactory 向下取整到 2 的幂次，因此实际尺寸可能略大于 maxSize。
      * 注意：返回的 Bitmap 需要调用方负责回收。
      */
-    /**
-     * [公开] 加载 Bitmap（Florence-2 打标等外部调用者用）。
-     *
-     * maxSize 默认对齐 Florence-2 输入尺寸（[Florence2Tagger.IMAGE_SIZE]=768，当前默认打标器）。
-     * Qwen/MobileCLIP 等内部路径走 [loadBitmap] 显式传 [MAX_VISION_SIZE]，不受影响。
-     */
-    fun loadBitmapPublic(uri: String, maxSize: Int = Florence2Tagger.IMAGE_SIZE): Bitmap? = loadBitmap(uri, maxSize)
-
     private fun loadBitmap(uri: String, maxSize: Int): Bitmap? {
         val contentUri = Uri.parse(uri)
 

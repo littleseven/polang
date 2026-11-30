@@ -47,10 +47,9 @@ import com.mamba.picme.core.designsystem.IconSize
 import com.mamba.picme.core.designsystem.ShutterTokens
 
 /**
- * 底部控制区（2026-08-18 Ardot 定稿三轮修正：specs/screens/refs/ardot/camera-idle.png）。
+ * 底部控制区（Ardot 设计稿 specs/screens/refs/ardot/camera-idle.png）。
  * 行序（上→下）：模式行 → 变焦胶囊行 → 快门行；行距 模式→变焦 20dp、变焦→快门 28dp；
- * 快门行三元素垂直居中对齐；快门底距屏底 60dp（camera.bottomControlsPaddingBottom，
- * 一轮 123dp 偏高 / 二轮 20dp 偏低后的折中）。
+ * 快门行三元素垂直居中对齐；快门底距屏底 60dp（camera.bottomControlsPaddingBottom）。
  */
 @Composable
 fun CameraBottomControls(
@@ -80,7 +79,7 @@ fun CameraBottomControls(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // 变焦条常驻（2026-08-15 改版：面板均为顶部内联/底部覆盖，不再隐藏底栏控件）
+        // 变焦条常驻（面板均为顶部内联/底部覆盖，不再隐藏底栏控件）
         ZoomControls(
             zoomRatio = zoomRatio,
             minZoomRatio = minZoomRatio,

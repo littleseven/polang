@@ -229,7 +229,7 @@ private fun OrganizeGridContent(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // 三段分组（spec §6.3）：建议删除（HIGH 非保护）/ 请确认（MEDIUM+LOW）/ 珍贵保护
+            // 三段分组：建议删除（HIGH 非保护）/ 请确认（MEDIUM+LOW）/ 珍贵保护
             if (sections.suggested.isNotEmpty()) {
                 item(key = "header_suggested", span = { GridItemSpan(maxLineSpan) }) {
                     OrganizeSectionHeader(

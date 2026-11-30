@@ -15,10 +15,10 @@ import com.mamba.picme.features.common.components.FloatingBottomTab
 import com.mamba.picme.features.common.components.FloatingBottomTabItem
 
 /**
- * 主页面悬浮底 bar（2026-09-06 导航统一）：五项与 Pager 页序 1:1——
+ * 主页面悬浮底 bar：五项与 Pager 页序 1:1——
  * 相册/整理/聊天/人物/回忆。渲染于四个根页（相册/整理/人物/回忆，各自高亮自身项）；
- * 聊天页沉浸式不渲染。打标图标已移除（TAG 扫描并入整理页 SCAN tab，
- * 外部深链仍走 organizeTabRequest）。
+ * 聊天页沉浸式不渲染。不含打标图标（TAG 扫描在整理页 SCAN tab，
+ * 外部深链走 organizeTabRequest）。
  *
  * - 表驱动：icon + contentDescription + 页索引；选中项高亮且点击空操作
  * - 目标为整理页（[MAIN_PAGE_DEDUP]）时由调用方包装回调处理 tab 落点——扫描进行中落

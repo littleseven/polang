@@ -15,7 +15,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mamba.picme.domain.trash.TrashSessionController
 
 /**
- * 仅拉起系统回收站确认的宿主（Agent 清理 M2 的执行器专用）：pendingRequest → launcher → onTrashResult。
+ * 仅拉起系统回收站确认的宿主（Agent 清理的执行器专用）：pendingRequest → launcher → onTrashResult。
  * 不消费 partialNotice / errorEvent——这两个一次性事件由后台执行器（CleanupPlanExecutor）消费并结算，
  * 界面抢先消费会让执行器等不到结局。拉起按 RESUMED 门控：执行在后台时挂起的请求，等用户回到前台再弹。
  *

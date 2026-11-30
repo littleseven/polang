@@ -200,7 +200,7 @@ fun SettingsScreen(
     val appLanguage by viewModel.appLanguage.collectAsState()
     val developerOptionsUnlocked by viewModel.developerOptionsUnlocked.collectAsState()
     val debugUiEnabled by viewModel.debugUiEnabled.collectAsState()
-    // TAG 生成 GPU 加速（2026-10-01 自扫描页迁入开发者选项）
+    // TAG 生成 GPU 加速（自扫描页迁入开发者选项）
     val tagGenerationUseOpencl by viewModel.tagGenerationUseOpencl.collectAsState()
     val showCameraInfoInPreview by viewModel.showCameraInfoInPreview.collectAsState()
     val showFaceDebugOverlay by viewModel.showFaceDebugOverlay.collectAsState()
@@ -246,7 +246,7 @@ fun SettingsScreen(
     val voiceCoordinator = agentChatConfig.voiceCoordinator
     DisposableEffect(Unit) {
         onDispose {
-            // 修复 P0-1：不应该完全释放 voiceCoordinator，因为它在多个 Chat 屏幕间共享
+            // 不应该完全释放 voiceCoordinator，因为它在多个 Chat 屏幕间共享
             // 而应该只进行"软释放"（停止监听但保留引擎）
             Logger.i(TAG, "Settings screen disposed - performing soft release of voice coordinator")
             voiceCoordinator.stopWakeWordListening()
@@ -553,7 +553,7 @@ private fun SettingsContent(
 
             // ── 1. 个性化（主题与语言已迁移至设置页主菜单顶部）───
 
-            // ── 2. 远程模型（用户侧一级入口，2026-08-17 行式重设计）────────────────
+            // ── 2. 远程模型（用户侧一级入口）────────────────
             if (category == SettingsCategory.REMOTE_MODEL) {
                 RemoteModelsListSection(
                     configsJson = aiAgentRemoteModelConfigs,
@@ -572,7 +572,7 @@ private fun SettingsContent(
                         icon = Icons.Rounded.Cloud,
                         iconBlockColor = AppColors.vibrantBlue
                     )
-                    // 整理首页 AI 清理入口回滚闸（Agent 清理 M2）：图标复用设置里「相册整理」入口的整理页图标
+                    // 整理首页 AI 清理入口回滚闸：图标复用设置里「相册整理」入口的整理页图标
                     DebugOptionRow(
                         title = stringResource(R.string.dev_organize_ai_cleanup_title),
                         subtitle = stringResource(R.string.dev_organize_ai_cleanup_summary),
@@ -600,7 +600,7 @@ private fun SettingsContent(
                 // 自动执行多步骤计划已迁入「沙盒与权限」一级入口
             }
 
-            // ── 3. 本地模型（用户侧一级入口，2026-08-17 拍平为行式，与设置主页同构）──
+            // ── 3. 本地模型（用户侧一级入口，与设置主页同构）──
             if (category == SettingsCategory.LOCAL_MODEL) {
                 var showRoiDialog by remember { mutableStateOf(false) }
                 var showLandmarkDialog by remember { mutableStateOf(false) }
@@ -756,7 +756,7 @@ private fun SettingsContent(
             // ── 4. 语音控制（用户侧一级入口）────────────────────────
             // 语音控制已并入「沙盒与权限」页的设备访问模块（麦克风访问）
 
-            // ── 5. 沙盒与权限（用户侧一级入口，2026-08-17 行式重设计）────────────
+            // ── 5. 沙盒与权限（用户侧一级入口）────────────
             if (category == SettingsCategory.SANDBOX) {
                 val context = LocalContext.current
                 val openAppSystemSettings: () -> Unit = {
@@ -923,11 +923,11 @@ private fun SettingsContent(
             }
 
             // ── 3. 相册功能 ─────────────────────────────────────
-            // 休眠 GALLERY 分类已于 2026-09-05 整块删除（死代码清理）：
+            // 休眠 GALLERY 分类已整块删除（死代码清理）：
             // TAG 控制/标签查看/重复图入口由主菜单与扫描页承担，
             // TAG 生成 GPU 加速收口至 TagGenerationControlScreen 页尾单行卡。
 
-            // ── 相机（状态记忆与重置；2026-08-16 相机页改版后重置入口迁入此处）──
+            // ── 相机（状态记忆与重置）──
             if (category == SettingsCategory.CAMERA) {
                 SettingsSection(
                     title = stringResource(R.string.camera_memory),
@@ -1137,7 +1137,7 @@ private fun SettingsContent(
 
                 // 引擎与模型（人脸检测阶段配置 + 打标模型）已移至「本地模型」一级入口
 
-                // ── 组1.5 TAG 生成引擎（2026-10-01 自扫描页 CardTagAccel 迁入）──
+                // ── 组1.5 TAG 生成引擎（自扫描页 CardTagAccel 迁入）──
                 SettingsListSection {
                     DebugOptionRow(
                         title = stringResource(R.string.tag_gen_use_opencl_title),
@@ -1150,7 +1150,7 @@ private fun SettingsContent(
                     )
                 }
 
-                // ── 组1.6 本地回合 OpenUI 回滚闸（U2-8；默认开，关=Chat 本地回合回退文本气泡）──
+                // ── 组1.6 本地回合 OpenUI 回滚闸（默认开，关=Chat 本地回合回退文本气泡）──
                 SettingsListSection {
                     DebugOptionRow(
                         title = stringResource(R.string.local_turn_openui_title),
@@ -1964,11 +1964,11 @@ fun SettingsScreenPreview() {
 
 
 /**
- * 远程模型页（2026-08-17 v2 重设计，spec=specs/screens/refs/ardot settings/remote_models）：
+ * 远程模型页（Ardot settings/remote_models 设计稿）：
  * 单组模型列表——供应商字母徽章（品牌色）+ 双行模型行（模型名+使用中胶囊 / 供应商·已配置）；
  * 选中行 primaryTint 高亮；点行=设为当前，行尾「⋯」弹动作（设为当前/删除）；组尾添加行。
- * 2026-08-21：添加行改为导航至「添加远程模型」供应商列表页（Screen.AddRemoteProvider），
- * 原 AddProviderModelDialog 弹窗流程下线（对话框本身仍被 SettingsAiAgent 遗留区块引用，暂保留）。
+ * 添加行导航至「添加远程模型」供应商列表页（Screen.AddRemoteProvider）；
+ * AddProviderModelDialog 对话框仍被 SettingsAiAgent 区块引用。
  */
 @Composable
 private fun RemoteModelsListSection(

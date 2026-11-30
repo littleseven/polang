@@ -27,7 +27,7 @@ sealed interface OrganizeTile {
 
 enum class OrganizeTileAction { QUICK_TIDY, MONTH_REVIEW }
 
-/** 整理首页 v3 的展示投影（spec §5）：纯函数，UI 只做渲染。 */
+/** 整理首页 v3 的展示投影：纯函数，UI 只做渲染。 */
 object OrganizeHubProjections {
 
     /** 「最近」区块最多展示的任务数。 */

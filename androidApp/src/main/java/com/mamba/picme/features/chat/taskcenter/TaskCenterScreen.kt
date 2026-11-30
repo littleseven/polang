@@ -57,7 +57,7 @@ import com.mamba.picme.domain.chat.taskcenter.TaskCenterPartition
 import com.mamba.picme.features.common.topbar.AppTopBar
 
 /**
- * 任务中心页（spec US-12~16 + D7 + 用户任务协议 §7，2026-10-11 改版）：用户任务第一 Tab，
+ * 任务中心页：用户任务第一 Tab，
  * 工程师任务第二 Tab 且仅白名单账号可见（ai_engineer_whitelist，复用 [ChatViewModel.canDeliverClaude]；
  * 非白名单不渲染 TabRow，直接展示用户任务列表）。
  * 工程师 Tab：跨会话聚合工程师任务，分区「进行中/历史」，只读管理 + 审批动作
@@ -65,8 +65,8 @@ import com.mamba.picme.features.common.topbar.AppTopBar
  * [ChatViewModel] 的 FromCenter 入口（prime 补种 + sessionId 显式落库）。
  * 用户任务 Tab：`UserTask` 卡片列表（UserTaskCard），动作经 `performUserTaskAction`。
  *
- * @param onOpenTaskInChat 回 chat 锚定对应任务卡（US-15）：(sessionId, taskId) → 由 Activity 层驱动切页+滚动
- * @param onOpenUserTaskDestination 用户任务卡片点击 → destination 导航（Task 9 接线；默认空实现保底）。
+ * @param onOpenTaskInChat 回 chat 锚定对应任务卡：(sessionId, taskId) → 由 Activity 层驱动切页+滚动
+ * @param onOpenUserTaskDestination 用户任务卡片点击 → destination 导航（默认空实现保底）。
  * 传整个 [UserTask]：`CLEANUP_PLAN` 目的地要从任务 id 反推方案 id（`cleanup:<planId>`）。
  */
 @Composable
@@ -82,7 +82,7 @@ fun TaskCenterScreen(
     val actionInFlight by chatViewModel.engineerActionInFlight.collectAsStateWithLifecycle()
     val userTasks by taskCenterViewModel.userTasks.collectAsStateWithLifecycle()
     val activeUserTaskCount by taskCenterViewModel.activeUserTaskCount.collectAsStateWithLifecycle()
-    // 工程师任务 Tab 仅白名单账号可见（2026-10-11）：复用 canDeliverClaude（ai_engineer_whitelist 同一位）。
+    // 工程师任务 Tab 仅白名单账号可见：复用 canDeliverClaude（ai_engineer_whitelist 同一位）。
     // 该态常态只在进入工程师模式时刷新，进任务中心需主动拉一次（无 token 时 no-op，保持隐藏）。
     val engineerTabVisible by chatViewModel.canDeliverClaude.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { chatViewModel.ensureClaudeAvailabilityRefreshed() }
@@ -111,7 +111,7 @@ fun TaskCenterScreen(
             if (engineerTabVisible) {
                 TabRow(selectedTabIndex = selectedTab) {
                     // Tab 级活跃计数徽标：分解 Chat 顶栏角标总数（= 工程师活跃 + 后台活跃），
-                    // 让用户一眼定位角标指的是哪些任务（2026-09-26 真机反馈）
+                    // 让用户一眼定位角标指的是哪些任务（真机反馈）
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { userPickedTab = 0 },

@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.mamba.picme.R
 
 /**
- * REASONING part（值域终态 2026-11-08，spec《chat-value-domain-ideal》§6.1）：
+ * REASONING part：
  * 可折叠「思考过程」块——默认折叠，展开后浅灰次要文字正文（样式对齐 iOS
  * reasoningItem：chevron + 标题行 13pt 次要色，展开态正文同色同号）。
  * 独立折叠块不进正文桶（flattener TYPE_REASONING 桶），防思考链以正文形态

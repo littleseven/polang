@@ -14,7 +14,7 @@ import com.mamba.picme.agent.core.platform.storage.ChatMemoryStore
  * 调本接口的 load/store）→ 因此这里把 `id` 原样作为 DataStore 的 session key。
  *
  * @param systemPrompt 当次 buildAgent 组装的成品 system prompt（不可变构造参数，接线由类型系统
- *   强制）。存在理由（Koog 1.3.0 坑位，2026-11-26 真机实锤）：ChatMemory feature 的合并逻辑是
+ *   强制）。存在理由（Koog 1.3.0 坑位）：ChatMemory feature 的合并逻辑是
  *   `historyMessages.ifEmpty { initialMessages + historyMessages }`——历史**非空时整表替换**
  *   prompt 消息（agents-features-memory `ChatMemory.installInternal`），initialMessages 里的
  *   system prompt 被丢弃；而 store 不变式①（withoutSystem）恰在持久化/加载两侧剥离 system，
@@ -27,7 +27,7 @@ import com.mamba.picme.agent.core.platform.storage.ChatMemoryStore
  *   返回前剥除历史残留 System 并把 [systemPrompt] 前置为唯一 `Message.System`
  *   （store 未守不变式①的防御：当次成品 prompt 恒胜，绝不双 System——多 System
  *   会被部分 OpenAI 兼容网关 400）。
- * - [store]：store 内部做 [KoogMessageMemory.assembleForPersistence]（M1：withoutSystem① + 老化旧 tool result
+ * - [store]：store 内部做 [KoogMessageMemory.assembleForPersistence]（withoutSystem① + 老化旧 tool result
  *   + token 预算裁剪 + trimToMaxMessages 条数上限兜底②）+ 落盘。
  *
  * **窗口裁剪完全由 store 承担**：这里**不**给 ChatMemory feature 设 windowSize——避免 feature 做朴素
@@ -35,7 +35,7 @@ import com.mamba.picme.agent.core.platform.storage.ChatMemoryStore
  * 远端 OpenAI 400 "tool_calls without tool results"）。🔴 windowSize 同样会把前置的 System 裁掉
  * （WindowSizePreProcessor.takeLast 朴素取尾），system prompt 前置方案与之不兼容，勿设。
  * store 的 [KoogMessageMemory.trimToMaxMessages]
- * 按原子块裁剪 + [KoogMessageMemory.sanitizeToolPairing] 双向配对兜底，三不变式逐条对齐旧 langchain4j 链路。
+ * 按原子块裁剪 + [KoogMessageMemory.sanitizeToolPairing] 双向配对兜底，逐条满足三不变式。
  */
 public class KoogSessionHistoryProvider(
     private val store: ChatMemoryStore,

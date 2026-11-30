@@ -13,14 +13,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * OpenUI 流式预览卡（openui P2，spec《2026-10-26-openui-compose-alignment-design》§4 P2）：
- * SSE openui_delta 帧的 program 前缀边收边渲染，对齐官方 A2UI Compose 的流式就绪语义。
+ * OpenUI 流式预览卡：SSE openui_delta 帧的 program 前缀边收边渲染，对齐官方 A2UI Compose 的流式就绪语义。
  *
- * - 每帧前缀新建 session 做前缀解析：parser 的 autoClose（§4 流末规则）容错截断输入，
- *   未到位引用走 forwardRefSkeletons 模式产出 Skeleton 骨架占位（top-down reveal，
- *   2026-11-12 前向引用骨架流式批次）——骨架槽位先立、定义流入后下一帧自然补位，
- *   children 数不再随帧膨胀收缩（dropped→resolved 布局跳变收敛为原位内容替换）；
- * - 客户端预算（2026-11-11）：累计前缀超 [PREVIEW_PARSE_BUDGET_CHARS] 停逐帧重解析、
+ * - 每帧前缀新建 session 做前缀解析：parser 的 autoClose（流末规则）容错截断输入，
+ *   未到位引用走 forwardRefSkeletons 模式产出 Skeleton 骨架占位（top-down reveal）
+ *   ——骨架槽位先立、定义流入后下一帧自然补位，children 数不随帧膨胀收缩
+ *   （dropped→resolved 布局跳变收敛为原位内容替换）；
+ * - 客户端预算：累计前缀超 [PREVIEW_PARSE_BUDGET_CHARS] 停逐帧重解析、
  *   清旧帧预览落既有 indeterminate 占位，等终结 Message 落库后由 [OpenUiCardHost]
  *   正式卡路径接管；阈值内（含等于）逐帧行为不变；
  * - **空 resolver**：Query 不取数（防按帧刷 host 工具/DB），数据组件先渲 defaults 空态，

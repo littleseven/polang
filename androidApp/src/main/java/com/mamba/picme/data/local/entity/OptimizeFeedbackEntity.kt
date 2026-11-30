@@ -5,9 +5,9 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * AI 优化抽卡反馈记录（见 spec §7）。
+ * AI 优化抽卡反馈记录。
  *
- * v1 只记录不学习；Phase 2 按 scene 聚合 user pick 相对 base 的参数偏移，
+ * 目前只记录不学习；记录的 user pick 相对 base 的参数偏移可按 scene 聚合，
  * 用于收窄采样中心（个性化）。
  */
 @Entity(tableName = "optimize_feedback")

@@ -601,7 +601,7 @@ class TagGenerationScheduler(
             }
         }
 
-        // 分块（2026-10-02 OOM 修复）：未分配积压 > KNN_CHUNK_SIZE 时按序切块，
+        // 分块（OOM 修复）：未分配积压 > KNN_CHUNK_SIZE 时按序切块，
         // 块间以全人物质心快照续接（同人簇跨块复用既有 person，不因切块分裂）
         val chunked = fullFlatIndex.size > ClusteringConfig.KNN_CHUNK_SIZE
         val chunks = if (chunked) {
@@ -791,7 +791,7 @@ class TagGenerationScheduler(
         }
 
         if (bestIndex < 0 || bestSim < ClusteringConfig.NAME_PRESERVE_MIN_SIMILARITY) {
-            // 保名未命中诊断（2026-10-12 名字清空事故）：快照在但没匹配上时必须留下现场
+            // 保名未命中诊断（名字清空事故）：快照在但没匹配上时必须留下现场
             Log.w(TAG, "Name preserve MISS: snapshotCount=${availableSnapshots.size}, " +
                 "bestSim=${String.format("%.3f", bestSim)}, " +
                 "threshold=${ClusteringConfig.NAME_PRESERVE_MIN_SIMILARITY}, " +
@@ -1238,13 +1238,13 @@ class TagGenerationScheduler(
     //  原子任务执行器（供 TagScanOrchestrator 调用）
     // ═══════════════════════════════════════════════════
 
-    /**
-     * [原子任务] Pass 1：单张媒体的人脸检测 + Embedding 提取
-     */
     /** 供美学/人脸画质打分用：扫描级人脸检测 + 5 点 landmarks（复用 pipeline，保证 landmarks5）。 */
     fun detectFacesForScoring(bitmap: android.graphics.Bitmap): List<FaceRoi> =
         pipeline.detectFacesWithLandmarks5(bitmap)
 
+    /**
+     * [原子任务] Pass 1：单张媒体的人脸检测 + Embedding 提取
+     */
     suspend fun executeFaceDetection(mediaId: Long): Boolean {
         val dao = db.mediaDao()
         val entity = dao.getMediaById(mediaId) ?: return false
@@ -1363,7 +1363,7 @@ class TagGenerationScheduler(
 
         runDbscanClustering(dao, namedSnapshots)
 
-        // 保名兜底（2026-10-02 名字/关系清空事故）：聚类期「逐簇消费快照」的质心匹配
+        // 保名兜底（名字/关系清空事故）：聚类期「逐簇消费快照」的质心匹配
         // 对小命名簇会整体漏掉（簇构成随参数漂移 → 失配 → 名字被清后无人认领，
         // 6 个命名+isSelf+全部关系一次全灭实证）。此处对未复用快照做全局二次匹配重挂。
         reattachUnpreservedNames(namedSnapshots)

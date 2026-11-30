@@ -2,10 +2,7 @@ package com.mamba.picme.domain.chat.markdown
 
 /**
  * Agent 气泡 markdown 分段（双端 SSOT）。CODE 段交由 CodeBlock 折叠渲染。
- *
- * 2026-08-13 由 `androidApp/.../features/chat/ClaudeMarkdownSegmenter.kt` 下沉至 commonMain，
- * 去 Claude 前缀（`AgentSegmentType`→`SegmentType`、`AgentSegment`→`Segment`、`segmentMarkdown` 等
- * 函数名保留以减少引用改动）。纯 Kotlin + Regex，逻辑零改动。
+ * 纯 Kotlin + Regex 实现，无平台依赖。
  */
 
 /** markdown 分段类型。CODE 段交由 CodeBlock 折叠渲染。 */

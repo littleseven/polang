@@ -94,7 +94,7 @@ class PersonViewModel(
                 // （GalleryScreen.applyPersonFilter）共用同一口径（PersonDao.getPersonMediaIds），
                 // 保证外显张数与详情张数一致。纯 SQL 轻量统计，不走搜索引擎：
                 // 旧实现对每个命名人物并发全量 search()，会并行拖入 MobileCLIP/OPUS-MT
-                // 初始化与全库候选加载，在 256MB 堆上引发 OOM 与主线程卡顿（2026-08-01 事故）。
+                // 初始化与全库候选加载，在 256MB 堆上引发 OOM 与主线程卡顿（事故）。
                 val namedPersons = all.filter { !it.name.isNullOrBlank() }
                 distinctCounts.toMutableMap().apply {
                     namedPersons.forEach { person ->
@@ -129,10 +129,10 @@ class PersonViewModel(
     }
 
     /**
-     * 进入人物页：**先出列表再愈合**（2026-10-02 空白页修复）。
-     * 原序「对齐→聚类维护→load」在大碎簇集（694 人物）上维护耗时分钟级，
-     * 列表被堵死=整页空白。现改为 load() 先渲染，对齐/拆分/合并转后台，
-     * 愈合完成后自动刷新；单飞闸防重复进页叠加跑（维护幂等，中断无害）。
+     * 进入人物页：**先出列表再愈合**。
+     * load() 先渲染，对齐/拆分/合并转后台——聚类维护在大碎簇集（694 人物）上
+     * 耗时分钟级，排在 load 之前会把列表堵死、整页空白；愈合完成后自动刷新；
+     * 单飞闸防重复进页叠加跑（维护幂等，中断无害）。
      */
     private val maintenanceInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 

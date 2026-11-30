@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
  * 编辑器统一选中态 chip。
  *
  * 画布映射规范：选中 chip 填充 `scheme/primaryContainer` + 文字 `onPrimaryContainer`
- * （2026-08-19 签核全局钉青玉后的编辑器选中态 SSOT）。M3 裸 [FilterChip] 选中缺省为
+ * （编辑器选中态 SSOT）。M3 裸 [FilterChip] 选中缺省为
  * secondaryContainer 系，与 Ardot 画布不符——编辑器内所有工具/参数切换 chip 一律
  * 经由本组件取色，未选中态保持 [FilterChipDefaults] 缺省值不变。
  */

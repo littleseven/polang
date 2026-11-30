@@ -89,25 +89,25 @@ private val KeepGreen = Color(0xFF4CAF50)
 @Composable
 fun DedupHomeRoute(
     viewModel: DedupViewModel,
-    /** 离页回调：仅服务扫描态「后台运行」按钮（根页无返回箭头，2026-09-06 导航统一）。 */
+    /** 离页回调：仅服务扫描态「后台运行」按钮（根页无返回箭头）。 */
     onNavigateBack: () -> Unit,
-    /** 整理中心 hub「滑动整理」(Swipe to tidy)（F2 已点亮：MainActivity 导航 swipe_review 路由）。 */
+    /** 整理中心 hub「滑动整理」(Swipe to tidy)（MainActivity 导航 swipe_review 路由）。 */
     onQuickTidy: () -> Unit = {},
-    /** 整理中心 hub「按月回顾」入口（P0-3：带月份起点进 swipe_review 按月建队）。 */
+    /** 整理中心 hub「按月回顾」入口（带月份起点进 swipe_review 按月建队）。 */
     onOpenMonthReview: (Long) -> Unit = {},
-    /** 整理中心 hub 类目卡点击（Task 5 已点亮：MainActivity 导航 organize_category/{category} 路由）。 */
+    /** 整理中心 hub 类目卡点击（MainActivity 导航 organize_category/{category} 路由）。 */
     onOpenCategory: (OrganizeCategory) -> Unit = {},
-    /** hub 来源账行点击（Task 7.5：MainActivity 导航 organize_source/{source} 路由）。 */
+    /** hub 来源账行点击（MainActivity 导航 organize_source/{source} 路由）。 */
     onOpenSource: (AppSource) -> Unit = {},
     /** hub 引导态类目卡点击：切到合并页 SCAN tab（embedded 模式由 OrganizeHomeRoute 注入 tab 切换）。 */
     onOpenScan: () -> Unit = {},
-    /** hub「空间去哪了」卡「立即分析」手动入口（Agent 清理 M1：MainActivity 注入 preAnalysisScheduler.runNow）。 */
+    /** hub「空间去哪了」卡「立即分析」手动入口（MainActivity 注入 preAnalysisScheduler.runNow）。 */
     onAnalyzeNow: () -> Unit = {},
     /** 整理首页「全部类目 / 更多类目」出口（organize_categories 路由）。 */
     onOpenAllCategories: () -> Unit = {},
     /** 整理首页「最近」区块出口（task_center 路由）。 */
     onOpenTaskCenter: () -> Unit = {},
-    /** AI 清理入口开启（Agent 清理 M2：开关开 且 平台支持）；关 = 整理首页旧去向（透传 DedupHubContent）。 */
+    /** AI 清理入口开启（开关开 且 平台支持）；关 = 整理首页去向（透传 DedupHubContent）。 */
     aiCleanupEnabled: Boolean = false,
     /** 正在打开清理方案：主按钮转圈、方案详情忽略点击（透传 DedupHubContent）。 */
     aiCleanupOpening: Boolean = false,
@@ -312,7 +312,7 @@ private fun DedupStateBottomBar(
                 onRunBackground = onRunBackground,
             )
             is DedupUiState.Results -> {
-                // 底部 CTA 与 VM 删除流同一口径（tabBatchUris，spec §12）：仅当前 Tab 的
+                // 底部 CTA 与 VM 删除流同一口径（tabBatchUris）：仅当前 Tab 的
                 // batchEligible 组参与批量删除（SCENE 由底部提示代替 CTA）
                 val batchUris = viewModel.tabBatchUris(state)
                 val tabGroups = state.groups.filter { group -> group.level == state.selectedTab }
@@ -356,7 +356,7 @@ private fun DedupTopBar(
                 )
             )
         },
-        // 根页无返回箭头（2026-09-06 导航统一）；离页经悬浮底 bar / 系统返回（回相册页）
+        // 根页无返回箭头；离页经悬浮底 bar / 系统返回（回相册页）
         actions = {
             when (state) {
                 is DedupUiState.Scanning -> TextButton(onClick = onCancelScan) {
@@ -603,7 +603,7 @@ private fun DedupResultsContent(
     onOpenGroupDetail: (String) -> Unit,
 ) {
     // Hero 为全局口径：全部 batchEligible 组合计（SCENE/未预选组不计入「可释放」）；
-    // 底部 CTA 与全选 chip 为当前 Tab 口径（tabBatchUris，spec §12）
+    // 底部 CTA 与全选 chip 为当前 Tab 口径（tabBatchUris）
     val batchGroups = state.groups.filter { group -> group.batchEligible }
     val totalReclaim = batchGroups.sumOf { group -> group.reclaimBytes }
     val filteredGroups = state.groups.filter { group -> group.level == state.selectedTab }
@@ -641,7 +641,7 @@ private fun DedupResultsContent(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            // 「全选本类」chip 仅作用于当前 Tab；L3 场景相似不参与批量操作（spec §4），不展示
+            // 「全选本类」chip 仅作用于当前 Tab；L3 场景相似不参与批量操作，不展示
             if (state.selectedTab != DedupLevel.SCENE) {
                 FilterChip(
                     selected = false,
@@ -782,7 +782,7 @@ private fun DedupResultsBottomBar(
     deleteBytes: Long,
     onDelete: () -> Unit,
 ) {
-    // L3 场景相似不参与任何批量操作（spec §4 安全约束）、当前 Tab 无 batchEligible
+    // L3 场景相似不参与任何批量操作（安全约束）、当前 Tab 无 batchEligible
     // 待删项（如全是未预选截图组）时：提示代替 CTA，不显示「删除本类 0 张」禁用按钮
     val hintRes = when {
         isSceneTab -> R.string.dedup_scene_batch_hint

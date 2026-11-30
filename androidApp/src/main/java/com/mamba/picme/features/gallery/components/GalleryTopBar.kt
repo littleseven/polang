@@ -59,7 +59,7 @@ fun GalleryTopBar(
     val isScanning by TagGenerationService.isScanning.collectAsState(false)
     AppTopBar(
         title = {
-            // 标题左对齐（2026-09-26 弃居中）；无返回键时距左缘即 Row 水平 padding 8dp，
+            // 标题左对齐（弃居中）；无返回键时距左缘即 Row 水平 padding 8dp，
             // 与设计画布正典（title x=8）一致，无需额外补偿
             Text(
                 text = if (isSelectionMode) {

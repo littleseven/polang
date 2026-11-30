@@ -7,9 +7,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * AG-UI 线协议帧（spec《2026-11-28-ag-ui-migration-design》§4/§6）：
- * picme-server `/agent/v2/sessions/{id}/messages` SSE 下行事件的端侧模型。
- * 只收 M1 产出的事件族；RUN_STARTED 目前仅作回合边界信号（threadId/runId 透传审计）。
+ * AG-UI 线协议帧：picme-server `/agent/v2/sessions/{id}/messages` SSE 下行事件的端侧模型。
+ * 只收服务端 `/agent/v2` 下行的事件族；RUN_STARTED 仅作回合边界信号（threadId/runId 透传审计）。
  */
 sealed interface AgUiFrame {
 
@@ -42,7 +41,7 @@ sealed interface AgUiFrame {
 }
 
 /**
- * iOS 桥接（2026-11-28 M3）：kotlinx [JsonObject] 字段的 JSON 文本出口——
+ * iOS 桥接：kotlinx [JsonObject] 字段的 JSON 文本出口——
  * K/N 把 Kotlin Map 导出为 NSDictionary 包装，Swift 侧拿不到 kotlinx `toString()`
  * 的 JSON 序列化语义（拿到的是 plist description），故由 Kotlin 侧预序列化。
  */

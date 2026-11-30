@@ -98,7 +98,7 @@ import kotlinx.coroutines.launch
 /**
  * 全局悬浮聊天气泡服务
  *
- * Phase 3：在应用外提供可拖拽的 AI 聊天入口。
+ * 在应用外提供可拖拽的 AI 聊天入口。
  *
  * 职责：
  * - 以 Foreground Service 形式持有悬浮窗（气泡 + 可展开面板）
@@ -682,7 +682,7 @@ private fun ModelIndicatorChip(currentModel: ChatModelOption) {
 
 @Composable
 private fun FloatingChatMessageItem(message: ChatMessageUi) {
-    // 🔵7（M4 review）+ spec §2：user 角色判定直接读消息级 `role` 字段——
+    // user 角色判定直接读消息级 `role` 字段——
     // 顺带修正 IMAGE_TEXT 此前被枚举遗漏而渲染为 agent 配色的漂移（对齐 ChatScreen 口径）
     val isUser = message.role == ModelInputRole.USER
     val bubbleColor = if (isUser) {

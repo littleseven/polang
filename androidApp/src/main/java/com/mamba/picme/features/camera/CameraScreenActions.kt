@@ -12,7 +12,7 @@ internal fun nextLensFacing(currentLensFacing: Int): Int {
 }
 
 /**
- * 面板统一互斥（2026-08-15 改版，camera.yaml §17）：
+ * 面板统一互斥（camera.yaml §17）：
  * 打开任一面板前关闭其余全部（含 ProMode），同一时刻最多 1 个面板可见。
  */
 internal fun togglePrimaryPanel(
@@ -61,7 +61,7 @@ private const val WB_TEMPERATURE_FLUORESCENT_K = 4400f // 荧光灯：轻微偏�
  * 生效链路：WB 预设写入 `BeautySettings.temperature`，经 GL 调色管线（colorgrade.glsl
  * uTemperature）实时生效；预览与拍照复用同一 Shader 管线，所见即所得。
  *
- * 为什么不走 Camera2 `CONTROL_AWB_MODE`：2026-08-16 真机实测（小米 HyperOS），
+ * 为什么不走 Camera2 `CONTROL_AWB_MODE`：真机实测（小米 HyperOS），
  * 经 CameraX interop 写入 AWB 后 CameraX 侧上报 applied 成功，但 HAL 实际忽略，
  * 预览/成片均无变化；且 GL 方案跨设备行为一致（[PARITY] 双端同一 GLSL 源）。
  *

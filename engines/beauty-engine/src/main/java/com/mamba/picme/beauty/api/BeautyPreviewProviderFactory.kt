@@ -11,8 +11,6 @@ import android.content.Context
  * 3. 便于单元测试时替换为 Mock
  *
  * App 层禁止直接实例化 `GlBeautyPreviewProvider`，应通过此工厂获取接口实例。
- *
- * @since Phase 3（库化）
  */
 interface BeautyPreviewProviderFactory {
 

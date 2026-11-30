@@ -76,46 +76,6 @@ import com.mamba.picme.domain.chat.HtmlCardMeta
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * 聊天里的 HTML 组件卡片：WebView 渲染自包含 HTML（LLM `render_html` 产物，
- * 落库前已过 [HtmlCardSanitizer]）。
- *
- * 沙箱策略（渲染对象为不可信的 LLM 产物）：
- * - **零 JS 桥接**（不 addJavascriptInterface）——JS 拿不到任何原生对象，最高防线不动；
- * - 禁文件/内容访问、禁 DOM Storage、无缓存；本地相册媒体只经 [LocalMediaWebViewAssets]
- *   白名单域注入（`media://{id}` 契约，媒体域与页面跨源——JS 可显示图片但读不到字节）；
- *   预制 JS 库（ECharts 等）只经 [LocalWebViewLibs] 声明式注入——卡内写
- *   `<meta name="polang-lib" content="echarts">`，渲染期展开为白名单域 script 从 assets 开流；
- * - 远程资源（img/CSS 等）放行加载（2026-09-25 起暂时放开安全限制，表现力优先）；
- * - `<a>` 外链点击**不在卡片内导航**：回调 `onOpenLink` 由宿主打开全屏落地页
- *   （[HtmlLinkPreviewOverlay]）查看；卡片内其余元素（按钮/Tab/手风琴等 JS 交互）
- *   直接在卡片内生效。
- *
- * **双形态**（spec《HTML 卡双形态》2026-09-26，分流判定见 [HtmlCardDisplay]）：
- * - **Inline 卡**（短卡，displayMode=INLINE）：动态测高 + 完全撑开——卡片高度 = 内容全高
- *   （≥ [CARD_MIN_HEIGHT]），自身永不竖滚，滚动全交外层 LazyColumn；加载后注入
- *   ResizeObserver 监听 body，交互撑高（手风琴/Tab）经 console 约定通道持续跟随。
- *   **判定 INLINE 后不再重新分流**（交互撑高保持 inline，避免交互中跳变）。
- * - **Fullpage 预览卡**（长卡，displayMode=FULLPAGE）：固定高 ≈0.5 × 可用屏高，
- *   WebView 真实渲染上半部，底部 120dp 渐隐遮罩 + 「点击查看完整内容」提示条；
- *   透明触控层消费点击（→ [onOpenFullpage] 全屏查看器）、不消费竖拖（LazyColumn 正常接管）；
- *   WebView 不可聚焦不可点击（JS 仍运行，仅触摸不到达）；不参与 ResizeObserver 高度跟随。
- *   渲染失败（onRenderProcessGone/加载错误）→ 原生封面兜底（summary + 提示条），点击仍进全屏。
- *
- * 分流判定结果（displayMode + 测高）随消息 metadata 持久化，会话重开/列表回收后形态不跳变；
- * 不落库的调用方（任务卡 spec §10）由进程级 [displayModeCache] 兜底跨回收粘滞。
- *
- * **滑动防抖**（inline 卡）：测高结果按 [cacheKey]（消息 id）进程级缓存（重回视口零高度动画）+
- * 列表滑动途中冻结高度更新（滚停后一次性应用）+ 小于 [HEIGHT_UPDATE_THRESHOLD_PX]px 的抖动忽略；
- * console 上报的高度在视图未完成首次布局（width=0，CSS 视口宽度为 0 文本极限换行测出虚高）时丢弃——
- * 三者共同消除「滑动中卡片先显示大片空白再收起」的抖动。滚动条一律隐藏。
- *
- * **任务卡复用**（2026-09-27 H2，spec《HTML 卡双形态》§7）：[cardColor]/[cardShape]/[cardTonalElevation]/
- * [contentPadding] 外观参数化（渐隐遮罩目标色随 [cardColor]，Light/Dark 运行时安全）；
- * [onInlineCardTap] 非空时 INLINE 态叠透明触控层（同预览卡手法）——WebView 禁触摸/聚焦，
- * 整卡点击回调宿主（任务卡展开/收起），竖拖仍落回 LazyColumn；适用前提是卡内 HTML 无交互元素。
- */
-
 /** 卡片态最小高度。 */
 internal val CARD_MIN_HEIGHT = 120.dp
 
@@ -135,14 +95,13 @@ const val CARD_HORIZONTAL_CHROME_DP = 48
  * 测高结果进程级缓存（key = 消息 id）：LazyColumn 划出视口的列表项会被回收，
  * 滑回来时重组复位成占位高 → 重测高 → 高度动画，多张卡片在滑动途中边滚边变高即「上下抖动」。
  * 缓存越出单个列表项的 remember 生命周期，卡片重回视口直接以最终高度出现，零高度动画。
- * （曾以 html.hashCode() 为 key，32 位哈希存在碰撞面——不同卡片串高度互相污染，
- * 2026-09-26 改为消息 id 字符串 key。）
+ * 勿用 html.hashCode() 为 key——32 位哈希存在碰撞面，不同卡片串高度互相污染。
  */
 private val measuredHeightCache = LruCache<String, Int>(64)
 
 /**
  * 形态终判进程级缓存（key 语义同 [measuredHeightCache]）：displayMode 的持久化（metadata）依赖宿主
- * 回写，而任务卡按 spec §10 明示「HTML 是渲染期产物」不落库——列表回收后 displayMode 复位 null，
+ * 回写，而任务卡明示「HTML 是渲染期产物」不落库——列表回收后 displayMode 复位 null，
  * 重回视口重走「待测高占位/inline 高 → 重判 FULLPAGE → 跳预览高」链，滑动中反复回收即高度来回跳变。
  * 缓存终判结果（ FULLPAGE 含判定时的测高），回屏直接以终判形态出现，零重判零跳变。
  */
@@ -151,6 +110,45 @@ private val displayModeCache = LruCache<String, HtmlCardDisplayMode>(64)
 /** 高度更新最小幅度（CSS px ≈ dp）：低于此值的测高抖动（小数取整等）直接忽略，不触发动画。 */
 private const val HEIGHT_UPDATE_THRESHOLD_PX = 2
 
+/**
+ * 聊天里的 HTML 组件卡片：WebView 渲染自包含 HTML（LLM `render_html` 产物，
+ * 落库前已过 [HtmlCardSanitizer]）。
+ *
+ * 沙箱策略（渲染对象为不可信的 LLM 产物）：
+ * - **零 JS 桥接**（不 addJavascriptInterface）——JS 拿不到任何原生对象，最高防线不动；
+ * - 禁文件/内容访问、禁 DOM Storage、无缓存；本地相册媒体只经 [LocalMediaWebViewAssets]
+ *   白名单域注入（`media://{id}` 契约，媒体域与页面跨源——JS 可显示图片但读不到字节）；
+ *   预制 JS 库（ECharts 等）只经 [LocalWebViewLibs] 声明式注入——卡内写
+ *   `<meta name="polang-lib" content="echarts">`，渲染期展开为白名单域 script 从 assets 开流；
+ * - 远程资源（img/CSS 等）放行加载（暂时放开安全限制，表现力优先）；
+ * - `<a>` 外链点击**不在卡片内导航**：回调 `onOpenLink` 由宿主打开全屏落地页
+ *   （[HtmlLinkPreviewOverlay]）查看；卡片内其余元素（按钮/Tab/手风琴等 JS 交互）
+ *   直接在卡片内生效。
+ *
+ * **双形态**（分流判定见 [HtmlCardDisplay]）：
+ * - **Inline 卡**（短卡，displayMode=INLINE）：动态测高 + 完全撑开——卡片高度 = 内容全高
+ *   （≥ [CARD_MIN_HEIGHT]），自身永不竖滚，滚动全交外层 LazyColumn；加载后注入
+ *   ResizeObserver 监听 body，交互撑高（手风琴/Tab）经 console 约定通道持续跟随。
+ *   **判定 INLINE 后不再重新分流**（交互撑高保持 inline，避免交互中跳变）。
+ * - **Fullpage 预览卡**（长卡，displayMode=FULLPAGE）：固定高 ≈0.5 × 可用屏高，
+ *   WebView 真实渲染上半部，底部 120dp 渐隐遮罩 + 「点击查看完整内容」提示条；
+ *   透明触控层消费点击（→ [onOpenFullpage] 全屏查看器）、不消费竖拖（LazyColumn 正常接管）；
+ *   WebView 不可聚焦不可点击（JS 仍运行，仅触摸不到达）；不参与 ResizeObserver 高度跟随。
+ *   渲染失败（onRenderProcessGone/加载错误）→ 原生封面兜底（summary + 提示条），点击仍进全屏。
+ *
+ * 分流判定结果（displayMode + 测高）随消息 metadata 持久化，会话重开/列表回收后形态不跳变；
+ * 不落库的调用方（任务卡）由进程级 [displayModeCache] 兜底跨回收粘滞。
+ *
+ * **滑动防抖**（inline 卡）：测高结果按 [cacheKey]（消息 id）进程级缓存（重回视口零高度动画）+
+ * 列表滑动途中冻结高度更新（滚停后一次性应用）+ 小于 [HEIGHT_UPDATE_THRESHOLD_PX]px 的抖动忽略；
+ * console 上报的高度在视图未完成首次布局（width=0，CSS 视口宽度为 0 文本极限换行测出虚高）时丢弃——
+ * 三者共同消除「滑动中卡片先显示大片空白再收起」的抖动。滚动条一律隐藏。
+ *
+ * **任务卡复用**：[cardColor]/[cardShape]/[cardTonalElevation]/
+ * [contentPadding] 外观参数化（渐隐遮罩目标色随 [cardColor]，Light/Dark 运行时安全）；
+ * [onInlineCardTap] 非空时 INLINE 态叠透明触控层（同预览卡手法）——WebView 禁触摸/聚焦，
+ * 整卡点击回调宿主（任务卡展开/收起），竖拖仍落回 LazyColumn；适用前提是卡内 HTML 无交互元素。
+ */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod") // 双形态状态机单函数收口；待重构：拆 Inline/Fullpage 子 composable
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -168,7 +166,7 @@ fun HtmlCard(
     isListScrolling: Boolean = false,
     onOpenLink: ((String) -> Unit)? = null,
     /**
-     * 卡内本地媒体缩略图点击 → 宿主打开原生预览（2026-11-15）：宿主注入 JS 把点击转
+     * 卡内本地媒体缩略图点击 → 宿主打开原生预览：宿主注入 JS 把点击转
      * `polang-media-view://{id}` 导航，沙箱拦截后回调此（零 JS 桥接不变）。
      * 仅 INLINE 态可达（预览卡触控层消费点击，进全屏查看器后由查看器侧同机制接管）。
      */
@@ -187,7 +185,7 @@ fun HtmlCard(
     contentPadding: Dp = 8.dp,
     /**
      * INLINE 态整卡点击回调（任务卡展开/收起）。非空时 WebView 禁触摸/聚焦并叠透明触控层
-     * （同预览卡手法，spec §5）——仅适用于卡内 HTML 无交互元素的场景（任务卡纯展示）。
+     * （同预览卡手法）——仅适用于卡内 HTML 无交互元素的场景（任务卡纯展示）。
      */
     onInlineCardTap: (() -> Unit)? = null,
     /** INLINE 触控层的 onClickLabel（无障碍）。 */
@@ -480,7 +478,7 @@ private fun HtmlWebView(
 ) {
     // lambda 每次重组都是新实例，用 rememberUpdatedState 防抖 pointerInput 重启
     val currentSwipeLock by rememberUpdatedState(onPagerSwipeLock)
-    // 回调/measureEnabled 走 rememberUpdatedState 活派发（2026-10-11 修复）：
+    // 回调/measureEnabled 走 rememberUpdatedState 活派发：
     // WebViewClient/WebChromeClient 只在 factory 安装一次，而 HtmlCard 侧状态按 cacheKey
     // remember（任务卡 taskcard:<id>:exp|col 切换时产生新状态对象）——直接捕获首个闭包会让
     // 后续测高全部写入被替换的旧状态/旧 key（展开测高污染 col 缓存 → 收起后大片空白且永不自愈）；
@@ -565,19 +563,19 @@ private fun WebView.loadHtmlOnce(html: String) {
 
 /**
  * 聊天卡片专用 WebView 的嵌套滚动策略。inline 卡已完全撑开（无高度上限、自身不滚动），
- * 手势按**方向**分流（2026-10-10 方向判定版）：
+ * 手势按**方向**分流：
  * - **水平主导**（|dx|>|dy|，越过 touch slop 后判定）：整条手势流留 WebView——
  *   滑杆/轮播等 JS 拖拽控件是 touch 事件驱动而非滚动驱动（canScrollHorizontally 为 false），
  *   一旦 MOVE 返回 false，LazyColumn 会因微小竖直分量抢走手势流（WebView 收 CANCEL、
  *   滑杆中断），所以水平手势必须全程由 WebView 持有；
  * - **竖直主导**：内容不可竖滚（常态）→ MOVE 返回 false 让渡 LazyColumn 接管手势流
- *   （WebView 嵌 LazyColumn 的标准做法，替代手动 dispatchNestedPreScroll——
- *   实测在 Compose interop 链路上不可靠，几乎滑不动）；内容可竖滚（异常兜底）→
+ *   （WebView 嵌 LazyColumn 的标准做法；手动 dispatchNestedPreScroll 在 Compose interop
+ *   链路上不可靠，几乎滑不动）；内容可竖滚（异常兜底）→
  *   保持 isNestedScrollingEnabled=false，WebView 自滚、父链无感知；
  * - **未定相**（slop 内）：事件先交 WebView（滑杆小位移也要即时响应），判定后才可能让渡。
  *
- * 水平方向与外层 HorizontalPager 的竞争已由 Compose 层 onPagerSwipeLock 终案解决
- * （按下即禁 userScrollEnabled，见 HtmlWebView）；本类不再处理页面切换冲突。
+ * 水平方向与外层 HorizontalPager 的竞争由 Compose 层 onPagerSwipeLock 解决
+ * （按下即禁 userScrollEnabled，见 HtmlWebView）；本类不处理页面切换冲突。
  */
 private class ChatHtmlWebView(context: Context) : WebView(context) {
 
@@ -652,7 +650,7 @@ private const val MEASURE_HEIGHT_JS =
 private const val HEIGHT_CONSOLE_PREFIX = "__polang_card_height:"
 
 /**
- * 缩略图点击预览 JS（2026-11-15，宿主注入——非 LLM 产物）：给白名单域本地媒体
+ * 缩略图点击预览 JS（宿主注入——非 LLM 产物）：给白名单域本地媒体
  * （`polang-media.invalid/media/{id}`，[LocalMediaWebViewAssets.rewriteMediaRefs] 重写产物）
  * 的 img/video 绑 click → `location.href = polang-media-view://{id}`，原生
  * `shouldOverrideUrlLoading` 拦截后回调宿主开原生预览。mutation 兜底覆盖 JS 动态
@@ -661,7 +659,8 @@ private const val HEIGHT_CONSOLE_PREFIX = "__polang_card_height:"
  */
 internal const val MEDIA_VIEW_CLICK_JS =
     "(function(){function bind(){" +
-        "var n=document.querySelectorAll('img[src*=\"${LocalMediaWebViewAssets.MEDIA_HOST}/media/\"],video[src*=\"${LocalMediaWebViewAssets.MEDIA_HOST}/media/\"]');" +
+        "var n=document.querySelectorAll('img[src*=\"${LocalMediaWebViewAssets.MEDIA_HOST}/media/\"]," +
+            "video[src*=\"${LocalMediaWebViewAssets.MEDIA_HOST}/media/\"]');" +
         "for(var i=0;i<n.length;i++){var el=n[i];" +
         "if(el.getAttribute('data-polang-pv'))continue;" +
         "el.setAttribute('data-polang-pv','1');el.style.cursor='zoom-in';" +
@@ -749,7 +748,7 @@ private fun WebView.applyCardSandbox(
             return true
         }
 
-        // 远程子资源（img/CSS 等）放行加载：2026-09-25 起暂时放开安全限制，表现力优先；
+        // 远程子资源（img/CSS 等）放行加载：暂时放开安全限制，表现力优先；
         // 零 JS 桥接 + 禁文件访问防线不变。
 
         /**

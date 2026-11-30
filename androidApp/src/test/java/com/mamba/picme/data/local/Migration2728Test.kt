@@ -161,10 +161,12 @@ class Migration2728Test {
             // legacy 行样本：v26 改写前的老值 + NULL partsJson（24_25/25_26 瘦身后升级链不再回填）+
             // 退役横滑卡行——v28 重置后均应消亡
             raw.execSQL(
-                "INSERT INTO `chat_messages` (`id`, `sessionId`, `type`, `content`, `timestamp`, `role`) VALUES ('m1', 's1', 'user_text', '帮我找海边的照片', 1000, 'user')",
+                "INSERT INTO `chat_messages` (`id`, `sessionId`, `type`, `content`, `timestamp`, `role`) " +
+                    "VALUES ('m1', 's1', 'user_text', '帮我找海边的照片', 1000, 'user')",
             )
             raw.execSQL(
-                "INSERT INTO `chat_messages` (`id`, `sessionId`, `type`, `content`, `timestamp`, `metadata`, `role`) VALUES ('m2', 's1', 'media_results', '[{\"id\":7}]', 1001, '{\"query\":\"海边\"}', 'agent')",
+                "INSERT INTO `chat_messages` (`id`, `sessionId`, `type`, `content`, `timestamp`, `metadata`, `role`) " +
+                    "VALUES ('m2', 's1', 'media_results', '[{\"id\":7}]', 1001, '{\"query\":\"海边\"}', 'agent')",
             )
             // 身份哈希清空：重开时强制走全库 onValidateSchema（迁移 DDL 与 Entity 逐字段比对）
             raw.execSQL("DELETE FROM `room_master_table`")

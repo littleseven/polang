@@ -154,7 +154,8 @@ object ModelPathConfig {
     /**
      * MobileCLIP ONNX fp16 模型文件列表（MobileCLIP-S2）
      *
-     * 当前 ModelScope 远程仓库只提供 fp16 版本，优先使用。
+     * 仅用于就绪性校验，兼容已存在的 fp16 安装：下载器当前下发 fp32
+     *（fp16 在 ONNX Runtime Android CPU 上会 NaN/Inf，见 LlmModelDownloadManager.MOBILECLIP_MODEL_FILES）。
      */
     val MOBILECLIP_ONNX_FP16_MODEL_FILES = listOf(
         "vision_model_fp16.onnx",

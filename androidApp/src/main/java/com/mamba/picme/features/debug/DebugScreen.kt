@@ -211,11 +211,11 @@ private fun DebugContent(
                     onClick = { selectedTab = 1 },
                     text = { Text(stringResource(R.string.debug_tab_pexels)) }
                 )
-                // OpenUI 画廊 / 扫码预览两个调试入口 2026-11-07 迁入云端 Agent 页
+                // OpenUI 画廊 / 扫码预览两个调试入口迁入云端 Agent 页
                 // （OpenUiDebugOverlay，features/cloudagent/），本页不再设 Tab
             }
-            when (selectedTab) {
-                0 -> GenerateTabContent(
+            if (selectedTab == 0) {
+                GenerateTabContent(
                     isGenerating = isGenerating,
                     isPaused = isPaused,
                     progress = progress,
@@ -231,8 +231,8 @@ private fun DebugContent(
                     onClearData = onClearData,
                     onScreenshot = onScreenshot
                 )
-
-                else -> PexelsSection(viewModel = pexelsViewModel)
+            } else {
+                PexelsSection(viewModel = pexelsViewModel)
             }
         }
     }

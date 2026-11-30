@@ -14,7 +14,7 @@ object ConfidenceGrader {
             OrganizeCategory.DUPLICATES ->
                 if (item.exactDupGroupSize >= 2) OrganizeConfidence.HIGH else OrganizeConfidence.MEDIUM
 
-            // 路径判定为确定性强信号；重要度分级（Task 7.6）细分见 gradeScreenContent
+            // 路径判定为确定性强信号；重要度分级细分见 gradeScreenContent
             OrganizeCategory.SCREEN_CONTENT -> gradeScreenContent(item, now)
 
             OrganizeCategory.DOCUMENTS -> gradeDocument(item)
@@ -39,7 +39,7 @@ object ConfidenceGrader {
         }
 
     /**
-     * 截图重要度分级（Task 7.6）：NEUTRAL 无信号 → 恒 HIGH（路径判定确定性，既有行为）；
+     * 截图重要度分级：NEUTRAL 无信号 → 恒 HIGH（路径判定确定性，既有行为）；
      * LOW_VALUE → 过期（≥ [StorageStory.STALE_SCREENSHOT_AGE_MS]，与 hub 建议行同口径；
      * captureDate = 0 未知保守不判过期）升 HIGH，否则 MEDIUM；保护档 → MEDIUM
      * （不建议删除，保护区口径由 ValueGuard 承接）。

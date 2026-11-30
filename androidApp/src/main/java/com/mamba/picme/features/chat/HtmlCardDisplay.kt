@@ -3,7 +3,7 @@ package com.mamba.picme.features.chat
 import com.mamba.picme.domain.chat.HtmlCardDisplayMode
 
 /**
- * HTML 卡双形态分流判定（纯函数，JVM 可单测；spec《HTML 卡双形态》§4 混合判定）。
+ * HTML 卡双形态分流判定（纯函数，JVM 可单测）。
  *
  * 规则（优先级从高到低）：
  * 1. LLM 经 render_html `display` 参数声明 fullpage → [HtmlCardDisplayMode.FULLPAGE]
@@ -22,10 +22,10 @@ object HtmlCardDisplay {
     /** render_html display 参数取值：全屏形态。 */
     const val DISPLAY_FULLPAGE = "fullpage"
 
-    /** 预览卡固定高占聊天可用屏高比例（0.5 屏，spec §3）。 */
+    /** 预览卡固定高占聊天可用屏高比例（0.5 屏）。 */
     const val PREVIEW_HEIGHT_FRACTION = 0.5f
 
-    /** 分流阈值比例：测高超过 1.0 × 可用屏高 → 强制预览形态（spec §4）。 */
+    /** 分流阈值比例：测高超过 1.0 × 可用屏高 → 强制预览形态。 */
     const val FULLPAGE_THRESHOLD_FRACTION = 1.0f
 
     /** 预览卡底部渐隐遮罩高度（向卡底色渐隐）。 */

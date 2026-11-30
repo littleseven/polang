@@ -1,8 +1,7 @@
 package com.mamba.picme.domain.chat.openui
 
 /**
- * OpenUI prompt 资产（原 render_ui_openui 工具描述常量，2026-11-05 A2UI 退役/
- * OpenUI 唯一化时迁入本对象）：DSL 规则 + Icon 词表 + 黄金示例，
+ * OpenUI prompt 资产：DSL 规则 + Icon 词表 + 黄金示例，
  * [OpenUiTurnNativeContract.buildSystemPrompt] 与校验器/测试同源引用。
  */
 object OpenUiPromptAssets {
@@ -29,7 +28,7 @@ object OpenUiPromptAssets {
             "Text(photos[0].date, \"CAPTION\")])"
 
     /**
-     * 交互黄金示例（M2，spec《openui-component-library-m2-design》§5）：
+     * 交互黄金示例：
      * BarChart 点选 + Text($selected) 联动文案 + CheckBox 勾选回写。
      */
     const val GOLDEN_INTERACTIVE_PROGRAM =
@@ -42,7 +41,7 @@ object OpenUiPromptAssets {
             "CheckBox(\"只看精选\", " + D + "onlyFavorites)])"
 
     /**
-     * 图文报表黄金示例（M3，spec《openui-component-library-m3-design》§4.2）：
+     * 图文报表黄金示例：
      * Table + PieChart + Callout 组合（纯骨架无 Query 绑定亦可发卡）。
      */
     const val GOLDEN_REPORT_PROGRAM =
@@ -63,8 +62,8 @@ object OpenUiPromptAssets {
             "Column([Text(\"12\", \"DISPLAY\"), Text(\"覆盖月份\", \"CAPTION\")], align = \"center\")])])"
 
     /**
-     * 图文排版黄金示例（2026-10-30 图文组合固化）：相册照片走 ImageTextLarge/ImageText
-     * 组合组件的 photo 键（版式结构性锁死），不再 Row 裸拼 Image+Text。
+     * 图文排版黄金示例：相册照片走 ImageTextLarge/ImageText 组合组件的 photo 键
+     * （版式结构性锁死），不用 Row 裸拼 Image+Text。
      */
     const val GOLDEN_PHOTO_TEXT_PROGRAM =
         "photos = Query(\"local_handle\", { handle: \"local://scan/f9d33db29ed6#photos\" }, [])\n" +
@@ -74,8 +73,7 @@ object OpenUiPromptAssets {
             "ImageText(\"城市夜景\", photo = photos[2].id, subtitle = \"2026-07-20\")])"
 
     /**
-     * 通用布局黄金示例（2026-10-30 通用布局原语批次；2026-10-31 相册批次修订）：
-     * 照片墙走 PhotoGrid 固化件（Grid 装 Image 会被布局门禁退回），
+     * 通用布局黄金示例：照片墙走 PhotoGrid 固化件（Grid 装 Image 会被布局门禁退回），
      * Grid/Row weights 留给图表与混合内容的比例分栏（1:2 按比例左图右文）。
      */
     const val GOLDEN_LAYOUT_PROGRAM =
@@ -88,9 +86,8 @@ object OpenUiPromptAssets {
             "weights = [1, 2], align = \"center\")])"
 
     /**
-     * 经典组合版式黄金示例（2026-10-31 经典组合版式批次）：Banner 题图横幅 +
-     * StatRow 统计行 + List([ListItem...]) 经典列表——固化构图一行调用，
-     * 不再 Row+Column+Text(DISPLAY) 拼装。
+     * 经典组合版式黄金示例：Banner 题图横幅 + StatRow 统计行 + List([ListItem...])
+     * 经典列表——固化构图一行调用，不用 Row+Column+Text(DISPLAY) 拼装。
      */
     const val GOLDEN_CLASSIC_PROGRAM =
         "photos = Query(\"local_handle\", { handle: \"local://scan/f9d33db29ed6#photos\" }, [])\n" +
@@ -101,11 +98,10 @@ object OpenUiPromptAssets {
             "ListItem(\"山顶云海\", photo = photos[2].id, trailing = \"07-19\")])"
 
     /**
-     * 相册 APP 构图黄金示例（2026-10-31 相册 APP 组合方式批次）：CardHeader 时间分组
-     * 标题 + PhotoGrid 方形照片网格 + AvatarRow 人物头像条——相册 APP 签名形态一行调用，
-     * 不再 Grid+Image / Row 拼装。actionLabel 必配 action（2026-10-31 真机回归补：
-     * 只传 actionLabel 不传 action 曾致「查看全部」点击无效；2026-11-27 起「查看全部」
-     * = @Navigate("scan_photos", 句柄 id) 全屏翻页看全量命中集，端侧缺省兜底仍发消息）。
+     * 相册 APP 构图黄金示例：CardHeader 时间分组标题 + PhotoGrid 方形照片网格 +
+     * AvatarRow 人物头像条——相册 APP 签名形态一行调用，不用 Grid+Image / Row 拼装。
+     * actionLabel 必配 action（只传 actionLabel 不传 action 会致按钮点击无效）；「查看全部」
+     * = @Navigate("scan_photos", 句柄 id) 全屏翻页看全量命中集，端侧缺省兜底仍发消息。
      */
     const val GOLDEN_PHOTO_PROGRAM =
         "photos = Query(\"local_handle\", { handle: \"local://scan/f9d33db29ed6#photos\" }, [])\n" +
@@ -115,7 +111,7 @@ object OpenUiPromptAssets {
             "photos[4].id, photos[5].id], columns = 3), " +
             "AvatarRow([{photo: photos[0].id, label: \"妈妈\"}, {photo: photos[1].id, label: \"宝宝\"}])])"
 
-    /** 前后对比黄金示例（2026-10-31 布局可控性批次）：CompareRow 统一双图帧。 */
+    /** 前后对比黄金示例：CompareRow 统一双图帧。 */
     const val GOLDEN_COMPARE_PROGRAM =
         "photos = Query(\"local_handle\", { handle: \"local://scan/f9d33db29ed6#photos\" }, [])\n" +
             "root = Card([Text(\"背景替换效果\", \"HEADLINE\"), " +
@@ -123,7 +119,7 @@ object OpenUiPromptAssets {
             "beforeLabel = \"替换前\", afterLabel = \"替换后\"), " +
             "Text(\"已保留人物主体，背景换成海边黄昏\", \"CAPTION\")])"
 
-    /** 时间轴黄金示例（2026-10-31 布局可控性批次）：回忆/事件流。 */
+    /** 时间轴黄金示例：回忆/事件流。 */
     const val GOLDEN_TIMELINE_PROGRAM =
         "photos = Query(\"local_handle\", { handle: \"local://scan/f9d33db29ed6#photos\" }, [])\n" +
             "root = Card([Text(\"海边之旅\", \"HEADLINE\"), " +
@@ -132,8 +128,7 @@ object OpenUiPromptAssets {
             "{title: \"返程\", time: \"2026-07-20\"}])])"
 
     /**
-     * 后续选项黄金示例（2026-11-24 follow-up 批次；2026-11-28 FollowupBar 重设计）：
-     * 对话形态收尾追加追问选项条——root 由裸 Markdown 升级为
+     * 后续选项黄金示例：对话形态收尾追加追问选项条——root 为
      * Column([Markdown(正文), FollowupBar([...])])：FollowupBar 全宽列表条，chevron
      * 渲染层内置，LLM 只写 label + @ToAssistant(用户视角完整一句话)（点击即作为
      * 用户消息发进新一轮对话）；≤3 项 / 标签宽度 ≤12 汉字位 / 仅 @ToAssistant 由
@@ -148,15 +143,13 @@ object OpenUiPromptAssets {
             "Button(\"找出废片\", @ToAssistant(\"找出上周照片里可以删掉的废片\"))])])"
 
     /**
-     * 相册统计/概览卡黄金示例（2026-11-29 卡精致化 v14，spec《2026-11-29-openui-card-refinement-design》
-     * §6 构图范式的 P1 版——只用现有组件）：标题行（HEADLINE + 右侧 CAPTION，weights = [1, 0] +
+     * 相册统计/概览卡黄金示例（只用现有组件）：标题行（HEADLINE + 右侧 CAPTION，weights = [1, 0] +
      * baseline 对齐）+ StatRow 关键数字 + 索引就绪度分区（Text SUBHEAD 小节标题 + Row 标签行 +
-     * Progress；不用 CardHeader——它不被端侧当作分区起点、吃不到分区间距，spec §6 同款）+ Callout
+     * Progress；不用 CardHeader——它不被端侧当作分区起点、吃不到分区间距）+ Callout
      * 结论/下一步 + 单系列柱图；追问条一律放卡外（root = Column([Card([...]), FollowupBar([...])])，
      * 选项仅 @ToAssistant）。数字只在组件里出现、同一组数字只说一遍（2,717 = 7,888 − 5,171；
      * Progress 取 5,171 / 7,888 ≈ 66、1,137 / 7,888 ≈ 14）。BarChart.buckets 元素形状是
      * {label, count}（PieChart.slices 才是 {label, value}——写错会被引擎整桶剔除、柱图空白）。
-     * P2（ProgressRow / Callout 动作属性）落地后再升级为 spec §6 的完整版。
      */
     const val GOLDEN_ALBUM_STATS =
         "// summary: 相册盘点：7,888 张照片，内容标签索引 66%\n" +

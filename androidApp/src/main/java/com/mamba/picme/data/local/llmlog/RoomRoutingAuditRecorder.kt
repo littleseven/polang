@@ -15,7 +15,7 @@ import java.util.Locale
 
 /**
  * Room 实现的 [RoutingAuditRecorder]：把每回合意图路由判定落库到独立库
- * polang_llm_log 的 routing_audit_log 表（spec §3.7 前半，路由可观测性）。
+ * polang_llm_log 的 routing_audit_log 表（路由可观测性）。
  *
  * - 在后台 IO 协程写入，**绝不阻塞路由判定主链路**（路由器在 chat 关键路径上）；
  * - 写入后做日级 guard 清理（仅保留最近 [KEEP] 条）；

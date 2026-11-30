@@ -21,7 +21,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * AI 清理战报分享卡（Agent 清理 M2）：1080×1350 PNG——深色底 + 品牌渐变「已释放」大数字
+ * AI 清理战报分享卡：1080×1350 PNG——深色底 + 品牌渐变「已释放」大数字
  * + 「N 项移入回收站」一行 + 日期 + 应用署名；写出 cacheDir/share/cleanup_plan_report.png
  * 经既有 FileProvider（${applicationId}.ota.provider，share/ 路径）分享。画法照 swipe 的 [CleanupReportCard]。
  */

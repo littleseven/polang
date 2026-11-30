@@ -11,9 +11,9 @@ import com.mamba.picme.domain.repository.UserSettingsRepository
 import kotlinx.coroutines.flow.first
 
 /**
- * 回联战报卡的聊天实现（Agent 清理 M2 Task 10）：方案执行完成后向**当前**聊天会话插一条 agent 消息
+ * 回联战报卡的聊天实现：方案执行完成后向**当前**聊天会话插一条 agent 消息
  * （单 part [MessagePart.CleanupReport]，数字由引擎算好落在 part 里，不经 LLM）。
- * 当前会话已删则静默跳过——只留任务中心历史（spec §13 开放问题的倾向裁定）。
+ * 当前会话已删则静默跳过——只留任务中心历史。
  */
 class ChatCleanupReportPublisher(
     private val chatMessageDao: ChatMessageDao,
@@ -23,7 +23,7 @@ class ChatCleanupReportPublisher(
 
     override suspend fun publish(plan: CleanupPlan) {
         val sessionId = settingsRepository.chatCurrentSessionIdFlow.first()
-        // 会话已删：静默，只留任务中心历史（spec §13 开放问题的倾向裁定）
+        // 会话已删：静默，只留任务中心历史
         if (chatSessionDao.getSession(sessionId) == null) return
         chatSessionDao.touchSession(sessionId)
         chatMessageDao.insertPartsMessage(

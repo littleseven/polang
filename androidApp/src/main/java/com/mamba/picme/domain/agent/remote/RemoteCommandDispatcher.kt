@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.util.UUID
 
 /**
  * 远程命令调度器
@@ -23,12 +22,12 @@ import java.util.UUID
  * 接收飞书消息，统一通过 [AgentOrchestrator.processRemoteImInput] 处理，
  * 使用 ReAct 循环完成应用内 UI 自动化，并将结果通过 [FeishuChannelHandler] 回复给用户。
  *
- * **架构（2026-06-18，ADR-006 Phase 5）**：
+ * **架构**：
  * - ReAct Agent 生命周期由 [AgentConfigurator] 管理（懒创建、缓存、清理）
  * - [AgentOrchestrator] 提供统一的 `processRemoteImInput()` 入口
  * - 本调度器仅负责：消息接收 → 调用 Orchestrator → 结果回复
  *
- * **聊天记录同步（2026-06-19）**：
+ * **聊天记录同步**：
  * - 飞书消息收发同步写入本地 Room 数据库（sessionId = "feishu"）
  * - 用户可在 App 内聊天页面查看与飞书的完整对话历史
  *
@@ -139,11 +138,10 @@ class RemoteCommandDispatcher(
                 Logger.i(tag, "远程命令执行完毕，回复：$reply")
 
                 // [飞书拍照] 如果包含拍照命令，Agent 回复改为"处理中"提示
-                // 实际拍照成功/失败由 observeFeishuPhotoCapture 通知
+                // 实际拍照成功/失败由 PoLangApplication.observeRemotePhotoCapture 经激活通道回传
                 val isPhotoCommand = text.contains("拍照") || text.contains("拍张") || text.contains("拍照片")
                 val finalReply = if (isPhotoCommand) {
-                    // 如果 Agent 已经说了类似"拍好了"的话，保持不变
-                    // 否则替换为处理中提示
+                    // 回复像是在确认"拍好了/拍照成功/完成"时替换为处理中提示，其余保持原回复
                     if (reply.contains("拍") && (reply.contains("好") || reply.contains("成功") || reply.contains("完成"))) {
                         "📸 正在拍照，请稍候..."
                     } else {

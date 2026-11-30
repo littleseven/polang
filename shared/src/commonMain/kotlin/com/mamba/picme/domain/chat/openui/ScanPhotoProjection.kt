@@ -17,7 +17,7 @@ data class PhotoRef(
 
 /**
  * 命中集 → 照片 id 清单投影（`local://scan/<id>#photos` 句柄的端侧投影，
- * spec《openui-image-component-design》D2；与 [GalleryHistogramBuilder] 同包同理）。
+ * 与 [GalleryHistogramBuilder] 同包同理）。
  *
  * 保持 entries 原序（搜索相关度序），截断到 [cap] 张封顶（token 保护）。
  */
@@ -39,7 +39,7 @@ object ScanPhotoProjection {
     ): List<PhotoRef> = entries.filter { entry -> entry.mediaType != MEDIA_TYPE_VIDEO }
         .toRefs(cap, timeZone)
 
-    /** 视频 id 清单投影（#videos，2026-11-04 Video 组件批次）：只取视频元素，
+    /** 视频 id 清单投影（#videos，Video 组件取数）：只取视频元素，
      *  元素形态与照片投影一致（{id, date}，渲染期端侧 id→uri）。 */
     fun toVideoRefs(
         entries: List<ScanPhotoEntry>,

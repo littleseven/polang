@@ -72,9 +72,9 @@ import com.mamba.picme.features.debug.openui.QrCodeScanner
 import kotlinx.coroutines.launch
 
 /**
- * 云端 Agent 最小聊天页（spec §5，调试入口实验页——豁免 PARITY 固化，转正时再入 08-UI-SPECS）。
+ * 云端 Agent 最小聊天页（调试入口实验页——豁免 PARITY 固化，转正时再入 08-UI-SPECS）。
  * 顶栏通道标记（网关/BYOK）+ 消息气泡列表 + 输入框 + 发送/停止。
- * 顶栏右侧两个 OpenUI 调试入口（2026-11-07 自 Debug 页迁入）：扫码直达加载、合一调试页
+ * 顶栏右侧两个 OpenUI 调试入口：扫码直达加载、合一调试页
  * （[OpenUiDebugOverlay]：手输/历史/全组件画廊）；加载产物以 OPENUI_CARD 内存消息上屏。
  */
 @OptIn(ExperimentalPermissionsApi::class)

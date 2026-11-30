@@ -25,7 +25,7 @@ data class ResolvedPersons(
  * 1. 自定义称呼：query 包含某关系的 customLabel（"二儿子""发小"）→ 精确命中对应人物
  * 2. 已命名人物：query 包含某人名 → 命中。
  *    self 人物（isSelf，通常命名为"我"）除外——否则物主代词"我"（"我儿子"）会被当作
- *    人名命中，与真实人物凑成 ≥2 人触发共现查询导致 0 结果（2026-11-07 真机实证）；
+ *    人名命中，与真实人物凑成 ≥2 人触发共现查询导致 0 结果；
  *    self 只能经第 4 步合拍 Pattern 计入
  * 3. 亲属称谓：[KinshipLexicon] 命中 → 经 [PersonRepository.resolveByKinship] 解到人物；
  *    一个称谓命中多条关系取并集并标记歧义。

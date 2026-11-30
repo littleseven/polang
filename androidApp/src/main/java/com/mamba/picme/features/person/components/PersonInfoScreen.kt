@@ -82,7 +82,7 @@ fun PersonInfoScreen(
     onUpdateCover: (MediaEntity) -> Unit,
     /** 仅给该人物聚类（重新）打美学/人脸画质分 + 刷新封面；null=不显示该入口。 */
     onRescore: (suspend () -> Unit)? = null,
-    /** 相机角标：进相机拍摄该人物封面（2026-08-26 起角标不再打开封面选择 Sheet） */
+    /** 相机角标：进相机拍摄该人物封面（不打开封面选择 Sheet） */
     onCaptureAvatar: (() -> Unit)? = null
 ) {
     val editState = remember(person.personId, person.name, person.isSelf, relation) {

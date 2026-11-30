@@ -4,9 +4,9 @@ package com.mamba.picme.domain.chat.openui
  * OpenUI 线格式契约（字面量 SSOT）。
  *
  * 三方消费：androidApp（渲染/落库/工具注册）、server（校验器白名单/prompt 资产
- * 真引用本契约，分层 runtime M1.5 起无字面量副本）、云端 LLM 行为约定。
+ * 真引用本契约，无字面量副本）、云端 LLM 行为约定。
  *
- * local:// handle 契约唯一出处（2026-11-05 A2UI 退役后自 A2uiCardContract 并入）：
+ * local:// handle 契约唯一出处：
  * - 上行投影文本只带 opaque token（[formatHandleToken]，无 scheme，过 CloudToolProjectionGate）；
  * - 下行 OpenUI Query("local_handle") 绑定写完整 `local://` 句柄（下行不经闸）；
  * - 端上宿主用 [parseLocalHandle] 解析填槽。
@@ -15,8 +15,7 @@ object OpenUiContract {
 
     /**
      * ChatMessageEntity.type / converter 分支键 / MessagePart serialName。
-     * 2026-11-08 值域终态自 `data_ui_openui` 改名（命名规约第 2 条「禁嵌实现技术名」
-     * 首次执行：`genui` 为范式名，OpenUI 是其技术实现）。
+     * `genui` 为范式名（命名规约「禁嵌实现技术名」：OpenUI 是 GenUI 的技术实现）。
      */
     const val PART_TYPE = "data_genui_program"
 
@@ -29,11 +28,8 @@ object OpenUiContract {
      *
      * 端侧协商：卡片携带 `langVersion > 本常量` → 卡顶部「新版内容格式」提示行
      * （旧端可感知，见 Tombstone 前向兼容口径在 OpenUI 程序层的对偶）；未知组件名
-     * → 求值产占位节点可见降级，不再静默丢弃（OpenUiValue.UnknownComponent）。
+     * → 求值产占位节点可见降级，不静默丢弃（OpenUiValue.UnknownComponent）。
      * 旧 server 无此字段 = null，不提示。
-     *
-     * 版本史：1 = 2026-11-11 协商机制上线；2 = 2026-11-28 +FollowupBar（组件集 103→104，
-     * bump 规则首次适用）。
      */
     const val LANG_VERSION = 2
 
@@ -48,7 +44,7 @@ object OpenUiContract {
     /** 组件外允许的大写调用：取数语句关键字（语言级，与 [Actions.WRAPPER] 同族）。 */
     const val CALL_QUERY = "Query"
 
-    /** 组件外允许的大写调用：写工具语句关键字（@Run 执行，2026-11-01 官方对齐）。 */
+    /** 组件外允许的大写调用：写工具语句关键字（@Run 执行，对齐官方 actions 语义）。 */
     const val CALL_MUTATION = "Mutation"
 
     /** BarChart 选中桶的绑定 state 变量名。 */
@@ -57,9 +53,9 @@ object OpenUiContract {
     /**
      * 动作名（§6.3）SSOT：eval 产出（[ENGINE]）与宿主合成（[OPEN_PHOTO]）共用词表。
      * parser 内置名表 / eval / engine `applyAction` / Android 宿主 dispatch 统一引用；
-     * server `RenderOpenUiValidator` 真引用本表（分层 runtime M1.5，原字面量副本已收口）。
+     * server `RenderOpenUiValidator` 真引用本表。
      *
-     * 交互去向对齐官方 actions 语义（2026-11-01 动作体系官方对齐，不新增语法）：
+     * 交互去向对齐官方 actions 语义（不新增语法）：
      * 1. **本地操作**：[SET]/[RESET] 卡内状态写、[OPEN_URL] 外部链接、[OPEN_PHOTO] 大图预览，
      *    App 内页面跳转 = library 自定义动作（`OpenUiLibrary.customActions`，官方 custom
      *    action 机制——library 注册、渲染层不执行、事件抛宿主路由）；
@@ -94,16 +90,16 @@ object OpenUiContract {
     )
 
     /**
-     * scan 句柄的 #photos fragment（spec《openui-image-component-design》D2）：
+     * scan 句柄的 #photos fragment：
      * `local://scan/<id>#photos` → 端侧投影 [{id, date}]（ScanPhotoProjection，cap 60）。
      * server 校验器 fragment 闭集自此真引用（分层 runtime M1.5）。
      */
     const val FRAGMENT_PHOTOS = "photos"
 
     /**
-     * scan 句柄的 #videos fragment（2026-11-04 Video 组件）：
+     * scan 句柄的 #videos fragment（Video 组件）：
      * `local://scan/<id>#videos` → 端侧投影 [{id, date, durationSec}]（cap 60）。
-     * server 校验器 fragment 闭集自此真引用（分层 runtime M1.5）。
+     * server 校验器 fragment 闭集自此真引用。
      */
     const val FRAGMENT_VIDEOS = "videos"
 
@@ -115,9 +111,9 @@ object OpenUiContract {
     const val FRAGMENT_HISTOGRAM = "histogram"
 
     /**
-     * viewState 线格式（2026-11-01 泛化，review Y4）：`name=value;name=value` 键值对序列——
+     * viewState 线格式：`name=value;name=value` 键值对序列——
      * name 为 state 变量名（不含 `$`，恢复时映射回 `$name` → Str），`%`/`=`/`;` 三字符
-     * percent-编码。历史单值形态 `selected=<label>` 是其一阶子集，旧数据可读。
+     * percent-编码。单值形态 `selected=<label>` 是其一阶子集，旧数据可读。
      * 持久化范围 = 当前 store 中全部 Str 标量（选择态与表单文本同径恢复；Bool/Num 不持久化，
      * 重建回声明默认值）。
      */

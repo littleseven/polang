@@ -90,7 +90,7 @@ private fun decodeQr(image: ImageProxy): String? {
     val data = ByteArray(width * height)
     val row = ByteArray(rowStride)
     var offset = 0
-    for (y in 0 until height) {
+    repeat(height) {
         buffer.get(row, 0, minOf(rowStride, buffer.remaining()))
         System.arraycopy(row, 0, data, offset, width)
         offset += width

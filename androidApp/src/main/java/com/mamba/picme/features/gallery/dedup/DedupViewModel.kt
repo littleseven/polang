@@ -89,7 +89,7 @@ data class PendingTrash(
 
 /**
  * 整理首页 hub 一次 items 发射的全部产出：看板、存储叙事、清理建议、滑动整理封面兜底、按月回顾月份
- * 共享同一份 items 快照（不二次聚类；Task 7 合并派生，整理首页 v3 增后三项），hub 只订阅
+ * 共享同一份 items 快照（不二次聚类；合并派生，整理首页增后三项），hub 只订阅
  * [DedupViewModel.organizeHub] 这一条流。
  * 值上还随带这一次计算所用的清单与钟点（[items] / [computedAt]）：只供 AI 清理方案复用清单，
  * 不参与相等比较。注意去抖会把「投影没变的重算」挡掉、值上的钟点不走——方案生成看的「最近一次计算」
@@ -148,10 +148,10 @@ class DedupViewModel(
     private val legacyDeleter: ((List<String>) -> Unit)? = null,
     /** 测试注入作用域（避开 Dispatchers.Main）；生产为 null → viewModelScope。 */
     coroutineScope: CoroutineScope? = null,
-    /** 清理建议 / AI 清理方案的保护信号（M2）；默认空源，旧测试与旧调用方零改动。 */
+    /** 清理建议 / AI 清理方案的保护信号；默认空源，旧测试与旧调用方零改动。 */
     private val protectionSource: CleanupProtectionSource = CleanupProtectionSource.NONE,
     /**
-     * 去重结果里用户改过的保留项（[DedupGroup.userOverride]）的出口（保护信号镜像，Agent 清理 M2）：
+     * 去重结果里用户改过的保留项（[DedupGroup.userOverride]）的出口（保护信号镜像）：
      * 每次变化推一次，初值空集。生产由容器接 AppContainer.dedupUserKeptUris，
      * 供拿不到本 VM 的无界面调用方（对话路径 prepare_cleanup_plan）读；默认丢弃，旧调用方零改动。
      */
@@ -173,8 +173,8 @@ class DedupViewModel(
     /**
      * hub 最近一次计算所用的媒体清单与钟点。与 [organizeHub] 的当前值分开记：那条流靠 `distinctUntilChanged()`
      * 去抖，投影没变的重算不换值（值上的 computedAt 也就不走）——而 AI 清理方案复用清单要的是
-     * 「最近一次真算过」的钟点。真机 2026-11-29：只看值上的钟点时，在首页停留超过保鲜期后，
-     * 方案生成总是回退自己读全量媒体库（慢 2 s，还多几十 MB 临时垃圾、和首页的大查询抢数据库连接）。
+     * 「最近一次真算过」的钟点。若只看值上的钟点，在首页停留超过保鲜期后，
+     * 方案生成会回退自己读全量媒体库（慢 2 s，还多几十 MB 临时垃圾、和首页的大查询抢数据库连接）。
      */
     private val _hubComputation = MutableStateFlow<HubComputation?>(null)
     internal val hubComputation: StateFlow<HubComputation?> = _hubComputation.asStateFlow()
@@ -189,7 +189,7 @@ class DedupViewModel(
     /**
      * 整理首页 hub 数据流（Config 态由 UI 订阅）：一次 [OrganizeRepository.observeItems] 发射派生全部产出
      * （hub 看板 + 存储叙事 + 清理建议 + 滑动整理封面 + 按月回顾月份共享一次 O(n²) 聚类）。
-     * 双上游：媒体库 items × 保护信号（[protectionSource]，Agent 清理 M2）——任一变化都用最新的另一路重算，
+     * 双上游：媒体库 items × 保护信号（[protectionSource]）——任一变化都用最新的另一路重算，
      * 清理建议行与 AI 清理方案吃同一份保护信号（Hero 数字与方案对账）。
      * 订阅只有上述两路（Room `media_assets` + `face_embeddings`/`persons`，以及 KEEP 历史 DataStore）：
      * 媒体库任何写都会触发 observeItems 重算（后台打标扫描每隔几秒写一行），月份列表不再另起订阅。
@@ -335,8 +335,8 @@ class DedupViewModel(
 
     /**
      * 去重入口点击：有后台扫完、用户还没看过的结果就直接看结果（返回 true），否则返回 false 交给调用方开配置弹层。
-     * 后台触发的扫描（充电预分析 / AI 清理 D5）不接管整理首页——真机 2026-11-29：AI 清理在后台起了去重分析，
-     * 几秒后整理首页被换成去重结果页，「让 AI 整理」「方案详情」入口随之消失，而结果页只有删除一个出口。
+     * 后台触发的扫描（充电预分析 / AI 清理）不接管整理首页——否则 AI 清理在后台起了去重分析后，
+     * 几秒后整理首页会被换成去重结果页，「让 AI 整理」「方案详情」入口随之消失，而结果页只有删除一个出口。
      */
     fun showBackgroundResults(): Boolean {
         if (_uiState.value !is DedupUiState.Config) return false
@@ -468,7 +468,7 @@ class DedupViewModel(
     // ---------- 删除 / 撤销 ----------
 
     /**
-     * 批量删除候选聚合（spec §4/§10.5 安全约束）：SCENE 相似场景组不参与批量删除，
+     * 批量删除候选聚合（安全约束）：SCENE 相似场景组不参与批量删除，
      * 需逐组人工确认；未预选组（VISUAL 截图/文档）仅在用户改选（userOverride）后参与。
      * 统一口径收口在 [DedupGroup.batchEligible]，VM 删除流与结果页底部 CTA 共用。
      */
@@ -530,7 +530,7 @@ class DedupViewModel(
     }
 
     /**
-     * 组详情页「保留所选 · 删除其余 N 张」：逐组立即删除（spec §4 逐组确认语义，L3 场景相似
+     * 组详情页「保留所选 · 删除其余 N 张」：逐组立即删除（逐组确认语义，L3 场景相似
      * 的唯一删除通路）。与 [deleteSelected] 共用回收站授权流，但 [PendingTrash.groupId]
      * 标记为逐组删除——确认后留在 Results 原地刷新（该组消失/跨级重叠组瘦身），不进完成页。
      * deleteUris 为空（未预选且未改选）时 no-op，按钮仅承担「确认本组选择」。
@@ -681,9 +681,9 @@ class DedupViewModel(
 internal const val HUB_SNAPSHOT_MAX_AGE_MS: Long = 2L * 60 * 1000
 
 /**
- * 离开整理首页后 hub 订阅再保留多久（毫秒）。原来 5 s：从方案页 / 聊天页回到首页就要把全量媒体行重算一遍
+ * 离开整理首页后 hub 订阅再保留多久（毫秒）。保留过短（如 5 s）时，从方案页 / 聊天页回到首页就要把全量媒体行重算一遍
  * （真机 2.5~6 s，期间占着数据库连接，刚生成的清理方案要排队等它——单行写入实测等了 2.6~3.1 s）。
- * 真机 2026-11-29 实测：进方案页通常不到一分钟就回来，保留一分钟基本消除这次重算；超过一分钟没回来才停订阅。
+ * 真机实测：进方案页通常不到一分钟就回来，保留一分钟基本消除这次重算；超过一分钟没回来才停订阅。
  */
 internal const val HUB_STOP_TIMEOUT_MS: Long = 60_000L
 
@@ -695,7 +695,7 @@ internal const val HUB_STOP_TIMEOUT_MS: Long = 60_000L
  */
 internal fun DedupViewModel.hubItemsSnapshot(now: Long = System.currentTimeMillis()): List<OrganizeItem>? {
     val last = hubComputation.value ?: return null
-    // 订阅活着 = 清单是活的：媒体库任何写都会触发重算，不看钟点。真机 2026-11-29：主分页 5 页常驻组合
+    // 订阅活着 = 清单是活的：媒体库任何写都会触发重算，不看钟点。真机：主分页 5 页常驻组合
     //（beyondViewportPageCount = 4），hub 只在启动时算一次——按钟点判「旧」会让之后的方案生成总是回退自己
     // 读全量媒体库。上游停了（离开主分页超过 [HUB_STOP_TIMEOUT_MS]）才按钟点判过期。
     val live = hubUpstreamAlive.value

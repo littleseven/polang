@@ -45,14 +45,14 @@ private val TopBarHeight = TopBarTokens.height
 /**
  * 槽位式主力 topbar（自建紧凑版：48dp 高、17sp SemiBold 左对齐标题、底 hairline、内置状态栏 + 刘海避让）。
  *
- * 不再使用 Material3 [androidx.compose.material3.TopAppBar]（其高度写死 64dp），
- * 改为自建 [Row]，保证所有核心页顶栏的高度 / 字号 / 状态栏与刘海避让一致。
+ * 不使用 Material3 [androidx.compose.material3.TopAppBar]（其高度写死 64dp），
+ * 而是自建 [Row]，保证所有核心页顶栏的高度 / 字号 / 状态栏与刘海避让一致。
  *
  * - 内置 [Modifier.statusBarsPadding] + [Modifier.displayCutoutPadding]，调用方无需再单独避让状态栏 / 刘海；
  *   状态栏避让作用于内部 [Row]，使状态栏区域仍由外层 surface 背景填充，视觉无缝；
  *   仅当顶栏外层已处理状态栏 insets 时，通过 [includeStatusBarPadding] = false 关闭状态栏避让；
  * - 标题统一 17sp / SemiBold，通过 [LocalTextStyle] 注入，调用方传普通 [Text] 即可继承；
- * - 标题左对齐（流内 weight(1f)，避让返回键、被 actions 挤占时截断）——2026-09-26 弃微信式居中
+ * - 标题左对齐（流内 weight(1f)，避让返回键、被 actions 挤占时截断）——不用微信式居中
  *   （刘海屏居中标题遮挡），页面名统一居左，与设计画布正典一致；
  * - 底部一条 outlineVariant hairline（导航分隔），[showHairline] = false 可关。
  */

@@ -3,7 +3,7 @@ package com.mamba.picme.features.chat
 import android.content.Context
 
 /**
- * claude-tunnel 网关 sid 持久化（spec §3.3）：进程重建后 --resume 续上下文，修复失忆。
+ * claude-tunnel 网关 sid 持久化：进程重建后 --resume 续上下文，修复失忆。
  * 单槽语义：工程师模式全局一个上下文，同时记录它属于哪个 chat 会话——
  * 重进工程师模式时切回该会话，transcript（Room 消息）与 agent 上下文（--resume）双连续。
  */

@@ -52,13 +52,13 @@ import com.mamba.picme.R
 import com.mamba.picme.core.designsystem.ChatBubbleTokens
 
 /**
- * 聊天空状态（豆包范式，设计稿 chat/empty-v2-guest 定稿，2026-08-22 改版）：
+ * 聊天空状态（豆包范式，设计稿 chat/empty-v2-guest）：
  * 圆角 Logo 块 + 渐变欢迎标题 + 能力副标题 + 底部**分组**示例 chips（找照片/问相册各 4 条）。
  * 渐变色 = chatBubble/brandGradient{Start,End}（青玉 #0F766E→#5EA88F）。
- * 页面横向 padding 20dp（spec §4）；chips 用 FlowRow 自适应换行。
+ * 页面横向 padding 20dp；chips 用 FlowRow 自适应换行。
  *
- * 注册引导不再以前置卡片占位：访客模式仅在副标题下显示一行小字链接；
- * 渐进引导由 ChatViewModel 的 20 条阈值 + quota 兜底触发（spec §4 guest_nudge）。
+ * 注册引导不以前置卡片占位：访客模式仅在副标题下显示一行小字链接；
+ * 渐进引导由 ChatViewModel 的 20 条阈值 + quota 兜底触发（guest_nudge）。
  */
 @Composable
 fun ChatEmptyState(
@@ -79,7 +79,7 @@ fun ChatEmptyState(
     ) {
         Spacer(Modifier.height(28.dp))
 
-        // Logo 块（48dp r16，2026-08-22 密度优化 v2：72→56→48 给内容让位；v3 头部回松，尺寸保持）：App launcher 前景 1.75 倍放大居中
+        // Logo 块（48dp r16，密度优化：72→56→48 给内容让位；头部回松，尺寸保持）：App launcher 前景 1.75 倍放大居中
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -99,7 +99,7 @@ fun ChatEmptyState(
 
         Spacer(Modifier.height(12.dp))
 
-        // 渐变标题（22sp SemiBold，品牌渐变着色；2026-08-22 密度优化：26→22）
+        // 渐变标题（22sp SemiBold，品牌渐变着色；密度优化：26→22）
         Text(
             text = stringResource(R.string.chat_empty_welcome),
             style = TextStyle(

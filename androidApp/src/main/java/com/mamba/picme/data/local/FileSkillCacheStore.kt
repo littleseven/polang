@@ -7,8 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * skill 本地缓存的文件实现（shared [SkillCacheStore] 的 Android 落地，
- * 2026-11-08 端侧 load_skill 执行器）。
+ * skill 本地缓存的文件实现（shared [SkillCacheStore] 的 Android 落地，端侧 load_skill 执行器使用）。
  *
  * 单文件 `filesDir/skill_cache/snapshot.json`（SkillCacheSnapshot JSON，编解码收口在
  * shared `SkillCodec`——本类是刻意无知的读写管道）。原子写：临时文件 + rename，

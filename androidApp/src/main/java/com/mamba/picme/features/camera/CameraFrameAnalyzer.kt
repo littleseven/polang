@@ -412,7 +412,7 @@ internal fun transformFaceCoordinateSimple(
  * （供 CameraPreviewRenderer.release() 调用，兼容清理残留 Worker）
  */
 internal fun stopFaceDetectionWorker() {
-    // Phase 1 已移除异步检测 Worker，此处保留空实现供外部兼容调用
+    // 异步检测 Worker 已移除，此处保留空实现供外部兼容调用
 }
 
 /**
@@ -499,7 +499,7 @@ internal fun handleImageAnalysisFrameMediaPipe(
             shouldRunLandmarkOnly = shouldRunLandmarkOnly
         )
 
-        // [帧同步 CR-P0-3] 使用 ImageProxy 时间戳精确查询对应的 FrameId。
+        // [帧同步] 使用 ImageProxy 时间戳精确查询对应的 FrameId。
         // ImageProxy.imageInfo.timestamp 与 SurfaceTexture.timestamp 共享相机硬件时间基准。
         // 通过 FrameSyncBridge.getFrameIdByTimestamp() 精确关联检测输入帧与渲染帧，
         // 避免检测结果绑定到错误的 FrameId 导致 query() 时预测补偿产生甩飞。
@@ -695,7 +695,7 @@ internal fun handleImageAnalysisFrameMediaPipe(
                 Logger.d("Camera", "[Debug] $detectorInfo, faceCenter=($centerX, $centerY)")
             }
 
-            // [帧同步 CR-P0-2] 同步结果也存入 FrameSyncManager，供渲染线程查询
+            // [帧同步] 同步结果也存入 FrameSyncManager，供渲染线程查询
             val detectionLatencyMs = System.currentTimeMillis() - detectionStartMs
             FrameSyncManager.getInstance().storeResult(
                 FrameSyncManager.DetectionResult(

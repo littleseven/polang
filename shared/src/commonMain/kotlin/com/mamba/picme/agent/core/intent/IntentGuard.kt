@@ -5,15 +5,11 @@ import com.mamba.picme.agent.core.model.command.AgentCommand
 /**
  * 意图守卫层（Intent Guard）：LLM tool_calls 路由之外的确定性护栏。
  *
- * 当前框架的意图理解由远程 LLM 一步完成（tool_calls 协议），不设前置意图分类器。
- * 本对象只承载「补偿 LLM 路由失误」的确定性规则，原为 ChatViewModel 内的私有
- * 防御性逻辑，收口到 shared commonMain 以便复用（含 iOS）与单测覆盖：
+ * 意图理解由远程 LLM 一步完成（tool_calls 协议），不设前置意图分类器。
+ * 本对象只承载「补偿 LLM 路由失误」的确定性规则，位于 shared commonMain 以便复用（含 iOS）与单测覆盖：
  *
  * - [isExplicitNavigationRequest] / [sanitizeNavigationCommands]：chat 页拦截 LLM
  *   误判的模糊跳转命令（navigate_to / go_back），非明确口令时替换为文本提示。
- *
- * （isRefusedSearchRequest 误拒回退判定已随 2026-11-08 直执路由退役删除——
- *  直执路径整体下线后无生产调用点。）
  *
  * 红线：本层只做保守的误伤修正，不替代 LLM 的开放语义理解；新增规则必须配单测。
  */

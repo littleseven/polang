@@ -17,8 +17,7 @@ import kotlin.math.min
  *
  * 可测性：用 [delay] 驱动节奏，纯 JVM `runTest` 虚拟时间可控（需 runCurrent 触发 initial dispatch）。
  *
- * 2026-08-13 由 `androidApp/.../features/chat/streaming/StreamingPacingController.kt` 下沉至 commonMain，
- * 逻辑零改动（纯 Kotlin，仅依赖 kotlinx.coroutines + kotlin.math）。双端共用。
+ * 纯 Kotlin，仅依赖 kotlinx.coroutines + kotlin.math，双端共用。
  */
 class StreamingPacingController(
     private val scope: CoroutineScope,

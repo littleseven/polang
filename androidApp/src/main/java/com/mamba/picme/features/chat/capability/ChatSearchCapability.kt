@@ -28,16 +28,16 @@ import kotlinx.serialization.json.Json
  * 并把命令回调给 [Delegate]（由 ChatViewModel 实现）执行。
  * 镜像 GalleryCapability 的 WeakReference Delegate 套路。
  *
- * 横滑卡退役（2026-11-08）：搜索/细化结果不再产出卡片 action，统一回 [AgentAction.TextReply]
- * 计数 + 前 24 个媒体 id 文本（2026-11-14 id 下发，兑现工具描述契约）；展示由 LLM 经
+ * 搜索/细化结果不产出卡片 action，统一回 [AgentAction.TextReply]
+ * 计数 + 前 24 个媒体 id 文本（兑现工具描述契约）；展示由 LLM 经
  * render_html 图集卡完成。反馈三件套（record_feedback / more_like_this /
- * exclude_constraint）同步删除。
+ * exclude_constraint）不存在。
  *
- * 句柄回执（U2-7，2026-11-26）：search/refine 回执尾部附
+ * 句柄回执：search/refine 回执尾部附
  * `（数据句柄 handle: scan/<12hex>）` 并把命中集注册进 [LocalHandleStore]，
  * 供 OpenUI 程序 Query("local_handle") 绑定照片/视频——逐字对齐云端工具桥
  * `CloudAgentGalleryTools`（appendHandleSuffix / registerScanHandle / refineMediaType
- * 先例）；注册失败静默降级纯前缀（不走 error: 协议）。mediaType 类型过滤由本层
+ * 同一套约定）；注册失败静默降级纯前缀（不走 error: 协议）。mediaType 类型过滤由本层
  * 承载（Delegate 的搜索基数口径不受影响）：search 按 [AgentCommand.SearchMedia.mediaType]
  * 过滤命中集条目，refine 跟随产生基数的 search 的 mediaType（单槽位，mutex 保护）。
  * 依赖经 [attachScanHandles] 由组合根注入（未注入 = 纯前缀，兼容无容器环境与旧测试）。
@@ -68,7 +68,7 @@ class ChatSearchCapability private constructor() : BaseCapability() {
 
     private var delegateRef: WeakReference<Delegate>? = null
 
-    // ── U2-7 句柄回执接缝（组合根注入）──────────────────────────────────────────
+    // ── 句柄回执接缝（组合根注入）──────────────────────────────────────────
 
     /** 命中集注册入口；null = 未接线，回执纯前缀。 */
     @Volatile
@@ -174,10 +174,10 @@ class ChatSearchCapability private constructor() : BaseCapability() {
         }
     }
 
-    // ── U2-7 句柄回执实现（镜像 CloudAgentGalleryTools）───────────────────────
+    // ── 句柄回执实现（镜像 CloudAgentGalleryTools）───────────────────────
 
     /**
-     * [SearchOutcome] → 回执（U2-7）：先按现行口径组装计数 + id 文本，命中非空且
+     * [SearchOutcome] → 回执：先按现行口径组装计数 + id 文本，命中非空且
      * 句柄接缝就绪时注册命中集并附尾缀。错误 / 空命中 / 类型过滤后空集均不注册
      * （与云端空分支同口径：空集句柄是无意义锚点 + 垃圾行）。注册失败（Room 写
      * 失败 / id 解析失败）静默降级纯前缀——只记日志、不抛异常、不走 `error:`
@@ -229,7 +229,7 @@ private fun typeFilterOf(mediaType: String): (MediaAsset) -> Boolean =
 /**
  * Delegate 执行搜索后的结果。mediaIds 为全量命中 id（供 ChatViewModel 持有做细化）。
  *
- * [errorMessage] 非空表示前置条件失败（如 refine 无搜索基数，spec §3.5-c），
+ * [errorMessage] 非空表示前置条件失败（如 refine 无搜索基数），
  * 映射为 [AgentAction.Error] 让 LLM 拿到明确观测文本自行改道，而非空结果假成功。
  */
 data class SearchOutcome(
@@ -240,15 +240,15 @@ data class SearchOutcome(
     val errorMessage: String? = null
 ) {
     /**
-     * 横滑卡退役后的产出形态：计数 + 前 [MAX_OBSERVATION_IDS] 个媒体 id
+     * 产出形态：计数 + 前 [MAX_OBSERVATION_IDS] 个媒体 id
      * （**仅 LLM 观测，不直达用户气泡**——Android uiActions 收集器与 iOS text_reply
      * 均忽略 TextReply；中文硬编码文案若直达用户会触 [I18N] 红线，复用者注意）。
      * 全量命中 id 清单由 ChatViewModel 搜索基数（lastResultAssets / 快照）承载；
-     * LLM 出图集卡经 render_html + media://{id} 引用——2026-11-14 起 id 随回执
-     * 下发兑现工具描述契约（此前只回计数，模型拿不到 id 只能出占位框架）。
+     * LLM 出图集卡经 render_html + media://{id} 引用，id 随回执下发以兑现工具描述契约
+     * （只回计数时模型拿不到 id 只能出占位框架）。
      * id 为 opaque 数字（无路径/元数据），与 run_gallery_script gallery.query 的
      * {ids,total} 同一暴露面，[PRIVACY] 不新增暴露类。
-     * U2-7（2026-11-26）起句柄尾缀由 ChatSearchCapability 挂接（toTextReplyWithScanHandle，
+     * 句柄尾缀由 ChatSearchCapability 挂接（toTextReplyWithScanHandle，
      * store 注入时），本方法保持纯前缀口径供降级与旧测试。
      */
     fun toTextReply(commandId: Int): Result<AgentAction> {

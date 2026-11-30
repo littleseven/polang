@@ -5,9 +5,9 @@ import com.mamba.picme.domain.chat.EngineerTaskStatus
 
 /**
  * [DEV_ONLY] /task 冒烟样本：供 ui-driver 截图与视觉走查（对齐 HtmlCardSmokeSamples 先例）。
- * 2026-09-27 H2 HTML 化扩充：各态补 recentStages 覆盖展开帧（时间线/最近事件/diff 行）；
- * 新增 long 样本（RUNNING × 20 阶段）——展开超 1.0 屏应自动升格 FULLPAGE 预览 → 全屏查看器（spec §14）；
- * deliver 样本补 errorSummary 覆盖交付错误块。
+ * 各态带 recentStages 覆盖展开帧（时间线/最近事件/diff 行）；
+ * long 样本（RUNNING × 20 阶段）——展开超 1.0 屏应自动升格 FULLPAGE 预览 → 全屏查看器；
+ * deliver 样本带 errorSummary 覆盖交付错误块。
  */
 object EngineerTaskSmokeSamples {
 

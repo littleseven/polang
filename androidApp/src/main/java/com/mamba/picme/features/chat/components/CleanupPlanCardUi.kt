@@ -38,7 +38,7 @@ internal sealed interface CleanupPlanCardState {
 
 /**
  * 方案摘要卡的展示态映射。按类目汇总时**对同类目的全部分组求和**——一个方案里同类目可有多组
- *（每个重复簇各成一组、转存按来源分组），`toMap` / `associateBy` 会覆盖只留最后一组（Task 10 战报卡踩过）。
+ *（每个重复簇各成一组、转存按来源分组），`toMap` / `associateBy` 会覆盖只留最后一组（战报卡踩过）。
  */
 internal object CleanupPlanCardUi {
     fun stateOf(notice: CleanupPlanNotice?, loaded: Boolean, plan: CleanupPlan?): CleanupPlanCardState = when {

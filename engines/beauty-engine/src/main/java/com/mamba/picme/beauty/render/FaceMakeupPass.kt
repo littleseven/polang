@@ -355,7 +355,7 @@ class FaceMakeupPass(private val context: Context) {
     /**
      * [帧同步] 直接更新同步后的人脸关键点，绕过双缓冲插值。
      *
-     * **输入坐标系约定**（CR-P1-5）：
+     * **输入坐标系约定**：
      * - 输入必须是 **纹理 UV 坐标 [0, 1]**，与 `CameraPreviewRenderer.mapNormalizedToUv` 输出一致
      * - 内部会转换为 **NDC [-1, 1]** 用于三角网格渲染
      * - 调用方严禁传入已转换的 NDC 坐标，否则会导致妆容位置错误

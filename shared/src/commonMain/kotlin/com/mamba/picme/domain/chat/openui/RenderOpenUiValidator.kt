@@ -4,23 +4,20 @@ package com.mamba.picme.domain.chat.openui
  * OpenUI 程序负载校验器——把「LLM 写错 OpenUI 线格式」从端侧静默降级提前为
  * 服务端同轮纠错。
  *
- * 消费点（GenUI 唯一化后收编为终结链路，同源规则零漂移）：
+ * 消费点（终结链路，同源规则零漂移）：
  * 1. ProgramGuard 策略层纠正回环（server 侧，[validateProgramToError]：先 normalize 再
  *    结构校验 + 布局门禁，非法 → correctInvalidProgram 节点携带错误清单回环）；
  * 2. OpenUiTurnNative.ensureValidProgram 终结落流前兜底校验（server 侧薄壳 →
  *    shared OpenUiTurnNativeContract）。
  *
- * 结构级轻量校验（OpenUI 白名单资产真引用 shared——分层 runtime M1.5 起
- * `OpenUiLibrary.componentNames`/`iconNames` 与 `OpenUiContract` 常量为唯一出处，
- * 原字面量副本已收口）：
+ * 结构级轻量校验（OpenUI 白名单资产真引用 shared——`OpenUiLibrary.componentNames`/
+ * `iconNames` 与 `OpenUiContract` 常量为唯一出处）：
  * 不跑完整 parser，只做正则级——root 入口存在性 / 组件名白名单 /
  * Query local_handle 形态 / program 长度上限
- * （对齐 render_html 128_000 先例）+ 隐私投影禁令（媒体路径禁入 program）+
+ * （对齐 render_html 128_000）+ 隐私投影禁令（媒体路径禁入 program）+
  * Image 图片来源校验（photo/src 二缺一）+ 图片地址键 https 限（src/bgImageSrc/image，
- * [PRIVACY] 同 A2UI Image.url 口径）。规则与 shared
- * `OpenUiContract`/`OpenUiLibrary` 同源。
- * （2026-10-24 起不再禁内联 Query：端侧引擎已支持内联提升（fix/a2ui 0e5856b10），
- * 原「内联判 inline-reserved 静默丢弃」根因已根治，服务端不再误杀合法负载。）
+ * [PRIVACY] 红线）。规则与 shared `OpenUiContract`/`OpenUiLibrary` 同源。
+ * 内联 Query 不禁：端侧引擎支持内联提升。
  *
  * 近似边界：扫描前剥离字符串字面量与行注释防文案误伤；剥离后仍非完整语法分析，
  * 漏判（放行坏负载）由端侧 engine 降级兜底，误判（错杀好负载）优先避免。
@@ -32,18 +29,17 @@ object RenderOpenUiValidator {
 
     /**
      * 组件白名单（生成引导面）——真引用 shared `OpenUiLibrary.componentNames`
-     * （分层 runtime M1.5，原 103 项字面量副本已收口；逐项治理史见 shared 侧
-     * `OpenUiLibrary` KDoc 与 `OpenUiLibraryM2Test`）。
+     * （逐项清单见 shared 侧 `OpenUiLibrary` KDoc 与 `OpenUiLibraryM2Test`）。
      * 元素形状组件（TabItem/Series/Slice/… 仅作父组件数组元素的对象形状）同收白名单，
      * 独立出现的位置约束由端侧 schema/渲染层兜底（半信任口径：白名单 + 明显结构错误，
-     * 不做 per-component prop schema 校验；ListItem 2026-10-31 起例外——经典 ListTile
-     * 实渲染化，独立/列表内皆可）。
-     * public（U1 上提：server 经 typealias 跨模块消费）；测试钉住派生关系。
+     * 不做 per-component prop schema 校验；ListItem 例外——经典 ListTile 实渲染化，
+     * 独立/列表内皆可）。
+     * public（server 经 typealias 跨模块消费）；测试钉住派生关系。
      */
     val ALLOWED_COMPONENTS: Set<String> = OpenUiLibrary.componentNames
 
     /**
-     * Icon.name 预定义图标名白名单（M2，禁 svgPath 同口径）——真引用 [OpenUiLibrary.iconNames]
+     * Icon.name 预定义图标名白名单（禁 svgPath 同口径）——真引用 [OpenUiLibrary.iconNames]
      * （分层 runtime M1.5，原三处字面量副本已收口：
      * 本清单 ↔ shared ENUM 域 ↔ `OpenUiPromptAssets.ICON_NAMES_TEXT`）。
      * public（U1 上提：server 测试跨模块钉住派生关系）。
@@ -51,14 +47,14 @@ object RenderOpenUiValidator {
     val ICON_NAMES: Set<String> = OpenUiLibrary.iconNames.toSet()
 
     /** 组件外允许的大写调用：Query（宿主取数语句）/ Mutation（写工具语句，@Run 执行，
-     *  2026-11-01 官方对齐）/ Action（官方多动作包装语法）。 */
+     *  对齐官方 actions 语义）/ Action（官方多动作包装语法）。 */
     private val ALLOWED_CALLS = ALLOWED_COMPONENTS + listOf(
         OpenUiContract.CALL_QUERY,
         OpenUiContract.CALL_MUTATION,
         OpenUiContract.Actions.WRAPPER,
     )
 
-    // 字符串字面量一律走 OpenUiStringScan 字符级扫描（2026-11-04 SOE 修复：
+    // 字符串字面量一律走 OpenUiStringScan 字符级扫描（SOE 修复：
     // "([^"\\]|\\.)*" 交替-星号正则的 GroupCurly 对每个字符递归一层栈帧，
     // 512KB 栈实测 2288 字符字面量即 StackOverflowError——turn-native 线
     // Html("…") 内嵌整页 HTML 必崩）；此处正则只定位到开引号，字面量本体
@@ -69,14 +65,13 @@ object RenderOpenUiValidator {
     private val CARD_CALL = Regex("""(?<![@${'$'}A-Za-z0-9_])Card\s*\(""")
     private val QUERY_CALL = Regex("""(?<![@${'$'}A-Za-z0-9_])Query\s*\(\s*"""")
 
-    /** Image 调用实参抽取（2026-10-25 官方对齐：photo 降可选 + src https 公网图）。
+    /** Image 调用实参抽取（photo 可选 + src https 公网图）。
      *  实参全是标量无嵌套调用，`[^()]*` 足够；剥离字符串会丢 src 判定信息，扫原文
      *  （同 QUERY_CALL/ICON_CALL 口径——Markdown 文案内写 Image(…) 字样会被一并分析，
      *  属已记录的近似边界，漏判/误判优先保放行好负载）。 */
     private val IMAGE_CALL_ARGS = Regex("""(?<![@${'$'}A-Za-z0-9_])Image\s*\(([^()]*)\)""")
 
-    /** Video 调用实参抽取（2026-11-04 视频组件批次，同 [IMAGE_CALL_ARGS] 口径：实参全是
-     *  标量无嵌套调用，`[^()]*` 足够）。 */
+    /** Video 调用实参抽取（同 [IMAGE_CALL_ARGS] 口径：实参全是标量无嵌套调用，`[^()]*` 足够）。 */
     private val VIDEO_CALL_ARGS = Regex("""(?<![@${'$'}A-Za-z0-9_])Video\s*\(([^()]*)\)""")
 
     /** 图片地址键字符串字面量抽取（命名 `src = "…"` 与对象字段 `{src: "…"}` 两种形态；
@@ -86,13 +81,12 @@ object RenderOpenUiValidator {
         Regex("""(?<![A-Za-z0-9_])(bgImageSrc|src|image)\s*[:=]\s*"""")
 
     private val NAMED_ARG = Regex("""^[A-Za-z_][A-Za-z0-9_]*\s*=""")
-    /** photo 类键（2026-10-31 扩 bgPhoto + 对象字段冒号形态：VisualCardBlock items 的
-     *  `{bgPhoto: …}` 对象字面量字段同样产生位图，计入单卡图片上限；命名实参 `photo =`
-     *  与对象字段 `photo:`/`bgPhoto:` 两种写法同规）。 */
+    /** photo 类键（命名实参 `photo =` 与对象字段 `photo:`/`bgPhoto:` 两种写法同规；
+     *  VisualCardBlock items 的 `{bgPhoto: …}` 对象字面量字段同样产生位图，计入单卡图片上限）。 */
     private val NAMED_PHOTO = Regex("""(?<![A-Za-z0-9_])(bgPhoto|photo)\s*[:=]""")
     private val NAMED_SRC = Regex("""(?<![A-Za-z0-9_])src\s*=""")
 
-    /** photos 数组起始（2026-10-31 PhotoGrid 位图计数）：`photos = […]` / `{photos: […]}`。
+    /** photos 数组起始（PhotoGrid 位图计数）：`photos = […]` / `{photos: […]}`。
      *  元素含嵌套下标括号（photos[0].id），正则 [^\]]* 会在首个 ] 截断，故只定位起始、
      *  元素计数走 [countPhotosArrayBitmaps] 括号配对扫描。`photos = Query(…)` 取数语句
      *  等号后是 Query 非 [，天然不匹配。 */
@@ -133,10 +127,9 @@ object RenderOpenUiValidator {
     private val ICON_CALL = Regex("""(?<![@${'$'}A-Za-z0-9_])Icon\s*\(\s*"([^"\\]*)"""")
     private val LOCAL_HANDLE_REF = Regex("""local://[^\s"}\],)]*""")
 
-    /** fragment 闭集白名单（2026-10-24 review 🟡4）：typo（如 #photo）在服务端同轮纠错，
-     *  不放行到端侧整卡降级。fragment 词表真引用 shared `OpenUiContract.FRAGMENT_*`
-     * （分层 runtime M1.5；新增 fragment 只改 shared 常量 + OpenUiCardHost 端侧解析）。
-     *  2026-11-04 +videos（Video 组件取数）。 */
+    /** fragment 闭集白名单：typo（如 #photo）在服务端同轮纠错，不放行到端侧整卡降级。
+     *  fragment 词表真引用 shared `OpenUiContract.FRAGMENT_*`（新增 fragment 只改 shared
+     *  常量 + OpenUiCardHost 端侧解析）；videos 供 Video 组件取数。 */
     /** fragment 词表（顺序钉住 = 历史正则逐字节等价：histogram|photos|videos）。 */
     private val LOCAL_HANDLE_FRAGMENTS = listOf(
         OpenUiContract.FRAGMENT_HISTOGRAM,
@@ -144,16 +137,16 @@ object RenderOpenUiValidator {
         OpenUiContract.FRAGMENT_VIDEOS,
     )
 
-    /** handleId 收紧为 12 位小写 hex（2026-11-13 placeholder 假句柄事故修复）：端侧
-     *  `LocalHandleStore`（随机 12-hex）与 iOS `IosLocalHandleStore`（UUID 前 12 位 hex）
-     *  的生成格式闭集——宽口径 `[0-9A-Za-z]+` 放行过 "placeholder" 臆造句柄，端侧
-     *  payloadOf 恒 null 整卡降级「卡片数据不可用」；收紧后服务端同轮纠正回环拦截。 */
+    /** handleId 收紧为 12 位小写 hex：端侧 `LocalHandleStore`（随机 12-hex）与 iOS
+     *  `IosLocalHandleStore`（UUID 前 12 位 hex）的生成格式闭集——勿放宽为 `[0-9A-Za-z]+`：
+     *  会放行 "placeholder" 之类臆造句柄，端侧 payloadOf 恒 null 整卡降级「卡片数据不可用」；
+     *  收紧后由服务端同轮纠正回环拦截。 */
     private val LOCAL_HANDLE_FORM =
         Regex("""local://scan/[0-9a-f]{12}(#(${LOCAL_HANDLE_FRAGMENTS.joinToString("|")}))?""")
 
-    /** 本地媒体/路径禁令（2026-11-13 +media://：云端 LLM 拿不到真实媒体 id（隐私投影
-     *  只回计数+句柄），Html 逃生舱里拼 media:// 必为臆造 id——端侧开流失败即「内嵌
-     *  H5 相册空内容/id 找不到」事故形态；相册照片只能走句柄投影 PhotoGrid/Image(photo=…)）。 */
+    /** 本地媒体/路径禁令（含 media://）：云端 LLM 拿不到真实媒体 id（隐私投影只回计数+句柄），
+     *  Html 逃生舱里拼 media:// 必为臆造 id——端侧开流失败即「内嵌 H5 相册空内容/id 找不到」；
+     *  相册照片只能走句柄投影 PhotoGrid/Image(photo=…)）。 */
     private val MEDIA_PATH = Regex("""media://|content://|file://|/storage/""")
 
     /** QUOTED_ACTION 词表（顺序钉住 = 历史正则逐字节等价）：官方可 dispatch 动作
@@ -168,42 +161,38 @@ object RenderOpenUiValidator {
     ) + OpenUiLibrary.customActions.map { action -> action.name } +
         OpenUiContract.Actions.WRAPPER
 
-    /** 动作表达式被包成字符串（2026-10-24 真机事故：LLM 写 "@OpenUrl(...)" 致端侧
-     *  ACTION 校验 type-mismatch、按钮静默惰性）——须在字符串剥离前扫原文。
-     *  词表真引用 shared `OpenUiContract.Actions` + `OpenUiLibrary.customActions`
-     * （分层 runtime M1.5，原字面量副本已收口）。 */
+    /** 动作表达式被包成字符串（LLM 写 "@OpenUrl(...)" 会致端侧 ACTION 校验 type-mismatch、
+     *  按钮静默惰性）——须在字符串剥离前扫原文。词表真引用 shared `OpenUiContract.Actions`
+     *  + `OpenUiLibrary.customActions`。 */
     private val QUOTED_ACTION =
         Regex(""""@(${QUOTED_ACTION_WORDS.joinToString("|")})\s*\(""")
 
-    /** @OpenUrl 字符串字面量首参抽取（2026-11-01 review Y5：与 Image src 的 https 硬校验
-     *  同族——外链动作此前零闸，`@OpenUrl("file://…")` 等非法 scheme 直达端侧）。
-     *  须在字符串剥离前扫原文（同 QUOTED_ACTION 口径）；表达式形态（@OpenUrl($url)）
-     *  不可静态判定，端侧 dispatch 有 scheme 闸兜底。
-     *  近似边界（同 IMAGE_CALL_ARGS 既有口径）：Markdown 文案/单引号串内写 @OpenUrl("…")
+    /** @OpenUrl 字符串字面量首参抽取（与 Image src 的 https 硬校验同族——拦截
+     *  `@OpenUrl("file://…")` 等非法 scheme）。须在字符串剥离前扫原文（同 QUOTED_ACTION 口径）；
+     *  表达式形态（@OpenUrl($url)）不可静态判定，端侧 dispatch 有 scheme 闸兜底。
+     *  近似边界（同 IMAGE_CALL_ARGS 口径）：Markdown 文案/单引号串内写 @OpenUrl("…")
      *  字样会被一并分析——单引号串剥离阶段不识别，文案里的非 https 示例会以违规误伤，
      *  漏判/误判优先保放行好负载。 */
     private val OPEN_URL_LITERAL = Regex("""(?<![A-Za-z0-9_"])@OpenUrl\s*\(\s*"""")
 
-    /** 单卡图片总数上限（2026-10-24 review 🟡3 OOM 护栏；2026-10-25 口径从 Image 调用数
-     *  扩为整卡位图总数——Image 调用 + ImageGallery images / ImageBlock / ImageText /
-     *  VisualCardBlock bgImageSrc / ListBlock image 等一切 src 类图片地址合计）：全宽图
-     *  每张约 3.5MB 位图，整卡同屏组合存活，60 张投影上限是 token 保护而非内存保护——
-     *  超过即同轮纠错。 */
+    /** 单卡图片总数上限（OOM 护栏，口径 = 整卡位图总数——Image 调用 + ImageGallery images /
+     *  ImageBlock / ImageText / VisualCardBlock bgImageSrc / ListBlock image 等一切 src 类
+     *  图片地址合计）：全宽图每张约 3.5MB 位图，整卡同屏组合存活，60 张投影上限是 token
+     *  保护而非内存保护——超过即同轮纠错。 */
     const val MAX_IMAGE_COMPONENTS = 12
 
-    /** 单卡视频组件上限（2026-11-04）：ExoPlayer 实例远比位图重，独立限额，
+    /** 单卡视频组件上限：ExoPlayer 实例远比位图重，独立限额，
      *  不计入 [MAX_IMAGE_COMPONENTS] 位图口径（Video 的 photo 投影不产生位图）。 */
     const val MAX_VIDEO_COMPONENTS = 4
 
-    /** 构图软警告阈值（2026-10-25，设计规范 §1.1/§4.1）：与工具描述规则同源。 */
+    /** 构图软警告阈值（设计规范 §1.1/§4.1）：与工具描述规则同源。 */
     const val MAX_DISPLAY_TEXTS = 4
     const val MAX_BUTTONS = 3
 
     /** DISPLAY role Text 计数：组件树递归（Text 节点 span 内含 `"DISPLAY"` 字面量）——
-     *  替代旧交替-星号正则扫描（2026-11-04 SOE 修复：Text 长文案触发 GroupCurly
-     *  逐字符递归爆栈；顺带根治旧漏判——首参含括号表达式 `Text(String($x), "DISPLAY")`
-     *  现正确计数，注释内死代码不再误伤）。残缺程序 parse 失败 → 0：lint 软警告
-     *  宁可漏报，残缺程序由硬校验先行拦截。 */
+     *  勿改回交替-星号正则扫描（GroupCurly 对 Text 长文案逐字符递归爆栈，且漏判首参
+     *  含括号表达式 `Text(String($x), "DISPLAY")`、误伤注释内死代码）。残缺程序 parse
+     *  失败 → 0：lint 软警告宁可漏报，残缺程序由硬校验先行拦截。 */
     private fun countDisplayTexts(program: String): Int {
         val roots = OpenUiCallTree.parse(program) ?: return 0
         var count = 0
@@ -223,16 +212,14 @@ object RenderOpenUiValidator {
 
     private val BUTTON_CALL = Regex("""(?<![@${'$'}A-Za-z0-9_])Button\s*\(""")
 
-    /** FollowupBar 追问选项条上限（2026-11-28 追问选项重设计，spec §3.1）：项数 ≤3（追问是
-     *  轻引导不是菜单）；选项标签显示宽度 ≤12 个汉字位（全宽列表单行显示，超宽端侧 ellipsis
-     *  ——prompt 层引导短标签，超宽在服务端同轮纠正）。与「一卡 Button ≤3」lint 口径解耦，
-     *  自校验。 */
+    /** FollowupBar 追问选项条上限：项数 ≤3（追问是轻引导不是菜单）；选项标签显示宽度
+     *  ≤12 个汉字位（全宽列表单行显示，超宽端侧 ellipsis——prompt 层引导短标签，超宽在
+     *  服务端同轮纠正）。与「一卡 Button ≤3」lint 口径解耦，自校验。 */
     private const val MAX_FOLLOWUP_ITEMS = 3
 
-    /** 选项标签显示宽度上限，单位 = 半个汉字位（[labelWidth]）：24 = 12 个汉字位，等价于 spec
-     *  「标签 ≤12 字」的宽度语义。按宽度而非字符数：ReplyLanguage 强制 EN/ES/FR 用户标签写
-     *  本地语言，拉丁字母按字数计会把 "Pick best shots"（15 字符）这类正常标签硬拒 →
-     *  纠正回环 → 整条回复可能降级裸文本（2026-11-28 终审）。 */
+    /** 选项标签显示宽度上限，单位 = 半个汉字位（[labelWidth]）：24 = 12 个汉字位。按宽度
+     *  而非字符数：ReplyLanguage 强制 EN/ES/FR 用户标签写本地语言，拉丁字母按字数计会把
+     *  "Pick best shots"（15 字符）这类正常标签硬拒 → 纠正回环 → 整条回复可能降级裸文本。 */
     private const val MAX_FOLLOWUP_LABEL_WIDTH = 24
 
     /** 宽字符码点区段（East Asian Wide/Fullwidth 主干 + Emoji 主块）：每个计 2 个宽度单位；
@@ -354,14 +341,14 @@ object RenderOpenUiValidator {
         return if (index < text.length && text[index] == '"') OpenUiStringScan.literalAt(text, index)?.content else null
     }
 
-    /** Html 调用（lint：逃生舱治理——目录组件组合优先，Html 仅目录无法表达时落，
-     *  2026-11-12 组合方案吸收；观测用软警告不触发纠正回环）。 */
+    /** Html 调用（lint：逃生舱治理——目录组件组合优先，Html 仅目录无法表达时落；
+     *  观测用软警告不触发纠正回环）。 */
     private val HTML_CALL = Regex("""(?<![@${'$'}A-Za-z0-9_])Html\s*\(""")
 
-    /** CardHeader 调用（lint：actionLabel 无 action 配对 → 引导补 @ToAssistant，2026-10-31 真机回归）。 */
+    /** CardHeader 调用（lint：actionLabel 无 action 配对 → 引导显式配 action）。 */
     private val CARD_HEADER_CALL = Regex("""(?<![@${'$'}A-Za-z0-9_])CardHeader\s*\(""")
 
-    /** ListItem 调用（lint 同上，2026-11-01 review Y6 扩展）。 */
+    /** ListItem 调用（lint 同 CardHeader：actionLabel 无 action 配对 → 警告）。 */
     private val LIST_ITEM_CALL = Regex("""(?<![@${'$'}A-Za-z0-9_])ListItem\s*\(""")
 
     /** ListBlock 调用（lint 同上；items 是对象数组，字段为冒号形态 `{actionLabel: "…"}`）。 */
@@ -378,20 +365,17 @@ object RenderOpenUiValidator {
     private val NAMED_ACTION = Regex("""(?<![A-Za-z0-9_])action\s*=""")
 
     /**
-     * 构图软警告（2026-10-25，设计规范第一刀配套）：不拒卡、不落违规，工具体
-     * Observation 附带「本卡已下发、无需重发，下次发卡改进」提示——硬校验管合法性，
-     * lint 管美观下限。规则来源：
+     * 构图软警告（设计规范配套）：不拒卡、不落违规，工具体 Observation 附带
+     * 「本卡已下发、无需重发，下次发卡改进」提示——硬校验管合法性，lint 管美观下限。规则：
      * - DISPLAY ≤4（规范 §4.1 stat tile：一屏大数字过多 = 没有重点）；
      * - Button ≤3（规范 §1.1 行为色面积：Button 是 primary 大色块面积的主要代理
      *   分量——Tabs 选中胶囊/Slider/Switch/图表选中高亮不在 lint 面内；FollowupBar
-     *   追问条区间内的 Button 同样不计入——2026-11-28 追问选项重设计：追问选项自校验
-     *   ≤3 项，语义域不同于卡内动作 Button）；
-     * - Html 逃生舱在场提示（2026-11-12 组合谱系治理：目录组件组合是默认路径，
-     *   Html 仅目录无法表达的一次性交互/可视化才落——对齐报告 GeneratedView 模式）。
-     * （2026-10-31 布局可控性批次收编：stat 居中/图文 Row weights/Grid 照片墙三条软警告
-     * 退役——前两条由 OpenUiLayoutNormalizer（N4/N1）无声矫正吸收，第三条升硬为
-     * OpenUiLayoutValidator R4 门禁；本函数保留 DISPLAY≤4 与 Button≤3 两条计数软建议
-     * 及 CardHeader actionLabel 配对提醒。）
+     *   追问条区间内的 Button 同样不计入——追问选项自校验 ≤3 项，语义域不同于卡内动作 Button）；
+     * - Html 逃生舱在场提示（目录组件组合是默认路径，Html 仅目录无法表达的一次性交互/
+     *   可视化才落——对齐报告 GeneratedView 模式）；
+     * - CardHeader/ListItem/ListBlock 的 actionLabel 无 action 配对提醒。
+     * stat 居中 / 图文 Row weights / Grid 照片墙不在此软警告：前两条由
+     * OpenUiLayoutNormalizer（N4/N1）无声矫正吸收，第三条为 OpenUiLayoutValidator R4 硬门禁。
      */
     fun lintComposition(program: String): List<String> {
         val warnings = mutableListOf<String>()
@@ -408,20 +392,20 @@ object RenderOpenUiValidator {
         if (buttonCount > MAX_BUTTONS) {
             warnings += "Button $buttonCount 个超建议上限（一卡 primary 大色块 ≤$MAX_BUTTONS 处，行为色面积收敛；次要动作并入一个主 Button 或改 Markdown 文本链接）"
         }
-        // 组合谱系治理（2026-11-12 组合方案吸收）：Declarative 目录组件是默认路径，
+        // 组合谱系治理（组合方案吸收）：Declarative 目录组件是默认路径，
         // Html 是组件级 Open-Ended 逃生舱——在场即提示「确认目录无法表达」。
         // 软警告：不拒卡、不落违规、不触发纠正回环，仅工具体 Observation 观测。
         if (HTML_CALL.containsMatchIn(stripped)) {
             warnings += "Html escape-hatch used——确认目录组件无法表达（Card/图表/表单族能组合出来的布局与交互不要落 Html 沙箱；Html 仅用于目录无法表达的一次性交互/可视化，内容清洗契约不变）"
         }
         callArgSpans(stripped, CARD_HEADER_CALL).forEach { args ->
-            // 2026-10-31 真机回归「查看全部点击无效」：只传 actionLabel 不传 action 时端侧
+            // 真机回归「查看全部点击无效」：只传 actionLabel 不传 action 时端侧
             // 虽有同文案 @ToAssistant 兜底，但显式 action 文案语境更准（兜底只有标题上下文）
             if (NAMED_ACTION_LABEL.containsMatchIn(args) && !NAMED_ACTION.containsMatchIn(args)) {
                 warnings += "CardHeader 有 actionLabel 但缺 action——尾部「查看全部」类动作位请显式配 action：照片浏览卡用 @Navigate(\"scan_photos\", \"<handleId>\")（端侧全屏翻页看全量命中集，handleId = 本卡 Query 句柄 id 段），其它语义用 @ToAssistant(\"<意图>\")（缺省端侧仅兜底发消息绕回模型，语境不准且无法全量展示）"
             }
         }
-        // 2026-11-01 review Y6：同病灶扩展到 ListItem（命名键 = 形态）与 ListBlock（对象字段
+        // 同病灶扩展到 ListItem（命名键 = 形态）与 ListBlock（对象字段
         // 冒号形态，按调用区间近似判定——任一 actionLabel 在场而全区间无 action 才警告）
         callArgSpans(stripped, LIST_ITEM_CALL).forEach { args ->
             if (NAMED_ACTION_LABEL.containsMatchIn(args) && !NAMED_ACTION.containsMatchIn(args)) {
@@ -468,12 +452,12 @@ object RenderOpenUiValidator {
             ?.let { violations -> errorText(violations, program, turnNative) }
 
     /**
-     * 回合原生（turn-native）校验入口（spec§3.5 ProgramGuard 消费）：先 normalize 再对
+     * 回合原生（turn-native）校验入口（ProgramGuard 消费）：先 normalize 再对
      * normalized 全文做结构校验 + 布局门禁（与 [OpenUiTurnNative.ensureValidProgram]
-     * 完全同口径）。normalize-first（2026-11-01 终审修复波）：raw 结构失败但 normalize
-     * 后合法的程序（分歧面 = 长度——N2 连续 Spacer 合并 / N3 裸容器解包缩文本可把超长
-     * 程序收回限内；normalize 不补 root、不改组件名与字符串字面量，其余结构规则两边
-     * 恒等价）不再白烧 ProgramGuard 唯一纠正机会（ProgramGuard.MAX_CORRECTIONS=1）。
+     * 完全同口径）。normalize-first 的原因：raw 结构失败但 normalize 后合法的程序
+     * （分歧面 = 长度——N2 连续 Spacer 合并 / N3 裸容器解包缩文本可把超长程序收回限内；
+     * normalize 不补 root、不改组件名与字符串字面量，其余结构规则两边恒等价）若先校验
+     * raw 会白烧 ProgramGuard 唯一纠正机会（ProgramGuard.MAX_CORRECTIONS=1）。
      * 错误文案指引「重新输出完整程序」（响应即程序，无工具可回调）；errorText 的
      * program 回显参数仍传原始 program，便于 LLM 对照自己写出的原文。
      */
@@ -504,7 +488,7 @@ object RenderOpenUiValidator {
         QUOTED_ACTION.findAll(program).forEach { match ->
             violations += "动作表达式被包成了字符串（${match.value}…）：Button 的 action 是裸动作表达式，去掉最外层那对引号——写 Button(\"查看\", @OpenUrl(\"https://…\"))，不要 Button(\"查看\", \"@OpenUrl(…)\")"
         }
-        // 2026-11-01 review Y5：@OpenUrl 字面量首参限 https（与图片 src https 硬校验同族，
+        // @OpenUrl 字面量首参限 https（与图片 src https 硬校验同族，
         // [PRIVACY] 外链零闸补齐）；表达式形态端侧 dispatch scheme 闸兜底
         OPEN_URL_LITERAL.findAll(program).forEach { match ->
             val url = OpenUiStringScan.literalAt(program, match.range.last)?.content
@@ -516,10 +500,10 @@ object RenderOpenUiValidator {
         // 剥离字符串字面量与行注释后再扫结构（防文案内容误伤）。
         // 顺序必须是先字符串后注释：handle 里的 local:// 含 //，先剥注释会把
         // 字符串内部截断留下奇数引号，后续字符串全局配对跨行吞掉 root 语句
-        // （2026-10-24 真机事故：合法两步写法被误报「缺 root」死循环烧光 20 迭代）
+        // （真机事故：合法两步写法被误报「缺 root」死循环烧光 20 迭代）
         val stripped = LINE_COMMENT.replace(OpenUiStringScan.stripLiterals(program), "")
 
-        // 1. root 入口：root = 语句存在，或存在 Card 调用兜底 entry（spec §2.2）
+        // 1. root 入口：root = 语句存在，或存在 Card 调用兜底 entry
         if (!ROOT_STATEMENT.containsMatchIn(stripped) && !CARD_CALL.containsMatchIn(stripped)) {
             violations += "缺 root = 语句（root 是组件树入口；无 root 时兜底的首个 Card 语句也缺失）"
         }
@@ -533,7 +517,7 @@ object RenderOpenUiValidator {
                 violations += "组件/调用 \"$name\" 不在白名单（组件全量清单见系统提示词，另有 Query 取数、Mutation 写工具、Action 多动作包装；官方 Col 列式组件刻意不收，表格用行式 Table）"
             }
 
-        // 2b. FollowupBar 区间校验（2026-11-28 追问选项重设计，spec §3.1，上限见
+        // 2b. FollowupBar 区间校验（追问选项重设计，上限见
         //     MAX_FOLLOWUP_ITEMS / MAX_FOLLOWUP_LABEL_WIDTH KDoc）：项数 ≤3、子项须为 Button、
         //     每项动作须带 @ToAssistant 且区间内不出现其它动作、标签显示宽度 ≤12 汉字位。
         //     区间走调用树（字符串感知——标签文案里的 Button( 字样不误计），标签取原文首参
@@ -612,14 +596,14 @@ object RenderOpenUiValidator {
             violations += "Query(\"local_handle\", …) 缺 handle 参数：args 对象须含 { handle: \"local://scan/<id>#histogram\" }（取照片清单用 #photos，取视频清单用 #videos）"
         }
 
-        // 4. 图片数量上限（OOM 护栏，见 MAX_IMAGE_COMPONENTS KDoc；2026-10-25 口径扩为
+        // 4. 图片数量上限（OOM 护栏，见 MAX_IMAGE_COMPONENTS KDoc；口径扩为
         //    整卡同屏位图总数）：Image(…) 调用数 + 全部图片地址键（src/bgImageSrc/image）
-        //    字面量数 + Image 调用区间外的命名 photo 键数（2026-10-30 图文组合固化：
+        //    字面量数 + Image 调用区间外的命名 photo 键数（图文组合固化：
         //    ImageText/ImageTextLarge 的 photo = 投影同样产生位图）——Image(src=…) 的
         //    src 与 Image(photo=…) 的 photo 落在 Image 调用区间内，只计一次不双计
         val imageCalls = IMAGE_CALL_ARGS.findAll(program).toList()
         val imageCallRanges = imageCalls.map { match -> match.range }
-        // Video 调用区间（2026-11-04）：Video(photo=…) 的 photo 是视频投影不产生位图，
+        // Video 调用区间：Video(photo=…) 的 photo 是视频投影不产生位图，
         // 须从位图计数排除；Video(src=…) 的 https 校验走规则 6/7 的视频文案分支
         val videoCallRanges = VIDEO_CALL_ARGS.findAll(program).map { match -> match.range }.toList()
         // src 类键前缀正则只定位到开引号，字面量本体字符级扫描（SOE 修复，同上）；
@@ -644,13 +628,13 @@ object RenderOpenUiValidator {
             violations += "图片 $imageCount 张超上限（单卡最多 $MAX_IMAGE_COMPONENTS 张——Image 组件与 ImageGallery/ImageBlock/ImageText 等 src 类图片地址、ImageText/ImageTextLarge 的 photo 投影及 PhotoGrid photos 数组元素合计，防整卡同屏位图 OOM；精简到最关键的几张）"
         }
 
-        // 4b. 视频数量上限（2026-11-04，ExoPlayer 实例内存护栏，见 MAX_VIDEO_COMPONENTS）
+        // 4b. 视频数量上限（ExoPlayer 实例内存护栏，见 MAX_VIDEO_COMPONENTS）
         val videoCount = videoCallRanges.size
         if (videoCount > MAX_VIDEO_COMPONENTS) {
             violations += "视频 $videoCount 个超上限（单卡最多 $MAX_VIDEO_COMPONENTS 个 Video 组件——每个实例一个播放器，防整卡同屏播放器 OOM；精简到最关键的几段）"
         }
 
-        // 5. Icon name 白名单（M2，正则级）：禁臆造图标名在服务端同轮纠错
+        // 5. Icon name 白名单（正则级）：禁臆造图标名在服务端同轮纠错
         ICON_CALL.findAll(program).forEach { match ->
             val iconName = match.groupValues[1]
             if (iconName !in ICON_NAMES) {
@@ -658,7 +642,7 @@ object RenderOpenUiValidator {
             }
         }
 
-        // 6. 图片地址 https 硬校验（2026-10-25 官方对齐，[PRIVACY] 同 A2UI Image.url
+        // 6. 图片地址 https 硬校验（官方对齐，[PRIVACY] 同 A2UI Image.url
         //    口径）：任意组件的 src/bgImageSrc/image 键（`键 = "…"` 或 `{键: "…"}` 形态）
         //    字符串字面量都必须 https 公网地址
         srcLiterals.forEach { (start, key, url) ->
@@ -711,7 +695,7 @@ object RenderOpenUiValidator {
             }
         }
 
-        // 8. Video 视频来源（photo/src 二缺一，2026-11-04）：与规则 7 Image 同构——
+        // 8. Video 视频来源（photo/src 二缺一）：与规则 7 Image 同构——
         //    位置序同为 photo, aspect, src（位置参数 src 同样在第三位），命名 src 的
         //    https 已由规则 6 视频文案分支覆盖
         VIDEO_CALL_ARGS.findAll(program).forEach { match ->
@@ -763,7 +747,7 @@ object RenderOpenUiValidator {
             append("error: render_ui_openui 负载校验未通过，本次未下发端侧。逐条修正后重新调用 render_ui_openui：")
         }
         violations.forEach { violation -> append("\n- ").append(violation) }
-        // 回显收到内容开头（2026-10-24 all_years 事故：LLM 连续 4 次「缺 root」却无法从错误文本
+        // 回显收到内容开头（all_years 事故：LLM 连续 4 次「缺 root」却无法从错误文本
         // 自纠——回显可定位 markdown 围栏/单行程序/root 非行首类偏差，program 是 LLM 生成的
         // 骨架（数据禁令保证无用户数据），回显无隐私面）
         val preview = program.replace("\n", "\\n").take(120)

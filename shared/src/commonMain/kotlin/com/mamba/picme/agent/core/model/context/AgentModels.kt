@@ -89,7 +89,7 @@ enum class AgentScene {
 }
 
 /**
- * [P1-4] 模型使用模式
+ * 模型使用模式
  *
  * 不同模型的生命周期策略根本不同，此枚举定义了模型的"使用模式"，
  * 供 MnnResourceManager 决策卸载策略。

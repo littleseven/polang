@@ -12,17 +12,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 本地模型加载服务（决策3 / ADR-010 step3）。
+ * 本地模型加载服务。
  *
- * 从 AgentOrchestrator 抽出的本地 LLM 生命周期管理：模型加载/卸载/确保加载/withModelLoaded、
+ * 本地 LLM 生命周期管理：模型加载/卸载/确保加载/withModelLoaded、
  * 场景驱动卸载（进入相机页释放内存）、加载状态流。**相机 Agent 与后台打标 Worker 共用此服务**
  * （`getLlmEngine`）。
  *
- * **接口注入化（Phase 4 KMP 抽取）**：引擎实例（[ImageInferenceEngine]；Android actual =
- * `LocalLlmEngine`）由组合根经 [AgentConfigurator] 注入，本服务经只读访问操作它——与
- * RemoteChatEngine 同一模式，最小侵入。需要 Android 专有 API（Bitmap 便捷重载 /
- * trimMemory / lastGenerationMetrics）的 androidApp 消费者经组合根
- * `AndroidAgentComposition.localLlmEngine` 取同一实例的具体类型。
+ * 引擎实例（[ImageInferenceEngine]；Android actual = `LocalLlmEngine`）由组合根经
+ * [AgentConfigurator] 注入，本服务经只读访问操作它——与 RemoteChatEngine 同一模式。
+ * 需要 Android 专有 API（Bitmap 便捷重载 / trimMemory / lastGenerationMetrics）的 androidApp
+ * 消费者经组合根 `AndroidAgentComposition.localLlmEngine` 取同一实例的具体类型。
  */
 class LocalModelService internal constructor(
     private val configurator: AgentConfigurator

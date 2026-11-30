@@ -13,8 +13,8 @@ import com.mamba.picme.agent.core.model.context.TimeRange
 object GallerySearchIntents {
 
     /**
-     * 把 search_media 的 person/fromMs/toMs/hasFace 组装成 [SearchIntent]（M1 透传，spec §3.4-1；
-     * 2026-09-29 增补 hasFace——此前人脸约束只写进 query 时被结构化路径整句丢弃）。
+     * 把 search_media 的 person/fromMs/toMs/hasFace 组装成 [SearchIntent]（参数透传；
+     * hasFace 必须走结构化槽位——只写进 query 的人脸约束会被结构化路径整句丢弃）。
      * 四者全空 → null（走字符串搜索路径）；任一非空 → 结构化过滤精确执行。
      * person 槽位原样透传（称谓→人物名的消歧由引擎层 PersonQueryResolver / 调用方先做）。
      */

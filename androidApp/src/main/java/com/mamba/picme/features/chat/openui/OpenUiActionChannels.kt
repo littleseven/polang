@@ -3,7 +3,7 @@ package com.mamba.picme.features.chat.openui
 import com.mamba.picme.domain.chat.openui.OpenUiValue
 
 /**
- * OpenUI 卡动作宿主侧裁定层（2026-11-01 动作三通道官方对齐批次）。
+ * OpenUI 卡动作宿主侧裁定层。
  *
  * 交互去向对齐官方 actions 语义（https://www.openui.com/docs/openui-lang/actions）：
  * - 本地操作 = 官方 @Set/@Reset（状态写）、@OpenUrl、自定义动作 @Navigate（页面跳转）

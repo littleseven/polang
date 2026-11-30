@@ -27,11 +27,9 @@ import kotlin.math.sqrt
  *
  * 负责 Glint360K R100 特征提取（Stage 2a/2b）和增量化余弦距离聚类（Stage 2c）。
  *
- * ## 实现状态 (2026-07-05)
- * - **Glint360K R100 特征提取**：已集成 [MnnEmbeddingExtractor]，
- *   使用 MNN 加载 glintr100.mnn 模型提取 512 维 embedding。
+ * - 特征提取：[MnnEmbeddingExtractor] 使用 MNN 加载 glintr100.mnn 模型提取 512 维 embedding；
  *   模型缺失时降级为零向量（聚类不生效）。
- * - **聚类算法**：增量式余弦距离匹配已实现。
+ * - 聚类算法：增量式余弦距离匹配。
  *
  * @param context Android Context（用于模型目录与调试输出路径）
  * @param personDao 人物/embedding DAO（可注入，默认取应用单例库；测试注入内存库实例）
@@ -509,8 +507,8 @@ class FaceClusterEngine(
      * 合并两个簇（将 personB 的所有 embedding 转移到 personA，删除 personB）。
      *
      * **提交前复查**：调用方（[mergeSmallClusters]）的合并决策基于维护开始时的一次性快照，
-     * 凝聚式循环可能跑数秒，期间用户可能已给某组命名（2026-09-29「大幂幂」组命名后当场消失
-     * 即此竞态）。因此在执行删除前以 DB 现值重读双方 person 行，套用 [decideSmallClusterMerge]
+     * 凝聚式循环可能跑数秒，期间用户可能已给某组命名（命名后组当场消失即此竞态）。
+     * 因此在执行删除前以 DB 现值重读双方 person 行，套用 [decideSmallClusterMerge]
      * 的同一套规则（双方命名跳过 / 命名者与 self 优先存活）；判定与过期快照不一致时放弃本次
      * 合并，由下一轮维护基于新快照重新判定。
      *

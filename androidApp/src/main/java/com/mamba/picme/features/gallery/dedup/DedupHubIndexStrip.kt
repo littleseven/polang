@@ -108,7 +108,7 @@ private suspend fun readLocalCompletion(context: Context): LibraryCompletion? =
         }
 
 /**
- * 标签行：标签（13sp 次级）+ 百分比（13sp SemiBold primary；spec §5.4 不烘进标签文案）。
+ * 标签行：标签（13sp 次级）+ 百分比（13sp SemiBold primary；不烘进标签文案）。
  * 让位顺序：百分比不带 weight 先量、永远完整；标签 weight(1f, fill = false) 在余宽内按需取宽，
  * 宽度不够时标签先省略——fill = false 使标签不足余宽时不撑满，百分比仍紧贴其后。
  */

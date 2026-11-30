@@ -1,12 +1,12 @@
 package com.mamba.picme.agent.core.inference.remote.tool
 
 /**
- * 云端 Agent 端侧工具契约（ADR-018 M3 收口）——tool_request 帧的三端共享常量与纯函数。
+ * 云端 Agent 端侧工具契约（ADR-018）——tool_request 帧的三端共享常量与纯函数。
  *
  * 三方消费：
  * - Android `DeviceToolExecutor`（androidApp `core/agenttools/`）；
  * - iOS `IosCloudAgentToolBridge`（shared iosMain）；
- * - server `DeviceToolService`（分层 runtime M1 起经 composite build 真引用本对象
+ * - server `DeviceToolService`（经 composite build 真引用本对象
  *   const——工具名与 DESC_* 描述；注解实参需编译期常量，const val 跨模块合法）。
  *
  * Swift 侧 `CloudAgentChatStore.errorPrefix` 同为字面量副本（SKIE 不消费本对象），同步约束同上。
@@ -19,24 +19,22 @@ object CloudAgentToolContract {
     const val TOOL_RUN_GALLERY_SCRIPT = "run_gallery_script"
 
     /**
-     * ⚠️ 已退役（2026-11-05 A2UI 退役/GenUI 唯一化）——发射端（server）不再注册此工具，
-     * 端侧解析分支已随 A2UI 渲染线删除。常量保留仅供步骤时间线（AgentStepTimeline）
-     * 展示历史 action 帧；CLOUD 目录条目已随退役自 [CloudAgentToolCatalog] 删除。
+     * ⚠️ 已退役——发射端（server）不注册此工具，端侧无解析分支。
+     * 常量仅供步骤时间线（AgentStepTimeline）展示历史 action 帧；[CloudAgentToolCatalog] 无此条目。
      */
     const val TOOL_RENDER_UI = "render_ui"
 
     /**
-     * ⚠️ 已退役（2026-11-01 turn-native only）——发射端（server）不再注册此工具。
-     * 常量保留供步骤时间线（AgentStepTimeline）展示历史 action 帧，与
+     * ⚠️ 已退役——发射端（server）不注册此工具。
+     * 常量供步骤时间线（AgentStepTimeline）展示历史 action 帧，与
      * CloudAgentTurnRunner 历史帧解析（服务端回滚兼容：旧服务端仍可能下发 render_ui_openui）。
      */
     const val TOOL_RENDER_UI_OPENUI = "render_ui_openui"
 
     /**
-     * ⚠️ 已退役（2026-11-05 GenUI 唯一化，云端 render_html 工具随 H5 线退役）——
-     * 发射端（server）不再注册此工具。常量保留仅供 androidApp 步骤时间线
-     * （AgentStepTimeline）展示历史 action 帧；CLOUD 目录条目已随退役自
-     * [CloudAgentToolCatalog] 删除。
+     * ⚠️ 已退役（云端 render_html 工具随 H5 线退役）——发射端（server）不注册此工具。
+     * 常量仅供 androidApp 步骤时间线（AgentStepTimeline）展示历史 action 帧；
+     * [CloudAgentToolCatalog] 无此条目。
      */
     const val TOOL_RENDER_HTML = "render_html"
 
@@ -60,7 +58,7 @@ object CloudAgentToolContract {
         if (text.length <= MAX_RESULT_CHARS) text
         else text.take(MAX_RESULT_CHARS) + TRUNCATED_SUFFIX
 
-    // ── 云端 LLM 可见描述 SSOT（2026-11-07 分层 runtime M1，自 server DeviceToolService
+    // ── 云端 LLM 可见描述 SSOT（自 server DeviceToolService
     // 逐字收口）── M2 起由 CloudAgentToolCatalog 条目字段真引用（server 工具桥已改
     // 目录驱动的编程式工具，@Tool/@LLMDescription 注解消费方退役）。投影承诺面与
     // CloudAgentToolCatalog.projectionSchema 同源；改描述只改本区，禁止任何一侧持有字面量副本。
@@ -83,10 +81,10 @@ object CloudAgentToolContract {
     const val DESC_PARAM_CONSTRAINT = "细化条件"
 
     /**
-     * 云端面 run_gallery_script（2026-11-08 补录）：只读取数面——月度趋势/标签分布等
-     * 明细聚合此前云端无取数通路（2026-11-08 真机事故：LLM 被迫臆造月度数组画 ECharts
-     * 趋势卡）。描述与端侧 chat 面（ChatToolService/RemoteControlToolService）按 agent
-     * 故意差异化：云端不写 capability.dispatch（写通路不暴露给云端会话）。
+     * 云端面 run_gallery_script：只读取数面——月度趋势/标签分布等明细聚合的云端取数
+     * 通路（缺它时 LLM 会臆造月度数组画 ECharts 趋势卡）。描述与端侧 chat 面
+     * （ChatToolService/RemoteControlToolService）按 agent 故意差异化：云端不写
+     * capability.dispatch（写通路不暴露给云端会话）。
      */
     const val DESC_RUN_GALLERY_SCRIPT =
         "在用户设备的端侧 JS 沙箱执行只读取数脚本做相册统计聚合，仅 return 的聚合结果回传（投影：仅聚合后小结果对象，不含文件路径/uri 与媒体清单——命中即被隐私闸拦截）。所有 handler 均为异步：必须用 await bridge.callAsync(name, args) 调用（bridge.call 已禁用）。可用 handler：gallery.summary({}) → 相册聚合统计（totalPhotos/totalVideos/totalMedia/hasFaceCount/personClusterCount/labeledCount 等）；gallery.timeline({fromMs?,toMs?,bucketMs?}) → 按时间分桶计数 {桶起始时间戳:数量}（默认按月，bucketMs=2592000000=月/31536000000=年——月度/年度趋势的唯一真实取数通路）；gallery.query({label?,ocr?,location?,fromMs?,toMs?,hasFace?,limit?}) → 结构化过滤命中 {ids,total}；gallery.tags({}) → 标签分布 {标签:数量}（top 50）；gallery.stats_by_city({topN?}) → 城市分布；gallery.stats_by_tag({label?,hasFace?,fromMs?,toMs?}) → 条件过滤后标签分布。在 JS 内完成聚合计算（如月度计数、占比、环比），return 小结果对象（计数/分布/opaque id，非原始清单）。画 ECharts 图表前必须用本工具取真实数据，禁止臆造数值。画交互图表（ECharts）：脚本中调用 Chart.echarts({title?, x:[类目标签], series:[{name,data,type?'bar'|'line',color?}], unit?, tip?, theme?:'fresh'(默认)/'ocean'/'sunset'/'violet'/'forest', style?:{palette/height等字段覆盖主题}}) 即自动渲染成图卡上屏——调用即发卡（HTML 不回传给你，勿手写任何 HTML/ECharts 代码，也不要把 Chart.echarts 的返回对象塞进 return），return 只写需要回收的统计小对象（计数/峰值/分布，禁止含 html 字段）——你收到 summary+统计用于撰写分析。注意：图卡已自动上屏，你的回复不得再包含 Html 组件或重复图卡，只写分析文字。每次发卡必须来自本轮真实调用：换主题/样式/口径等「再画一张」请求同样必须重新执行本工具重新发卡，禁止凭上一轮 summary 记忆宣称已重画（无本轮 Chart.echarts 调用即无新卡上屏）。完整 handler 参考见 gallery-script 技能。"

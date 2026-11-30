@@ -35,7 +35,7 @@ data class SourceEntry(
 }
 
 /**
- * 来源详情页两段分组（Task 7.5 裁定：三段简化为两段）：保护项一段（不可选），
+ * 来源详情页两段分组（三段简化为两段）：保护项一段（不可选），
  * 其余按拍摄日期降序一段（新→旧；captureDate=0 未知时间戳排段尾）。
  */
 data class SourceSections(

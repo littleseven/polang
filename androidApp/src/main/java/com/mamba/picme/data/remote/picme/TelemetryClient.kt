@@ -57,7 +57,6 @@ class TelemetryClient(
             client.newCall(req).execute().use { resp ->
                 check(resp.isSuccessful) { "HTTP ${resp.code}" }
             }
-            Unit
         }
     }
 

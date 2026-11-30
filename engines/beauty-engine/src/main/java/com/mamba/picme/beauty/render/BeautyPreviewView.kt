@@ -151,7 +151,7 @@ class BeautyPreviewView @JvmOverloads constructor(
             updateColorGradeInternal()
         }
 
-    // Phase 2: 风格特效属性
+    // 风格特效属性
     var styleEffect: StyleEffect = StyleEffect.NONE
         set(value) {
             field = value

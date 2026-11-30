@@ -82,7 +82,7 @@ fun UnifiedFilterSelector(
         )
     }
 
-    // 2026-08-18 二修：弹框尺寸回老版——5 列圆形小缩略图（itemWidth*0.72）+ 选中描边/角标
+    // 弹框尺寸回老版——5 列圆形小缩略图（itemWidth*0.72）+ 选中描边/角标
     LazyVerticalGrid(
         columns = GridCells.Fixed(CameraTokens.filterSelectorColumns),
         state = rememberLazyGridState(),
@@ -164,7 +164,7 @@ private fun styleAssetPath(style: StyleFilter): String {
 }
 
 /**
- * 滤镜项（2026-08-18 二修回老版尺寸）：圆形缩略图（itemWidth*0.72）+ 10sp 下置标签；
+ * 滤镜项：圆形缩略图（itemWidth*0.72）+ 10sp 下置标签；
  * 选中态 = cameraAccent(#0F766E) 2.5dp 描边 + accent 遮罩 + check 角标 + 1.08x 放大。
  */
 @Composable

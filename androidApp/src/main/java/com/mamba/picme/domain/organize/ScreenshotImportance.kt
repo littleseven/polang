@@ -3,13 +3,12 @@ package com.mamba.picme.domain.organize
 import java.util.Locale
 
 /**
- * 截图内容重要度分级（Agent 清理 M1 Task 7.6，用户裁定 2026-11-22）：
- * 银行/医疗/政务截图保护不轻易删；外卖/电商截图低价值。
+ * 截图内容重要度分级：银行/医疗/政务截图保护不轻易删；外卖/电商截图低价值。
  *
  * 双信号：截图文件名尾段包名（MIUI `Screenshot_YYYY-..._<package>.jpg`，实测含
  * `-edit_<package>` 编辑变体）为主信号；[OrganizeItem.ocrText] 关键词为兜底信号
  * （无包名文件名形态的截图）。两信号冲突时**保护档优先**（保守偏置，与 ValueGuard
- * 「宁可不预选不可误删」一致）。VLM 内容理解留 M2+。纯函数，JVM 可测。
+ * 「宁可不预选不可误删」一致）。纯函数，JVM 可测。
  */
 sealed interface ScreenshotImportance {
     /** 命中信号原文（归一化包名或 OCR 关键词）；[Neutral] 无信号。 */

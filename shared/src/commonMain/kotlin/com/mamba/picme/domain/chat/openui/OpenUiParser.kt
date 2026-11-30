@@ -81,7 +81,7 @@ internal object OpenUiParser {
             }
             OpenUiParseResult(statements, sourceHadText = true)
         } catch (e: Throwable) {
-            // §8.1「模型写的任何东西不得让客户端崩溃」（review 🟡3）：StackOverflowError
+            // 「模型写的任何东西不得让客户端崩溃」：StackOverflowError
             // 等 Error 也不得逃逸，统一映射 parse-exception 致命降级
             OpenUiParseResult(emptyList(), sourceHadText = true, parseException = true)
         }
@@ -115,10 +115,9 @@ internal object OpenUiParser {
     /**
      * fence 抽取 → 字面量边界矫正 → 注释剥离 → trim（顺序规范固定）。
      *
-     * 字面量边界矫正（[OpenUiStringRepair]，2026-11-28 回复截断事故修复）必须先于注释剥离：
-     * 剥离与 [autoClose] 都靠「见引号翻转」配对字符串，字面量内有裸引号时奇偶错位会把
-     * 其后的换行/括号误判成字符串内部。严格自洽的程序该步原样返回，现网存量解析零变化；
-     * 落库时未矫正的历史缺陷程序在此一并治愈。
+     * 字面量边界矫正（[OpenUiStringRepair]）必须先于注释剥离：剥离与 [autoClose] 都靠
+     * 「见引号翻转」配对字符串，字面量内有裸引号时奇偶错位会把其后的换行/括号误判成
+     * 字符串内部。严格自洽的程序该步原样返回；落库时未矫正的缺陷程序在此一并治愈。
      */
     internal fun prepareSource(text: String): String =
         stripComments(OpenUiStringRepair.repair(extractFences(text))).trim()
@@ -288,7 +287,7 @@ internal object OpenUiParser {
             var elsePending = false
             while (pos < tokens.size && tokens[pos].kind != OpenUiTokenKind.EOF) {
                 val kind = tokens[pos].kind
-                // 近似边界（review 🟡1）：除三元 `?`/`:` 前瞻与 elsePending 外，再以「行尾是
+                // 近似边界：除三元 `?`/`:` 前瞻与 elsePending 外，再以「行尾是
                 // 中缀/逗号算符」做换行延续（如 `b +\n c`）；非完整算符状态机——行尾是完整
                 // 操作数但表达式实际未完的其它形态（如调用缺右括号已被 depth 覆盖除外）不保证
                 val trailingOperator = exprTokens.lastOrNull()?.kind in infixContinuationKinds
@@ -382,7 +381,7 @@ internal object OpenUiParser {
         }
 
         private fun parseExpr(minPrec: Int): OpenUiExpr {
-            // §8.1：AST 嵌套深度上限（review 🟡3），超限 → OpenUiDepthLimitException
+            // AST 嵌套深度上限，超限 → OpenUiDepthLimitException
             // → 顶层 parse-exception 致命降级（不崩客户端）
             if (++exprDepth > MAX_EXPR_DEPTH) throw OpenUiDepthLimitException()
             try {
@@ -577,7 +576,7 @@ internal object OpenUiParser {
             eat(OpenUiTokenKind.LPAREN)
             val args = mutableListOf<OpenUiExpr>()
             while (cur().kind != OpenUiTokenKind.RPAREN && cur().kind != OpenUiTokenKind.EOF) {
-                // 命名实参（2026-10-24 all_years 事故：`title="x"` 曾被切成 Ref/Null/Lit 三个
+                // 命名实参（all_years 事故：`title="x"` 曾被切成 Ref/Null/Lit 三个
                 // 位置参数，BarChart 实得 9 参整条卡降级）：IDENT + `=` → Assign 标记节点，
                 // 由 evalComponent 按 prop 名归位；其它调用形态（Query/@fn）仍按位置求值。
                 if (cur().kind == OpenUiTokenKind.IDENT && peekNext().kind == OpenUiTokenKind.EQUALS) {

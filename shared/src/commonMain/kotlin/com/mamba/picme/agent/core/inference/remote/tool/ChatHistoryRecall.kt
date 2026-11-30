@@ -1,11 +1,11 @@
 package com.mamba.picme.agent.core.inference.remote.tool
 
 /**
- * recall_chat_history 工具的纯逻辑 SSOT（参数钳制 + observation 组装，2026-11-12）。
+ * recall_chat_history 工具的纯逻辑 SSOT（参数钳制 + observation 组装）。
  *
  * 检索语义：当前会话 Room 长期轨（chat_messages）`type='text'` 投影行的 content LIKE
  * 匹配（无 query 按时间倒序取最近 N 条），返回**硬编码中文 observation**——只进模型
- * 不进用户气泡（I18N 不变量 3 既有口径，与其它工具的「找到 N 张…」模板同族）。
+ * 不进用户气泡（I18N 不变量 3，与其它工具的「找到 N 张…」模板同族）。
  * 不产任何 UI 卡。
  *
  * 数据取数在 androidApp `ChatHistoryRecallCapability`（ChatMessageDao 查询），本对象

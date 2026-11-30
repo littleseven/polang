@@ -5,19 +5,18 @@ import com.mamba.picme.domain.chat.EngineerTaskState
 import com.mamba.picme.domain.chat.EngineerTaskStatus
 
 /**
- * 工程师任务卡 OpenUI 程序组装器（spec《2026-11-02-engineer-taskcard-openui》§3.1；
- * [EngineerTaskHtml] 的 OpenUI 对偶——段落逻辑/文案回退/已知偏差逐条平移，阶段解析
- * 与进度启发式**委托 [EngineerTaskHtml] 复用不复制**）。
+ * 工程师任务卡 OpenUI 程序组装器（[EngineerTaskHtml] 的 OpenUI 对偶——段落逻辑/文案回退/
+ * 已知偏差逐条对应，阶段解析与进度启发式**委托 [EngineerTaskHtml] 复用不复制**）。
  *
  * - 产物 = 单条 `root = Card([...])` 语句的 OpenUI 程序文本（协议要求 Card 根）；
  *   Android 宿主端解包 Card 渲染 children（卡壳由外层两分区原生容器提供，
- *   对齐 H2 期 HtmlCard cardColor/contentPadding=0 的中和手法）。
+ *   同 HtmlCard cardColor/contentPadding=0 的中和手法）。
  * - 纯函数：同输入同输出（不含任何时间戳），golden 单测逐字符钉住。
  * - **唯一注入面 = [escapeProgramString]**（对齐 [EngineerTaskHtml.escapeHtml] 的红线
  *   地位）：所有状态文本入程序前按 OpenUI lexer 字符串字面量规则全转义——
  *   `\` `"` 换行/制表/回车及控制字符；`$` 在双引号字面量内为普通字符，无需转义。
  * - iOS 双轨期 HTML 模板仍在（[EngineerTaskHtml] 服务 WKWebView），本组装器为
- *   Android OpenUI 渲染路径 SSOT；已平移的已知偏差（继承 H2 口径）：进度 % 启发式
+ *   Android OpenUI 渲染路径 SSOT；已知偏差（与 [EngineerTaskHtml] 同口径）：进度 % 启发式
  *   封顶 80、时间线无 ○ 待办行、diff 行无 +a/−b 行数。
  */
 object EngineerTaskProgram {

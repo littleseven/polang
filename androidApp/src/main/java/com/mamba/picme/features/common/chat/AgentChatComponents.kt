@@ -103,7 +103,7 @@ fun createAsrEngine(
     val modelDirPath = modelDir.absolutePath
 
     val isModelReady = if (localAsrModel.contains("zipformer", ignoreCase = true)) {
-        // 修复 P0-3：检查 .onnx 文件而非 .mnn（已迁移到 Sherpa-ONNX）
+        // 检查 .onnx 文件而非 .mnn（已迁移到 Sherpa-ONNX）
         modelDir.exists() && modelDir.isDirectory &&
             modelDir.walkTopDown().any { it.name.endsWith(".onnx") } &&
             File(modelDir, "tokens.txt").exists()
@@ -453,7 +453,7 @@ data class AgentChatConfig(
  * )
  * DisposableEffect(Unit) {
  *     onDispose {
- *         // 修复 P0-1：不应该调用 release()，而是进行"软释放"
+ *         // 不应该调用 release()，而是进行"软释放"
  *         config.voiceCoordinator.stopWakeWordListening()
  *         config.voiceCoordinator.stopPushToTalk()
  *     }
@@ -542,7 +542,7 @@ fun rememberAgentChatConfig(
         Logger.d("AgentChatConfig", "VoiceCoordinator created: $coordinator")
         coordinator
     }
-    // 修复 P0-1：不应该在 voiceCoordinator 变化时调用 release()
+    // 不应该在 voiceCoordinator 变化时调用 release()
     // 原因：voiceCoordinator 在多个 Chat 屏幕（Camera、Gallery、Settings）间共享使用
     // release() 会完全释放 ASR 引擎，导致后续屏幕无法再使用语音功能
     //

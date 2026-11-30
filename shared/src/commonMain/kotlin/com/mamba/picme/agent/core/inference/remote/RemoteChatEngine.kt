@@ -37,21 +37,19 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 远程 chat 推理引擎（决策3 / ADR-010 链路隔离 step 2）。
+ * 远程 chat 推理引擎。
  *
- * 从 AgentOrchestrator/AgentConfigurator 抽出的 chat 远程 ReAct 链路：owns chat-agent 生命周期
+ * chat 远程 ReAct 链路：owns chat-agent 生命周期
  *（[getChatAgent] + chat system prompt + 缓存）与 chat 推理（[streamChat]/streamChatReAct/[processChatReAct]）。
  * 共享配置（userRemoteConfig / deviceId / memoryContextProvider / chatMemoryStore）经 [AgentConfigurator] 只读访问，
  * 与相机链路（CameraToolService / AgentOrchestrator.processCameraInput）严格隔离、无交叉。
  *
  * **Koog 驱动**：chat 链路由 [KoogChatAgent] 驱动（Koog AIAgent + ChatMemory
- * feature），取代旧 langchain4j RemoteReActAgent + StreamingSyncChatModel 路径。[processChatReAct] 直接 suspend
- * 调 [KoogChatAgent.runChat]（删 suspendCoroutine/CountDownLatch 桥）；多轮记忆由 Koog ChatMemory feature +
+ * feature）。[processChatReAct] 直接 suspend 调 [KoogChatAgent.runChat]；多轮记忆由 Koog ChatMemory feature +
  * 组合根注入的 ChatMemoryStore（ADR-012 三不变式由 store 强制）承担；媒体处理留端侧、远程只发文本（ADR-008）。
  *
- * **接口注入化（Phase 4 KMP 抽取）**：工具集→ToolRegistry 的反射展开（`asToolsByClass`，
- * Koog JVM-only API）移到组合根（Android）完成，[chatToolRegistry] 与 prompt 清单段用的
- * [ToolDescriptor] 列表同源注入。
+ * 工具集→ToolRegistry 的反射展开（`asToolsByClass`，Koog JVM-only API）在组合根（Android）完成，
+ * [chatToolRegistry] 与 prompt 清单段用的 [ToolDescriptor] 列表同源注入。
  */
 class RemoteChatEngine internal constructor(
     private val configurator: AgentConfigurator,
@@ -60,7 +58,7 @@ class RemoteChatEngine internal constructor(
     private val chatPromptBuilder: (List<ToolDescriptor>) -> String = ::buildChatSystemPrompt,
     private val chatTools: List<ToolBase<*, *>>? = null,
     /**
-     * 端侧 skill 资产仓库（2026-11-08 端侧 load_skill 执行器；null = 平台未接线，
+     * 端侧 skill 资产仓库（供端侧 load_skill 执行器；null = 平台未接线，
      * 技能工具仍注册但 load_skill 恒回 unknown_skill，prompt 无技能段——优雅降级）。
      * 非 null 时：每轮跑 agent 前 [SkillRepository.syncIfStale]（短超时包裹，慢网不阻塞），
      * 技能清单段经 config.skillPromptProvider 注入 system prompt 并入 AIAgent 重建键。
@@ -113,17 +111,17 @@ class RemoteChatEngine internal constructor(
             "\n\n【本轮工具范围】本轮仅提供上方清单所列工具；规则中提及但清单未列的工具本轮不可用，禁止调用。"
 
         /**
-         * 技能同步超时（毫秒，2026-11-08）：每轮跑 agent 前的 syncIfStale 上限。
+         * 技能同步超时（毫秒）：每轮跑 agent 前的 syncIfStale 上限。
          * skill 是低频变更资产且 stale 缓存可照常服务，慢网宁放弃本次同步不阻塞 chat。
          */
         private const val SKILL_SYNC_TIMEOUT_MS = 5_000L
 
         /**
-         * 意图工具子集的纯计算部分（M3，可单测）：契约子集 ∩ 平台可用工具名。
+         * 意图工具子集的纯计算部分（可单测）：契约子集 ∩ 平台可用工具名。
          *
          * 返回 null = 保守回退全量工具面，两种触发：
          * - 交集为空（契约全数腐烂的极端兜底，宁可全量不可无工具）；
-         * - 不可用项超过半数（missing.size * 2 > toolNames.size，review 修订 2026-10-17）——
+         * - 不可用项超过半数（missing.size * 2 > toolNames.size）——
          *   平台工具面远窄于契约（如 iOS 手工清单无 finish/delay）时子集严重缩水，
          *   裁出的残缺的子集比全量更易困住模型，不如全量。
          *
@@ -136,7 +134,7 @@ class RemoteChatEngine internal constructor(
         ): ToolSubsetResolution? {
             val hits = toolNames.intersect(available)
             if (hits.isEmpty()) return null
-            // 技能是跨意图元能力（2026-11-08）：load_skill 恒并入子集（平台具备时）——
+            // 技能是跨意图元能力：load_skill 恒并入子集（平台具备时）——
             // 技能匹配不依赖意图分类，任何分支都可能需要先加载技能指令。
             val withSkill = hits + (setOf(AgentSkillContract.TOOL_LOAD_SKILL) intersect available)
             val missing = toolNames - available
@@ -156,7 +154,7 @@ class RemoteChatEngine internal constructor(
         )
 
         /**
-         * OpenUI 回合原生终结输出兜底（U2-3）：开关 on 时 summary 经
+         * OpenUI 回合原生终结输出兜底：开关 on 时 summary 经
          * [OpenUiTurnNativeContract.ensureValidProgram] 兜底——非程序文本包成
          * `root = Markdown("…")` 程序（IM/飞书等无 onEvent 消费方同拿到兜底文本，
          * 与云端口径一致）；off 时原样返回（现行路径逐字节不变）。
@@ -179,7 +177,7 @@ class RemoteChatEngine internal constructor(
 
     private var cachedChatAgent: ChatAgentCache? = null
 
-    /** OpenUI 回合原生开关现值（U2-3）：provider 未注入 = off。 */
+    /** OpenUI 回合原生开关现值：provider 未注入 = off。 */
     private fun currentOpenUiTurnNative(): Boolean =
         configurator.getOpenUiTurnNativeProvider()?.invoke() ?: false
 
@@ -190,7 +188,7 @@ class RemoteChatEngine internal constructor(
      * 意图子集 base prompt 缓存（key = 排序后工具名串）：同子集逐字节复用，保 prompt 前缀稳定。
      * orchestratorDispatcher 是线程池（Android 固定 2 线程 / iOS Dispatchers.Default），重叠回合
      * 可并发进入（runChat 的 running 互斥是 check-then-act），普通 HashMap 并发写有结构损坏
-     * 风险——get/put 经 [toolSetPromptCacheLock] 串行化（review 修订 2026-10-17）。
+     * 风险——get/put 经 [toolSetPromptCacheLock] 串行化。
      */
     private val toolSetPromptCache = mutableMapOf<String, String>()
     private val toolSetPromptCacheLock = Mutex()
@@ -206,8 +204,8 @@ class RemoteChatEngine internal constructor(
         onEvent: (ChatStreamEvent) -> Unit
     ): Result<StreamChatResult> {
         Logger.d(tag, "streamChat: input='$input'")
-        // 意图路由（spec《意图路由契约与意图路由器》）：LLM 管意图、代码管策略。
-        // 直执路径已随原生横滑卡退役（2026-11-08）——全意图回落 chat 远程 ReAct
+        // 意图路由：LLM 管意图、代码管策略。
+        // 直执路径已随原生横滑卡退役——全意图回落 chat 远程 ReAct
         //（ADR-005 协议分离），路由产出契约工具子集供 M3 裁剪：引擎按子集裁剪
         // tool schema 与 prompt 清单段（成本治理：不再每轮全量 41 个 schema）。
         val toolNames = routeForToolSubset(input, agentContext)
@@ -219,8 +217,8 @@ class RemoteChatEngine internal constructor(
      * 意图路由入口：门控/pattern/LLM 闭集分类 → [ChatRoutingPolicy] 查表 → 契约工具子集。
      *
      * 返回本轮工具子集（null = 全量工具面：降级路径、secondary 双产出物等判定不可靠
-     * 场景保守全量）。直执语义已随横滑卡退役删除（2026-11-08）——看照片/细化结果
-     * 同样回落 agent loop，由 LLM 回合内 search_media 取数 + render_html 出图集卡。
+     * 场景保守全量）。无直执路径——看照片/细化结果同样回落 agent loop，
+     * 由 LLM 回合内 search_media 取数 + render_html 出图集卡。
      *
      * 路由器 executor 与 chat agent 同源（[getChatAgent] 缓存复用，含网关 header/协议分流）；
      * agent 构建失败（远程未配置等）时路由器内部降级为直通，不影响主链路。
@@ -234,7 +232,7 @@ class RemoteChatEngine internal constructor(
         val router = IntentRouter {
             getChatAgent(agentContext.persona, agentContext.replyLanguage)?.executorBundle
         }
-        // 紧凑对话状态（spec §3.2 初值）：搜索基数存在性 + 上轮 artifact
+        // 紧凑对话状态：搜索基数存在性 + 上轮 artifact
         //（横滑卡退役后 lastArtifact 语义 = 上轮出过图集卡，供 refine 指代判定）
         val hasSearchBase = agentContext.recentSearchResults.isNotEmpty()
         val state = CompactChatState(
@@ -320,7 +318,7 @@ class RemoteChatEngine internal constructor(
     ): Result<Pair<String, AgentExecutionMetrics?>> = withContext(configurator.dispatcherProvider.orchestratorDispatcher) {
         Logger.d(tag, "processChatReAct: input='$input', sessionId='$sessionId', timeout=${timeoutMs}ms")
 
-        // U2-3：本轮开关单点采样——getChatAgent 与终结兜底用同一值，
+        // 本轮开关单点采样——getChatAgent 与终结兜底用同一值，
         // 兜底口径与 agent 实际跑的契约段/守卫配置同源（跑轮中途翻转不分裂）。
         val openUiTurnNative = currentOpenUiTurnNative()
         val agent = getChatAgent(persona, replyLanguage, openUiTurnNative) ?: return@withContext Result.failure(
@@ -334,7 +332,7 @@ class RemoteChatEngine internal constructor(
         agent.setSessionId(sessionId)
         // recall_chat_history 的检索范围与 agent 记忆会话同源同步（单点，防两处 session 漂移）
         ChatToolService.getInstance().chatSessionId = sessionId
-        // skill 资产同步（2026-11-08）：TTL 到期才打网，短超时包裹——慢网放弃本次同步、
+        // skill 资产同步：TTL 到期才打网，短超时包裹——慢网放弃本次同步、
         // 下轮再试，stale 缓存照常服务；同步完成后技能清单段经 AIAgent 重建键生效。
         skillRepository?.let { repo ->
             runCatching {
@@ -359,7 +357,7 @@ class RemoteChatEngine internal constructor(
                         onEvent?.invoke(ChatStreamEvent.ToolCallStarted(toolName = toolName, args = args))
                     },
                     onRoundStarted = {
-                        // M4：显式轮边界（spec §10 收口），turn 装配器替代快照差分猜测
+                        // 显式轮边界，turn 装配器替代快照差分猜测
                         onEvent?.invoke(ChatStreamEvent.RoundStarted)
                     },
                     // 值域终态 §6.1：思考链累计快照 → turn 装配器差分为 Reasoning 三段式
@@ -370,7 +368,7 @@ class RemoteChatEngine internal constructor(
                     toolSetOverride = toolSetOverride,
                 )
             }
-            // U2-3：开关 on 时终结 summary 经契约兜底（非程序文本包成 Markdown 程序，
+            // 开关 on 时终结 summary 经契约兜底（非程序文本包成 Markdown 程序，
             // IM/飞书等无 onEvent 消费方同拿到兜底文本，云端口径）；off 原样（逐字节不变）。
             Result.success(wrapFinalOutput(summary, openUiTurnNative, replyLanguage) to metrics)
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
@@ -386,9 +384,9 @@ class RemoteChatEngine internal constructor(
     }
 
     /**
-     * 路由契约工具子集 → 本轮覆写（M3，2026-10-17）。
+     * 路由契约工具子集 → 本轮覆写。
      *
-     * 同源不变式不变（spec §4 设计不变式 8）：子集 registry 与 prompt 清单段都自同一份
+     * 同源不变式：子集 registry 与 prompt 清单段都自同一份
      * [chatTools] 过滤派生，禁手写漂移；子集判定（交集 / 空交集与过半缺失回退）收口在纯函数
      * [resolveToolSubset]（commonTest 直接覆盖）。
      *
@@ -447,7 +445,7 @@ class RemoteChatEngine internal constructor(
      * 内按记忆快照新鲜度懒建/重建），故重建仅替换缓存条目；executor/memoryStore/historyProvider 复用，
      * 历史经 DataStore（chat_memory）跨重建留存。
      *
-     * [openUiTurnNative]（U2-3）：本回合采样的开关现值，入缓存重建键并透传 config
+     * [openUiTurnNative]：本回合采样的开关现值，入缓存重建键并透传 config
      *（契约段/流式策略/终结守卫由 KoogChatAgent 按 config 自选，T5）。显式传参供
      * [processChatReAct] 单点采样（一轮一个开关值：兜底与 agent 实际跑的配置同源）；
      * 其余调用点用缺省现值。
@@ -500,8 +498,8 @@ class RemoteChatEngine internal constructor(
                     // 技能清单段注入（非挂起读内存缓存；同步在 processChatReAct 跑轮前完成）
                     skillRepository?.let { repo -> skillPromptProvider { repo.cachedPromptSection() } }
                 }
-                // OpenUI 回合原生（U2-3）：开关现值 + 回复语言透传——契约段/流式策略/
-                // 终结守卫由 KoogChatAgent 按 config 自选（T5）。streaming 不在此设：
+                // OpenUI 回合原生：开关现值 + 回复语言透传——契约段/流式策略/
+                // 终结守卫由 KoogChatAgent 按 config 自选。streaming 不在此设：
                 // chat 链路流式由策略配置决定（RPA 路径字段）。
                 .openUiTurnNative(openUiTurnNative)
                 .replyLanguage(replyLanguage)

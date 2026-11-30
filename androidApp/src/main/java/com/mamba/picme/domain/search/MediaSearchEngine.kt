@@ -95,7 +95,7 @@ class MediaSearchEngine(
         limitToIds: Set<Long>? = null
     ): SearchResult = withContext(Dispatchers.Default) {
         // 整体在后台线程执行：首次语义搜索需加载 MobileCLIP/OPUS-MT 模型（秒级），
-        // 在主线程执行会造成界面卡顿甚至 ANR（2026-08-01 事故）
+        // 在主线程执行会造成界面卡顿甚至 ANR（事故教训）
         if (query.isBlank()) return@withContext SearchResult(emptyList(), query)
 
         // refine（in-set）时把搜索结果限定在上一轮结果集 prior 内；全库搜索时为 null 不生效。
@@ -244,7 +244,7 @@ class MediaSearchEngine(
             ) ?: emptyList()
         } catch (e: OutOfMemoryError) {
             // 堆内存耗尽时降级为「无语义召回」，OOM 属于 Error 不被上层 Exception 捕获，
-            // 不拦截会直接 crash（2026-08-01 事故）
+            // 不拦截会直接 crash（事故教训）
             Logger.w(TAG, "Semantic search aborted: out of memory, degraded to SQL-only", e)
             emptyList()
         } catch (e: Exception) {

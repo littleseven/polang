@@ -666,10 +666,10 @@ class RemoteControlToolService(
 
     // ==================== 内部方法 ====================
 
-    // suspend 直通（Task 13）：全链路已 suspend（CapabilityRegistry.dispatch 为挂起函数），
+    // suspend 直通：全链路已 suspend（CapabilityRegistry.dispatch 为挂起函数），
     // 原 `dispatchScope.future{}.get(5s)` 阻塞桥改 `withTimeout` 结构化等待——超时经协程取消
     // 级联终止底层 dispatch（语义对齐旧 TimeoutException 分支），外部取消透传不吞。
-    // 与 CameraToolHelper.executeCameraCommand 的 Task 7 模式一致。
+    // 与 CameraToolHelper.executeCameraCommand 的模式一致。
     private suspend fun dispatchCommand(command: AgentCommand): String {
         return try {
             val result = withTimeout(DISPATCH_TIMEOUT_MS) {
@@ -707,7 +707,7 @@ class RemoteControlToolService(
         }
     }
 
-    // suspend（Task 7 涟漪）：CameraToolHelper.executeCameraCommand 已 suspend 化
+    // suspend：CameraToolHelper.executeCameraCommand 已 suspend 化
     //（future.get 阻塞桥 → withTimeout），相机 @Tool 方法随之 suspend（Koog 支持 suspend
     // 工具函数；LLM-facing 工具名/描述不变）。
     private suspend fun executeCameraCommand(method: String, params: Map<String, Any>): String {

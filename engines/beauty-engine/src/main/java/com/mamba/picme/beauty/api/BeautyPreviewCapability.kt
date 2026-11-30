@@ -11,7 +11,6 @@ package com.mamba.picme.beauty.api
  *
  * 此接口保持纯 Kotlin，不引入任何 Android/ML Kit 平台类。
  *
- * @since Phase 2（模块化）
  * @see BeautyPreviewProvider
  */
 interface BeautyPreviewCapability {

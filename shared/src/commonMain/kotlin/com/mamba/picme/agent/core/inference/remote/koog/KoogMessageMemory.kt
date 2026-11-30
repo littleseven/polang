@@ -342,7 +342,7 @@ public object KoogMessageMemory {
      * - 不含最新块（用户最新输入必须到达模型，同 [trimToTokenBudget]）；
      * - tool 块原子（复用 [groupIntoBlocks]，绝不拆散 Call/Result）。
      *
-     * 不超预算或无候选时返回空列表（调用方跳过本轮 compaction，spec §5 决策 9）。
+     * 不超预算或无候选时返回空列表（调用方跳过本轮 compaction）。
      */
     public fun selectCompactionCandidates(
         messages: List<Message>,

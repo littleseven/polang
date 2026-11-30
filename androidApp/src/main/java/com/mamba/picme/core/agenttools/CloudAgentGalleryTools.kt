@@ -19,21 +19,19 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
- * 云端 Agent 相册工具的无头执行器（ADR-018 M2 Android 修复）。
+ * 云端 Agent 相册工具的无头执行器（ADR-018）。
  *
- * 背景：旧链路 `DeviceToolExecutor` 默认委托 `ChatToolService` @Tool 方法 →
- * `CapabilityRegistry.dispatch(scene=CHAT)`，而 chat 相册能力的 Delegate 只在 ChatScreen
- * 存活期绑定、云端 Agent 页又不切 CHAT 场景——双重条件使命令被注册表**入队**并立即回
- * 「正在为您切换到对应页面执行操作...」，永不真正执行（云端相册调用失败根因）。
+ * 不走场景注册表的原因：`CapabilityRegistry.dispatch(scene=CHAT)` 依赖 chat 相册能力的
+ * Delegate，而该 Delegate 只在 ChatScreen 存活期绑定、云端 Agent 页又不是 CHAT 场景——
+ * 走注册表会让命令被**入队**并立即回「正在为您切换到对应页面执行操作...」，永不真正执行。
  *
  * 本类对齐 iOS `IosCloudAgentToolBridge` 的「绕过场景注册表」路线：直注搜索引擎/摘要用例，
  * 不走场景注册表、不渲染 UI 卡片，结果纯文本回传（`error:` 前缀契约由 [DeviceToolExecutor] /
  * 服务端识别）。意图组装（[GallerySearchIntents]）与意图→过滤转换（[ChatGallerySearch]）
  * 均与 chat 链路同源。
  *
- * 横滑卡退役（2026-11-08）：`display` 参数与 `mediaResultsListener` 透出回调一并删除——
- * 云端回合不再透出原生横滑卡，图集展示由 LLM 经 render_html（media://{id}）完成；
- * 命中集仍注册 local:// 数据句柄供 OpenUI 卡取数。
+ * 云端回合不透出原生横滑卡，图集展示由 LLM 经 render_html（media://{id}）完成；
+ * 命中集注册 local:// 数据句柄供 OpenUI 卡取数。
  *
  * 依赖以函数注入（[DeviceToolExecutor]/[AppToolExecutor] 范式），纯 JVM 可测；
  * 生产接线在 AppContainer（mediaSearchEngine / getGallerySummaryUseCase）。
@@ -55,7 +53,7 @@ class CloudAgentGalleryTools(
     private var refineBase: List<MediaAsset> = emptyList()
 
     /** refine 的媒体类型过滤跟随产生基数的 search_media 的 mediaType（同 mutex 保护，
-     *  2026-11-04 Video 组件批次——视频搜索的细化不把照片混回结果集）。 */
+     *  视频搜索的细化不把照片混回结果集）。 */
     private var refineMediaType = "photo"
 
     /** mediaType 参数 → 类型谓词（"video"=只视频 / "all"=全部 / 其余=只照片，
@@ -75,9 +73,8 @@ class CloudAgentGalleryTools(
             else -> "张" to "照片"
         }
 
-    /** 命中集注册本地句柄，返回 opaque token（无 uri——D2 结构保证）。
-     *  mediaType 随 entry 落 payload（2026-11-04 Video 组件批次）：media_type=all
-     *  混合命中集供 #photos/#videos 投影按类型分流。 */
+    /** 命中集注册本地句柄，返回 opaque token（无 uri）。
+     *  mediaType 随 entry 落 payload：media_type=all 混合命中集供 #photos/#videos 投影按类型分流。 */
     private suspend fun registerScanHandle(photos: List<MediaAsset>): String {
         val entries = photos.map { asset ->
             ScanPhotoEntry(id = asset.id, captureDate = asset.captureDate, mediaType = asset.type.name)
@@ -106,11 +103,10 @@ class CloudAgentGalleryTools(
     }
 
     /**
-     * 相册摘要 + 全库数据句柄（2026-11-13 placeholder 假句柄事故修复）：此前回执只有
-     * 文本摘要无句柄，「我的个人相册」自然流程（摘要 → 画月度分布 BarChart）没有合法
-     * handle，模型被迫臆造 `local://scan/placeholder#histogram`，端侧 payloadOf 恒 null
-     * 整卡降级「卡片数据不可用」。现与 search_media 同口径注册全库媒体句柄，
-     * `#histogram` 全库月度分布 / `#photos`/`#videos` 清单均可绑定。
+     * 相册摘要 + 全库数据句柄：回执必须携带合法 handle，否则「我的个人相册」流程
+     * （摘要 → 画月度分布 BarChart）中模型会臆造 `local://scan/placeholder#histogram`，
+     * 端侧 payloadOf 恒 null、整卡降级「卡片数据不可用」。与 search_media 同口径注册
+     * 全库媒体句柄，`#histogram` 全库月度分布 / `#photos`/`#videos` 清单均可绑定。
      */
     suspend fun getGallerySummary(): String {
         val summary = try {
@@ -155,7 +151,7 @@ class CloudAgentGalleryTools(
                     searchByFilter(ChatGallerySearch.structuredFilterOf(intent, query), null)
                 // 空 query 且无结构化约束 = 全量语义（LLM 把「我所有照片」剥光约束后只剩空串）。
                 // 语义搜索 blank 短路返回空（MediaSearchEngine.search L99），空过滤器交集也是空集，
-                // 全集必须走独立取数通道——否则 LLM 只能拿 fromMs=0 撞大运（2026-10-24 all_years 实测）
+                // 全集必须走独立取数通道——否则 LLM 只能拿 fromMs=0 撞大运（all_years 实测）
                 query.isBlank() -> allPhotos()
                 else -> searchByQuery(query, null)
             }.filter(typeFilter)
@@ -181,7 +177,7 @@ class CloudAgentGalleryTools(
     suspend fun refineMediaSearch(constraint: String, fromMs: String, toMs: String): String {
         val (prior, baseMediaType) = refineBaseMutex.withLock { refineBase to refineMediaType }
         val (unit, noun) = unitNounOf(baseMediaType)
-        // 与 chat 链路同一回合护栏（spec §3.5-c）：无搜索基数时返回明确错误引导模型改用 search_media，
+        // 与 chat 链路同一回合护栏：无搜索基数时返回明确错误引导模型改用 search_media，
         // 不静默退化为全局重搜。
         if (prior.isEmpty()) {
             return "error: 没有上一轮搜索结果可细化：请改用 search_media 重新全局搜索" +

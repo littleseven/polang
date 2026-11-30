@@ -14,8 +14,7 @@ enum class OpenUiColorRole {
 }
 
 /**
- * OpenUI 语义样式令牌 → Compose 映射（自 features.chat.a2ui.A2uiStyleMapper 迁入改名，
- * 2026-11-05 A2UI 退役；OpenUI 渲染层只消费 color/role 解析，字阶走 [OpenUiCardTokens]）。
+ * OpenUI 语义样式令牌 → Compose 映射（OpenUI 渲染层只消费 color/role 解析，字阶走 [OpenUiCardTokens]）。
  *
  * 非法/缺失令牌一律 fallback 到默认值（BODY / ON_SURFACE），样式问题不阻断数据渲染。
  */
@@ -25,7 +24,7 @@ object OpenUiStyleMapper {
     fun color(role: OpenUiColorRole?): Color = when (role) {
         OpenUiColorRole.PRIMARY -> MaterialTheme.colorScheme.primary
         // SURFACE 仅被文字色消费：surfaceVariant 是填充色，在卡面上隐形
-        // （2026-10-24 真机仪表盘小字全隐形事故）——弱化文字正解是 onSurfaceVariant
+        // （真机仪表盘小字全隐形事故）——弱化文字正解是 onSurfaceVariant
         OpenUiColorRole.SURFACE -> MaterialTheme.colorScheme.onSurfaceVariant
         OpenUiColorRole.ERROR -> MaterialTheme.colorScheme.error
         OpenUiColorRole.ON_SURFACE,

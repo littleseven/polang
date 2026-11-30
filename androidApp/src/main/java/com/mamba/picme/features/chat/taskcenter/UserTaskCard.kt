@@ -38,7 +38,7 @@ import com.mamba.picme.domain.usertask.UserTaskMapping
 import com.mamba.picme.domain.usertask.UserTaskStatus
 
 /**
- * 用户任务卡片（spec §7）：原生 Compose 列表项（照引 HTML 卡 spec §7/§15——
+ * 用户任务卡片：原生 Compose 列表项（照引 HTML 卡——
  * 任务中心多卡并存，WebView 实例成本不划算）。
  * 动作按钮按 task.supportedActions 声明式渲染，无体系 if-else。
  */
@@ -52,7 +52,7 @@ fun UserTaskCard(
     // 标题兜底映射与整理首页「最近」区块同源（UserTaskLabels.kt）
     val title = task.displayName ?: stringResource(userTaskTitleRes(task.kind))
     val cardCd = stringResource(R.string.cd_user_task_card, title)
-    // 活跃标记（2026-09-26 真机反馈）：活跃态（PENDING/RUNNING/PAUSED，与顶栏角标同口径）
+    // 活跃标记：活跃态（PENDING/RUNNING/PAUSED，与顶栏角标同口径）
     // 图标与状态字用主色，FAILED 用错误色，终态灰——列表内一眼区分角标所指任务
     val active = UserTaskMapping.isActive(task.status)
     val statusColor = when {
@@ -69,7 +69,7 @@ fun UserTaskCard(
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // 类型图标（spec §7）：装饰性，cd=null 防读屏冗余（卡片级 cd 已含标题）
+                // 类型图标：装饰性，cd=null 防读屏冗余（卡片级 cd 已含标题）
                 Icon(
                     imageVector = kindIcon(task.kind),
                     contentDescription = null,

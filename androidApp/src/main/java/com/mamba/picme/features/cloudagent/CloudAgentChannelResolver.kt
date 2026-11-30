@@ -2,7 +2,7 @@ package com.mamba.picme.features.cloudagent
 
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfig
 
-/** 云端会话通道选择（spec §6 表，建会话时一次定型，中途换供应商不影响进行中会话）。 */
+/** 云端会话通道选择（建会话时一次定型，中途换供应商不影响进行中会话）。 */
 sealed interface CloudAgentChannelChoice {
     /** 网关通道（M1 配额语义）。 */
     data object Gateway : CloudAgentChannelChoice

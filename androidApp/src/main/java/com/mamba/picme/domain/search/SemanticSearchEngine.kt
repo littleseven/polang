@@ -11,20 +11,6 @@ import com.mamba.picme.domain.tag.MobileClipEngine
 import com.mamba.picme.domain.tag.MobileClipTokenizer
 import com.mamba.picme.domain.tag.i18n.ChineseQueryTranslator
 
-/**
- * MobileCLIP 语义搜索引擎
- *
- * 实现文本→图像、图像→图像的跨模态语义搜索：
- * 1. 文本编码：Tokenizer → tokenIds → MobileClipEngine.encodeText() → 512-dim embedding
- * 2. 图像编码：MobileClipEngine.encodeImage() → 512-dim embedding
- * 3. 相似度计算：余弦相似度 → Top-K 排序
- *
- * 与 MediaSearchEngine 协同工作，作为三层混合检索中的"语义召回"层。
- *
- * @param context Application Context（用于初始化 MobileClipEngine 和 MobileClipTokenizer）
- * @param mediaDao 媒体数据访问对象
- * @param mobileClipEngine MobileCLIP 编码引擎（外部注入，可复用已有实例）
- */
 private const val SEMANTIC_EMBEDDING_DIM = 512
 
 /**
@@ -41,6 +27,20 @@ private const val SEMANTIC_EMBEDDING_DIM = 512
  */
 private const val MIN_SIMILARITY = 0.22f
 
+/**
+ * MobileCLIP 语义搜索引擎
+ *
+ * 实现文本→图像、图像→图像的跨模态语义搜索：
+ * 1. 文本编码：Tokenizer → tokenIds → MobileClipEngine.encodeText() → 512-dim embedding
+ * 2. 图像编码：MobileClipEngine.encodeImage() → 512-dim embedding
+ * 3. 相似度计算：余弦相似度 → Top-K 排序
+ *
+ * 与 MediaSearchEngine 协同工作，作为三层混合检索中的"语义召回"层。
+ *
+ * @param context Application Context（用于初始化 MobileClipEngine 和 MobileClipTokenizer）
+ * @param mediaDao 媒体数据访问对象
+ * @param mobileClipEngine MobileCLIP 编码引擎（外部注入，可复用已有实例）
+ */
 class SemanticSearchEngine(
     private val context: Context,
     private val mediaDao: MediaDao,

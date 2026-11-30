@@ -75,12 +75,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * OpenUI 官方组件库全量补全·内容/布局批次（M4a，2026-10-25，spec《openui-full-library-design》§3.1/§3.2）。
+ * OpenUI 官方组件库·内容/布局批次。
  *
  * 24 项 = 别名 3（Stack/Separator/MarkDownRenderer 渲染复用既有语义）+ 内容/布局 21
  * （CardHeader/InlineHeader/TextContent/TextCallout/CodeBlock/ImageBlock/ImageGallery/Tag/
  * TagBlock/Label/BoldText/IconText/ImageText/ImageTextLarge/EntityList/ListBlock/Steps/
- * Carousel/Buttons/IconButton/Modal）。样式 token 收口 [OpenUiCardTokens]（M4 口径）；
+ * Carousel/Buttons/IconButton/Modal）。样式 token 收口 [OpenUiCardTokens]；
  * BINDABLE_* prop 从 state 快照解析（Binding 缺失/解析不出丢组件或只读展示，与 Text/
  * CheckBox 既有口径一致）；交互回写经 @Set(绑定变量, 值)；https 网络图 coil 渲染、非
  * https/加载中落 surfaceVariant 同形占位（半信任防御，不炸整卡）。dispatch 接线在
@@ -94,15 +94,15 @@ internal val openUiContentComponentNames: Set<String> = setOf(
     "ImageBlock", "ImageGallery", "Tag", "TagBlock", "Label", "BoldText",
     "IconText", "ImageText", "ImageTextLarge", "EntityList", "ListBlock",
     "Steps", "Carousel", "Buttons", "IconButton", "Modal",
-    // 经典组合版式批次（2026-10-31）：StatRow/StatItem/Banner 新增 + ListItem 实渲染化
+    // 经典组合版式批次：StatRow/StatItem/Banner 新增 + ListItem 实渲染化
     "StatRow", "StatItem", "Banner", "ListItem",
-    // 相册 APP 组合方式批次（2026-10-31）：PhotoGrid/AvatarRow 新增
+    // 相册 APP 组合方式批次：PhotoGrid/AvatarRow 新增
     "PhotoGrid", "AvatarRow",
-    // 布局可控性批次（2026-10-31）：CompareRow/Timeline/ChartGrid 新增（dispatch 分支随各任务落地）
+    // 布局可控性批次：CompareRow/Timeline/ChartGrid 新增（dispatch 分支随各任务落地）
     "CompareRow", "Timeline", "ChartGrid",
-    // 任务卡 OpenUI 化批次（2026-11-02）：Progress 通用进度条
+    // 任务卡 OpenUI 化批次：Progress 通用进度条
     "Progress",
-    // 追问选项重设计批次（2026-11-28）：FollowupBar 回复收尾追问选项条
+    // 追问选项重设计批次：FollowupBar 回复收尾追问选项条
     "FollowupBar",
 )
 
@@ -133,7 +133,7 @@ internal fun OpenUiContentNode(
                 title = headerTitle,
                 subtitle = (node.props["subtitle"] as? OpenUiValue.Str)?.v,
                 modifier = modifier,
-                // 2026-10-31 相册 APP 组合方式批次：分组标题尾部动作（「查看全部 >」形态）
+                // 相册 APP 组合方式批次：分组标题尾部动作（「查看全部 >」形态）
                 actionLabel = headerActionLabel,
                 actions = labeledActionsOrDefault(
                     headerActionLabel,
@@ -158,7 +158,7 @@ internal fun OpenUiContentNode(
         "TagBlock" -> OpenUiContentTagBlock(node, modifier)
         "Label" -> {
             val text = (node.props["text"] as? OpenUiValue.Str)?.v ?: return
-            // v14（2026-11-29）：Label = 未声明颜色的 CAPTION → 卡内走次级文字规则（Text 同源）
+            // Label = 未声明颜色的 CAPTION → 卡内走次级文字规则（Text 同源）
             OpenUiSecondaryCaptionText(text = text, modifier = modifier)
         }
         "BoldText" -> OpenUiContentBoldText(node, state, modifier)
@@ -173,7 +173,7 @@ internal fun OpenUiContentNode(
         "FollowupBar" -> OpenUiContentFollowupBar(node, onAction, modifier)
         "IconButton" -> OpenUiContentIconButton(node, onAction, modifier)
         "Modal" -> OpenUiContentModal(node, state, photoResolver, onAction, modifier)
-        // ── 经典组合版式批次（2026-10-31）──
+        // ── 经典组合版式批次 ──
         "StatRow" -> OpenUiContentStatRow(node, modifier)
         "StatItem" -> {
             // 元素形状保底：独立出现按单项统计渲染（缺 value 丢组件同 StatRow item 口径）
@@ -190,10 +190,10 @@ internal fun OpenUiContentNode(
         }
         "Banner" -> OpenUiContentBanner(node, photoResolver, onAction, modifier)
         "ListItem" -> OpenUiContentListItem(node, photoResolver, onAction, modifier)
-        // ── 相册 APP 组合方式批次（2026-10-31）──
+        // ── 相册 APP 组合方式批次 ──
         "PhotoGrid" -> OpenUiContentPhotoGrid(node, photoResolver, onAction, modifier)
         "AvatarRow" -> OpenUiContentAvatarRow(node, photoResolver, onAction, modifier)
-        // ── 布局可控性批次（2026-10-31）──
+        // ── 布局可控性批次 ──
         "CompareRow" -> OpenUiContentCompareRow(node, photoResolver, onAction, modifier)
         "Timeline" -> OpenUiContentTimeline(node, photoResolver, onAction, modifier)
         "ChartGrid" -> OpenUiContentChartGrid(node, state, photoResolver, onAction, modifier)
@@ -231,8 +231,8 @@ private fun httpsSrcOrNull(raw: String?): String? =
 
 /**
  * 批量 photoId 并行解析，单张完成即回调上屏（渐进填充）。
- * 替代整批串行解析后一次性 set——12 张串行在扫描负载下灰格窗口秒级且无渐进反馈
- * （2026-11-09 真机实测 PhotoGrid 卡片完成后 2.5–4.5s 全灰）。
+ * 不做整批串行解析后一次性 set——串行在扫描负载下灰格窗口秒级且无渐进反馈
+ * （12 张串行时 PhotoGrid 卡片完成后灰格可持续 2.5–4.5s）。
  */
 private suspend fun OpenUiPhotoResolver.resolveAllProgressively(
     ids: List<Long>,
@@ -265,7 +265,7 @@ private fun contentToneIcon(variant: String?): String = when (variant) {
 }
 
 /**
- * TextCallout 语义色（v14）：与 Callout 的 tone 同一组颜色——info/success/warning/danger 走 [contentToneColor]
+ * TextCallout 语义色：与 Callout 的 tone 同一组颜色——info/success/warning/danger 走 [contentToneColor]
  * （StatusColor），neutral / 缺省 / 未知 → 卡内次级色 [OpenUiCardTokens.secondaryText]（= Callout NEUTRAL）。
  * 不直接改 [contentToneColor] 的弱色分支：它还服务 Tag 胶囊，皮肤不在本批变更面。
  */
@@ -279,11 +279,11 @@ private fun contentCalloutToneColor(variant: String?): Color = when (variant) {
 private fun contentActions(prop: OpenUiValue?): List<OpenUiAction> = openUiActionsOf(prop)
 
 /**
- * 「actionLabel 在场但 action 缺省」兜底（2026-10-31 真机回归修复「查看全部点击无效」）：
+ * 「actionLabel 在场但 action 缺省」兜底：
  * LLM 按黄金示例常只传 actionLabel 不传 action，若原样渲染则按钮呈可点态却无动作。
  * actionLabel 在场且 action 缺省时，合成 @ToAssistant("actionLabel：title")——点击即以
  * 用户消息上行，让 LLM 展开完整分组；显式 action 永远优先（OpenUiLabeledActionTest 钉住）。
- * 适用 CardHeader 尾部动作 / ListBlock 行 / ListItem 行（2026-11-01 review Y6 扩展）/ FollowupBar 选项行（2026-11-28）。
+ * 适用 CardHeader 尾部动作 / ListBlock 行 / ListItem 行 / FollowupBar 选项行。
  */
 internal fun labeledActionsOrDefault(
     actionLabel: String?,
@@ -329,7 +329,7 @@ private fun OpenUiContentNetworkImage(
 }
 
 /**
- * 相册投影图（2026-10-30 图文组合固化：ImageText/ImageTextLarge 的 photo 键，与 Image
+ * 相册投影图（ImageText/ImageTextLarge 的 photo 键，与 Image
  * 组件同径）——端侧 id→uri（[PRIVACY] uri 不出端）+ 人脸聚焦对齐 + 点击 OpenPhoto 大图；
  * 解析中/解析失败（已删除/未索引）→ 同形 surfaceVariant 占位，不炸整卡。
  */
@@ -367,10 +367,10 @@ private fun OpenUiContentPhotoImage(
 }
 
 /**
- * 2026-10-31 图片比例治理（布局时帧随图片真实比例）：通栏图决策链全组件统一为
+ * 图片比例治理（布局时帧随图片真实比例）：通栏图决策链全组件统一为
  * 显式 aspect prop > 图片真实比例（相册元数据 / 网络图 intrinsic，加载成功采集、
  * 单帧过渡）> 组件缺省框（[fallbackAspect]）。帧=真实比例时 Crop 退化为无损铺满，
- * 竖图不再被缺省横框拦腰裁；解析中/加载中按缺省框占位（同形防跳动既有口径）。
+ * 竖图不被缺省横框拦腰裁；解析中/加载中按缺省框占位（同形防跳动口径）。
  */
 
 /** 相册投影自适应通栏图：帧 = frameAspectOf(propAspect, 元数据真实比例, fallback)。 */
@@ -465,7 +465,7 @@ private fun OpenUiContentNumberBadge(number: Int) {
 /**
  * Stack：direction=row→Row / 缺省 column→Column；wrap=true→FlowRow/FlowColumn；
  * gap 六档（none/xs/s/m/l/xl/2xl）映射既有 Spacing 阶梯；align→交叉轴、justify→主轴排布。
- * 2026-10-30 官方语义对齐：缺省 stretch（官方 CSS 缺省）——row 向 stretch 子项
+ * 官方语义对齐：缺省 stretch（官方 CSS 缺省）——row 向 stretch 子项
  * fillMaxHeight、column 向 stretch 子项 fillMaxWidth；baseline row 向子项
  * alignByBaseline（column 向无对应概念兜底 start，文档化偏差）；
  * wrap=true（Flow*）不支持交叉轴修饰符，stretch/baseline 退化为容器基线。
@@ -546,7 +546,7 @@ private fun OpenUiContentStack(
     }
 }
 
-/** Stack.gap 枚举 → 统一间距映射（词汇统一批次 2026-11-01 收编，含 none→0 档）。 */
+/** Stack.gap 枚举 → 统一间距映射（含 none→0 档）。 */
 private fun stackGapDp(raw: String?): Dp = OpenUiCardTokens.spacingDpOf(raw)
 
 private fun rowMainAxis(justify: String?, gap: Dp): Arrangement.Horizontal = when (justify) {
@@ -574,7 +574,7 @@ private fun OpenUiContentChildren(
     state: Map<String, OpenUiValue>,
     photoResolver: OpenUiPhotoResolver,
     onAction: (List<OpenUiAction>) -> Unit,
-    // 2026-10-30 官方语义对齐：Stack stretch/baseline 由父容器传入的交叉轴子项修饰符
+    // 官方语义对齐：Stack stretch/baseline 由父容器传入的交叉轴子项修饰符
     childModifier: Modifier = Modifier,
 ) {
     for (child in children) {
@@ -590,7 +590,7 @@ private fun OpenUiContentChildren(
     }
 }
 
-/** Separator：orientation=vertical→VerticalDivider / 缺省 horizontal→HorizontalDivider（v16：1dp outlineVariant hairline，Divider 同皮肤）。 */
+/** Separator：orientation=vertical→VerticalDivider / 缺省 horizontal→HorizontalDivider（1dp outlineVariant hairline，Divider 同皮肤）。 */
 @Composable
 private fun OpenUiContentSeparator(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
     val dividerColor = MaterialTheme.colorScheme.outlineVariant
@@ -618,12 +618,12 @@ private fun OpenUiContentMarkdownRenderer(
 ) {
     val text = resolveContentBindableText(node.props["textMarkdown"], state) ?: return
     if (isEmptyBindingFallback(text)) return
-    // v14（2026-11-29）：卡内正文 15/22、卡外 16/24（与 OpenUiMarkdown 同源切换）
+    // 卡内正文 15/22、卡外 16/24（与 OpenUiMarkdown 同源切换）
     val typography = OpenUiCardTokens.markdownTypography(LocalOpenUiInCard.current)
     AgentMarkdown(
         content = text,
         color = MaterialTheme.colorScheme.onSurface,
-        // 2026-11-01 回复活感批次：与对话气泡同字号（OpenUiMarkdown 16/24 对齐）
+        // 回复活感批次：与对话气泡同字号（OpenUiMarkdown 16/24 对齐）
         fontSize = typography.fontSize,
         lineHeight = typography.lineHeight,
         modifier = modifier.fillMaxWidth(),
@@ -643,7 +643,7 @@ private fun OpenUiContentHeader(
     onAction: (List<OpenUiAction>) -> Unit = {},
 ) {
     if (title == null) return
-    // 2026-10-31 相册 APP 组合方式批次：actionLabel 在场 → 分组标题行（相册 APP 日期
+    // 相册 APP 组合方式批次：actionLabel 在场 → 分组标题行（相册 APP 日期
     // 分组头「标题 + 查看全部 >」签名形态）；action 缺省由 labeledActionsOrDefault 兜底
     // 合成 @ToAssistant 上行（点击即回话展开分组，不再渲染无效按钮）
     if (actionLabel == null) {
@@ -657,7 +657,7 @@ private fun OpenUiContentHeader(
         }
         return
     }
-    // v16 对帧（pattern-album-groups cardHeader）：标题 HEADLINE 17 + 副题 CAPTION 12 同行左组，
+    // 对帧（pattern-album-groups cardHeader）：标题 HEADLINE 17 + 副题 CAPTION 12 同行左组，
     // 尾部动作 = primary CAPTION 12 + 10dp chevron（原弱色 CAPTION）
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -707,9 +707,9 @@ private fun OpenUiContentHeader(
     }
 }
 
-// 卡内 CAPTION 说明文字的共享渲染入口 [OpenUiSecondaryCaptionText] 住在 OpenUiCardTokens.kt（v14 评审修复 C 上移）
+// 卡内 CAPTION 说明文字的共享渲染入口 [OpenUiSecondaryCaptionText] 住在 OpenUiCardTokens.kt
 
-/** TextContent 字阶映射（spec §3.2）：small→CAPTION、default→BODY、large/small-heavy→SUBHEAD、large-heavy→HEADLINE。 */
+/** TextContent 字阶映射：small→CAPTION、default→BODY、large/small-heavy→SUBHEAD、large-heavy→HEADLINE。 */
 private fun textContentRole(raw: String?): OpenUiTextRole = when (raw) {
     "small" -> OpenUiTextRole.CAPTION
     "large", "small-heavy" -> OpenUiTextRole.SUBHEAD
@@ -728,7 +728,7 @@ private fun OpenUiContentTextContent(
     if (isEmptyBindingFallback(text)) return
     val role = textContentRole((node.props["size"] as? OpenUiValue.Str)?.v)
     if (role == OpenUiTextRole.CAPTION) {
-        // v14（2026-11-29）：小号 = 未声明颜色的 CAPTION → 卡内走次级文字规则（Label / Text 同源）
+        // 小号 = 未声明颜色的 CAPTION → 卡内走次级文字规则（Label / Text 同源）
         OpenUiSecondaryCaptionText(text = text, modifier = modifier)
     } else {
         Text(
@@ -741,10 +741,9 @@ private fun OpenUiContentTextContent(
 }
 
 /**
- * TextCallout：variant 小写映射 tone（danger→ERROR 红、neutral→弱色），v14（2026-11-29，spec
- * 《openui-card-refinement-design》§4）起与 OpenUiCallout 共用 [OpenUiCalloutSurface] 左导轨表面
- * （原独立色块 8dp 圆角 + 22dp 图标已删），颜色取 [contentCalloutToneColor]、图标沿用 [contentToneIcon]。
- * 参数解析不变：title 必填（缺 → 丢组件），description 可选。
+ * TextCallout：variant 小写映射 tone（danger→ERROR 红、neutral→弱色），与 OpenUiCallout 共用
+ * [OpenUiCalloutSurface] 左导轨表面，颜色取 [contentCalloutToneColor]、图标沿用 [contentToneIcon]。
+ * 参数解析：title 必填（缺 → 丢组件），description 可选。
  */
 @Composable
 private fun OpenUiContentTextCallout(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
@@ -791,7 +790,7 @@ private fun OpenUiContentCodeBlock(node: OpenUiValue.ComponentVal, modifier: Mod
     }
 }
 
-/** ImageBlock：官方纯 src 形态（https 限）；2026-10-31 比例治理——帧随 intrinsic 真实比例，缺省 4:3 框。 */
+/** ImageBlock：官方纯 src 形态（https 限）；帧随 intrinsic 真实比例，缺省 4:3 框。 */
 @Composable
 private fun OpenUiContentImageBlock(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
     val src = (node.props["src"] as? OpenUiValue.Str)?.v
@@ -805,7 +804,7 @@ private fun OpenUiContentImageBlock(node: OpenUiValue.ComponentVal, modifier: Mo
     )
 }
 
-/** ImageGallery 条目高（2026-10-31 比例治理：定高变宽经典画廊形态）：= 原条目宽 × 3/4（与原 4:3 条目视觉等高）。 */
+/** ImageGallery 条目高（定高变宽经典画廊形态）：= 条目宽 × 3/4（与 4:3 条目视觉等高）。 */
 private val GALLERY_IMAGE_HEIGHT = OpenUiCardTokens.horizontalImageWidth * 0.75f
 
 /** ImageGallery：横滑定高变宽条目——各图帧随自身 intrinsic 真实比例（加载后采集，
@@ -872,7 +871,7 @@ private fun OpenUiContentTagNode(node: OpenUiValue.ComponentVal, modifier: Modif
     val icon = (node.props["icon"] as? OpenUiValue.Str)?.v
     val size = (node.props["size"] as? OpenUiValue.Str)?.v
     val variant = (node.props["variant"] as? OpenUiValue.Str)?.v
-    // 任务卡 OpenUI 化（2026-11-02）：tone 实心档（状态 chip 语义）——带 tone 走实心皮肤，
+    // 任务卡 OpenUI 化：tone 实心档（状态 chip 语义）——带 tone 走实心皮肤，
     // 与存量 variant 皮肤正交（缺省不带 tone = 存量外观不变）
     val tone = (node.props["tone"] as? OpenUiValue.Str)?.v
     if (tone != null) {
@@ -883,7 +882,7 @@ private fun OpenUiContentTagNode(node: OpenUiValue.ComponentVal, modifier: Modif
 }
 
 /**
- * 状态 chip（`tone` 档，v16 改 soft 底）：状态色 × [OpenUiCardTokens.tagSoftAlpha] 底 + 同色文字；
+ * 状态 chip（`tone` 档，soft 底）：状态色 × [OpenUiCardTokens.tagSoftAlpha] 底 + 同色文字；
  * neutral → S3 `surfaceHigh` 底 + `onSurfaceVariant`。与 [OpenUiContentTagChip] 同胶囊几何（原实心底退役）。
  */
 @Composable
@@ -913,9 +912,9 @@ private fun OpenUiSolidTagChip(text: String, tone: String, modifier: Modifier = 
 }
 
 /**
- * Progress：通用进度条（任务卡 OpenUI 化 2026-11-02）——圆角轨道 + primary 填充；value 渲染期 clamp [0,100]
- * （schema 只保证数字）。v16（§5）：轨道 [OpenUiCardTokens.progressHeight] 4dp / 圆角 2dp、底色
- * S3 `surfaceHigh`（v14 的 onSurface × alpha 轨道退役）。
+ * Progress：通用进度条（任务卡 OpenUI 化）——圆角轨道 + primary 填充；value 渲染期 clamp [0,100]
+ * （schema 只保证数字）。§5：轨道 [OpenUiCardTokens.progressHeight] 4dp / 圆角 2dp、底色
+ * S3 `surfaceHigh`。
  */
 @Composable
 private fun OpenUiContentProgress(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
@@ -953,7 +952,7 @@ private fun OpenUiContentTagChip(
         "lg" -> 16.dp
         else -> 14.dp
     }
-    // v16（§5 Tag / style-template-samples）：胶囊内边距 10/6，文字 MICRO 11（lg = SUBHEAD 14；iOS 同径）
+    // §5 Tag / style-template-samples：胶囊内边距 10/6，文字 MICRO 11（lg = SUBHEAD 14；iOS 同径）
     val chipStyle = if (size == "lg") OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD) else OpenUiCardTokens.microStyle()
     Row(
         modifier = modifier
@@ -1142,7 +1141,7 @@ private fun OpenUiContentImageText(
 }
 
 /** ImageTextLarge：Column(通栏图 + 粗标题 + 副题)；图双源——photo 相册投影优先，src https
- *  兜底、缺失落同形占位；2026-10-31 比例治理——帧随图片真实比例（元数据/intrinsic），缺省 16:9。 */
+ *  兜底、缺失落同形占位；帧随图片真实比例（元数据/intrinsic），缺省 16:9。 */
 @Composable
 private fun OpenUiContentImageTextLarge(
     node: OpenUiValue.ComponentVal,
@@ -1284,7 +1283,7 @@ private fun OpenUiContentListBlock(
             subtitle = (obj["subtitle"] as? OpenUiValue.Str)?.v,
             image = (obj["image"] as? OpenUiValue.Str)?.v,
             actionLabel = actionLabel,
-            // review Y6：与 CardHeader 同兜底——actionLabel 在场 action 缺省合成 @ToAssistant
+            // 与 CardHeader 同兜底——actionLabel 在场 action 缺省合成 @ToAssistant
             actions = labeledActionsOrDefault(actionLabel, title, contentActions(obj["action"])),
         )
     }.take(MAX_CONTENT_ITEMS)
@@ -1458,12 +1457,12 @@ private fun OpenUiContentButtons(
 }
 
 /**
- * FollowupBar：追问选项条（2026-11-28 重设计，spec §2）——竖排全宽列表行，
+ * FollowupBar：追问选项条——竖排全宽列表行，
  * 左标签（fill 单行 ellipsis）右 chevron（渲染层内置，LLM DSL 不写）；
  * surfaceVariant 底 r12；项数上限沿用 MAX_CONTENT_ITEMS（validator 常规路径拦 >3；
  * items = $ref 语句引用路径区间内无内联子项、静态不可判，本 take 是该漏判路径的端侧唯一上界）。
  * 子 Button 只消费 label + action；action 缺省时合成 @ToAssistant(label)
- * （CardHeader/ListBlock/ListItem 同兜底，review Y6 口径），行恒可点。pressed 反馈用默认 ripple。
+ * （CardHeader/ListBlock/ListItem 同兜底），行恒可点。pressed 反馈用默认 ripple。
  */
 @Composable
 private fun OpenUiContentFollowupBar(
@@ -1484,7 +1483,7 @@ private fun OpenUiContentFollowupBar(
             val button = item as? OpenUiValue.ComponentVal ?: return@forEach
             val label = (button.props["label"] as? OpenUiValue.Str)?.v ?: return@forEach
             val actions = labeledActionsOrDefault(label, null, contentActions(button.props["action"]))
-            // v16：追问行 S2 底 + hairline 描边（§5 FollowupBar）
+            // 追问行 S2 底 + hairline 描边（§5 FollowupBar）
             val rowShape = RoundedCornerShape(OpenUiCardTokens.listRowCornerRadius)
             Row(
                 modifier = Modifier
@@ -1544,7 +1543,7 @@ private fun OpenUiContentIconButton(
 
 /**
  * Modal：open BINDABLE_BOOLEAN——Binding 从 state 读 Bool，真值时弹 Dialog（标题 + children + 关闭行）；
- * X/遮罩关闭 → @Set(绑定变量, false)；裸字面量 true（LLM 未按约定传绑定，review 🔴4）→ 本地
+ * X/遮罩关闭 → @Set(绑定变量, false)；裸字面量 true（LLM 未按约定传绑定）→ 本地
  * remember 态兜底关闭，不渲染永久死弹窗；open=false/解析不出 → 零尺寸 Box。
  */
 @Composable
@@ -1588,7 +1587,7 @@ private fun OpenUiContentModal(
     }
     Dialog(onDismissRequest = close) {
         // 弹窗是独立窗口表面，不画在卡面上：即便 Modal 嵌在 Card 里也不继承卡内字阶 / 次级色
-        // （v14 评审修复 D：原靠 Dialog 的 CompositionLocal 继承隐式拿到 true，此处显式归零）
+        // 此处显式归零
         CompositionLocalProvider(LocalOpenUiInCard provides false) {
             Card(shape = AppShapes.card) {
                 Column(modifier = Modifier.padding(Spacing.lg)) {
@@ -1625,27 +1624,26 @@ private fun OpenUiContentModal(
     }
 }
 
-// ── 经典组合版式批次（2026-10-31，spec《2026-10-31-openui-classic-layouts-design》）────
+// ── 经典组合版式批次 ────
 // StatRow/Banner 新增 + ListItem 实渲染化：原语之上的固化经典构图，LLM 一行调用即得
 // 正确版式（stat tile 构图不再靠 Row+Column+Text(DISPLAY) 拼装纪律）。
 
 /**
  * 单项统计格（StatRow 项 / StatItem 独立保底共用）：大数字 + CAPTION 标签居中；格本身不画分隔线
- * （分隔线由 StatRow 在格与格之间补，StatItem 独立出现时没有）。v14（2026-11-29，spec
- * 《openui-card-refinement-design》§4）：数字 32sp [OpenUiCardTokens.displayStyle] → [OpenUiCardTokens.statValueStyle]
- * 28sp Bold tnum；标签走卡内次级文字规则（[OpenUiSecondaryCaptionText] 同源：卡内 13/17 + secondaryText，
- * 卡外维持 12/16 + onSurfaceVariant）。
+ * （分隔线由 StatRow 在格与格之间补，StatItem 独立出现时没有）。数字
+ * [OpenUiCardTokens.statValueStyle] 28sp Bold tnum；标签走卡内次级文字规则（[OpenUiSecondaryCaptionText]
+ * 同源：卡内 13/17 + secondaryText，卡外维持 12/16 + onSurfaceVariant）。
  */
 @Composable
 private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        // 2026-10-31 对帧校准（OpenUILayouts pattern-stats-report）：数字与标签 2dp 间隙
+        // 对帧校准（OpenUILayouts pattern-stats-report）：数字与标签 2dp 间隙
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         // autoSize 收缩防截断：StatRow 4 等分格内 "8,146" 级长数字在固定字号下必省略号
-        // （2026-11-20 相册健康报告卡实测）；v14 从 28sp 逐级缩到 statAutoSizeMin 20sp，仍单行
+        // （相册健康报告卡实测）；从 28sp 逐级缩到 statAutoSizeMin 20sp，仍单行
         Text(
             text = value,
             style = OpenUiCardTokens.statValueStyle,
@@ -1658,7 +1656,7 @@ private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modif
             ),
         )
         label?.let { text ->
-            // v16：统计标签 MICRO 11（正典帧 statItem.label = Micro 11），卡内次级色
+            // 统计标签 MICRO 11（正典帧 statItem.label = Micro 11），卡内次级色
             OpenUiSecondaryCaptionText(
                 text = text,
                 maxLines = 1,
@@ -1672,9 +1670,9 @@ private fun OpenUiContentStatCell(value: String, label: String?, modifier: Modif
 /**
  * StatRow：经典统计行——2~4 项等分（weight 1f），item 缺 value 剔除、全丢 → 空占位。
  *
- * v14（2026-11-29，spec《openui-card-refinement-design》§4 / comp-statrow）：每格左右各
- * [OpenUiCardTokens.statCellPadding] 留白；格与格之间 1dp × 36dp 细分隔线（[OpenUiContentStatDivider]）随 Row
- * 垂直居中，单格不画；整体上下各留 [OpenUiCardTokens.statRowVerticalPadding] 呼吸。
+ * 每格左右各 [OpenUiCardTokens.statCellPadding] 留白；格与格之间 1dp × 36dp 细分隔线
+ * （[OpenUiContentStatDivider]）随 Row 垂直居中，单格不画；整体上下各留
+ * [OpenUiCardTokens.statRowVerticalPadding] 呼吸。
  */
 @Composable
 private fun OpenUiContentStatRow(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
@@ -1727,8 +1725,8 @@ private const val BANNER_FALLBACK_ASPECT = 16f / 9f
  * 蒙层 + 左下白字标题/副题（VisualCardItem 有图形态的单卡版）；photo/src 皆无 →
  * surfaceVariant 纯色底 + 主题色文字（VisualCardItem 无图形态同口径）；photo 图点击
  * 看大图走 OpenPhoto 宿主动作（OpenUiContentPhotoImage 既有口径）。
- * 2026-10-31 比例治理：帧决策链 = 显式 aspect > 图片真实比例（相册元数据 / 网络图
- * intrinsic 加载后采集）> 16:9 缺省——竖构图题图不再被 16:9 横框拦腰裁。
+ * 帧决策链 = 显式 aspect > 图片真实比例（相册元数据 / 网络图
+ * intrinsic 加载后采集）> 16:9 缺省——竖构图题图不被 16:9 横框拦腰裁。
  */
 @Composable
 private fun OpenUiContentBanner(
@@ -1785,7 +1783,7 @@ private fun OpenUiContentBanner(
             )
         }
         if (hasImage) {
-            // 底部黑色渐变蒙层（文字可读性，VisualCardItem 同口径）：2026-10-31 对帧校准
+            // 底部黑色渐变蒙层（文字可读性，VisualCardItem 同口径）：对帧校准
             // （OpenUILayouts pattern-stats-report）——上 38% 全透明，下缘 Black 0.55
             Box(
                 modifier = Modifier
@@ -1812,7 +1810,7 @@ private fun OpenUiContentBanner(
             }
             Text(
                 text = title,
-                // v16 对帧（pattern-stats-report bannerTitle = Title 20 SemiBold）：模块标题档，原 HEADLINE 20 Bold
+                // 对帧（pattern-stats-report bannerTitle = Title 20 SemiBold）：模块标题档，原 HEADLINE 20 Bold
                 style = OpenUiCardTokens.bannerTitleStyle,
                 color = textColor,
                 maxLines = 2,
@@ -1832,7 +1830,7 @@ private fun OpenUiContentBanner(
 }
 
 /**
- * ListItem（2026-10-31 实渲染化，经典 ListTile 行）：前件三选一（photo 相册投影 48dp
+ * ListItem（经典 ListTile 行）：前件三选一（photo 相册投影 48dp
  * 圆角图 / image https 48dp / icon 36dp 圆形徽章，优先级 photo > image > icon）+
  * 标题 BODY（≤2 行）/副题 CAPTION 弱色（≤1 行）+ 尾部 trailing 弱色小字 / actionLabel
  * 胶囊（ListBlock 同形）；action 存在整行可点（宿主动作通道）。
@@ -1851,9 +1849,9 @@ private fun OpenUiContentListItem(
     val icon = (node.props["icon"] as? OpenUiValue.Str)?.v?.let { name -> openUiIcon(name) }
     val trailing = (node.props["trailing"] as? OpenUiValue.Str)?.v
     val actionLabel = (node.props["actionLabel"] as? OpenUiValue.Str)?.v
-    // review Y6：与 CardHeader 同兜底——actionLabel 在场 action 缺省合成 @ToAssistant（行可点上行）
+    // 与 CardHeader 同兜底——actionLabel 在场 action 缺省合成 @ToAssistant（行可点上行）
     val actions = labeledActionsOrDefault(actionLabel, title, contentActions(node.props["action"]))
-    // v16 对帧（style-template-samples 列表行）：S2 surfaceVariant 底 + hairline 描边 + 圆角 12 + 内边距 12；
+    // 对帧（style-template-samples 列表行）：S2 surfaceVariant 底 + hairline 描边 + 圆角 12 + 内边距 12；
     // 前件图标徽章改 S3 圆角方块；有 action 且无 actionLabel 胶囊时尾部 16dp chevron
     val rowShape = RoundedCornerShape(OpenUiCardTokens.listRowCornerRadius)
     Row(
@@ -1929,7 +1927,7 @@ private fun OpenUiContentListItem(
     }
 }
 
-/** soft 胶囊（状态色 × [OpenUiCardTokens.tagSoftAlpha] 底 + 同色 CAPTION 文字）：ListItem / ListBlock actionLabel 共用（v16）。 */
+/** soft 胶囊（状态色 × [OpenUiCardTokens.tagSoftAlpha] 底 + 同色 CAPTION 文字）：ListItem / ListBlock actionLabel 共用。 */
 @Composable
 private fun OpenUiSoftPill(text: String, color: Color, modifier: Modifier = Modifier) {
     Text(
@@ -1945,7 +1943,7 @@ private fun OpenUiSoftPill(text: String, color: Color, modifier: Modifier = Modi
     )
 }
 
-// ── 相册 APP 组合方式批次（2026-10-31）────────────────────────────────────
+// ── 相册 APP 组合方式批次────────────────────────────────────
 // 主流相册 APP（Google Photos / Apple 照片 / 小米相册）签名组合形态固化件：
 // PhotoGrid = 方形照片网格（三家主视图签名）；AvatarRow = 人物圆形头像横滑条
 //（Google Photos 人物条签名）。刻意绕过 §4.5 真实比例链——网格/头像的均匀
@@ -1963,7 +1961,7 @@ private val PHOTO_GRID_GAP = 2.dp
  * OpenPhoto 大图（Image 同口径）；首批渐进加载中的未解析格落 surfaceVariant 同形
  * 占位（不炸整卡），加载结束仍未解析（已删除/未索引）的死格剔除重排；运行期经
  * [OpenUiPhotoResolver.deletedMediaUris] 删除集失效——已删 uri 格即时剔除不留黑洞
- * （2026-11-28 chat 预览删除后缩略图黑洞修复）；末行缺格补空位保持列对齐（Grid 同口径）。
+ * （否则 chat 预览删除后缩略图留黑洞）；末行缺格补空位保持列对齐（Grid 同口径）。
  */
 @Composable
 private fun OpenUiContentPhotoGrid(
@@ -1980,7 +1978,7 @@ private fun OpenUiContentPhotoGrid(
         return
     }
     val columns = ((node.props["columns"] as? OpenUiValue.Num)?.v?.toInt() ?: 3).coerceIn(2, 4)
-    // 删除失效（2026-11-28 缩略图黑洞修复）：已删 uri 累积集驱动死格剔除——chat 预览
+    // 删除失效：已删 uri 累积集驱动死格剔除——chat 预览
     // 上滑删除等通路成功后，静态 program id 列表里的死 uri 不再渲染成占位黑洞
     val deletedUris by produceState<Set<String>>(initialValue = emptySet(), photoResolver) {
         photoResolver.deletedMediaUris.collect { value = it }
@@ -2080,7 +2078,7 @@ private fun OpenUiContentAvatarRow(
     }
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
-        // 2026-10-31 对帧校准（OpenUILayouts pattern-album-groups）：头像间距 12dp（md）
+        // 对帧校准（OpenUILayouts pattern-album-groups）：头像间距 12dp（md）
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         items.forEach { (id, label) ->
@@ -2124,7 +2122,7 @@ private fun OpenUiContentAvatarRow(
     }
 }
 
-// ── 布局可控性批次（2026-10-31，spec《2026-10-31-openui-layout-controllability》）──
+// ── 布局可控性批次 ──
 // CompareRow = 前后对比固化件（修图/优化效果）；图片处理通则：等比缩放不变形 + 裁剪溢出
 // （帧按设计语言 §4.5 决策链定，帧内 ContentScale.Crop——均匀裁切即对比语义，§4.5 例外口径）。
 
@@ -2238,7 +2236,7 @@ private fun OpenUiCompareSide(
     }
 }
 
-// ── 布局可控性批次·Timeline（时间轴，spec《2026-10-31-openui-layout-controllability》§5）──
+// ── 布局可控性批次·Timeline（时间轴）──
 
 /** Timeline 轴列：节点圆点 8dp（primary）+ 连接线 2dp（outlineVariant），末节点无连线。 */
 private val TIMELINE_DOT_SIZE = 8.dp
@@ -2372,7 +2370,7 @@ private fun OpenUiContentTimeline(
     }
 }
 
-// ── 布局可控性批次·ChartGrid（双列图表网格，spec《2026-10-31-openui-layout-controllability》§5）──
+// ── 布局可控性批次·ChartGrid（双列图表网格）──
 
 /** ChartGrid 子项护栏（每格一张图，2×2 封顶——双图并排为主形态）。 */
 private const val CHART_GRID_MAX_CHILDREN = 4
@@ -2401,7 +2399,7 @@ private fun OpenUiContentChartGrid(
     }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val weightsUsable = maxWidth != Dp.Infinity
-        // v16：格内图表标题降 MICRO 11（正典帧 pattern-stats-report 迷你图），见 [OpenUiChartHeading]
+        // 格内图表标题降 MICRO 11（正典帧 pattern-stats-report 迷你图），见 [OpenUiChartHeading]
         CompositionLocalProvider(LocalOpenUiChartCompact provides true) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 children.chunked(2).forEach { rowChildren ->

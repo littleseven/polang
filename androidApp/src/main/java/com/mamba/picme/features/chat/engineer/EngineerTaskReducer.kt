@@ -7,7 +7,7 @@ import com.mamba.picme.domain.chat.EngineerTaskStatus
 import org.json.JSONObject
 
 /**
- * 工程师任务卡状态机（spec §5 测试决策首层接缝；纯逻辑，对齐 ClaudeSseParser 先例）。
+ * 工程师任务卡状态机（纯逻辑，对齐 ClaudeSseParser 先例）。
  * 文本 delta（AssistantText）不驱动卡片——避免每个 token 触发 Room upsert；
  * 结构性事件（isStructural=true）才由调用方持久化。
  */

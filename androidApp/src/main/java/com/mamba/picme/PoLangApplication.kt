@@ -102,7 +102,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
     companion object {
         private const val TAG = "Application"
 
-        /** media_assets 元数据存量回填（Agent 清理 M1）专用日志标签。 */
+        /** media_assets 元数据存量回填专用日志标签。 */
         private const val BACKFILL_TAG = "PoLang:Backfill"
 
         /** 端侧 VLM 打标模型（configure 的 modelId 仅作 localModelService 默认模型）。 */
@@ -147,17 +147,17 @@ class PoLangApplication : Application(), ImageLoaderFactory {
     val telegramChannelHandler: TelegramChannelHandler by lazy { TelegramChannelHandler(applicationScope) }
 
     /**
-     * media_assets 元数据存量回填器（Agent 清理 M1）：启动回填与后台预分析调度
-     * （Task 6）共享单例；runUntilDone 伴生 Mutex 串行两触发点防重复取数。
+     * media_assets 元数据存量回填器：启动回填与后台预分析调度
+     * 共享单例；runUntilDone 伴生 Mutex 串行两触发点防重复取数。
      */
     val mediaMetadataBackfiller: MediaMetadataBackfiller by lazy {
         MediaMetadataBackfiller.create(this, container.database.mediaDao())
     }
 
     /**
-     * 后台预分析调度器（Agent 清理 M1 Task 6）：充电/每日 03:00 闲时触发链；
+     * 后台预分析调度器：充电/每日 03:00 闲时触发链；
      * 实例归 [container]（backfiller/scope 单源），本属性委托——Receiver/闹钟与
-     * hub「立即分析」手动入口（Task 7）三触发点共享同一调度器。
+     * hub「立即分析」手动入口三触发点共享同一调度器。
      */
     val preAnalysisScheduler: PreAnalysisScheduler
         get() = container.preAnalysisScheduler
@@ -228,7 +228,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
     fun cachedDeviceIdProvider(): String? = cachedDeviceId
 
     /**
-     * 端侧 skill 资产仓库（2026-11-08 端侧 load_skill 执行器）：onCreate 期构建，
+     * 端侧 skill 资产仓库（供端侧 load_skill 执行器使用）：onCreate 期构建，
      * 组合根注入 AgentDependencies + initializeCapabilities 注册 LoadSkillCapability 两处消费。
      */
     private lateinit var skillRepository: SkillRepository
@@ -250,7 +250,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         thumbnailCache = ThumbnailCache(this)
         container = AppContainerImpl(this, thumbnailCache)
 
-        // 用户任务适配器（spec §6）：注册表 + TAG 扫描/模型下载接入任务中心
+        // 用户任务适配器：注册表 + TAG 扫描/模型下载接入任务中心
         container.startUserTaskAdapters()
 
         // HTML 卡本地媒体注入层（LocalMediaWebViewAssets）：chat 媒体 id → content:// Uri 解析器。
@@ -288,7 +288,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
             Logger.setModuleConfig(config)
         }
 
-        // Chat 值域终态 v28 一次性出清（spec《chat-value-domain-ideal》§4）：Room v28 已
+        // Chat 值域终态 v28 一次性出清：Room v28 已
         // DROP 重建 chat 两表；Koog 短期轨 DataStore 键（koog_memory_*/koog_summary_*）与
         // Room 不同存储域、Migration 拿不到 DataStore——onCreate 版本哨兵一次性清空。
         // 失败不置位，下次启动重试；清空先于任何对话回合（分层记忆冷启动重建会从空 Room
@@ -308,7 +308,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         }
 
         // Android 组合根：构建全部平台实现并注入 AgentOrchestrator（须早于一切 getInstance() 调用）
-        // skill 资产仓库（2026-11-08 端侧 load_skill 执行器）：transport 走 /v1/skills（鉴权
+        // skill 资产仓库（端侧 load_skill 执行器）：transport 走 /v1/skills（鉴权
         // provider 同 web_search），store 为 filesDir JSON 缓存；token/deviceId 预热前 provider
         // 返回 null 仅少带 header，server 对 LLM 系路径放行访客不受影响。
         skillRepository = SkillRepository(
@@ -323,11 +323,11 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         // 注册应用级 Capability（只注册一次，永不注销）
         initializeCapabilities()
 
-        // 本地回合 OpenUI 回滚闸（U2-8）：DataStore 开关 → engine 同步 provider
+        // 本地回合 OpenUI 回滚闸：DataStore 开关 → engine 同步 provider
         // （须在 AndroidAgentComposition.initialize 之后——provider 挂在 orchestrator 上）
         container.injectLocalTurnOpenUiGate()
 
-        // chat 相册工具句柄回执接线（U2-7）：search/refine/summary 回执注册 local://scan
+        // chat 相册工具句柄回执接线：search/refine/summary 回执注册 local://scan
         // 句柄（须在 initializeCapabilities 之后——能力件已注册进注册表）
         container.attachChatGalleryScanHandles()
 
@@ -341,7 +341,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
             }
         }
 
-        // media_assets.relativePath/sizeBytes 存量回填（Room v29，Agent 清理 M1 数据基础）：
+        // media_assets.relativePath/sizeBytes 存量回填（Room v29）：
         // 只补 null 行且候选限定 content://media/ 行（编辑器/AI 缓存图永远拿不到
         // MediaStore meta，不排除会每启动重试注定失败的候选、饿死合法候选）；
         // MediaStore 已删的行不写不重试。例外：MediaStore 存在但 RELATIVE_PATH 为
@@ -355,7 +355,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
             }
         }
 
-        // 后台预分析调度（Agent 清理 M1 Task 6）：每日 03:00 闲时闹钟启动即重排；
+        // 后台预分析调度：每日 03:00 闲时闹钟启动即重排；
         // 插电/闹钟 fire 经 PreAnalysisReceiver 入 runNow（条件守卫 + 链条执行 + ranAt 记录）。
         preAnalysisScheduler.scheduleDailyAlarm()
 
@@ -385,7 +385,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         // CommandExecutor 汇聚全部 tool 执行并上报指标，均落库到独立 DB（polang_llm_log）。
         RemoteModelFactory.captureContent = BuildConfig.DEBUG
         RemoteModelFactory.recorder = RoomLlmCallRecorder(this)
-        // LLM 线路窃听（2026-11-12 缺口清偿）：HttpClient 装饰层旁路——
+        // LLM 线路窃听：HttpClient 装饰层旁路——
         // DEBUG 保留最近请求体（LlmCallRecord.requestJson 录制）；release 不保留请求体
         //（隐私红线），仅保留 SSE usage 帧扫描（cached_tokens 纯指标，对标 server 侧采集）。
         RemoteModelFactory.wireTap = LatestLlmWireTap(captureRequests = BuildConfig.DEBUG)
@@ -394,7 +394,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         // 与上面同一约定：release 仅落指标，DEBUG 额外记录脚本文本与结果预览。
         JsRuntime.captureContent = BuildConfig.DEBUG
         JsRuntime.recorder = RoomJsRunRecorder(this)
-        // 路由层审计（spec《意图路由契约与意图路由器》§3.7 前半）：每回合路由判定
+        // 路由层审计：每回合路由判定
         //（含门控直通/降级）落 routing_audit_log，仅路由维度指标、不含用户 query 原文。
         IntentRouter.recorder = RoomRoutingAuditRecorder(this)
         Logger.i(TAG, "LLM/tool/js-run metrics recorder installed (captureContent=${BuildConfig.DEBUG})")
@@ -639,6 +639,8 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         }
     }
 
+    private val deviceIdProvider = DeviceIdProvider(this)
+
     /**
      * 同步远程模型配置到 AgentOrchestrator
      *
@@ -651,8 +653,6 @@ class PoLangApplication : Application(), ImageLoaderFactory {
      * （"providerId:modelId"）。此处解析格式必须与写入端一致——历史上误用
      * ProviderConfigs.fromJson（找 `provider` 字段）导致 BYOK 配置解析为空、恒落服务端代理。
      */
-    private val deviceIdProvider = DeviceIdProvider(this)
-
     private fun syncRemoteModelConfigToOrchestrator() {
         applicationScope.launch {
             try {
@@ -875,14 +875,13 @@ class PoLangApplication : Application(), ImageLoaderFactory {
     }
 
     /**
-     * 初始化应用级 Capability（2026-07-29 单轨收敛：CapabilityRegistry 为唯一注册表，
-     * Compose CapabilityHost 已退役）。
+     * 初始化应用级 Capability（CapabilityRegistry 为唯一注册表）。
      *
      * - 应用级单例 Capability：此处注册一次、永不注销；可用性由 delegate 绑定状态决定
      * - 页面级 Capability（CameraCapability）：随 Screen 进入注册、退出注销（见 CameraScreen）
      * - GalleryCapability 注册为全局是为了支持后台飞书指令直接搜索
-     * - SettingsCapability 此前从未注册（死能力，chat 的 change_theme 等工具永远
-     *   METHOD_NOT_FOUND），本版本起注册生效
+     * - SettingsCapability 必须在此注册：未注册即为死能力，chat 的 change_theme 等工具会
+     *   METHOD_NOT_FOUND
      */
     private fun initializeCapabilities() {
         Logger.i(TAG, "Capability lifecycle: single registry (app-scoped + page-scoped Camera)")
@@ -955,7 +954,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         orchestrator.registerCapability(WebSearchCapability(webSearchTransport))
         Logger.i(TAG, "- WebSearchCapability: chat web_search via /v1/web-search")
 
-        // load_skill 技能加载（2026-11-08 端侧执行器）：正文来自 SkillRepository 本地缓存 +
+        // load_skill 技能加载（端侧执行器）：正文来自 SkillRepository 本地缓存 +
         // 单点穿透；资产同步由 RemoteChatEngine 每轮跑 agent 前按 TTL 触发
         orchestrator.registerCapability(LoadSkillCapability(skillRepository))
         Logger.i(TAG, "- LoadSkillCapability: chat load_skill via /v1/skills cache")

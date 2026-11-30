@@ -5,28 +5,26 @@ import ai.koog.agents.core.tools.ToolParameterDescriptor
 import ai.koog.agents.core.tools.ToolParameterType
 
 /**
- * 云端 Agent 工具注册表（spec §3.1 Locality 静态声明）——每工具 description + params +
+ * 云端 Agent 工具注册表（Locality 静态声明）——每工具 description + params +
  * executor + resultSchema + projectionSchema 一处声明，代码自有、非运行时判断。
  *
- * 分层 runtime M2 起本表是**工具声明的唯一源头**：
+ * 本表是**工具声明的唯一源头**：
  * - server `DeviceToolService` 按 [localTools] 循环生成编程式 Koog 工具
- *   （[descriptorFor] 产出 LLM 可见 schema），不再持 @Tool 反射方法；
+ *   （[descriptorFor] 产出 LLM 可见 schema），不持 @Tool 反射方法；
  * - 双端 executor（androidApp `DeviceToolExecutor` / shared iosMain `IosCloudAgentToolBridge`）
- *   经 [paramNames]/[defaultFor] 读参数名与兼容缺省，不再持魔数字符串。
+ *   经 [paramNames]/[defaultFor] 读参数名与兼容缺省，不持魔数字符串。
  *
  * projectionSchema 是出端白名单的人类可读描述；机器可校验的禁出校验由
  * [CloudToolProjectionGate] 承载（同一文件族）。云端 LLM 可见描述只许承诺 projectionSchema
- * 这个面——条目 [CloudToolSpec.description] 真引用
- * [CloudAgentToolContract].DESC_*（分层 runtime M1 收口，M2 起迁为本表字段）。
+ * 这个面——条目 [CloudToolSpec.description] 真引用 [CloudAgentToolContract].DESC_*。
  *
  * 完整结果（resultSchema 描述的结构，如 search_media 的 List<MediaAsset>）永不离开设备；
- * M2 起经 local:// handle 端上补全引用。本表是 [PRIVACY] 闸的审计入口。
+ * 经 local:// handle 端上补全引用。本表是 [PRIVACY] 闸的审计入口。
  *
- * CLOUD 条目（render_ui/render_ui_openui/render_html）已随 2026-11 GenUI 唯一化全退役
- * 删除（工具名常量保留于 [CloudAgentToolContract]，仅供历史回放展示）；本表现仅声明
- * LOCAL 工具。CLOUD 工具的 projectionSchema 语义与 LOCAL 相反（描述「回给 LLM 的面」
- * 而非出端白名单，不经 [CloudToolProjectionGate]，该闸只管端→云方向）——后续若新增
- * CLOUD 条目须沿用此口径。
+ * 本表仅声明 LOCAL 工具；CLOUD 工具名常量（render_ui/render_ui_openui/render_html）保留于
+ * [CloudAgentToolContract]，仅供历史回放展示。CLOUD 工具的 projectionSchema 语义与 LOCAL
+ * 相反（描述「回给 LLM 的面」而非出端白名单，不经 [CloudToolProjectionGate]，该闸只管
+ * 端→云方向）——若新增 CLOUD 条目须沿用此口径。
  */
 
 /** 工具执行位。 */
@@ -98,7 +96,7 @@ object CloudAgentToolCatalog {
             resultSchema = "List<MediaAsset> 细化后完整资产列表（含 uri）+ 基数/命中数",
             projectionSchema = "计数文本「在上一轮结果内找到 N 张」+ 尾部 opaque 数据句柄「handle: scan/<id>」：仅数量+句柄 id，不含文件路径/uri/媒体清单",
         ),
-        // 2026-11-08 补录（ECharts 真实数据通路）：端侧 JS 沙箱只读取数——月度趋势等明细
+        // ECharts 真实数据通路：端侧 JS 沙箱只读取数——月度趋势等明细
         // 聚合此前云端无通路，LLM 被迫臆造数组。写通路（capability.dispatch）不暴露。
         CloudToolSpec(
             name = CloudAgentToolContract.TOOL_RUN_GALLERY_SCRIPT,

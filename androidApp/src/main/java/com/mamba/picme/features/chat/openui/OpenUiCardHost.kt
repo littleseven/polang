@@ -52,28 +52,28 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 /**
- * data_genui_program 卡的渲染宿主（openui P2）：一颗 session 一张卡。
+ * data_genui_program 卡的渲染宿主：一颗 session 一张卡。
  *
  * 三态：解析中 → OpenUiCardLoading；handle 失败/prepare Failed → OpenUiCardDegraded(fallbackSummary)
- * （US-6 宁缺毋滥同口径）；Rendered → OpenUiNodeRenderer 递归渲染。
+ * （宁缺毋滥口径）；Rendered → OpenUiNodeRenderer 递归渲染。
  *
  * Query("local_handle", ...) 经 [HandleLookup] 端侧补全数据（隐私闸对偶：GenUI 只生成骨架
  * 不生成数据）；任一 handle 缺失/不可解析 → 置 handleFailed 并抛异常（engine 回退 defaults），
- * prepare 后统判降级。viewState 键值对（`name=value;…`，2026-11-01 泛化，旧
- * `selected=<label>` 为子集）解码全部 Str 标量种初始 state（US-7 对偶）。
+ * prepare 后统判降级。viewState 键值对（`name=value;…`，`selected=<label>` 为其子集）
+ * 解码全部 Str 标量种初始 state。
  *
- * 用户交互（@Set/@Reset）本地消费不出端（§3.4 不变式对偶），任意 Str state 变化经
- * [onViewStateChange] 持久化写回 part。@ToAssistant 上行（2026-10-31 起）：经
+ * 用户交互（@Set/@Reset）本地消费不出端（不变式），任意 Str state 变化经
+ * [onViewStateChange] 持久化写回 part。@ToAssistant 上行：经
  * [onToAssistant] 以用户消息发进会话（CardHeader「查看全部」等卡内回话入口），
  * 第二参 context（官方 payload 语义）原样透传宿主。
  *
- * 动作三通道（2026-11-01 官方对齐批次，详见 OpenUiActionChannels.kt）：
+ * 动作三通道（详见 OpenUiActionChannels.kt）：
  * 本地操作 = @Set/@Reset/@OpenUrl + 自定义动作（[onCustomAction]，官方 custom action
  * 事件模型——library 注册名、渲染层不执行、整颗事件抛宿主）；访问 API =
  * Mutation + @Run（[writeTools] 白名单写工具，engine 执行、失败中断动作链 + toast
  * 兜底）；访问 Agent = @ToAssistant。组合 `Action([...])` 整链交宿主顺序执行。
  */
-// LongMethod/CyclomaticComplexMethod 为存量豁免（2026-11-28 自 baseline 移入代码：
+// LongMethod/CyclomaticComplexMethod 为存量豁免（自 baseline 移入代码：
 // onPhotoClick 签名变更致 baseline ID 失配，门禁冻结新增豁免故改此可见口径；
 // 收敛路径 = 动作分发/渲染接管继续向独立件拆分）
 @Suppress("LongParameterList", "LongMethod")
@@ -89,7 +89,7 @@ fun OpenUiCardHost(
     onCustomAction: (name: String, args: List<OpenUiValue>) -> Unit = { _, _ -> },
     writeTools: OpenUiToolResolver? = null,
 ) {
-    // 键粒度收窄为 partId+program（2026-11-01 review Y4 修复）：viewState 回流只变
+    // 键粒度收窄为 partId+program：viewState 回流只变
     // viewState 字段，不再重建 session——此前以整颗 part 为键，卡内任意 $selected 写入
     // 都会触发 Room 回流→session 重建→其他交互 state（表单文本/开关）全丢。
     // viewState 仅在首次构建时解码为 initialState 填槽（恢复语义不变）。
@@ -132,7 +132,7 @@ fun OpenUiCardHost(
         )
         val result = session.prepare()
         // 可观测性：Rendered 也可能携带非致命错误（如 inline-reserved 导致组件静默丢弃），
-        // 必须打出来——2026-10-24 真机柱图消失事故即因缺此日志难以定位
+        // 必须打出来——真机柱图消失事故即因缺此日志难以定位
         val errors = when (result) {
             is OpenUiResult.Rendered -> result.errors
             is OpenUiResult.Failed -> result.errors
@@ -253,8 +253,7 @@ private class OpenUiHandleException(reason: String) : Exception(reason)
 
 /**
  * local_handle 工具实现：handle → HandleLookup payload → 按 domain + fragment 投影分流
- * （scan：空/histogram = 月桶统计卡；#photos = 照片 id 清单投影，图文混排卡，
- * spec《openui-image-component-design》D2）。
+ * （scan：空/histogram = 月桶统计卡；#photos = 照片 id 清单投影，图文混排卡）。
  * 任一环节失败返回 [HandleResolution.Err]（宿主侧置 handleFailed 并抛
  * [OpenUiHandleException]，engine 回退 defaults 后统判降级）。
  */
@@ -292,7 +291,7 @@ private suspend fun resolveLocalHandle(
             )
         )
         // 图文混排：照片 id 清单投影（[{id, date}]，保持搜索相关度原序，cap 60 —— LLM 上下文
-        // 保护；全量浏览走 allPhotoEntries 旁路（2026-11-01 分页修复：300 张也可全量翻看）
+        // 保护；全量浏览走 allPhotoEntries 旁路（300 张也可全量翻看）
         OpenUiContract.FRAGMENT_PHOTOS -> HandleResolution.Ok(
             OpenUiValue.Arr(
                 ScanPhotoProjection.toPhotoRefs(entries).map { ref ->
@@ -305,7 +304,7 @@ private suspend fun resolveLocalHandle(
                 }
             )
         )
-        // 视频清单投影（2026-11-04 Video 组件批次）：[{id, date}] 同照片形态，
+        // 视频清单投影：[{id, date}] 同照片形态，
         // 只取 mediaType=VIDEO 元素，渲染期经 photoResolver 双 id 空间解析 uri
         OpenUiContract.FRAGMENT_VIDEOS -> HandleResolution.Ok(
             OpenUiValue.Arr(
@@ -340,7 +339,7 @@ private fun OpenUiReadyContent(
     onCustomAction: (name: String, args: List<OpenUiValue>) -> Unit = { _, _ -> },
     initialViewState: String?,
 ) {
-    // P1 响应式状态（spec《2026-10-26-openui-compose-alignment-design》§3，对齐 androidx
+    // 响应式状态（对齐 androidx
     // bind 粒度订阅语义）：session.state 非 Compose 可观测（ADR-013 禁 compose 入 commonMain，
     // 边界转换只能宿主侧做），SnapshotStateMap 逐键增量同步换 per-key 读追踪——action 后
     // 只有订阅了变更键的节点重组，不再整表替换全量失效。
@@ -348,7 +347,7 @@ private fun OpenUiReadyContent(
         mutableStateMapOf<String, OpenUiValue>().apply { putAll(session.state) }
     }
     var root by remember(session) { mutableStateOf(session.rootOrNull()) }
-    // 会话全量照片 URI 预解析（2026-11-01 浏览完整性 / 2026-11-28 与点击时按需解析共用
+    // 会话全量照片 URI 预解析（与点击时按需解析共用
     // resolveCardFullPhotoUris 取数口径）：handle payload 原始全量 entries（Room 存完整
     // 搜索结果，60 cap 只在投影层）+ 投影 id 回退——PhotoGrid 只展示 12 张，点击任一照片
     // → 多页翻页预览展示全量（Google Photos 语义）。预热目的是点击零等待；未就绪时点击
@@ -361,7 +360,7 @@ private fun OpenUiReadyContent(
             projectedIds = extractProjectedPhotoIds(session.state.values),
         )
     }
-    // 删除失效（2026-11-28 缩略图黑洞修复）：预解析翻页集是静态快照，chat 预览上滑
+    // 删除失效：预解析翻页集是静态快照，chat 预览上滑
     // 删除等通路成功后剔除死 uri——否则点其他照片进翻页会带着已删页（黑色页面）
     val deletedMediaUris by produceState<Set<String>>(initialValue = emptySet(), photoResolver) {
         photoResolver.deletedMediaUris.collect { value = it }
@@ -375,7 +374,7 @@ private fun OpenUiReadyContent(
     // prepare 期错误已在装载日志打过；此计数器支撑 action 期增量观测（Y3 配套，见 dispatch）
     var seenErrorCount by remember(session) { mutableIntStateOf(session.lastErrors().size) }
     val uriHandler = LocalUriHandler.current
-    // 动作链执行通道（2026-11-01 官方对齐）：Action([...]) 整链交宿主，@Run 异步执行
+    // 动作链执行通道：Action([...]) 整链交宿主，@Run 异步执行
     // Mutation/重取 Query 且失败中断后续动作（官方：renderer 执行、失败中断链）；
     // Mutex 串行化——同卡两链并发点击不产生交错写
     val dispatchScope = rememberCoroutineScope()
@@ -400,7 +399,7 @@ private fun OpenUiReadyContent(
         // 不比等必全树重组）；烘焙引用场景树必变，照常更新
         val newRoot = session.rootOrNull()
         if (newRoot != root) root = newRoot
-        // viewState 泛化（2026-11-01 review Y4）：持久化全部 Str 标量 state 而不只
+        // viewState 泛化：持久化全部 Str 标量 state 而不只
         // $selected——BarChart M4.2 自定义绑定变量（$month 等）的点选跨重建也能恢复；
         // produceState 键已收窄为 partId+program，回流不重建 session，无回流循环
         val encoded = OpenUiContract.encodeViewState(strStateSnapshot(session.state))
@@ -440,7 +439,7 @@ private fun OpenUiReadyContent(
         }
         OpenUiActionRoute.OPEN_URL -> {
             (action.args.firstOrNull() as? OpenUiValue.Str)?.v?.let { url ->
-                // scheme 闸（2026-11-01 review Y5）：与 Image src 的 https 校验同族防御
+                // scheme 闸：与 Image src 的 https 校验同族防御
                 if (isOpenUrlAllowed(url)) {
                     runCatching { uriHandler.openUri(url) }
                 } else {
@@ -452,7 +451,7 @@ private fun OpenUiReadyContent(
         // Image 点击看大图（宿主动作，program 不可达——渲染层 resolved uri 直发，
         // 不出端不回落 program；ChatScreen 落 chat 内预览浮层）
         OpenUiActionRoute.OPEN_PHOTO -> {
-            // 2026-11-28 竞态修复 + 相册语义对齐：翻页集 = handle 全量命中集（「全屏翻看」
+            // 相册语义对齐：翻页集 = handle 全量命中集（「全屏翻看」
             // 同口径），初始页 = 点击项在全量有序集中的自然下标（双向翻页；替代 11-01 的
             // 「点击位移至首位」——旧口径向右滑无内容）。预解析（allSessionPhotoUris）已含
             // 点击项直接用；未就绪（冷启动负 id 反查需数秒，先于预解析完成点击会退化成
@@ -479,7 +478,7 @@ private fun OpenUiReadyContent(
             }
             true
         }
-        // @ToAssistant 上行（2026-10-31 真机回归修复，原为 M1 只记日志不路由）：
+        // @ToAssistant 上行：
         // 卡内回话入口（CardHeader「查看全部」缺省动作等）以用户消息发进会话；
         // 第二参 context（官方 payload 语义）原样透传宿主
         OpenUiActionRoute.TO_ASSISTANT -> {
@@ -535,7 +534,7 @@ internal fun openUiActionRouteOf(name: String): OpenUiActionRoute = when (name) 
     else -> OpenUiActionRoute.UNKNOWN
 }
 
-/** @OpenUrl scheme 闸（2026-11-01 review Y5）：只放行 http/https，拦截 file://、intent://、market:// 等。 */
+/** @OpenUrl scheme 闸：只放行 http/https，拦截 file://、intent://、market:// 等。 */
 internal fun isOpenUrlAllowed(url: String): Boolean {
     // scheme 大小写不敏感（URI 规范）；容忍首参带空白
     val scheme = url.trim().substringBefore("://").lowercase()
@@ -548,7 +547,7 @@ private fun strStateSnapshot(state: Map<String, OpenUiValue>): Map<String, Strin
         .toMap()
 
 /**
- * 逐键增量同步（P1，spec §3.1）：删消失键、写变更键、不动未变键——配合 SnapshotStateMap
+ * 逐键增量同步：删消失键、写变更键、不动未变键——配合 SnapshotStateMap
  * 的 per-key 读追踪，只有订阅变更键的组合节点失效。整表替换（putAll 前 clear）会让所有
  * 订阅者全量失效，退化回旧的快照拷贝语义，禁那样写。
  */

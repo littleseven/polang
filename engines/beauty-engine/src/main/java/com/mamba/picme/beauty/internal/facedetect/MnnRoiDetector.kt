@@ -64,7 +64,7 @@ class MnnRoiDetector(
         resourceManager.registerFaceDetectionUnloadListener(::onResourceManagerUnload)
         resourceManager.registerFaceDetectionLoadListener(::onResourceManagerLoad)
 
-        // [P0-4] 注册分级释放回调，供 releaseAtLevel("face", level) 使用
+        // 注册分级释放回调，供 releaseAtLevel("face", level) 使用
         resourceManager.registerFaceReleaseCallback(MnnResourceManager.ReleaseLevel.SESSION) {
             MnnGlobalReleaseLock.withLock {
                 detector?.releaseSession()

@@ -11,8 +11,6 @@ import com.mamba.picme.domain.search.QueryParser
  *
  * 抽离自 ChatViewModel 以便 JVM 单测（避免加载 Android 依赖）。
  * 全部基于 :shared 的 [MediaAsset]（与 MediaSearchEngine / MediaPager 一致）。
- * （Room 持久化编解码已删除——v28 起 content 列退役；
- *  横滑卡 2026-11-08 退役，卡片消息不再产出，MessagePart.MediaResults 同删。）
  */
 object ChatGallerySearch {
 
@@ -116,12 +114,11 @@ object ChatGallerySearch {
         searchIntentToStructuredFilter(withStringParseBackstop(intent, rawText))
 
     /**
-     * 字符串解析兜底（2026-09-29 hasFaces / 2026-09-30 timeRange）：结构化入口（路由器
-     * 直执 / search_media 工具）一旦填了任一结构化参数，就跳过字符串解析路径；上游漏填的
-     * 维度会被整句丢弃（实证：LLM 只传 hasFace 不传 fromMs/toMs 时，"去年夏天"约束丢失，
-     * 返回其他年份的人脸照片）。这里对原始文本再跑一次规则判定（与字符串搜索路径
-     * [QueryParser] 同口径），把丢失的人脸/时间约束补回；上游已显式给出的维度尊重上游，
-     * 不覆盖。
+     * 字符串解析兜底：结构化入口（路由器直执 / search_media 工具）一旦填了任一结构化参数，
+     * 就会跳过字符串解析路径，上游漏填的维度会被整句丢弃（如 LLM 只传 hasFace 不传
+     * fromMs/toMs 时，"去年夏天"约束丢失，返回其他年份的人脸照片）。这里对原始文本再跑一次
+     * 规则判定（与字符串搜索路径 [QueryParser] 同口径），把丢失的人脸/时间约束补回；
+     * 上游已显式给出的维度尊重上游，不覆盖。
      */
     fun withStringParseBackstop(intent: SearchIntent, rawText: String): SearchIntent {
         var result = intent

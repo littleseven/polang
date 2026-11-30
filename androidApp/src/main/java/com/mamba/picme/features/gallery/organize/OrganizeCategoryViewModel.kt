@@ -42,7 +42,7 @@ sealed interface OrganizeCategoryUiState {
     ) : OrganizeCategoryUiState
 }
 
-/** 详情页三段分组（spec §6.3）：建议删除（HIGH 非保护）/ 请确认（MEDIUM+LOW 非保护）/ 珍贵保护。 */
+/** 详情页三段分组：建议删除（HIGH 非保护）/ 请确认（MEDIUM+LOW 非保护）/ 珍贵保护。 */
 data class CategorySections(
     val suggested: List<ClassifiedItem>,
     val review: List<ClassifiedItem>,
@@ -157,7 +157,7 @@ class OrganizeCategoryViewModel(
     }
 
     /**
-     * 全选（用户显式行为）：仅圈选非保护项——protected「永不预选」含显式全选（spec §6.3）；
+     * 全选（用户显式行为）：仅圈选非保护项——protected「永不预选」含显式全选；
      * DUPLICATES 再按组排除 1 张 keeper（与 hub 可释放口径一致，防全选删光整组）。
      */
     fun selectAll() {

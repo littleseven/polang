@@ -60,8 +60,8 @@ private val COLLAGE_OFFSETS = listOf(40.dp to 10.dp, 20.dp to 5.dp, 0.dp to 0.dp
 private val AI_BUTTON_PROGRESS_SIZE = 16.dp
 
 /**
- * Hero（整理首页 v3）：可安全清理 + 大数字 + 信任副文 + 建议代表图拼贴；
- * 没有可清理内容 → 一行空结果文案；主按钮见 [OrganizeHubAiButton]（M2：[showAiButton] = 入口开关 且 有可清理内容，
+ * Hero（整理首页）：可安全清理 + 大数字 + 信任副文 + 建议代表图拼贴；
+ * 没有可清理内容 → 一行空结果文案；主按钮见 [OrganizeHubAiButton]（[showAiButton] = 入口开关 且 有可清理内容，
  * [aiCleanupOpening] 期间按钮转圈且忽略点击）。
  */
 @Composable
@@ -122,7 +122,7 @@ internal fun OrganizeHubHero(
 }
 
 /**
- * Hero 主按钮「让 AI 整理」（M2 接线，spec §5.2）：通栏 44dp 圆角 22 primary；无可清理内容不渲染（由调用方决定）。
+ * Hero 主按钮「让 AI 整理」：通栏 44dp 圆角 22 primary；无可清理内容不渲染（由调用方决定）。
  * [opening] = 正在打开方案（openPlan 读全量媒体行要 1–3 s）：文案换成 16dp 转圈，点击忽略，不让按钮看起来没反应。
  */
 @Composable

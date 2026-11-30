@@ -8,7 +8,7 @@ sealed class Screen(val route: String) {
     /** 任务中心（工程师任务跨会话集中管理，spec US-12~16）：进行中/历史分区 + 审批动作；入口在 Chat 顶栏任务图标 */
     data object TaskCenter : Screen("task_center")
     data object Camera : Screen("camera")
-    // 注：原 tag_control 路由已于 2026-09-06 并入整理+扫描合并页（Pager 页 1 SCAN Tab）
+    // 注：原 tag_control 路由已并入整理+扫描合并页（Pager 页 1 SCAN Tab）
     data object Settings : Screen("settings")
     data object SettingsCategory : Screen("settings/{category}") {
         fun createRoute(category: String): String = "settings/$category"
@@ -37,15 +37,15 @@ sealed class Screen(val route: String) {
         fun createRoute(category: String): String = "organize_category/$category"
     }
 
-    /** 来源详情页（Agent 清理 M1 Task 7.5）：按 AppSource 过滤的媒体网格 + 回收站删除；路由段为 domain AppSource 枚举名 */
+    /** 来源详情页：按 AppSource 过滤的媒体网格 + 回收站删除；路由段为 domain AppSource 枚举名 */
     data object OrganizeSource : Screen("organize_source/{source}") {
         fun createRoute(source: String): String = "organize_source/$source"
     }
 
-    /** 全部类目页（整理首页 v3，2026-11-29）：承接从首页下移的六张完整类目卡（含可展开去重卡）。 */
+    /** 全部类目页：承接从首页下移的六张完整类目卡（含可展开去重卡）。 */
     data object OrganizeCategories : Screen("organize_categories")
 
-    /** AI 清理方案详情审批页（Agent 清理 M2）：逐张明细 + 批准 / 放弃；路由段为 CleanupPlan.id */
+    /** AI 清理方案详情审批页：逐张明细 + 批准 / 放弃；路由段为 CleanupPlan.id */
     data object CleanupPlan : Screen("cleanup_plan/{planId}") {
         fun createRoute(planId: String): String = "cleanup_plan/$planId"
     }

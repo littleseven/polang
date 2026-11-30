@@ -1,6 +1,6 @@
 package com.mamba.picme.domain.cleanup
 
-/** 方案执行完成后的回联口（实现 = 向当前聊天会话插战报卡，Agent 清理 M2 Task 10）。 */
+/** 方案执行完成后的回联口（实现 = 向当前聊天会话插战报卡）。 */
 fun interface CleanupReportPublisher {
     suspend fun publish(plan: CleanupPlan)
 }

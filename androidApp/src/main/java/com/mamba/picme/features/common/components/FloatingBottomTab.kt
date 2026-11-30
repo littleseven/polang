@@ -39,8 +39,7 @@ data class FloatingBottomTabItem(
 )
 
 /**
- * 悬浮底部 Tab 栏（2026-09-26 形态回退：平底条现代感不足，悬浮胶囊恢复；
- * 配色保留微信系——选中 primary(#07C160) / 未选中 onSurfaceVariant(#888)）。
+ * 悬浮底部 Tab 栏（配色为微信系——选中 primary(#07C160) / 未选中 onSurfaceVariant(#888)）。
  *
  * 圆角胶囊（bottomTab.cornerRadius=28）、tonal/shadow 悬浮、surface 底；
  * label 参数保留渲染能力（当前调用方未传，纯图标）。

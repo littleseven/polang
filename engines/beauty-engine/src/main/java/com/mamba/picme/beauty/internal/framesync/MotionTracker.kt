@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 /**
  * 轻量级运动跟踪器
- * 基于速度外推的预测算法（Phase 1），后续可替换为 Kalman Filter
+ * 基于速度外推的预测算法，后续可替换为 Kalman Filter
  */
 class MotionTracker {
     data class FrameState(
@@ -61,7 +61,7 @@ class MotionTracker {
             val frameDiff = (latest.frameId.value - previous.frameId.value).coerceAtLeast(1L)
             val targetDiff = (toFrameId.value - fromFrameId.value).coerceAtLeast(0L)
 
-            // 轮流使用 bufferA/bufferB，避免每帧 clone（CR-P1-1）
+            // 轮流使用 bufferA/bufferB，避免每帧 clone
             val buffer = if (useBufferA) predictedBufferA else predictedBufferB
             useBufferA = !useBufferA
 

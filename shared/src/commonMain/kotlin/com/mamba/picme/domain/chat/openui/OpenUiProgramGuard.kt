@@ -5,9 +5,7 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * 终结程序守卫（turn-native，spec§3.5——原假发卡守卫的回合原生泛化；
- * 2026-11-06 GenUI 唯一化后无条件启用；U1-3 自 server ProgramGuard 上提为端云
- * 单一事实源）。
+ * 终结程序守卫（turn-native，无条件启用；端云单一事实源）。
  *
  * /agent 路由面恒走 OpenUI 回合原生：LLM 的整个终结回复必须是一颗合法 OpenUI 程序。
  * 策略层 onTextMessage 出边经 [invalidProgramError] 门控：非法 → correctInvalidProgram
@@ -18,8 +16,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * 生命周期口径：server 每轮构建策略图、每轮新实例（计数天然归零）；本地 AIAgent
  * 跨回合缓存 corrector 时，回合开始调 [reset] 清零纠正计数恢复门控（与
  * toolLoopGuard.reset() 同点位），不得跨回合累积。计数器用
- * kotlin.concurrent.atomics.AtomicInt（commonMain 禁 java.util.concurrent，KoogChatAgent
- * 同款先例）。
+ * kotlin.concurrent.atomics.AtomicInt（commonMain 禁 java.util.concurrent，与 KoogChatAgent
+ * 同款）。
  */
 @OptIn(ExperimentalAtomicApi::class)
 class OpenUiProgramGuard {
@@ -41,7 +39,7 @@ class OpenUiProgramGuard {
         corrections.store(0)
     }
 
-    /** 分层 runtime M1：适配 shared 策略工厂的终结纠正钩子（每轮新实例，与本类同生命周期）。 */
+    /** 适配 shared 策略工厂的终结纠正钩子（每轮新实例，与本类同生命周期）。 */
     fun asCorrector(): FinalOutputCorrector = object : FinalOutputCorrector {
         override fun correctionGateError(assistantText: String): String? = invalidProgramError(assistantText)
         override fun rawValidationError(assistantText: String): String? =

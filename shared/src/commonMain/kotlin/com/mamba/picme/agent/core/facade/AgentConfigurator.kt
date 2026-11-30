@@ -24,9 +24,8 @@ import kotlin.concurrent.Volatile
  * 负责初始化和配置 Agent 运行时所需的所有核心组件。
  * 作为 [AgentOrchestrator] 的依赖工厂，集中管理组件生命周期。
  *
- * **接口注入化（Phase 4 KMP 抽取）**：构造器不再收 `Context`，平台实现
- * （记忆存储 / VLM 引擎 / 飞书 RPA 工具集）全部由组合根经构造参数注入；
- * 原 `getContext()` 已删除（[imageEngine] / [chatMemoryStore] 只读访问替代）。
+ * 构造器不收 `Context`：平台实现（记忆存储 / VLM 引擎 / 飞书 RPA 工具集）
+ * 全部由组合根经构造参数注入，[imageEngine] / [chatMemoryStore] 仅提供只读访问。
  */
 class AgentConfigurator(
     /** 平台命名 dispatcher 提供者（构建 KoogReActAgent 时注入）。 */
@@ -65,7 +64,7 @@ class AgentConfigurator(
     fun getRenderEnvironmentProvider(): (() -> RenderEnvironment)? = renderEnvironmentProvider
 
     /**
-     * OpenUI 回合原生开关供给者（U2-3，spec《本地回合 OpenUI 统一》）；由组合根注入，
+     * OpenUI 回合原生开关供给者：由组合根注入，
      * null = 未注入（恒 off，非 Android 平台零行为变化）。每轮 getChatAgent 求值现值：
      * 翻转即入 agent 重建键；processChatReAct 成功路径据此对终结 summary 兜底。
      */
@@ -144,7 +143,7 @@ class AgentConfigurator(
      * **不触碰持久 agentMode / currentModelId / localUseOpencl**。
      *
      * 用于 chat 发消息、PoLangApplication 同步 remoteConfig 等只想换远程配置的场景——
-     * 避免把 [getAgentMode]（可能含临时 modeOverride 栈顶）回写进持久 mode（P0-3 配置污染根因）。
+     * 避免把 [getAgentMode]（可能含临时 modeOverride 栈顶）回写进持久 mode（配置污染根因）。
      * privacyGuard 用持久 [agentMode] 同步，杜绝 override 泄漏。
      */
     fun updateRemoteRuntimeConfig(
@@ -182,9 +181,7 @@ class AgentConfigurator(
 
     /**
      * 弹出模式临时覆盖。
-     * 恢复栈为空时返回持久化模式。
-     *
-     * @throws NoSuchElementException 栈已空时调用
+     * 恢复栈为空时返回持久化模式；栈已空时调用不抛异常，仅记录一条警告日志。
      */
     fun popModeOverride() {
         val popped = modeOverrideStack.removeLastOrNull()
@@ -222,7 +219,7 @@ class AgentConfigurator(
     val isModelLoaded: Boolean
         get() = imageEngine.isLoaded
 
-    // ── 飞书 ReAct Agent（懒创建，Koog 驱动，Phase 5）────────────────────────────
+    // ── 飞书 ReAct Agent（懒创建，Koog 驱动）────────────────────────────
 
     private var cachedFeishuAgent: KoogReActAgent? = null
 
@@ -238,8 +235,7 @@ class AgentConfigurator(
      * 当用户配置发生变更时（cachedFeishuAgentConfig != userRemoteConfig），
      * 自动重建 Agent 以确保使用最新的 API Key / baseUrl / model。
      *
-     * **WindowManager 参数已删除（Phase 4 KMP 抽取）**：飞书 RPA 工具集
-     * （Android 侧 RemoteControlToolService）由组合根经 [remoteImToolRegistryProvider] 注入。
+     * 飞书 RPA 工具集（Android 侧 RemoteControlToolService）由组合根经 [remoteImToolRegistryProvider] 注入，本类不收 `WindowManager`。
      */
     fun getFeishuAgent(callback: RemoteReActAgentCallback): KoogReActAgent? {
         val existing = cachedFeishuAgent

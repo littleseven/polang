@@ -544,7 +544,7 @@ private fun SwipeDoneContent(
         )
         Spacer(modifier = Modifier.height(24.dp))
         SwipeDoneStatsCard(state = state)
-        // 清理战报分享（P0-2 获客钩子）：有实际删除才有战报意义
+        // 清理战报分享（获客钩子）：有实际删除才有战报意义
         if (state.deleted > 0) {
             SwipeShareReportButton(state = state)
         }
@@ -570,7 +570,7 @@ private fun SwipeDoneContent(
     }
 }
 
-/** 战报分享按钮（P0-2 获客钩子）：IO 线程渲染 PNG 后经 FileProvider 拉起系统分享面板。 */
+/** 战报分享按钮（获客钩子）：IO 线程渲染 PNG 后经 FileProvider 拉起系统分享面板。 */
 @Composable
 private fun SwipeShareReportButton(state: SwipeUiState.Done) {
     val context = LocalContext.current

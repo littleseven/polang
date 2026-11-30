@@ -50,7 +50,7 @@ internal enum class BeautyTab(val labelRes: Int, val icon: ImageVector) {
 }
 
 /**
- * 美颜底部抽屉（2026-08-18 三修：几何全回老版，仅色系换 cameraAccent 深青玉 #0F766E）。
+ * 美颜底部抽屉（色系 cameraAccent 深青玉 #0F766E）。
  * 壳：顶部圆角 24 + surface@0.95 + 0.5dp 描边 + 16dp 阴影；高 40% 屏高；
  * scrim：黑色渐变（透明→黑55→黑82）；Tab：底部 icon-only 栏，选中 accent@12% 底。
  */

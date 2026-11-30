@@ -1,8 +1,7 @@
 package com.mamba.picme.domain.chat.streaming
 
 /**
- * [AgUiFrame]（AG-UI 线协议事件）→ [TurnStreamEvent]（spec §4 块级三段式）的翻译
- * 适配器（AG-UI 迁移 M1，spec《2026-11-28-ag-ui-migration-design》§6）。
+ * [AgUiFrame]（AG-UI 线协议事件）→ [TurnStreamEvent]（块级三段式）的翻译适配器。
  *
  * 与 [ChatStreamTurnAdapter] 的分工：那个吃本地 Koog 引擎层事件（快照语义），
  * 这个吃云端 v2 端点帧（已是真 delta + 显式块边界）——服务端 `AgUiFrameSink` 已
@@ -12,7 +11,7 @@ package com.mamba.picme.domain.chat.streaming
  * - TOOL_CALL_START → ToolInputStart；ARGS 累计存档（[TurnStreamEvent.ToolInputDelta]），
  *   TOOL_CALL_END 时一次性 ToolInputAvailable（服务端 Koog 全量 args 单 chunk，累计即完整）；
  * - ToolCallResult / Custom / Run* 不进 TurnStreamEvent——由调用方分流（设备工具桥 /
- *   性能 metadata / 错误收尾），同 `CloudAgentTurnRunner` 现行帧分流口径。
+ *   性能 metadata / 错误收尾），同 `CloudAgentTurnRunner` 帧分流口径。
  *
  * 单线程使用（同 [TurnPartsReducer] 契约）；turn 边界由调用方 [reset]。
  */

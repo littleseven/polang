@@ -20,13 +20,13 @@ data class RemoteReActAgentConfig(
     val protocol: RemoteProtocol = RemoteProtocol.OPENAI,
     val providerId: String = "",
     /**
-     * 技能清单段供给者（2026-11-08 端侧 skill 落地）：每次 AIAgent 构建/重建键求值时调用，
+     * 技能清单段供给者：每次 AIAgent 构建/重建键求值时调用，
      * 返回 system prompt 的技能清单段（空串 = 无技能段）。非挂起——实现只读内存缓存
      *（SkillRepository.cachedPromptSection），资产同步由引擎层在跑轮前完成。
      */
     val skillPromptProvider: (() -> String)? = null,
     /**
-     * OpenUI 回合原生模式（U2-2，spec《本地回合 OpenUI 统一》）：true 时 chat 链路
+     * OpenUI 回合原生模式：true 时 chat 链路
      * KoogChatAgent 切流式策略 + 终结程序守卫纠正，system prompt 末尾追加
      * OpenUiTurnNativeContract 契约段 + 语言规则段。默认 false——现行路径逐字节不变。
      */

@@ -40,9 +40,8 @@ private val calloutContentPadding: PaddingValues = PaddingValues(
 )
 
 /**
- * Callout / TextCallout 共用「左导轨」提示块表面（v14，2026-11-29，spec《openui-card-refinement-design》§4；
- * 与整理首页 v3 的左导轨提示块同源）。原 Callout = 语义色淡底色块 + 正文缩进在图标右侧，TextCallout 另有
- * 自己的色块（8dp 圆角 + 22dp 图标），各画各的——现在两者都走本表面，外观同源。
+ * Callout / TextCallout 共用「左导轨」提示块表面（与整理首页 v3 的左导轨提示块同源）：
+ * 两者都走本表面，外观同源。
  *
  * 结构：底 `surfaceVariant`、圆角 [OpenUiCardTokens.calloutCornerRadius] 并裁切；左缘
  * [OpenUiCardTokens.calloutRailWidth] 语义色竖条通高（上下留 0，随圆角裁切）；内容列四边 12dp 内边距
@@ -55,8 +54,8 @@ private val calloutContentPadding: PaddingValues = PaddingValues(
  * - 无标题（[OpenUiCalloutBodyRow]）：图标与正文同行、顶对齐（间距 [Spacing.sm]）；
  * - 正文空白 / 缺省 → 不渲染正文；
  * - [actionLabel] 与 [onAction] 同时在场 → 正文下方右对齐一行 13sp SemiBold primary 文字按钮
- *   （[OpenUiCalloutAction]）；任一为 null → 不渲染动作行（v14 评审修复 D：原只看 actionLabel，
- *   有 label 无回调时会渲染一颗死按钮）。P1 调用点恒传 null（协议尚无动作属性），P2 接 Callout action。
+ *   （[OpenUiCalloutAction]）；任一为 null → 不渲染动作行（只看 actionLabel 时，有 label
+ *   无回调会渲染一颗死按钮，故两者须同时在场）。调用点恒传 null（协议尚无动作属性）。
  */
 @Composable
 internal fun OpenUiCalloutSurface(

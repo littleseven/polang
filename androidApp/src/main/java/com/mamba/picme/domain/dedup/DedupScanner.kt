@@ -99,7 +99,7 @@ private fun buildGroup(level: DedupLevel, raw: List<DedupMember>): DedupGroup {
     )
 }
 
-/** spec §10.3 默认预选口径：EXACT→预选；VISUAL 仅 SCREENSHOT/DOCUMENT 不预选；SCENE 一律逐组确认。 */
+/** 默认预选口径：EXACT→预选；VISUAL 仅 SCREENSHOT/DOCUMENT 不预选；SCENE 一律逐组确认。 */
 internal fun autoPreselectedFor(level: DedupLevel, contentType: DedupContentType): Boolean =
     when (level) {
         DedupLevel.EXACT -> true
@@ -109,7 +109,7 @@ internal fun autoPreselectedFor(level: DedupLevel, contentType: DedupContentType
     }
 
 /**
- * VISUAL 聚类按 contentType 分桶（spec §10.5：跨桶不成组），SCREENSHOT 桶用收紧阈值
+ * VISUAL 聚类按 contentType 分桶（跨桶不成组），SCREENSHOT 桶用收紧阈值
  * [screenshotVisualThreshold]，其余桶用 [visualThreshold]。可 JVM 单测。
  */
 internal fun clusterVisualByContentType(
@@ -270,7 +270,7 @@ class DedupScanner(
                     }
                 }
                 DedupLevel.VISUAL -> {
-                    // spec §10.5：按 contentType 分桶聚类（跨桶不成组），截图桶用收紧阈值；
+                    // 按 contentType 分桶聚类（跨桶不成组），截图桶用收紧阈值；
                     // 逐组流出，每组处理前检查取消
                     val hashedMembers = members.filter { member -> member.phash != null }
                     for (group in clusterVisualByContentType(

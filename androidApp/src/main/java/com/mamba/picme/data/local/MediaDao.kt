@@ -477,8 +477,8 @@ interface MediaDao {
     fun observeOrganizeRows(): Flow<List<OrganizeRow>>
 
     /**
-     * 元数据回填候选：relativePath 未回填的 MediaStore 行 uri（Room v29 存量回填，
-     * Agent 清理 M1）。`uri LIKE 'content://media/%'` 与 MediaRepositoryImpl 的过期
+     * 元数据回填候选：relativePath 未回填的 MediaStore 行 uri（Room v29 存量回填）。
+     * `uri LIKE 'content://media/%'` 与 MediaRepositoryImpl 的过期
      * 清理同判法——编辑器/AI 缓存图等非 MediaStore 行永远拿不到 provider meta，
      * 不排除会每启动重试一批注定失败的候选，≥500 行时饿死合法候选。
      */
@@ -594,7 +594,7 @@ interface MediaDao {
      *
      * [passPattern] 非空时仅返回 lastTagScanPasses 不含该 pass 键的候选（如 `%"3"%`）：
      * 覆盖过滤必须下推 SQL——否则 newest 窗口（LIMIT maxBatchSize×2）被已完扫媒体占满时
-     * （2026-10-01 真库实锤：窗口 100/100 全 {"1","3"}），更老的未打标媒体永远进不了窗口，
+     * （真库实测：窗口 100/100 全 {"1","3"}），更老的未打标媒体永远进不了窗口，
      * 增量管线饿死（「没有需要增量扫描的媒体」× N，库覆盖率冻结）。
      */
     @Query(

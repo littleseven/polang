@@ -28,8 +28,7 @@ class CommandExecutor(
          * registry 内层命令执行超时（毫秒）：[CapabilityRegistry] 与 CrossPageCommandQueue 共用实例
          * 的显式构造值。25s 对齐 browser 远端预算链（服务端 navTimeout 15s < 25s < 网关 30s）——
          * 内层若紧于 browser 外层 dispatch 超时，慢页面（domcontentloaded 5~15s）会被内层必杀、
-         * 外层 25s 永不生效（2026-10-06 review 发现的层叠缺陷）。
-         * 既有工具外层 dispatch 5s 更紧，内层放宽后不会单独触发，行为不变；
+         * 外层 25s 永不生效。
          * browser_* 外层 dispatch 超时（ChatToolService.BROWSER_DISPATCH_TIMEOUT_MS）引用本常量，两处不漂移。
          * 层叠不变式由 commonTest `CommandTimeoutLayeringTest` 钉住。
          */
@@ -50,8 +49,8 @@ class CommandExecutor(
         /**
          * 执行前阶段（Capability 查找失败 / 命令入队 / 调用方等待超时）的失败上报入口。
          *
-         * 这些路径不经过 [execute]，此前在 tool_call_log 完全不可见（如 2026-07-29
-         * 「盘点相册返回暂不支持」：METHOD_NOT_FOUND 无任何记录，只能靠 LLM 请求体反推）。
+         * 这些路径不经过 [execute]，不经此入口上报则在 tool_call_log 完全不可见
+         * （如 METHOD_NOT_FOUND 无任何记录，只能靠 LLM 请求体反推）。
          * 与 [notifyRecorder] 同一通道、同一约束：只记纯指标，recorder 异常静默吞掉。
          */
         fun recordDispatchEvent(

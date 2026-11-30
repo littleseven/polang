@@ -8,7 +8,7 @@ import androidx.webkit.WebViewAssetLoader
 import com.mamba.picme.core.common.Logger
 
 /**
- * HTML 卡本地媒体注入层（ADR-016 D3 预留方案落地，2026-09-27）。
+ * HTML 卡本地媒体注入层（ADR-016 D3 预留方案）。
  *
  * 引用契约：LLM 在 render_html 的 html 里以 `media://{id}` 引用相册图片/视频
  * （id 只能来自 gallery.query / media.meta / search_media 等取数结果——uri 白名单红线不动，
@@ -42,7 +42,7 @@ object LocalMediaWebViewAssets {
     const val MEDIA_HOST = "polang-media.invalid"
 
     /**
-     * 缩略图点击预览导航 scheme（2026-11-15）：卡内宿主注入 JS 点击 media 图 →
+     * 缩略图点击预览导航 scheme：卡内宿主注入 JS 点击 media 图 →
      * `location.href = "$MEDIA_VIEW_SCHEME://{id}"`，[HtmlCard] 沙箱
      * `shouldOverrideUrlLoading` 拦截后回调宿主开原生预览——不 addJavascriptInterface，
      * 零桥接防线不动。

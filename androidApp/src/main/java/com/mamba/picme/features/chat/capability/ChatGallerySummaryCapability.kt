@@ -24,11 +24,11 @@ import kotlinx.serialization.json.Json
  *
  * 职责：在 CHAT 场景暴露 `get_gallery_summary`，把命令回调给 [Delegate]（ChatViewModel）执行。
  *
- * 句柄回执（U2-7，2026-11-26）：摘要回执尾部附 `（数据句柄 handle: scan/<12hex>）` 并把
+ * 句柄回执：摘要回执尾部附 `（数据句柄 handle: scan/<12hex>）` 并把
  * **全库媒体**注册进 [LocalHandleStore]——逐字对齐云端工具桥
- * `CloudAgentGalleryTools.getGallerySummary`（2026-11-13 placeholder 假句柄事故修复：
- * 「我的个人相册」→ 月度分布卡流程有合法 handle，`#histogram`/`#photos`/`#videos`
- * 均可绑定，模型不再臆造 handleId）。全库快照/注册失败静默降级纯文本（不走 error: 协议）。
+ * `CloudAgentGalleryTools.getGallerySummary`（「我的个人相册」→ 月度分布卡流程有合法
+ * handle，`#histogram`/`#photos`/`#videos` 均可绑定，模型不臆造 handleId）。全库快照/注册
+ * 失败静默降级纯文本（不走 error: 协议）。
  * 依赖经 [attachScanHandles] 由组合根注入（未注入 = 纯文本，兼容无容器环境与旧测试）。
  */
 class ChatGallerySummaryCapability private constructor() : BaseCapability() {
@@ -54,7 +54,7 @@ class ChatGallerySummaryCapability private constructor() : BaseCapability() {
 
     private var delegateRef: WeakReference<Delegate>? = null
 
-    // ── U2-7 句柄回执接缝（组合根注入）──────────────────────────────────────────
+    // ── 句柄回执接缝（组合根注入）──────────────────────────────────────────
 
     /** 全库媒体句柄注册入口；null = 未接线，回执纯文本。 */
     @Volatile
@@ -151,7 +151,7 @@ class ChatGallerySummaryCapability private constructor() : BaseCapability() {
         }
     }
 
-    // ── U2-7 全库句柄（镜像 CloudAgentGalleryTools.getGallerySummary）─────────
+    // ── 全库句柄（镜像 CloudAgentGalleryTools.getGallerySummary）─────────
 
     /**
      * 摘要文本 + 全库数据句柄尾缀；快照为空/查询失败/注册失败均静默降级纯文本

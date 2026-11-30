@@ -8,8 +8,6 @@ import android.view.View
  *
  * 同时继承 [BeautyPreviewProvider] 与 [BeautyPreviewCapability]，
  * 用于需要完整预览 + 人脸变形能力的场景。
- *
- * @since Phase 3（库化）
  */
 interface BeautyPreviewEngine : BeautyPreviewProvider, BeautyPreviewCapability {
 

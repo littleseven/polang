@@ -5,7 +5,7 @@ import com.mamba.picme.agent.core.platform.storage.ChatMemoryStore
 import com.mamba.picme.domain.chat.ModelInputItem
 
 /**
- * 短期记忆冷启动重建器（分层记忆 spec M4：主从制——Room 长期归档为 SSOT，
+ * 短期记忆冷启动重建器（主从制——Room 长期归档为 SSOT，
  * Koog ChatMemory 为可丢弃、可从长期轨重建的派生缓存）。
  *
  * 触发场景：备份恢复/换机/缓存被清后，Room 仍持有完整聊天历史而 `koog_memory_`
@@ -17,7 +17,7 @@ import com.mamba.picme.domain.chat.ModelInputItem
  * - 短期轨空且长期轨有历史 → 经 [toKoogMemoryMessages] 投影后 save
  *  （预算/老化/条数裁剪由 store 的 assembleForPersistence 统一承担）。
  *
- * 调用方须 runCatching 包裹：记忆重建失败绝不阻断对话（spec 决策 9 同语义）。
+ * 调用方须 runCatching 包裹：记忆重建失败绝不阻断对话。
  */
 class KoogSessionMemoryRebuilder(
     private val store: ChatMemoryStore,

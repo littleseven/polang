@@ -264,7 +264,7 @@ interface PersonDao {
     // ── persons 表对齐（reconcile）──────────────────────────────────────
     // 媒体删除 / Pass1 重检测 / 增量聚类 都可能让 persons 表与 face_embeddings、
     // media_assets 失联：孤儿人物行、faceCount 失配、coverMediaId 悬空。
-    // 以下 4 步幂等，可重复执行；由 [reconcilePersons] 在单事务内完成。
+    // 以下各步幂等，可重复执行；由 [reconcilePersons] 在单事务内完成。
 
     /** 删除指向已不存在媒体的 embedding（媒体已被删但 embedding 残留） */
     @Query("DELETE FROM face_embeddings WHERE mediaId NOT IN (SELECT id FROM media_assets)")
@@ -381,7 +381,7 @@ interface PersonDao {
      * 人物页外显张数与点开后的详情列表（GalleryScreen.applyPersonFilter）共用这一口径，
      * 保证两处数字一致。人名是精确约束，不走搜索引擎：语义/OCR 泛化召回会混入本口径之外
      * 的照片，且对每个命名人物跑全量 search() 会并行拖入 MobileCLIP/OPUS-MT 初始化，
-     * 在 256MB 堆上引发 OOM（2026-08-01 事故）。
+     * 在 256MB 堆上引发 OOM（事故教训）。
      *
      * @param name 人物名；空串时标签提及分支自动失效，仅返回聚类媒体（未命名人物口径不变）
      */
@@ -399,7 +399,7 @@ interface PersonDao {
     suspend fun getPersonMediaIds(personId: Long, name: String): List<Long>
 
     /**
-     * 已命名人物或「我」的人物聚类成员 uri（清理方案保护信号，Agent 清理 spec §15 D4）。
+     * 已命名人物或「我」的人物聚类成员 uri（清理方案保护信号）。
      * 成员关系以 `face_embeddings`（人脸→人物的真实归属表，与人物页同源）为准：
      * `media_assets.faceId` 是单值，多人合影只记下其中一个簇的 id，按它关联会漏掉合影里的命名人物 / 「我」。
      */

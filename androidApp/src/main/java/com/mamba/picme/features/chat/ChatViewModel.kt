@@ -136,7 +136,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -151,11 +150,11 @@ private const val MAX_MESSAGES = 500
 
 /** OpenUI 流式预览合成瞬态消息 id（openui P2）：ChatScreen 据此分流到只读预览渲染。 */
 internal const val OPENUI_STREAM_PREVIEW_ID = "openui_stream_preview_msg"
-/** 分层记忆 M4：短期轨冷启动重建时从 Room 长期轨投影的最近消息条数（save 侧 8000 token/10 条裁剪兜底）。 */
+/** 短期记忆轨冷启动重建时从 Room 长期轨投影的最近消息条数（save 侧 8000 token/10 条裁剪兜底）。 */
 private const val MEMORY_REBUILD_MESSAGE_LIMIT = 50
-/** ADR-016 M2：任务卡 live 态 overlay 节流（SSE 高频事件不直接驱动全列表重组）。 */
+/** 任务卡 live 态 overlay 节流（SSE 高频事件不直接驱动全列表重组）。 */
 private const val ENGINEER_TASK_OVERLAY_THROTTLE_MS = 500L
-/** 直播卡工具族（spec §4）：动作进度由直播卡表达，不再出非卡片工具状态 chip。 */
+/** 直播卡工具族：动作进度由直播卡表达，不再出非卡片工具状态 chip。 */
 private val BROWSER_CARD_TOOL_NAMES = setOf(
     "browser_open", "browser_navigate", "browser_click", "browser_type",
     "browser_extract", "browser_screenshot", "browser_close",
@@ -213,8 +212,8 @@ private const val CLOUD_MODEL_LABEL = "cloud"
  * - 提供处理中状态（isProcessing）
  * - 管理会话列表和当前会话切换
  *
- * 🔴 膨胀冻结（2026-11-07，架构健康审计 P1，快照 `docs/reviews/2026-11-07-architecture-health-review.md`）：
- * 本类 4697 行 + 26 字段依赖容器已到达 God class 临界点，**冻结膨胀**——
+ * 🔴 膨胀冻结（架构健康审计 P1）：
+ * 本类 + 26 字段依赖容器已到达 God class 临界点，**冻结膨胀**——
  * 新增能力禁止在本类增加字段/依赖/方法，一律走独立 delegate（既有先例
  * `WriteConfirmationController`）；向 `ChatViewModelDependencies` 加字段视同破坏冻结。
  * 允许的修改仅两类：既有行为修复、向 delegate 迁出（browser 接缝已拆
@@ -239,8 +238,8 @@ class ChatViewModel(
      *
      * 背景：MainActivity 只对 Activity context 做语言覆盖（attachBaseContext →
      * createConfigurationContext），applicationContext 的 Resources 始终跟随系统语言——
-     * 「系统中文 + App 内选 English」时 ViewModel 里 context.getString 错出中文
-     *（如流式「正在调用工具…」状态文案，2026-08-22 实测）。
+     * 「系统中文 + App 内选 English」时 ViewModel 里 context.getString 会错出中文
+     *（如流式「正在调用工具…」状态文案）。
      *
      * SYSTEM 档直接返回 applicationContext（与系统语言天然一致，也避开
      * MainActivity.updateLocale 对 Locale.setDefault 的污染问题）；
@@ -376,14 +375,14 @@ class ChatViewModel(
     fun resolveWriteConfirmation(confirmed: Boolean) =
         writeConfirmationController.resolve(confirmed)
 
-    // ── claude-tunnel chat（spec §5/§6：AI 工程师 toggle → /v1/claude-chat SSE 流式）──
+    // ── claude-tunnel chat（AI 工程师 toggle → /v1/claude-chat SSE 流式）──
 
     private val claudeChatClient = dependencies.claudeChatClient
 
-    /** app_tool_request 采集执行器（spec §3.1）；null = 未接线，收到请求直接忽略。 */
+    /** app_tool_request 采集执行器；null = 未接线，收到请求直接忽略。 */
     private val appToolExecutor = dependencies.appToolExecutor
 
-    /** claude-tunnel sid 持久化（Task 8）；null = 未接线（单测默认），退化为原内存态行为。 */
+    /** claude-tunnel sid 持久化；null = 未接线（单测默认），退化为原内存态行为。 */
     private val claudeSidStore = dependencies.claudeSidStore
 
     /**
@@ -423,7 +422,7 @@ class ChatViewModel(
     val engineerActionInFlight: StateFlow<Set<String>> = _engineerActionInFlight.asStateFlow()
 
     /**
-     * Task 15 组合根注册的云端浏览器能力单例（capability 未注册时 null → 直播卡链路整体静默降级）。
+     * 组合根注册的云端浏览器能力单例（capability 未注册时 null → 直播卡链路整体静默降级）。
      */
     private fun browserSessionCapability(): BrowserSessionCapability? =
         orchestrator.getCapabilityRegistry().get("browser_session") as? BrowserSessionCapability
@@ -454,7 +453,7 @@ class ChatViewModel(
     /** 登记可停止的主聊天回合协程：sendMessage / sendImageWithIntent / sendImageMessage 共用。 */
     private fun launchChatRound(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
         // 新回合开始：flush 上个 turn 结束留下的宽限期 close（立即判定，防 per-user 并发=1
-        // 席位被宽限期会话占住导致本回合 browser_open 撞 pool_exhausted，M2.7）
+        // 席位被宽限期会话占住导致本回合 browser_open 撞 pool_exhausted）
         browserLiveController.flushBrowserSettleCloses()
         activeChatJob = viewModelScope.launch {
             val selfJob = coroutineContext[Job]
@@ -516,7 +515,7 @@ class ChatViewModel(
     }
 
     /**
-     * claude 模式下的用户消息：走 [ClaudeChatClient.chat] SSE 流式（spec §6 事件）。
+     * claude 模式下的用户消息：走 [ClaudeChatClient.chat] SSE 流式。
      * 事件经 [ClaudeAgentRenderer] 折叠成 agent 气泡（文本流式 + 步骤 + 文件改动）；
      * done 后落 Room（metadata 带 claude_agent_state，跨重载保留）；交付审批由 TASK_CARD 任务卡承载。
      * @param actionInFlightTaskId 任务卡动作（继续/重试）来源卡 id：回合结束（finally）释放其在途标记。
@@ -629,7 +628,7 @@ class ChatViewModel(
                             claudeSidStore?.save(sessionId, event.sid)
                         }
                         is ClaudeEvent.Done, is ClaudeEvent.Cost -> Unit
-                        // spec §3.1：App 数据采集请求。合成 ToolUse 步骤（复用步骤气泡折叠），
+                        // App 数据采集请求。合成 ToolUse 步骤（复用步骤气泡折叠），
                         // 后台执行采集 + postToolResult 回传，完成后合成 ToolResult 收尾。
                         is ClaudeEvent.AppToolRequest -> {
                             applyToRenderer(ClaudeEvent.ToolUse(event.tool, event.args))
@@ -678,7 +677,7 @@ class ChatViewModel(
         }
     }
 
-    /** spec §3.1/§3.3：执行 App 数据采集并回传；过程经合成 ToolUse/ToolResult 事件入气泡。 */
+    /** 执行 App 数据采集并回传；过程经合成 ToolUse/ToolResult 事件入气泡。 */
     @VisibleForTesting
     internal fun handleAppToolRequest(
         requestId: String,
@@ -735,7 +734,7 @@ class ChatViewModel(
             "persistClaudeBubble: hasFileChange=${state.hasFileChange} claudeSid=$sid steps=${state.steps.size} stepTools=${state.steps.map { it.tool }}",
         )
         val msgId = UUID.randomUUID().toString()
-        // 任务卡时代（2026-09-25 起）：交付审批收口到 TASK_CARD（US-2 审批唯一入口），
+        // 任务卡时代：交付审批收口到 TASK_CARD（审批唯一入口），
         // 新气泡不再登记 claudeDeliverOverrides；confirmClaudeDeliver 仅供 legacy 内存 override 使用。
         chatMessageDao.insertPartsMessage(
             sessionId = sessionId,
@@ -866,7 +865,7 @@ class ChatViewModel(
     }
 
     /**
-     * 任务卡「停止任务」（2026-09-27 H2，spec《HTML 卡双形态》§7 running=[停止]）：仅 RUNNING 态可停。
+     * 任务卡「停止任务」（仅 RUNNING 态可停）。
      * 裁决 ABANDONED 后取消本回合 SSE 协程——[ClaudeChatClient.chat] 已挂 invokeOnCompletion{call.cancel}，
      * 取消即断流；取消经重抛的 CancellationException 穿透到 sendClaudeMessage 的静默分支，
      * 不产「推理失败」气泡。既知 P1 语义：本地取消，网关侧运行成孤儿；停止时半截流式气泡丢弃不落库。
@@ -1014,7 +1013,7 @@ class ChatViewModel(
     }
 
     /**
-     * 交付当前气泡对应 session 的改动（spec §8）：POST /v1/claude-deliver → 网关 push claude-chat/<sid>。
+     * 交付当前气泡对应 session 的改动：POST /v1/claude-deliver → 网关 push claude-chat/<sid>。
      * 结果回填气泡；gateway MVP 仅 push（pr/auto 二期）。
      */
     fun confirmClaudeDeliver(messageId: String, mode: String = "push") {
@@ -1120,15 +1119,14 @@ class ChatViewModel(
     val streamingMessage: StateFlow<ChatMessageUi?> = _streamingMessage.asStateFlow()
 
     /**
-     * OpenUI 流式预览（openui P2，spec《2026-10-26-openui-compose-alignment-design》§4 P2）：
-     * 服务端 openui_delta 帧的 program 前缀。瞬态内存轨（不落 Room），StateFlow 天然
+     * OpenUI 流式预览：服务端 openui_delta 帧的 program 前缀。瞬态内存轨（不落 Room），StateFlow 天然
      * conflate 防帧积压；正式 OpenUiCard 帧落库后/回合终止时清空。
      */
     private val _openUiStreamProgram = MutableStateFlow<String?>(null)
     val openUiStreamProgram: StateFlow<String?> = _openUiStreamProgram.asStateFlow()
 
     /**
-     * U2-5（本地回合 OpenUI 统一）：轮内预览轨 latch——本轮 TextSnapshot 已改道程序
+     * 轮内预览轨 latch——本轮 TextSnapshot 已改道程序
      * 预览后，后续快照同路（防前缀误判/中段抖动来回切）；RoundStarted / ToolCallStarted
      * 复位。快照仅随 RoundStarted 之后到达（Koog onLLMStreamingStarting 每轮先发），
      * 上一轮残留 latch 必先经复位消费，无需回合级防御清零。
@@ -1136,11 +1134,11 @@ class ChatViewModel(
     private var openUiPreviewRound = false
 
     /**
-     * 本地程序预览写入节流器（Task 13，U2 跟进）：镜像 server OpenUiContentStreamTracker
+     * 本地程序预览写入节流器：镜像 server OpenUiContentStreamTracker
      * 48 字符/80ms 粒度压低 TextSnapshot 帧直写预览轨的频率（低端机流式预览 OOM 修复）；
      * 收尾 flushTail 保尾帧（判定/清空针对最新完整文本）。
      * 冻结违反登记：本批次第 2 个字段（同 openUiPreviewRound 批次，任务卡指令优先；
-     * _pendingNonCardTool 为批次前存量，评审 git 考证不计入）。
+     * _pendingNonCardTool 为批次前存量）。
      * 遗留 streaming delegate 拆分时收编。
      */
     private val openUiPreviewThrottle = OpenUiPreviewStreamThrottle()
@@ -1154,15 +1152,15 @@ class ChatViewModel(
         }
     )
 
-    /** ADR-016 M2：引擎事件 → spec §4 块级三段式事件的翻译器（一次 sendMessage = 一个 turn，流式起点 reset）。 */
+    /** 引擎事件 → 块级三段式事件的翻译器（一次 sendMessage = 一个 turn，流式起点 reset）。 */
     private val turnAdapter = ChatStreamTurnAdapter()
 
-    /** ADR-016 M2：turn parts 快照装配器（占位契约 / 原位填充 / DONE 不可变，语义见类注释）。 */
+    /** turn parts 快照装配器（占位契约 / 原位填充 / DONE 不可变，语义见类注释）。 */
     private val turnReducer = TurnPartsReducer()
 
     /**
-     * M4：流式 turn 内进行中的**非卡片**工具名（draw_chart/render_html 有类型化占位 part
-     * 承载进度，非卡片工具无 part 承载，由本状态合成工具状态 item 渲染，spec §7.2 拍平）。
+     * 流式 turn 内进行中的**非卡片**工具名（draw_chart/render_html 有类型化占位 part
+     * 承载进度，非卡片工具无 part 承载，由本状态合成工具状态 item 渲染，拍平展示）。
      * 生命周期：ToolCallStarted 置位（卡片工具归 null 让位占位 part）→ 下一个 TextSnapshot
      * 或流式结束（sendMessage finally）清除。瞬态，不落库。
      */
@@ -1203,7 +1201,7 @@ class ChatViewModel(
     }
 
     /**
-     * M2 工具失败回填（spec §5.3 错误进文档）：占位 part 标 OUTPUT_ERROR + errorText 入
+     * 工具失败回填（错误进文档）：占位 part 标 OUTPUT_ERROR + errorText 入
      * [TurnPartsReducer.toolErrors]——**瞬态轨不落库**（持久化错误以 TaskCard 路径为准）。
      * 关联语义与 [feedToolOutput] 相同（同名优先，降级任意在途）；无在途调用则跳过。
      */
@@ -1228,7 +1226,7 @@ class ChatViewModel(
     }
 
     /**
-     * 任务卡 live 态的节流视图（ADR-016 M2）：SSE 高频事件不直接驱动全列表重组。
+     * 任务卡 live 态的节流视图（ADR-016）：SSE 高频事件不直接驱动全列表重组。
      * onStart 首值直通——裸 sample 的首帧要等首个周期 tick（~500ms），会拖白首次进
      * chat 页的列表（M2 审查回归修复）；首值之后的高频更新仍按周期节流。
      * 终态/审批态不豁免节流：结构性事件本就落库，_messages（未节流）同步驱动重算。
@@ -1266,7 +1264,7 @@ class ChatViewModel(
             val overlaid = if (liveTasks.isEmpty() && liveBrowser.isEmpty()) {
                 base
             } else {
-                // ADR-016 M2：live 态挂载迁入 parts overlay——TaskCard part 同 id 原位覆写 +
+                // ADR-016：live 态挂载迁入 parts overlay——TaskCard part 同 id 原位覆写 +
                 // legacy engineerTask 字段自 part 投影（M4 渲染切换前 UI 仍读 legacy，二者同源
                 // 防漂移）；非任务卡/无变化消息引用相等原样返回（零分配）。
                 base.map { msg -> msg.overlayLiveTaskState(liveTasks).overlayLiveBrowserState(liveBrowser) }
@@ -1394,7 +1392,7 @@ class ChatViewModel(
     }
 
     /**
-     * 按需刷新工程师白名单态（2026-10-11 任务中心门控：工程师 Tab 仅白名单可见）。
+     * 按需刷新工程师白名单态（任务中心门控：工程师 Tab 仅白名单可见）。
      * 常态下 [refreshClaudeAvailability] 只在进入工程师模式时触发；任务中心等入口
      * 需要在未进入工程师模式时也拿到白名单位。无 token（访客/未登录）时 no-op，保持隐藏。
      */
@@ -1467,22 +1465,19 @@ class ChatViewModel(
         // 冷启对账：修复缺失/孤儿文件、prune 终态行、重新约束 LRU 容量
         viewModelScope.launch { runCatching { chatImageStore.reconcileColdStart() } }
         // chat ReAct tool 双通道：collect ChatToolService.uiActions → AiOptimize/EditImage
-        // 结果图进聊天（横滑卡透出已随 2026-11-08 退役删除）
+        // 结果图进聊天（横滑卡透出已退役删除）
         viewModelScope.launch {
             ChatToolService.getInstance().uiActions.collect { action ->
-                when (action) {
-                    is AgentAction.Success -> {
-                        when (action.command) {
-                            is AgentCommand.AiOptimize -> {
-                                handleAgentAction(action, _currentSessionId.value, currentModelLabel())
-                            }
-                            is AgentCommand.EditImage -> {
-                                handleAgentAction(action, _currentSessionId.value, currentModelLabel())
-                            }
-                            else -> {}
+                if (action is AgentAction.Success) {
+                    when (action.command) {
+                        is AgentCommand.AiOptimize -> {
+                            handleAgentAction(action, _currentSessionId.value, currentModelLabel())
                         }
+                        is AgentCommand.EditImage -> {
+                            handleAgentAction(action, _currentSessionId.value, currentModelLabel())
+                        }
+                        else -> {}
                     }
-                    else -> {}
                 }
             }
         }
@@ -1583,7 +1578,7 @@ class ChatViewModel(
                         chatMessageDao.getMessagesBySession(sessionId)
                     }
                     .collect { entities ->
-                        // M4 review 🟡2：M4 起 toUiModel 每条必经 decodeParts（kotlinx
+                        // toUiModel 每条必经 decodeParts（kotlinx
                         // decode），Room invalidation（任务卡 SSE 高频/测高回写/图卡落库）会触发
                         // 全列表（上限 500）重 decode——挪出主线程防掉帧。仅纯 decode 段下移；
                         // 共享态（claudeDeliverOverrides 普通 mutableMap / engineerTasks /
@@ -1732,7 +1727,7 @@ class ChatViewModel(
                 // 会话级内存缓存同步清理，避免已删会话的搜索结果/快照残留
                 lastResultAssets.remove(sessionId)
                 sessionSearchSnapshots.remove(sessionId)
-                // 云端会话终结传播（2026-11-07 会话卫生）：本地会话删除即通知服务端 close
+                // 云端会话终结传播（会话卫生）：本地会话删除即通知服务端 close
                 finishCloudSession(sessionId)
                 // 选中态是纯 UI 内存态，会话删除后整体清理，回退到推荐卡高亮即可
                 _gachaSelections.value = emptyMap()
@@ -1889,7 +1884,7 @@ class ChatViewModel(
 
                 // 3. 创建流式占位消息（立即展示「思考中」提示，避免空气泡）
                 val streamingId = "streaming_${System.currentTimeMillis()}"
-                // ADR-016 M2：一次 sendMessage = 一个 turn，起点重置装配器（防上一回合残留）
+                // ADR-016：一次 sendMessage = 一个 turn，起点重置装配器（防上一回合残留）
                 turnAdapter.reset()
                 turnReducer.reset()
                 _pendingNonCardTool.value = null
@@ -1929,7 +1924,7 @@ class ChatViewModel(
                 val assistantPersona = userSettingsRepository.assistantPersonaFlow.first()
                 val replyLanguage = userSettingsRepository.appLanguageFlow.first()
                     .toReplyLanguage(Locale.getDefault().toLanguageTag())
-                // U2-5 回滚闸：本地回合 OpenUI 流式预览开关（一次性读取，设置变更下条消息
+                // 回滚闸：本地回合 OpenUI 流式预览开关（一次性读取，设置变更下条消息
                 // 即生效——insertAssistantFinalMessage 落卡开关同一范式）
                 val localTurnOpenUiEnabled = userSettingsRepository.localTurnOpenUiEnabledFlow.first()
                 val agentContext = AgentContext(
@@ -1950,7 +1945,7 @@ class ChatViewModel(
                 //   （AGENT_TEXT 经 AgentMarkdown 渲染，天然支持增量 Markdown）。
                 // - ToolCallStarted：进入工具调用轮，气泡切换为"正在调用工具"状态文案；
                 //   新一轮首个 delta 到达时快照从空重新累计，自动覆盖状态文案。
-                // chat 推理前同步配置 remoteConfig：确保用当前 _remoteSource 对应的远程源，
+                // chat 推理前同步配置 remoteConfig：确保用当前选中模型（selectedModel）对应的远程源，
                 // 避免其他场景（AiAgentUseCase/PoLangApplication）注入的 userRemoteConfig 残留导致走错服务器。
                 orchestrator.updateRemoteRuntimeConfig(
                     remoteConfig = effectiveRemoteConfig(selectedModel),
@@ -1982,7 +1977,7 @@ class ChatViewModel(
                     input = effectiveInput,
                     agentContext = agentContext,
                     onEvent = { event ->
-                        // U2-5：程序前缀快照改道 OpenUI 流式预览轨（渲染层既有合成管线零改动），
+                        // 程序前缀快照改道 OpenUI 流式预览轨（渲染层既有合成管线零改动），
                         // 不喂 pacingController/turnAdapter（本轮无文本气泡）；轮内 latch
                         // 命中后后续快照同路，防抖动来回切
                         var programPreviewPath = false
@@ -1993,13 +1988,13 @@ class ChatViewModel(
                                 ) {
                                     openUiPreviewRound = true
                                     programPreviewPath = true
-                                    // Task 13：命中帧经节流器写入（48 字符/80ms 粒度压帧，
+                                    // 命中帧经节流器写入（48 字符/80ms 粒度压帧，
                                     // 首帧/非连续帧直通保改道可观测）；不发射 → 不写
                                     openUiPreviewThrottle.onTextSnapshot(event.text)?.let { throttled ->
                                         _openUiStreamProgram.value = throttled
                                     }
-                                    // 非卡片工具 chip 让位（原路径文本快照同款语义，U2-6
-                                    // 顺车修 T8 评审 Important：否则工具轮的 chip 与占位
+                                    // 非卡片工具 chip 让位（原路径文本快照同款语义，
+                                    // 否则工具轮的 chip 与占位
                                     // 气泡状态文案悬挂至回合收尾）
                                     _pendingNonCardTool.value = null
                                 } else {
@@ -2012,7 +2007,7 @@ class ChatViewModel(
                                 }
                             }
                             is ChatStreamEvent.ToolCallStarted -> {
-                                // U2-5：工具轮打断程序轮——latch 复位 + 预览清空让位工具状态
+                                // 工具轮打断程序轮——latch 复位 + 预览清空让位工具状态
                                 openUiPreviewRound = false
                                 _openUiStreamProgram.value = null
                                 openUiPreviewThrottle.reset()
@@ -2033,7 +2028,7 @@ class ChatViewModel(
                             }
                             // M4 显式轮边界：气泡态无需响应（文本快照/工具事件已驱动），
                             // 仅经 feedTurn 喂装配器闭合上一轮文本块；
-                            // U2-5：新一轮预览从空累计（对齐云端 onRoundStart）
+                            // 新一轮预览从空累计（对齐云端 onRoundStart）
                             is ChatStreamEvent.RoundStarted -> {
                                 openUiPreviewRound = false
                                 _openUiStreamProgram.value = null
@@ -2042,11 +2037,11 @@ class ChatViewModel(
                             // 值域终态 §6.1：思考链快照不进气泡 content 轨（正文仍由
                             // TextSnapshot 驱动），parts 轨经 feedTurn 装配 reasoning 折叠块；
                             // 生产开关默认关（thinking=disabled，事件不产出）；
-                            // U2-5：程序轮 reasoning 照喂不误（turnReasoning 收集不能破）
+                            // 程序轮 reasoning 照喂不误（turnReasoning 收集不能破）
                             is ChatStreamEvent.ReasoningSnapshot -> Unit
                         }
-                        // ADR-016 M2：同一事件喂 turn 装配器（parts 快照挂流式消息，M4 渲染切换打底）；
-                        // U2-5：改道预览轨的快照不喂（本轮无文本气泡）
+                        // ADR-016：同一事件喂 turn 装配器（parts 快照挂流式消息，渲染切换打底）；
+                        // 改道预览轨的快照不喂（本轮无文本气泡）
                         if (!programPreviewPath) {
                             feedTurn(event)
                         }
@@ -2071,11 +2066,11 @@ class ChatViewModel(
                     onSuccess = { streamResult ->
                         // 清除流式占位
                         _streamingMessage.value = null
-                        // Task 13 保尾帧：清空动作针对最新完整文本（节流滞后不丢尾）
+                        // 保尾帧：清空动作针对最新完整文本（节流滞后不丢尾）
                         openUiPreviewThrottle.flushTail()?.let { tail ->
                             _openUiStreamProgram.value = tail
                         }
-                        // U2-5：终稿已落卡（insertAssistantFinalMessage），流式预览让位
+                        // 终稿已落卡（insertAssistantFinalMessage），流式预览让位
                         _openUiStreamProgram.value = null
                         openUiPreviewThrottle.reset()
 
@@ -2138,11 +2133,11 @@ class ChatViewModel(
                     onFailure = { error ->
                         // 清除流式占位
                         _streamingMessage.value = null
-                        // Task 13 保尾帧：清空动作针对最新完整文本（节流滞后不丢尾）
+                        // 保尾帧：清空动作针对最新完整文本（节流滞后不丢尾）
                         openUiPreviewThrottle.flushTail()?.let { tail ->
                             _openUiStreamProgram.value = tail
                         }
-                        // U2-5：回合失败收尾清流式预览（半截程序不上屏）
+                        // 回合失败收尾清流式预览（半截程序不上屏）
                         _openUiStreamProgram.value = null
                         openUiPreviewThrottle.reset()
                         // langchain4j 异常 message = HTTP 响应体（OkHttpClient→HttpException→AuthenticationException 全程透传，状态码不进 message）。
@@ -2188,10 +2183,10 @@ class ChatViewModel(
                 // 用户主动停止（stopGeneration 取消本回合）：节奏器追平已缓冲全文，
                 // 有真实生成内容（非思考中/工具状态文案）则保留半截回复落库，
                 // 静默收场不产「推理失败」气泡（对齐 sendClaudeMessage 停止语义）。
-                // U2-6：程序预览在场（本轮已改道 OpenUI 预览轨）→ 半截不是合法产出，
+                // 程序预览在场（本轮已改道 OpenUI 预览轨）→ 半截不是合法产出，
                 // 整体丢弃不落库；判定先于下方清预览取样。
                 // 判定须在 finish() 之前取样：finish 会把 showCursor 归 false。
-                // Task 13 保尾帧：判定前 flush 尾帧——判定读到的预览反映最新流进度
+                // 保尾帧：判定前 flush 尾帧——判定读到的预览反映最新流进度
                 // （预览非空=半截），节流滞后不得使判定误走无预览分支。
                 openUiPreviewThrottle.flushTail()?.let { tail ->
                     _openUiStreamProgram.value = tail
@@ -2202,7 +2197,7 @@ class ChatViewModel(
                 pacingController.finish()
                 val finalText = _streamingMessage.value?.content.orEmpty()
                 _streamingMessage.value = null
-                // U2-5：取消收尾清流式预览（U2-6 半截丢弃口径已在 keepPartial 判定）
+                // 取消收尾清流式预览（半截丢弃口径已在 keepPartial 判定）
                 _openUiStreamProgram.value = null
                 openUiPreviewThrottle.reset()
                 if (keepPartial && finalText.isNotBlank()) {
@@ -2214,7 +2209,7 @@ class ChatViewModel(
             } catch (e: Exception) {
                 Logger.e(TAG, "Failed to send message", e)
                 _streamingMessage.value = null
-                // Task 13 收尾补丁（评审 Important #2）：第四收尾点——异常自未预期路径
+                // 收尾补丁：第四收尾点——异常自未预期路径
                 // 冒出（未经 onSuccess/onFailure/Cancel 清理）时收掉预览残留 + 节流器归零；
                 // 节奏器同点收尾（对齐 Cancellation 分支——此前漏 finish 使 paceLoop
                 // 空转至下回合，新测试覆盖此路径时实证暴露）
@@ -2271,7 +2266,7 @@ class ChatViewModel(
      */
     private suspend fun runCloudTurn(sessionId: String, text: String) {
         val prepared = prepareCloudTurn(sessionId) ?: return
-        // 界面语言（OpenUI 多语言，2026-11-22）：每次发消息现读（设置变更下条消息即生效），
+        // 界面语言（OpenUI 多语言）：每次发消息现读（设置变更下条消息即生效），
         // 与本地远程链路 AgentContext.replyLanguage 同一解析规则
         val replyLanguage = userSettingsRepository.appLanguageFlow.first()
             .toReplyLanguage(Locale.getDefault().toLanguageTag()).name
@@ -2302,7 +2297,7 @@ class ChatViewModel(
                     result = runCloudTurnOnce(prepared.runner, prepared.token, fresh, text, reducer, replyLanguage)
                 }
             }
-            // per-user 跑轮占用（M2.8）：服务端仍持上一轮租约（停止只断本地流、进程重启丢映射等形态）。
+            // per-user 跑轮占用：服务端仍持上一轮租约（停止只断本地流、进程重启丢映射等形态）。
             // 发新消息即作废旧轮——显式取消（服务端等租约释放后返回）并同会话重发一次；
             // 仍 409 才由 finishCloudTurn 上屏等待提示，不无限重试
             if (result.isFailure && isCloudRoundInFlight(result.exceptionOrNull())) {
@@ -2321,7 +2316,7 @@ class ChatViewModel(
             )
             finishCloudTurn(sessionId, result, state.serverError)
         } catch (e: CancellationException) {
-            // 停止/离页/会话切换：本地断流 ≠ 服务端停轮（per-user 租约仍占），显式通知取消（M2.8）。
+            // 停止/离页/会话切换：本地断流 ≠ 服务端停轮（per-user 租约仍占），显式通知取消。
             // 独立协程（finishSessionBestEffort 先例）：不拖住本 Job 收尾——activeChatJob 立即清空，
             // 输入区才能立刻回到可发送态（NonCancellable 内联会把 UI 卡在停止态一个网络往返）
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -2572,7 +2567,7 @@ class ChatViewModel(
     }
 
     /**
-     * 终结本地会话对应的云端会话（若有）并从缓存摘除（2026-11-07 会话卫生）：
+     * 终结本地会话对应的云端会话（若有）并从缓存摘除（会话卫生）：
      * 尽力而为通知服务端 close，防 agent_session 表 running 僵尸堆积；失败仅记日志不阻断本地流程。
      * 进程重启后云端 sessionId 随内存缓存丢失，遗留会话由服务端 stalled 语义兜底。
      */
@@ -2666,7 +2661,6 @@ class ChatViewModel(
 
     /**
      * AI 优化：抽卡闭环（候选卡组消息）；控制器未注入时退回旧单发路径。
-     * spec: 2026-08-06 chat-optimize-gacha 设计稿（已随交付清理，git 历史可查）
      */
     private suspend fun handleAiOptimize(
         sessionId: String,
@@ -2775,7 +2769,7 @@ class ChatViewModel(
     override suspend fun onRefineMediaSearch(constraint: String, intent: SearchIntent?): SearchOutcome {
         val sessionId = _currentSessionId.value
         val prior = lastResultAssets[sessionId].orEmpty()
-        // 回合护栏 c（spec §3.5-c）：无搜索基数时返回明确错误引导模型改用 search_media，
+        // 回合护栏 c：无搜索基数时返回明确错误引导模型改用 search_media，
         // 不再静默退化为全局重搜（那会用与既有约束无关的新结果覆盖会话搜索状态，
         // 且观测文本与真实行为脱节，诱发幻觉链）。
         if (prior.isEmpty()) {
@@ -2852,7 +2846,7 @@ class ChatViewModel(
         return withContext(Dispatchers.Default) {
             val rt = getOrCreateJsRuntime()
             jsEvalMutex.withLock {
-                // 含 capability.dispatch 的脚本会挂起等用户确认（最长 120s），放宽 eval 超时
+                // 含 capability.dispatch 的脚本会挂起等用户确认（最长 180s），放宽 eval 超时
                 val evalTimeoutMs =
                     if (code.contains("capability.dispatch")) WRITE_EVAL_TIMEOUT_MS else DEFAULT_EVAL_TIMEOUT_MS
                 // evalAsync 按「async 函数体」语义执行：顶层 return/await 合法；
@@ -2862,7 +2856,7 @@ class ChatViewModel(
                 val result = try {
                     rt.evalAsync(code, evalTimeoutMs, traceId)
                 } catch (e: Exception) {
-                    // ADR-016 M2：脚本失败闭环 turn 占位（瞬态 OUTPUT_ERROR，不落库）；
+                    // ADR-016：脚本失败闭环 turn 占位（瞬态 OUTPUT_ERROR，不落库）；
                     // 异常继续上抛走既有「错误回传 LLM」路径。取消是回合拆除，不算工具失败。
                     if (e is CancellationException) throw e
                     feedToolError(TurnPartsReducer.TOOL_RUN_GALLERY_SCRIPT, e.message ?: "script eval failed")
@@ -2893,7 +2887,7 @@ class ChatViewModel(
                                 summary ?: stringContext().getString(R.string.chat_html_card_generated)
                             }
                             is HtmlCardSanitizer.Result.Rejected -> {
-                                // ADR-016 M2：清洗拒绝闭环 turn 占位（瞬态 OUTPUT_ERROR，不落库）
+                                // ADR-016：清洗拒绝闭环 turn 占位（瞬态 OUTPUT_ERROR，不落库）
                                 feedToolError(TurnPartsReducer.TOOL_RENDER_HTML, sanitized.reason)
                                 sanitized.reason
                             }
@@ -2921,7 +2915,7 @@ class ChatViewModel(
             id = "chart_" + System.currentTimeMillis(),
             modelUsed = "chart",
         )
-        // ADR-016 M2：产物回填 turn 装配器（占位原位填充；无待关联调用时 no-op）
+        // ADR-016：产物回填 turn 装配器（占位原位填充；无待关联调用时 no-op）
         feedToolOutput(TurnPartsReducer.TOOL_DRAW_CHART) { toolCallId ->
             MessagePart.Chart(partId = toolCallId, svg = svg)
         }
@@ -2934,7 +2928,7 @@ class ChatViewModel(
      * 把清洗后的自包含 HTML 作为一条 [ChatMessageType.HTML_CARD] 消息**落库**。
      * 与 [emitChartMessage] 同理：消息列表由 DB Flow 驱动，卡片必须落库才能跨重载持久。
      *
-     * 双形态元数据（spec §10）：part [MessagePart.HtmlCard.meta] 记 LLM display 声明与
+     * 双形态元数据：part [MessagePart.HtmlCard.meta] 记 LLM display 声明与
      * summary（端侧终判 displayMode/测高由 [persistHtmlCardDisplayMode] 在测高后回填）。
      */
     private suspend fun emitHtmlCardMessage(html: String, summary: String? = null, display: String? = null) {
@@ -2950,7 +2944,7 @@ class ChatViewModel(
             id = "html_" + System.currentTimeMillis() + "_" + htmlMessageSeq.incrementAndGet(),
             modelUsed = "html_card",
         )
-        // ADR-016 M2：产物回填 turn 装配器（同 emitChartMessage）
+        // ADR-016：产物回填 turn 装配器（同 emitChartMessage）
         feedToolOutput(TurnPartsReducer.TOOL_RENDER_HTML) { toolCallId ->
             MessagePart.HtmlCard(partId = toolCallId, html = html, meta = meta)
         }
@@ -2960,7 +2954,7 @@ class ChatViewModel(
      * 端侧终判回写（HtmlCard 首次分流判定回调）：displayMode + 测高合并进 HtmlCard part 的
      * [HtmlCardMeta]（parts-first：part 原位 copy 后经 [replacePartsMessage] 覆写同 id 行），
      * 幂等——已持久化同值时跳过写库（重组重复回调不产 DB churn）。
-     * 持久化后会话重开/列表回收后卡片形态不跳变（spec §4 稳定性）。
+     * 持久化后会话重开/列表回收后卡片形态不跳变。
      */
     fun persistHtmlCardDisplayMode(messageId: String, mode: HtmlCardDisplayMode, measuredHeightPx: Int?) {
         viewModelScope.launch(Dispatchers.Default) {
@@ -3008,7 +3002,7 @@ class ChatViewModel(
             val result = try {
                 rt.eval("Chart." + fn + "(" + args + ")", traceId)
             } catch (e: Exception) {
-                // ADR-016 M2：eval 失败闭环 turn 占位（瞬态 OUTPUT_ERROR，不落库）；
+                // ADR-016：eval 失败闭环 turn 占位（瞬态 OUTPUT_ERROR，不落库）；
                 // 异常继续上抛走既有「错误回传 LLM」路径。取消不算工具失败。
                 if (e is CancellationException) throw e
                 feedToolError(TurnPartsReducer.TOOL_DRAW_CHART, e.message ?: "chart eval failed")
@@ -3042,7 +3036,7 @@ class ChatViewModel(
             }
             is HtmlCardSanitizer.Result.Rejected -> {
                 Logger.w(TAG, "render_html rejected: ${result.reason}")
-                // ADR-016 M2：清洗拒绝闭环 turn 占位（瞬态 OUTPUT_ERROR，不落库）
+                // ADR-016：清洗拒绝闭环 turn 占位（瞬态 OUTPUT_ERROR，不落库）
                 feedToolError(TurnPartsReducer.TOOL_RENDER_HTML, result.reason)
                 result.reason
             }
@@ -3170,7 +3164,7 @@ class ChatViewModel(
     }
 
     /**
-     * 本地回合终稿统一落库（spec《本地回合 OpenUI 统一》U2-4）：回滚闸 on 且终稿嗅探为
+     * 本地回合终稿统一落库：回滚闸 on 且终稿嗅探为
      * OpenUI 程序 → 落 `data_genui_program` part（与云端 shared CloudTurnProjection 同款
      * part 构造，端侧语言版本恒为 [OpenUiContract.LANG_VERSION]）；reasoning/source
      * parts 随行在卡前（排序立法同 [insertAgentMessage]）。
@@ -3473,7 +3467,7 @@ class ChatViewModel(
                 when {
                     !text.isNullOrBlank() -> sendMessage(text, uri)
                     intent == ImageIntent.FIND_SIMILAR -> {
-                        // 横滑卡退役（2026-11-08）改道：不再端侧直插横滑卡；命中集写入搜索基数
+                        // 横滑卡退役改道：不再端侧直插横滑卡；命中集写入搜索基数
                         //（lastResultAssets + 快照，ids 经 recentSearchResults 进模型上下文），
                         // 随后触发正常 LLM 回合，由模型经 render_html 出图集卡（media://{id}）。
                         _isProcessing.value = true
@@ -3745,7 +3739,7 @@ class ChatViewModel(
                 // hasSearchBase 派生自 recentSearchResults）
                 lastResultAssets.remove(sessionId)
                 sessionSearchSnapshots.remove(sessionId)
-                // 云端会话终结传播（2026-11-07 会话卫生）：清空 = 语境重置，云端会话同步终结
+                // 云端会话终结传播（会话卫生）：清空 = 语境重置，云端会话同步终结
                 // （服务端事件流仍持旧上下文），下回合经 ensureCloudSession 懒建新会话
                 finishCloudSession(sessionId)
                 Logger.i(TAG, "Chat cleared for session: $sessionId")
@@ -3773,7 +3767,7 @@ class ChatViewModel(
 
     @Suppress("CyclomaticComplexMethod") // 待重构：toUiModel 按消息类型映射抽表
     private fun ChatMessageEntity.toUiModel(): ChatMessageUi {
-        // ADR-016 M4 + spec §4：parts 优先投影——primary part 定 [ChatMessageType]
+        // ADR-016：parts 优先投影——primary part 定 [ChatMessageType]
         // （纯 kind 枚举，D2a 9 值；role 由消息级 role 列独立承载，type 不再有
         // USER_/AGENT_ 前缀变体）；平铺字段（chartSvg/htmlContent/…/engineerTask）
         // 一律自 parts 提取，不再按 type 字符串守卫；performance/claudeAgent 仍从
@@ -3798,12 +3792,10 @@ class ChatViewModel(
                 is MessagePart.EditResult -> ChatMessageType.EDIT_RESULT
                 is MessagePart.OptimizeCandidates -> ChatMessageType.OPTIMIZE_CANDIDATES
                 is MessagePart.OpenUiCard -> ChatMessageType.OPENUI_CARD
-                // BrowserLive 直播卡 UI 映射属 browser-vnc 直播卡后续 Task；此前防御性落文本
-                //（此间管线未产此类 part，分支不可达）
+                // BrowserLive 直播卡不由此处主导消息 kind（由 BrowserLiveOverlay 原位覆写），判型防御性落文本
                 is MessagePart.BrowserLive -> ChatMessageType.TEXT
-                // 值域终态三新 part（reasoning/source，2026-11-08）：均不主导消息 kind
-                //（reasoning 折叠块 / source chips 由拍平 item 渲染），判型防御性落文本
-                //（同上先例；生产者接线前分支不可达）
+                // reasoning/source 均不主导消息 kind（reasoning 折叠块 / source chips 由拍平 item 渲染），
+                // 判型防御性落文本（两者均由 TurnPartsReducer 产出，分支可达）
                 is MessagePart.Reasoning,
                 is MessagePart.SourceUrl,
                 is MessagePart.SourceDocument,
@@ -3811,10 +3803,10 @@ class ChatViewModel(
                 // 前向兼容/退役兜底（未知/损坏 part）：整消息判型防御性落文本，
                 // 实际渲染走拍平 item（TYPE_TOMBSTONE 占位卡）
                 is MessagePart.Tombstone -> ChatMessageType.TEXT
-                // AI 清理回联战报（data part，2026-11-29；ChatMessageType 不加值）：整消息判型落文本，
+                // AI 清理回联战报（data part；ChatMessageType 不加值）：整消息判型落文本，
                 // 实际渲染走拍平 item（TYPE_CLEANUP_REPORT 原生战报卡）
                 is MessagePart.CleanupReport -> ChatMessageType.TEXT
-                // AI 清理方案摘要卡（data part，2026-11-29 对话路径 C1；ChatMessageType 不加值）：整消息判型落文本，
+                // AI 清理方案摘要卡（data part；ChatMessageType 不加值）：整消息判型落文本，
                 // 实际渲染走拍平 item（TYPE_CLEANUP_PLAN 原生方案卡）
                 is MessagePart.CleanupPlan -> ChatMessageType.TEXT
                 null -> ChatMessageType.TEXT
@@ -3839,7 +3831,7 @@ class ChatViewModel(
             gachaInteractive = primary is MessagePart.OptimizeCandidates &&
                 optimizeGachaController?.hasPending(id) == true,
             engineerTask = (primary as? MessagePart.TaskCard)?.task,
-            // ADR-016 M4 + D1a：全量恢复填充（decodeParts：partsJson 权威直读，损坏行
+            // ADR-016：全量恢复填充（decodeParts：partsJson 权威直读，损坏行
             // 降级原文 Text part）——UI 渲染源切到 parts（flattenChatItems 拍平），每条消息
             // 都需要 parts 在场；M2 期仅 TASK_CARD 填充是「无消费方省 decode」的过渡口径。
             parts = parts,
@@ -3918,7 +3910,7 @@ class ChatViewModel(
 }
 
 /**
- * 生产接线工厂（spec §3.1）：把 Android 数据源接进 [AppToolExecutor]。
+ * 生产接线工厂：把 Android 数据源接进 [AppToolExecutor]。
  *
  * - 日志来自 [Logger] 内存环缓冲（最近 500 条）；崩溃栈来自 [CrashTraceStore] 落盘文件。
  * - 运行时状态只放元数据与 Boolean（绝不放 token 本体 / 用户 Key）。
@@ -3937,9 +3929,9 @@ internal fun buildAppToolExecutor(deps: ChatViewModelDependencies): AppToolExecu
         // 改从设置库读当前会话 id（switchSession/newSession 均经 updateChatCurrentSessionId 写入）
         val effectiveSessionId = sessionId
             ?: deps.userSettingsRepository.chatCurrentSessionIdFlow.first()
-        // ADR-016 M1：回灌经 toModelInput 显式转换（UIMessage→ModelMessage 双层分离）——
+        // ADR-016：回灌经 toModelInput 显式转换（UIMessage→ModelMessage 双层分离）——
         // 文本消息呈现 (user|agent, 原文)；卡片类消息呈现为
-        // tool_call/tool_result 语义对；data part 不进上下文（spec §6）。
+        // tool_call/tool_result 语义对；data part 不进上下文。
         deps.chatMessageDao.getRecentMessages(effectiveSessionId, limit)
             .flatMap { entity -> entity.toModelInputItems() }
             .map { item -> item.toHistoryPair() }

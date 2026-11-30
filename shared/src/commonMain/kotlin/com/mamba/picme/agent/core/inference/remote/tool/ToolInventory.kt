@@ -5,19 +5,16 @@ import ai.koog.agents.core.tools.ToolDescriptor
 /**
  * 从 Koog 工具描述元数据生成确定性工具清单（system prompt 用）。
  *
- * 此前 chat system prompt 的「可用工具」段为手写，与 `@Tool` 实际表面无校验，
- * 能力增删需手工同步多处、漂移无告警（2026-07-29 capability-registry 重构
- * 落地，设计稿已随交付清理）。
+ * 清单自工具元数据派生而非手写，与 `@Tool` 实际表面同源，能力增删无需手工同步。
  *
  * 生成规则保证确定性：按工具 name 字典序排序、描述取首句（首个句号截断），
  * 同一输入产出恒定文本——不破坏远程 prompt 前缀稳定（DeepSeek 上下文缓存）。
  *
- * **去反射（KMP 抽取 Task 7）**：旧实现用 `java.lang.reflect.Method` 扫描 @Tool 注解，
- * commonMain 不可用。改为消费 Koog KMP 类型 [ToolDescriptor]（name + description）——
- * 由组合根（Android/JVM 侧）经 Koog 反射展开服务实例（`asToolsByClass()`，与旧
- * `reflect.ToolSet.asTools()` 同一扫描函数）后取 `tool.descriptor` 传入；chat
- *（[ChatToolService]）+ 相机/飞书（[CameraToolService] / [RemoteControlToolService]）
- * 均走此路径。逐字节等价性由 `ToolPromptDeterminismTest`（shared jvmTest，golden 比对）守卫。
+ * **无反射**：commonMain 不可用 `java.lang.reflect`，本对象只消费 Koog KMP 类型
+ * [ToolDescriptor]（name + description）——由组合根（Android/JVM 侧）经 Koog 反射展开服务
+ * 实例（`asToolsByClass()`）后取 `tool.descriptor` 传入；chat（[ChatToolService]）+
+ * 相机/飞书（[CameraToolService] / [RemoteControlToolService]）均走此路径。
+ * 逐字节等价性由 `ToolPromptDeterminismTest`（shared jvmTest，golden 比对）守卫。
  */
 object ToolInventory {
 

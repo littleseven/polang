@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
  */
 class ClaudeUnauthorizedException(message: String) : RuntimeException(message)
 
-/** SSE 文本 → ClaudeEvent 解析（spec §6）。纯逻辑，单测覆盖。 */
+/** SSE 文本 → ClaudeEvent 解析。纯逻辑，单测覆盖。 */
 object ClaudeSseParser {
     fun parse(sse: String): List<ClaudeEvent> {
         val events = mutableListOf<ClaudeEvent>()
@@ -112,7 +112,7 @@ class ClaudeChatClient(private val baseUrl: String = DEFAULT_BASE_URL) {
         onEvent: (ClaudeEvent) -> Unit,
     ): Result<String?> = withContext(Dispatchers.IO) {
         // 不用 runCatching：协程取消必须穿透（否则被折叠成 Result.failure，调用方会当成
-        // 网络失败产「推理失败」气泡）；任务卡「停止」依赖取消沿调用链传播（2026-09-27 H2）
+        // 网络失败产「推理失败」气泡）；任务卡「停止」依赖取消沿调用链传播
         try {
             val body = JSONObject().put("message", message).also {
                 sid?.takeIf { s -> s.isNotBlank() }?.let { s -> it.put("sid", s) }
@@ -159,7 +159,7 @@ class ClaudeChatClient(private val baseUrl: String = DEFAULT_BASE_URL) {
     }
 
     /**
-     * 交付当前 session 的改动（spec §8）：POST /v1/claude-deliver → server 反代到网关 /deliver。
+     * 交付当前 session 的改动：POST /v1/claude-deliver → server 反代到网关 /deliver。
      * gateway MVP 仅 push：在 workdir commit + push `claude-chat/<sid>`，返回 {ok, branch}。
      * [mode] 透传供网关二期 pr/auto 使用（当前网关忽略）。
      */
@@ -198,7 +198,7 @@ class ClaudeChatClient(private val baseUrl: String = DEFAULT_BASE_URL) {
     }
 
     /**
-     * App tool 结果回传（spec §5）：POST /v1/claude-tool-result → server 反代网关 /tool-result。
+     * App tool 结果回传：POST /v1/claude-tool-result → server 反代网关 /tool-result。
      * [payload] 为 AppToolExecutor 采集+脱敏后的 JSON。
      */
     suspend fun postToolResult(token: String, requestId: String, payload: JSONObject): Result<Unit> =

@@ -32,36 +32,32 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * 相机 + 飞书（远程控制 RPA）链路的 Koog Agent（
- * 替代 langchain4j 期的 RemoteReActAgent + StreamingSyncChatModel + AiServices）。
+ * 相机 + 飞书（远程控制 RPA）链路的 Koog Agent。
  *
- * 与旧 langchain4j 路径的关键差异：
  * - **纯协程**：[executeTask] 在内部 [CoroutineScope]（SupervisorJob + 注入的
- *   [DispatcherProvider.orchestratorDispatcher]，语义对齐旧 Dispatchers.IO 承载网络/工具等待）
- *   launch 一个 Job，替代旧的单线程 executor；[cancel] = 取消当前 Job + cancelled 标志
- *   （Koog 1.1.1 已正确响应协程取消，agent.run 抛 CancellationException → 走
- *   onComplete(0, "Task cancelled", ...) 分支，语义对齐旧实现）。
+ *   [DispatcherProvider.orchestratorDispatcher]，承载网络/工具等待）launch 一个 Job；
+ *   [cancel] = 取消当前 Job + cancelled 标志（Koog 1.1.1+ 正确响应协程取消，agent.run 抛
+ *   CancellationException → 走 onComplete(0, "Task cancelled", ...) 分支）。
  * - **记忆**：Koog ChatMemory feature（**不**设 windowSize）+ [KoogSessionHistoryProvider]（包
  *   注入的 [ChatMemoryStore]；Android actual = DataStore 的 KoogMessageMemoryStore），三不变式
- *   （System 不落盘 / tool_call 块原子裁剪 / 双向配对剔除）由 store 强制；sessionId 语义对齐旧行为
- *   （飞书默认 "feishu_p2p"，相机由 [setSessionId] 切 "camera" 等；历史不迁移，新键前缀
- *   `koog_memory_` 自然隔离）。
- * - **工具集解耦（KMP 抽取）**：本类在 commonMain，不再直构 Android 专有的
+ *   （System 不落盘 / tool_call 块原子裁剪 / 双向配对剔除）由 store 强制；sessionId：飞书默认
+ *   "feishu_p2p"，相机由 [setSessionId] 切 "camera" 等；历史不迁移，键前缀 `koog_memory_` 隔离。
+ * - **工具集解耦（KMP）**：本类在 commonMain，不直构 Android 专有的
  *   `RemoteControlToolService(windowManager)`——飞书 RPA 等 Android 工具集经
- *   [additionalToolSets] 由组合根注入；相机主工具集仍经 [toolService] 传入。
- *   LlmCallRecord 来源标签不再靠 `is CameraToolService` 类型判断，改由调用方经
- *   [recordSource] 显式声明（[RECORD_SOURCE_CAMERA] / [RECORD_SOURCE_FEISHU]）。
+ *   [additionalToolSets] 由组合根注入；相机主工具集经 [toolService] 传入。
+ *   LlmCallRecord 来源标签由调用方经 [recordSource] 显式声明
+ *   （[RECORD_SOURCE_CAMERA] / [RECORD_SOURCE_FEISHU]），不靠类型判断。
  * - **网关 header**：经 [RemoteModelFactory.createKoogExecutor] 的 extraHeaders 注入
- *   （X-App-Token / X-Device-Id / X-Platform，照 [KoogChatAgent] 的 buildGatewayHeaders 模式）。
+ *   （X-App-Token / X-Device-Id / X-Platform，同 [KoogChatAgent] 的 buildGatewayHeaders 模式）。
  * - **流式**：onLLMStreamingFrameReceived 把 TextDelta 累积成本轮快照 → cb.onPartialText（累计全文非
- *   delta，与旧 StreamingSyncChatModel 旁路语义一致）；onLLMStreamingStarting 重置（新一轮从空累计）。
+ *   delta）；onLLMStreamingStarting 重置（新一轮从空累计）。
  * - **指标**：onLLMCallCompleted 累加 token + 录制 [LlmCallRecord]（DEBUG 全文 / release 纯指标，
  *   双模式隐私）；RECORD_SOURCE 区分 "camera-koog" / "feishu-koog"。
  *
- * **不可变契约**：公开 API（[executeTask]/[cancel]/[shutdown]/[isRunning]/[setSessionId]/[resetSession]/
- * [initialize]/[getLastExecutionMetrics]）与旧 RemoteReActAgent 逐方法对齐，调用方
+ * **公开 API 契约**：[executeTask]/[cancel]/[shutdown]/[isRunning]/[setSessionId]/[resetSession]/
+ * [initialize]/[getLastExecutionMetrics] 与 [RemoteReActAgentCallback] 是调用方
  * （AgentOrchestrator.processCameraInput / processRemoteImInput、AgentConfigurator.getFeishuAgent）
- * 只需改构造点；[RemoteReActAgentCallback] 接口不变。
+ * 依赖的稳定面，改动须同步调用方。
  *
  * **回调闭包**：EventHandler lambda 在 build 期捕获，统一读 per-run 持有字段 [currentCallback]
  * （executeTask 的 launch 开头赋值、finally 清空），避免捕获过期回调；runs 串行（running 互斥守卫）。
@@ -112,7 +108,7 @@ class KoogReActAgent(
     private val running = AtomicBoolean(false)
     private val cancelled = AtomicBoolean(false)
 
-    /** 工具循环熔断（2026-11-08，与 KoogChatAgent 同款）：runs 串行（running 互斥），每任务 reset。 */
+    /** 工具循环熔断（与 KoogChatAgent 同款）：runs 串行（running 互斥），每任务 reset。 */
     private val toolLoopGuard = ToolLoopGuard()
 
     /** 任务执行作用域：SupervisorJob 隔离单任务失败；orchestratorDispatcher 承载网络/工具等待。 */
@@ -283,7 +279,7 @@ class KoogReActAgent(
         // 自定义策略（graphStrategy 的 lambda 忽略入参 builder，直接返回预建策略）：
         // 修复 Koog 1.1.1 内建 singleRunStrategy 在 nodeSendToolResult 出边先匹配 onTextMessage
         // 导致「文本+tool_calls 同帧」响应丢工具调用的缺陷，详见 poLangSingleRunStrategy KDoc。
-        //（2026-09-25 核实：1.3.0 仍未修，本策略继续必要。）
+        //（1.3.0 仍未修，本策略继续必要。）
         return AIAgent.builder()
             // 直接传策略实例（命名 lambda 重载 graphStrategy(name){...} 是 Koog 1.1.1 JVM-only
             // 便捷 API；策略内部已命名 "polang_single_run"，语义等价）。
@@ -296,10 +292,10 @@ class KoogReActAgent(
             .prompt(polangSystemPrompt(id = "polang-react", systemPrompt = systemPrompt, params = executorBundle.baseParams))
             // Koog maxIterations 数的是**子图节点执行次数**（一轮工具调用 ≈ nodeLLMRequest +
             // nodeExecuteTool ≈ 2-3 步），而旧 AiServices maxIterations 数的是 LLM 轮次。
-            // 真机实测（2026-08-07）：直接传 10 时约 5 轮工具调用就抛
+            // 真机实测：直接传 10 时约 5 轮工具调用就抛
             // AIAgentMaxNumberOfIterationsReachedException（飞书 navigate_to 循环撞顶）。
             // ×3 换算对齐旧「10 轮 LLM」语义上限（仅是上限，正常 1-3 轮即返回，无副作用）。
-            //（2026-09-25 核实：1.3.0 仍按 plan step 计数——AIAgentPlanner 每 step ++iterations，
+            //（1.3.0 仍按 plan step 计数——AIAgentPlanner 每 step ++iterations，
             // 语义未变，换算仍必要。）
             .maxIterations((config.maxIterations * KOOG_STEPS_PER_LLM_ROUND).coerceAtLeast(KOOG_STEPS_PER_LLM_ROUND))
             .install(ChatMemory.Feature) { cm ->
@@ -326,7 +322,7 @@ class KoogReActAgent(
                     val meta = ctx.response?.metaInfo
                     meta?.inputTokensCount?.let { prompt -> promptTokens.addAndFetch(prompt) }
                     meta?.outputTokensCount?.let { comp -> completionTokens.addAndFetch(comp) }
-                    // wire tap（2026-11-12 缺口清偿，与 KoogChatAgent 同款）：请求体（DEBUG）
+                    // wire tap（缺口清偿，与 KoogChatAgent 同款）：请求体（DEBUG）
                     // 与 SSE usage cached_tokens（纯指标）自 HttpClient 装饰层旁路捕获。
                     val tap = RemoteModelFactory.wireTap
                     val rec = RemoteModelFactory.recorder

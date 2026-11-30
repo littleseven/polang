@@ -39,9 +39,9 @@ class OpenUiSession(
     private val tools: OpenUiToolResolver,
     initialState: Map<String, OpenUiValue> = emptyMap(),
     /**
-     * 流式预览 partial 模式（2026-11-12 前向引用骨架流式）：被引用但尚未流到的语句名
+     * 流式预览 partial 模式（前向引用骨架流式）：被引用但尚未流到的语句名
      * 产出 [OpenUiValue.Skeleton] 骨架占位（top-down reveal，定义流入后下一帧重解析
-     * 自然消失），渲染层显示骨架块。默认 false = 完整程序语义（未解析引用照旧 dropped
+     * 自然消失），渲染层显示骨架块。默认 false = 完整程序语义（未解析引用 dropped
      * + unresolved 记录，终态校验/ProgramGuard 语义零变化）；开启方仅限双端流式预览
      * 路径（Android OpenUiStreamingCard / iOS IosOpenUiPreviewFactory），Skeleton
      * 永不进正式卡与 partsJson 持久化。
@@ -86,7 +86,7 @@ class OpenUiSession(
         } catch (e: CancellationException) {
             throw e // 协程取消穿透（同 runQuery 口径）
         } catch (t: Throwable) {
-            // §8.1「模型写的任何东西不得让客户端崩溃」（review 🟡3）：解析/求值链路上的
+            // 「模型写的任何东西不得让客户端崩溃」：解析/求值链路上的
             // StackOverflowError 等 Error 也不逃逸，致命降级 parse-exception
             fail(
                 listOf(
@@ -114,7 +114,7 @@ class OpenUiSession(
         val byName = linkedMapOf<String, OpenUiStatement>()
         parsed.statements.forEach { statement -> byName[statement.name] = statement }
 
-        // 内联 Query 提升（2026-10-24 all_years 事故：LLM 用命名实参把 buckets=Query(...) 内联进
+        // 内联 Query 提升（all_years 事故：LLM 用命名实参把 buckets=Query(...) 内联进
         // BarChart 调用，值位置 inline-reserved 禁则致整条卡降级）：非语句右值位置的 QueryCall
         // 提升为合成 QUERY 语句（prepare 期统一求值一次的语义不变，applyAction 重求值仍读缓存），
         // 原位留 Ref。Mutation 保持不执行，不做提升。
@@ -353,11 +353,11 @@ class OpenUiSession(
     }
 
     /**
-     * §8.1 交互路径同口径兜底（2026-11-01 review Y3）：action 触发的重求值与 prepare 一样
-     * 「不得让客户端崩溃」——用户点击在主线程同步进这里，任何求值路径未来的非全函数
+     * §8.1 交互路径同口径兜底：action 触发的重求值与 prepare 一样
+     * 「不得让客户端崩溃」——用户点击在主线程同步进这里，任何求值路径的非全函数
      * 回归都不能逃逸；崩溃时保留 lastResult 旧树不动，错误并入 errors（宿主经
      * [lastErrors] 观测）。当前 eval 层是全函数（公开语言面无确定性 throw 路径），
-     * 本兜底是未来回归的保险丝，故无单测钉住触发路径（注入测试缝的成本大于收益）。
+     * 本兜底是回归的保险丝，故无单测钉住触发路径（注入测试缝的成本大于收益）。
      */
     private fun reevaluateSafely() {
         try {
@@ -414,7 +414,7 @@ class OpenUiSession(
             )
             defaults
         } catch (e: CancellationException) {
-            // 协程取消必须穿透（review 🟡2）：吞掉会让调用方 cancel 失效、回合无法中止
+            // 协程取消必须穿透：吞掉会让调用方 cancel 失效、回合无法中止
             throw e
         } catch (e: Exception) {
             runtime.errors += OpenUiError(

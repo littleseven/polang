@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * app_tool_request 的采集分发器（spec §3.1）：按工具采集 → 脱敏 → 截断（≤32KB）→ 返回 payload。
+ * app_tool_request 的采集分发器：按工具采集 → 脱敏 → 截断（≤32KB）→ 返回 payload。
  *
  * 全部依赖以函数/接口注入，纯 JVM 可测；Android 接线（Logger 环缓冲、CrashTraceStore、
  * Room DAO、UserSettingsRepository、GetGallerySummaryUseCase）在 ViewModel 层的工厂完成。

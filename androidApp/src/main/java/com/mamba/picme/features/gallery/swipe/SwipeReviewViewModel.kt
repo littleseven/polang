@@ -65,7 +65,7 @@ sealed interface SwipeUiState {
  * [trashController] 在 VM 内构造（scope = viewModelScope），授权 IntentSender 的拉起
  * 与结果回调在 UI 层（StartIntentSenderForResult）。
  *
- * 失败路径防死锁（2026-09-05 审查修复）：API<30（!isSupported）时提交短路——不挂
+ * 失败路径防死锁：API<30（!isSupported）时提交短路——不挂
  * commitInFlight/submittedDeletes，[finish] 直接 settleDone（未提交 DELETE 以 skipped 口径
  * 进统计）；token 构建失败无 outcome，由 init 的 errorEvent collect 按 Cancelled 同款回滚。
  *

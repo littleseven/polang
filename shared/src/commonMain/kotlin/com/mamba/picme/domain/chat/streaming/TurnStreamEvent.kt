@@ -3,7 +3,7 @@ package com.mamba.picme.domain.chat.streaming
 import com.mamba.picme.domain.chat.MessagePart
 
 /**
- * Turn 流式事件（ADR-016 M2，spec §4 chunk 三段式语义）。
+ * Turn 流式事件（ADR-016，chunk 三段式语义）。
  *
  * 对齐的是**事件语义**，传输仍走 Koog agent 循环，不引入 SSE 线协议。
  * 块级 id 是唯一锚点：文本块用 partId（`txt-N`），工具块用 toolCallId（`call-N`，
@@ -11,12 +11,12 @@ import com.mamba.picme.domain.chat.MessagePart
  *
  * 事件由 [TurnPartsReducer] 消费拼装 turn 的 parts 快照；全部瞬态（内存轨），
  * 流式消息不落 Room；持久化统一走 parts-first 写路径（`insertPartsMessage`/
- * `replacePartsMessage`，D1a 接缝，2026-11-08 值域终态）。
+ * `replacePartsMessage`）。
  */
 sealed interface TurnStreamEvent {
 
     /**
-     * 新一轮 LLM 流式开始（ADR-016 M4 收口，spec §10）：显式轮边界信号。
+     * 新一轮 LLM 流式开始（ADR-016）：显式轮边界信号。
      *
      * 由 [ChatStreamTurnAdapter] 自引擎层 `ChatStreamEvent.RoundStarted` 翻译（Koog
      * `onLLMStreamingStarting` 为地面真值），替代「非扩展快照 = 轮边界」的差分猜测；
@@ -42,21 +42,21 @@ sealed interface TurnStreamEvent {
      */
     data class ReasoningStart(val partId: String) : TurnStreamEvent
 
-    /** 思考链增量（追加到 [partId] 块尾部；装配恒排在 text 前，spec §6.1 排序规则）。 */
+    /** 思考链增量（追加到 [partId] 块尾部；装配恒排在 text 前）。 */
     data class ReasoningDelta(val partId: String, val delta: String) : TurnStreamEvent
 
     /** 思考链块完结（state → DONE）。DONE 后的块不再接受 Delta（reducer 忽略）。 */
     data class ReasoningEnd(val partId: String) : TurnStreamEvent
 
     /**
-     * web_search 引用就绪（值域终态 spec §6.2）：SourceUrl parts 挂当轮 assistant
+     * web_search 引用就绪：SourceUrl parts 挂当轮 assistant
      * 消息尾部（正文下方 chips 行）。partId 由 reducer 统一重编（`src-N`）；发射方
      * 只保证 sourceId/url/title 语义。不经引擎事件流——参照 [ToolOutputAvailable]
      * 的能力执行点直喂先例（ChatToolService.webSearchSources 通道）。
      */
     data class SourcesAvailable(val sources: List<MessagePart.SourceUrl>) : TurnStreamEvent
 
-    /** 工具调用开始：即插入占位 part（骨架/进度，spec §4 卡片占位契约）。 */
+    /** 工具调用开始：即插入占位 part（骨架/进度，卡片占位契约）。 */
     data class ToolInputStart(val toolCallId: String, val toolName: String) : TurnStreamEvent
 
     /** 工具参数增量（M2 仅累积存档，占位状态推进以 [ToolInputAvailable] 为准）。 */
@@ -72,6 +72,6 @@ sealed interface TurnStreamEvent {
      */
     data class ToolOutputAvailable(val toolCallId: String, val output: MessagePart) : TurnStreamEvent
 
-    /** 工具失败：占位 part 标 OUTPUT_ERROR，errorText 入 [TurnPartsReducer.toolErrors]（spec §5.3 错误进文档）。 */
+    /** 工具失败：占位 part 标 OUTPUT_ERROR，errorText 入 [TurnPartsReducer.toolErrors]（错误进文档）。 */
     data class ToolOutputError(val toolCallId: String, val errorText: String) : TurnStreamEvent
 }

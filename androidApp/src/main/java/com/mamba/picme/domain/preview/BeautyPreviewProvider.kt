@@ -5,9 +5,8 @@ import com.mamba.picme.beauty.api.BeautyPreviewProvider as BeautyEnginePreviewPr
 /**
  * 美颜预览提供者接口（typealias 桥接）
  *
- * Phase 2 后，此接口的权威定义已迁移至 beauty-engine-rplan 模块的
- * [BeautyEnginePreviewProvider]。
- * 此 typealias 保持 app 层调用方无感知兼容。
+ * 权威定义在 beauty-engine 模块的 [BeautyEnginePreviewProvider]，
+ * 此 typealias 让 app 层调用方无感知引用。
  *
  * @see BeautyEnginePreviewProvider
  */

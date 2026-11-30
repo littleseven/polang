@@ -373,7 +373,7 @@ fun GalleryScreen(
     var pendingStart by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun startScanWithGuard(startAction: () -> Unit) {
-        // 先检查再提醒（2026-10-01）：只报未确认过的缺失项，全部确认过则静默直启
+        // 先检查再提醒：只报未确认过的缺失项，全部确认过则静默直启
         val issues = runCatching { BackgroundScanGuard.unacknowledgedIssues(context.applicationContext) }
             .getOrDefault(emptyList())
         if (issues.isNotEmpty()) {
@@ -603,7 +603,7 @@ fun GalleryScreen(
     val voiceCoordinator = agentChatConfig.voiceCoordinator
     DisposableEffect(Unit) {
         onDispose {
-            // 修复 P0-1：不应该完全释放 voiceCoordinator，因为它在多个 Chat 屏幕间共享
+            // 不应该完全释放 voiceCoordinator，因为它在多个 Chat 屏幕间共享
             // 而应该只进行"软释放"（停止监听但保留引擎）
             Logger.i(TAG, "Gallery screen disposed - performing soft release of voice coordinator")
             voiceCoordinator.stopWakeWordListening()
@@ -957,7 +957,7 @@ fun GalleryScreen(
             val rect by remember { derivedStateOf { activeMedia?.let { thumbnailPositions[it.id] } } }
 
             // 悬浮底 bar — 相册/整理/聊天/人物/回忆（纯图标，与 Pager 页序 1:1；详情态隐藏）
-            // 2026-09-06 导航统一：新增相册项（本页高亮）；打标图标移除（已并入整理页 SCAN tab）
+            // 相册项（本页高亮）；打标图标已并入整理页 SCAN tab
             if (selectedMediaIndex == null) {
                 MainFloatingBottomBar(
                     selectedMainPage = MAIN_PAGE_GALLERY,

@@ -4,7 +4,7 @@ import com.mamba.picme.domain.organize.PreAnalysisConditions
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
-/** 方案生成后，重复照片分析（去重扫描）相对这份方案的状态（Agent 清理 spec §15 D5）。 */
+/** 方案生成后，重复照片分析（去重扫描）相对这份方案的状态。 */
 sealed interface DedupCoverage {
     /** 生成方案前 24h 内完成过分析：方案里的重复组可信。 */
     data object Fresh : DedupCoverage

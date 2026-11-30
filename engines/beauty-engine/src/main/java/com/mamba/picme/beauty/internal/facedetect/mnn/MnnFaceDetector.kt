@@ -434,5 +434,5 @@ class MnnFaceDetector private constructor(
         }
     }
 
-    // [P0-3] 已移除 finalize()，业务层必须显式调用 release() 释放 native 资源。
+    // 已移除 finalize()，业务层必须显式调用 release() 释放 native 资源。
 }

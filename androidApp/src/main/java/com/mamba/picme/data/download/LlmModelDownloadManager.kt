@@ -33,10 +33,8 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * LLM 模型下载管理器
- *
- * 从 MNN 官方模型市场获取模型列表，支持从 ModelScope（魔搭）下载 MNN-LLM 模型。
- * 参考 MNN Chat 官方实现：使用 https://meta.alicdn.com/data/mnn/apis/model_market.json 获取模型配置。
+ * 端侧模型下载管理器：模型清单来自本地 llm_models.json，文件从 ModelScope（魔搭）下载
+ *（MNN-LLM / Florence-2 / MobileCLIP 等），带断点续传与下载后完整性校验（大小 + SHA256）。
  */
 class LlmModelDownloadManager(
     context: Context,
@@ -62,7 +60,6 @@ class LlmModelDownloadManager(
 
         /** 单文件大于此阈值走分块并行下载（默认 32MB）；小于则单连接 */
         private const val PARALLEL_DOWNLOAD_THRESHOLD = 32L * 1024 * 1024
-        private const val MODEL_MARKET_URL = "https://meta.alicdn.com/data/mnn/apis/model_market.json"
 
         /**
          * 下载中文件的临时后缀：所有下载先写入 `文件名.part`，完整性校验（大小+SHA256）
@@ -126,15 +123,6 @@ class LlmModelDownloadManager(
             "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
             "tokens.txt",
             "keywords.txt"
-        )
-
-        /**
-         * TTS 模型固定文件列表
-         */
-        private val TTS_MODEL_FILES = listOf(
-            "config.json",
-            "tts.mnn",
-            "vocab.txt"
         )
 
         /**
@@ -212,7 +200,7 @@ class LlmModelDownloadManager(
         /**
          * 根据模型 ID 解析其文件清单（纯函数，供 [getModelFiles] 复用，便于单测）。
          *
-         * 新增模型时在此与 [getModelFilesByTags] 同步加分支。
+         * 新增模型时在此同步加分支。
          */
         fun modelFilesForId(modelId: String): List<String> = when {
             modelId.contains("kws", ignoreCase = true) -> KWS_MODEL_FILES
@@ -335,8 +323,8 @@ class LlmModelDownloadManager(
     /**
      * 加载可用模型配置
      *
-     * 从本地 llm_models.json 加载模型列表，仅展示用户需要的模型。
-     * 注意：此函数包含网络请求，必须在 IO 线程调用。
+     * 从本地 llm_models.json 加载模型列表，仅展示用户需要的模型。无网络请求；
+     * 内部已切到 IO 线程读文件。
      */
     suspend fun loadAvailableModels(): List<ModelConfig> = withContext(Dispatchers.IO) {
         loadLocalModels()
@@ -361,173 +349,6 @@ class LlmModelDownloadManager(
     suspend fun refreshMarketData(): ModelMarketData = withContext(Dispatchers.IO) {
         val localModels = loadLocalModels()
         ModelMarketData(localModels, defaultTagTranslations(displayLocaleProvider()), requiredIds = effectiveRequiredIds())
-    }
-
-    /**
-     * 从 MNN 官方模型市场获取模型列表和标签翻译
-     */
-    private fun fetchMarketData(): ModelMarketData {
-        return try {
-            val request = Request.Builder()
-                .url(MODEL_MARKET_URL)
-                .header("User-Agent", "PoLang-Android/1.0")
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Logger.w(TAG, "Model market fetch failed: HTTP ${response.code}")
-                    return ModelMarketData(emptyList(), defaultTagTranslations(java.util.Locale.getDefault()))
-                }
-
-                val body = response.body?.string() ?: return ModelMarketData(emptyList(), defaultTagTranslations(java.util.Locale.getDefault()))
-                parseMarketJson(body)
-            }
-        } catch (e: Exception) {
-            Logger.w(TAG, "Failed to fetch model market, fallback to local", e)
-            ModelMarketData(emptyList(), defaultTagTranslations(java.util.Locale.getDefault()))
-        }
-    }
-
-    /**
-     * 解析 model_market.json 响应体
-     */
-    private fun parseMarketJson(jsonBody: String): ModelMarketData {
-        val json = JSONObject(jsonBody)
-
-        // 解析标签翻译
-        val tagTranslations = mutableMapOf<String, String>()
-        val tagTranslationsObj = json.optJSONObject("tagTranslations")
-        if (tagTranslationsObj != null) {
-            tagTranslationsObj.keys().forEach { key ->
-                tagTranslations[key] = tagTranslationsObj.getString(key)
-            }
-        }
-
-        val result = mutableListOf<ModelConfig>()
-
-        // 解析主模型列表
-        val modelsArray = json.optJSONArray("models")
-        if (modelsArray != null) {
-            for (i in 0 until modelsArray.length()) {
-                parseModelObject(modelsArray.getJSONObject(i))?.let { result.add(it) }
-            }
-        }
-
-        // 解析 TTS 模型
-        val ttsArray = json.optJSONArray("tts_models")
-        if (ttsArray != null) {
-            for (i in 0 until ttsArray.length()) {
-                parseModelObject(ttsArray.getJSONObject(i), defaultTags = listOf("TTS"))?.let { result.add(it) }
-            }
-        }
-
-        // 解析 ASR 模型
-        val asrArray = json.optJSONArray("asr_models")
-        if (asrArray != null) {
-            for (i in 0 until asrArray.length()) {
-                parseModelObject(asrArray.getJSONObject(i), defaultTags = listOf("ASR"))?.let { result.add(it) }
-            }
-        }
-
-        Logger.i(TAG, "Parsed ${result.size} models from MNN market")
-        return ModelMarketData(result, tagTranslations)
-    }
-
-    /**
-     * 解析单个模型 JSON 对象
-     */
-    private fun parseModelObject(obj: JSONObject, defaultTags: List<String> = emptyList()): ModelConfig? {
-        val modelName = obj.optString("modelName", "")
-        if (modelName.isBlank()) return null
-
-        val sourcesObj = obj.optJSONObject("sources")
-        val sources = mutableMapOf<String, String>()
-        if (sourcesObj != null) {
-            sourcesObj.keys().forEach { key ->
-                sources[key] = sourcesObj.getString(key)
-            }
-        }
-        if (sources.isEmpty()) return null
-
-        // 解析标签
-        val tagsArray = obj.optJSONArray("tags")
-        val tags = if (tagsArray != null) {
-            (0 until tagsArray.length()).map { tagsArray.getString(it) }
-        } else defaultTags
-
-        // 从 JSON 读取文件列表，若不存在则根据模型类型推断
-        val filesArray = obj.optJSONArray("files")
-        val modelFiles = if (filesArray != null) {
-            (0 until filesArray.length()).map { filesArray.getString(it) }
-        } else {
-            getModelFilesByTags(modelName, tags)
-        }
-
-        return ModelConfig(
-            id = modelName.lowercase().replace("-mnn", "").replace(".", "-"),
-            name = modelName,
-            description = buildDescription(obj),
-            size = obj.optLong("file_size", 0L),
-            sources = sources,
-            files = modelFiles,
-            tags = tags
-        )
-    }
-
-    /**
-     * 本地缓存文件路径
-     */
-    private val cacheFile: File
-        get() = File(appContext.cacheDir, "model_market_cache.json")
-
-    /**
-     * 从本地缓存加载市场数据
-     */
-    private fun loadCachedMarketData(): ModelMarketData? {
-        return try {
-            val file = cacheFile
-            if (!file.exists() || !file.canRead()) return null
-
-            // 检查缓存是否过期（7天）
-            val maxAgeMs = 7L * 24 * 60 * 60 * 1000
-            if (System.currentTimeMillis() - file.lastModified() > maxAgeMs) {
-                Logger.d(TAG, "Market cache expired")
-                return null
-            }
-
-            val jsonBody = file.readText()
-            parseMarketJson(jsonBody)
-        } catch (e: Exception) {
-            Logger.w(TAG, "Failed to load cached market data", e)
-            null
-        }
-    }
-
-    /**
-     * 保存市场数据到本地缓存
-     */
-    private fun saveCachedMarketData(data: ModelMarketData) {
-        try {
-            val modelsArray = JSONArray()
-            data.models.forEach { model ->
-                modelsArray.put(JSONObject().apply {
-                    put("modelName", model.name)
-                    put("file_size", model.size)
-                    put("vendor", "")
-                    put("tags", JSONArray(model.tags))
-                    put("sources", JSONObject(model.sources.toMap()))
-                    put("files", JSONArray(model.files))
-                })
-            }
-            val json = JSONObject().apply {
-                put("tagTranslations", JSONObject(data.tagTranslations.toMap()))
-                put("models", modelsArray)
-            }
-            cacheFile.writeText(json.toString())
-            Logger.d(TAG, "Market data cached: ${data.models.size} models")
-        } catch (e: Exception) {
-            Logger.w(TAG, "Failed to cache market data", e)
-        }
     }
 
     /**
@@ -576,23 +397,6 @@ class LlmModelDownloadManager(
         }
     }
 
-    private fun buildDescription(obj: JSONObject): String {
-        val vendor = obj.optString("vendor", "")
-        val tags = obj.optJSONArray("tags")
-        val tagList = if (tags != null) {
-            (0 until tags.length()).map { tags.getString(it) }
-        } else emptyList()
-
-        return buildString {
-            append(vendor)
-            if (tagList.isNotEmpty()) {
-                append(" ")
-                append(tagList.joinToString(", "))
-            }
-            append(appContext.getString(R.string.model_local_inference_suffix))
-        }
-    }
-
 /**
  * 检查模型是否已下载完成
  */
@@ -613,33 +417,6 @@ fun isModelDownloaded(modelId: String): Boolean {
      * 根据模型 ID 获取对应的文件列表（委托 [modelFilesForId]，复用同一映射便于单测）
      */
     private fun getModelFiles(modelId: String): List<String> = modelFilesForId(modelId)
-
-    /**
-     * 根据模型标签推断文件列表
-     */
-    private fun getModelFilesByTags(modelId: String, tags: List<String>): List<String> {
-        return when {
-            tags.any { it.equals("ASR", ignoreCase = true) } -> ASR_MODEL_FILES
-            tags.any { it.equals("TTS", ignoreCase = true) } -> TTS_MODEL_FILES
-            tags.any { it.equals("FACE_DETECTION", ignoreCase = true) } -> FACE_DETECTION_ROI_MNN_FILES
-            modelId.contains("zipformer", ignoreCase = true) -> ASR_MODEL_FILES
-            modelId.contains("whisper", ignoreCase = true) -> ASR_MODEL_FILES
-            modelId == "face-det-retina10g-mnn" -> FACE_DETECTION_ROI_MNN_FILES
-            modelId == "face-landmark-2d106-mnn" -> FACE_DETECTION_LANDMARK_MNN_FILES
-            modelId == "face-det-retina500m-mnn" -> FACE_DETECTION_ROI_500M_MNN_FILES
-            modelId == "face-embedding-glint360k-r100-mnn" -> FACE_EMBEDDING_GLINT360K_R100_MNN_FILES
-            modelId == "mobileclip-onnx" -> MOBILECLIP_MODEL_FILES
-            modelId == "opus-mt-zh-en" -> ModelPathConfig.OPUS_MT_MODEL_FILES
-            modelId == "opus-mt-en-zh" -> ModelPathConfig.OPUS_MT_EN_ZH_MODEL_FILES
-            modelId == "florence2_base" -> ModelPathConfig.FLORENCE2_MODEL_FILES
-            modelId == "modnet-onnx" -> MODNET_MODEL_FILES
-            modelId == "u2netp-onnx" -> U2NETP_MODEL_FILES
-            modelId == "ediffiqa-face-quality-onnx" -> EDIFFIQA_MODEL_FILES
-            modelId == "nima-aesthetic-onnx" -> NIMA_MODEL_FILES
-            modelId.contains("face", ignoreCase = true) -> FACE_DETECTION_ROI_MNN_FILES
-            else -> LLM_MODEL_FILES
-        }
-    }
 
     /**
      * 获取已下载模型的目录路径
@@ -1011,7 +788,13 @@ fun isModelDownloaded(modelId: String): Boolean {
             updateServiceState()
             emit(DownloadProgress(modelId, actualTotalBytes, actualTotalBytes, DownloadStatus.COMPLETED))
             Logger.i(TAG, "Model download completed: $modelId")
-            telemetryReporter?.reportModelCompleted(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, resumed = true, source = telemetrySource(config.sources))
+            telemetryReporter?.reportModelCompleted(
+                modelId,
+                actualTotalBytes,
+                System.currentTimeMillis() - downloadStartMs,
+                resumed = true,
+                source = telemetrySource(config.sources),
+            )
             reportModelsReadyIfAllDownloaded()
 
         } catch (e: Exception) {
@@ -1023,7 +806,14 @@ fun isModelDownloaded(modelId: String): Boolean {
                 _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.FAILED, 0, actualTotalBytes)) }
                 updateServiceState()
                 emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.FAILED))
-                telemetryReporter?.reportModelFailed(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, "integrity", resumed = true, source = telemetrySource(config.sources))
+                telemetryReporter?.reportModelFailed(
+                    modelId,
+                    actualTotalBytes,
+                    System.currentTimeMillis() - downloadStartMs,
+                    "integrity",
+                    resumed = true,
+                    source = telemetrySource(config.sources),
+                )
                 return@flow
             }
             // 优先按暂停意图判定：OkHttp 取消消息不定（"stream was reset: CANCEL" 等），
@@ -1041,7 +831,13 @@ fun isModelDownloaded(modelId: String): Boolean {
                 _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.CANCELLED, 0, actualTotalBytes)) }
                 updateServiceState()
                 emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.CANCELLED))
-                telemetryReporter?.reportModelCancelled(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, resumed = true, source = telemetrySource(config.sources))
+                telemetryReporter?.reportModelCancelled(
+                    modelId,
+                    actualTotalBytes,
+                    System.currentTimeMillis() - downloadStartMs,
+                    resumed = true,
+                    source = telemetrySource(config.sources),
+                )
                 return@flow
             }
             val errorMsg = e.message ?: e.javaClass.simpleName
@@ -1049,7 +845,14 @@ fun isModelDownloaded(modelId: String): Boolean {
             _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.FAILED, 0, actualTotalBytes)) }
             updateServiceState()
             emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.FAILED))
-            telemetryReporter?.reportModelFailed(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, classifyDownloadError(e), resumed = true, source = telemetrySource(config.sources))
+            telemetryReporter?.reportModelFailed(
+                modelId,
+                actualTotalBytes,
+                System.currentTimeMillis() - downloadStartMs,
+                classifyDownloadError(e),
+                resumed = true,
+                source = telemetrySource(config.sources),
+            )
         }
     }.flowOn(Dispatchers.IO)
 
@@ -1282,7 +1085,13 @@ fun isModelDownloaded(modelId: String): Boolean {
             updateServiceState()
             emit(DownloadProgress(modelId, actualTotalBytes, actualTotalBytes, DownloadStatus.COMPLETED))
             Logger.i(TAG, "Model download completed: $modelId")
-            telemetryReporter?.reportModelCompleted(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, resumed = false, source = "modelscope")
+            telemetryReporter?.reportModelCompleted(
+                modelId,
+                actualTotalBytes,
+                System.currentTimeMillis() - downloadStartMs,
+                resumed = false,
+                source = "modelscope",
+            )
             reportModelsReadyIfAllDownloaded()
 
         } catch (e: Exception) {
@@ -1294,7 +1103,14 @@ fun isModelDownloaded(modelId: String): Boolean {
                 _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.FAILED, 0, actualTotalBytes)) }
                 updateServiceState()
                 emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.FAILED))
-                telemetryReporter?.reportModelFailed(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, "integrity", resumed = false, source = "modelscope")
+                telemetryReporter?.reportModelFailed(
+                    modelId,
+                    actualTotalBytes,
+                    System.currentTimeMillis() - downloadStartMs,
+                    "integrity",
+                    resumed = false,
+                    source = "modelscope",
+                )
                 return@flow
             }
             // 优先按暂停意图判定：OkHttp 取消消息不定（"stream was reset: CANCEL" 等），
@@ -1312,7 +1128,13 @@ fun isModelDownloaded(modelId: String): Boolean {
                 _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.CANCELLED, 0, actualTotalBytes)) }
                 updateServiceState()
                 emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.CANCELLED))
-                telemetryReporter?.reportModelCancelled(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, resumed = false, source = "modelscope")
+                telemetryReporter?.reportModelCancelled(
+                    modelId,
+                    actualTotalBytes,
+                    System.currentTimeMillis() - downloadStartMs,
+                    resumed = false,
+                    source = "modelscope",
+                )
                 return@flow
             }
             val errorMsg = e.message ?: e.javaClass.simpleName
@@ -1320,7 +1142,14 @@ fun isModelDownloaded(modelId: String): Boolean {
             _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.FAILED, 0, actualTotalBytes)) }
             updateServiceState()
             emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.FAILED))
-            telemetryReporter?.reportModelFailed(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, classifyDownloadError(e), resumed = false, source = "modelscope")
+            telemetryReporter?.reportModelFailed(
+                modelId,
+                actualTotalBytes,
+                System.currentTimeMillis() - downloadStartMs,
+                classifyDownloadError(e),
+                resumed = false,
+                source = "modelscope",
+            )
         }
     }.flowOn(Dispatchers.IO)
 
@@ -1328,12 +1157,6 @@ fun isModelDownloaded(modelId: String): Boolean {
         return "https://modelscope.cn/models/$repoPath/resolve/master/$fileName"
     }
 
-    /**
-     * 下载完成后的完整性校验：大小（如已知）+ SHA256（如仓库元数据提供）。
-     *
-     * 校验失败即删除损坏文件并抛 [IOException]，让本次下载标记为 FAILED，
-     * 避免「大小正确、内容损坏」的模型文件被静默当作完成（如 CDN 断流导致某段截断）。
-     */
     /**
      * 下载完整性校验失败（大小/SHA256 不符）。
      *
@@ -1374,6 +1197,12 @@ fun isModelDownloaded(modelId: String): Boolean {
         else -> "unknown"
     }
 
+    /**
+     * 下载完成后的完整性校验：大小（如已知）+ SHA256（如仓库元数据提供）。
+     *
+     * 校验失败即删除损坏文件并抛 [IOException]，让本次下载标记为 FAILED，
+     * 避免「大小正确、内容损坏」的模型文件被静默当作完成（如 CDN 断流导致某段截断）。
+     */
     private fun verifyDownloadedFile(
         destFile: File,
         fileName: String,
@@ -1687,7 +1516,7 @@ data class ModelConfig(
         )
 
         /**
-         * 中文条件必备模型（2026-11-22 用户决策）：en→zh 汉化的产出仅中文 UI 可见，
+         * 中文条件必备模型：en→zh 汉化的产出仅中文 UI 可见，
          * 非中文用户（系统语言非中文 且 应用语言非中文）免除该项下载（423MB，占原必备总量 27%）。
          */
         val REQUIRED_MODEL_IDS_ZH = setOf(ModelPathConfig.MODEL_ID_OPUS_MT_EN_ZH)
@@ -1704,7 +1533,7 @@ data class ModelConfig(
 
         /**
          * 中文标签需求判定：应用语言显式选了中文，或应用跟随系统且系统语言为中文。
-         * 用户规则（2026-11-22）：「系统语言非中文 且 应用语言非中文」才算非中文用户。
+         * 规则：「系统语言非中文 且 应用语言非中文」才算非中文用户。
          */
         fun isChineseLanguageContext(
             appLanguage: AppLanguage,
@@ -1730,7 +1559,7 @@ data class ModelConfig(
          * 推荐模型 ID 集合（Tier 2：非核心，WiFi 下可静默预下载）。
          *
          * 含语音输入/唤醒（[CHAT_MODEL_IDS] + KWS）、证件照抠图、相册人脸标记预览。
-         * 2026-08-19：语音能力降级为默认关闭的实验能力，语音模型（ASR/KWS）全部归入推荐，
+         * 语音能力为默认关闭的实验能力，语音模型（ASR/KWS）全部归入推荐，
          * 任何语音模型都不得进入 [REQUIRED_MODEL_IDS]。
          */
         val RECOMMENDED_MODEL_IDS: Set<String> = CHAT_MODEL_IDS + setOf(

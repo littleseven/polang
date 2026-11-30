@@ -1,7 +1,7 @@
 package com.mamba.picme.agent.core.intent
 
 /**
- * chat 意图契约表（Intent Contract，路由 SSOT）——spec《意图路由契约与意图路由器》§3.1。
+ * chat 意图契约表（Intent Contract，路由 SSOT）。
  *
  * 核心决策（D2）：**LLM 管语义理解（输出意图），代码管路由策略（查表执行）**。
  * 本表是「意图 → 工具白名单/黑名单/规则文案/UI 契约」的声明式纯数据，与

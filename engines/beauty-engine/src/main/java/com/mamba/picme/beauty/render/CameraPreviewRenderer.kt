@@ -329,7 +329,7 @@ class CameraPreviewRenderer(private val context: Context) {
                         frameAvailable = false
                         framesReceived++
 
-                        // [帧同步 CR-P0-1] 每帧生成独立 FrameId，与相机帧严格绑定
+                        // [帧同步] 每帧生成独立 FrameId，与相机帧严格绑定
                         currentFrameId = FrameId.next()
                         val frameTimestampNs = surfaceTexture?.timestamp ?: 0L
                         FrameSyncBridge.setLatestFrameId(currentFrameId, frameTimestampNs)
@@ -840,7 +840,7 @@ class CameraPreviewRenderer(private val context: Context) {
         beautyRenderer.setDebugMode(mode)
     }
 
-    // [帧同步] 预分配映射缓冲区，避免每帧 GC（CR-P1-1 修复）
+    // [帧同步] 预分配映射缓冲区，避免每帧 GC
     private val syncMappedBuffer = FloatArray(106 * 2)
 
     // [帧同步] 启动期降级：前 N 帧允许旧路径提供数据，避免启动时无效果
@@ -862,7 +862,7 @@ class CameraPreviewRenderer(private val context: Context) {
             FrameSyncResult.SyncStatus.PREDICTED -> {
                 val landmarks = syncResult.landmarks106
                 if (landmarks != null && landmarks.isNotEmpty()) {
-                    // 复用预分配缓冲区（CR-P1-1）
+                    // 复用预分配缓冲区
                     val count = minOf(landmarks.size, syncMappedBuffer.size)
                     for (i in 0 until count step 2) {
                         val uv = mapNormalizedToUv(landmarks[i], landmarks[i + 1])
@@ -919,7 +919,7 @@ class CameraPreviewRenderer(private val context: Context) {
         // 清空待执行的 GL 事件与 View 引用，避免 lambda 捕获链在 release 后滞留
         glEventQueue.clear()
         renderView = null
-        // [帧同步] 释放时清理全局状态（CR-P2-3 修复）
+        // [帧同步] 释放时清理全局状态
         frameSyncManager.clear()
         FrameSyncBridge.reset()
         // [帧同步] 重置启动期计数器，下次启动时重新进入 grace period

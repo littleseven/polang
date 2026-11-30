@@ -10,12 +10,12 @@ import kotlinx.serialization.Serializable
  * 它们是平台关注点，由 androidApp 扩展函数提供（Room metadata 边界）。
  *
  * iOS 经 SharedKit 消费本类型（Swift `typealias ChatMessage = SharedKit.ChatMessage`，
- * M5 起渲染源 = parts 拍平列表；Swift 侧仅保留流式瞬态包装）。
+ * 渲染源 = parts 拍平列表；Swift 侧仅保留流式瞬态包装）。
  *
- * ADR-016（M1）：新增 [parts] 有序内容块数组（Vercel parts 模型），与 legacy 平铺字段
- * 双写共存；UI 渲染仍读 legacy 字段（M1 不动 UI），parts 供持久化（Room partsJson）与
- * LLM 回灌（[toModelInput]）消费。流式瞬态字段（isStreaming/showCursor/isThinking）不进入
- * parts（streaming 消息不落库，parts 恒空）。
+ * ADR-016：[parts] 有序内容块数组（Vercel parts 模型），与 legacy 平铺字段
+ * 双写共存；双端 UI 渲染源均为 parts（Android 经 [flattenChatItems] 拍平），parts 同时供
+ * 持久化（Room partsJson）与 LLM 回灌（[toModelInput]）消费。流式瞬态字段
+ * （isStreaming/showCursor/isThinking）不进入 parts（streaming 消息不落库）。
  */
 data class ChatMessage(
     val id: String,
@@ -23,7 +23,7 @@ data class ChatMessage(
     val type: ChatMessageType,
     val content: String,
     /**
-     * 消息角色（spec §2：role 升格为独立消息级字段，不再自 type 前缀派生）。
+     * 消息角色（role 升格为独立消息级字段，不再自 type 前缀派生）。
      * 无默认值——调用点必须显式声明；持久化行经 [roleOf] 自 Room role 列（"user"/"agent"）
      * 解析，内存构造按消息来源直接给值。
      */
@@ -60,16 +60,16 @@ data class ChatMessage(
     /** HTML_CARD 双形态元数据（display 声明 / 端侧终判 displayMode / 测高 / summary；Room metadata `html_card` key）。 */
     val htmlCardMeta: HtmlCardMeta? = null,
     /**
-     * 有序内容块数组（ADR-016 parts 模型，M1）。数组顺序即锚点。
+     * 有序内容块数组（ADR-016 parts 模型）。数组顺序即锚点。
      * 填充口径：持久化（Room partsJson 双写）与 LLM 回灌（实体侧 `toModelInputItems`）恒消费；
-     * UI 模型侧——M2 起流式占位消息由 turn 装配器实时填充（瞬态内存轨），Room 读侧仅
-     * 任务卡消息恢复填充（live 态 overlay 挂载点），其余类型仍留空（无消费方，省 decode 开销）；
-     * M4 切渲染源时全量恢复。直接构造的瞬态消息默认空表。
+     * UI 模型侧——流式占位消息由 turn 装配器实时填充（瞬态内存轨），Room 读侧每条消息
+     * 全量恢复填充（decodeParts 直读 partsJson，损坏行降级原文 Text part），UI 渲染源即
+     * parts 拍平列表。直接构造的瞬态消息默认空表。
      */
     val parts: List<MessagePart> = emptyList(),
 )
 
-/** HTML 卡展示形态终判（端侧；spec §4 分流判定结果，随消息 metadata 持久化）。 */
+/** HTML 卡展示形态终判（端侧；分流判定结果，随消息 metadata 持久化）。 */
 enum class HtmlCardDisplayMode { INLINE, FULLPAGE }
 
 /**
@@ -125,7 +125,7 @@ enum class ClaudeStepStatus { RUNNING, SUCCESS, FAILED }
 /**
  * 云端 Agent 回合的一步（瞬态，不落 Room）。
  *
- * [durationMs] 为 finish 时记录的执行耗时（spec §5.5 结构化日志数据源）；RUNNING 态为 null。
+ * [durationMs] 为 finish 时记录的执行耗时（结构化日志数据源）；RUNNING 态为 null。
  */
 data class AgentStepUi(
     val stepId: Long,

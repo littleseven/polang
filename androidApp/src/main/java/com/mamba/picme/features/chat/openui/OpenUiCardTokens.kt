@@ -25,7 +25,7 @@ import com.mamba.picme.domain.chat.openui.OpenUiTextRole
  * 原始视觉值由 design-tokens.json 的 openUiCard 组生成（core.designsystem.OpenUiCardTokens）；
  * 本对象保留 OpenUI 语义角色到 Compose 的映射，A2uiCardTokens 仅只读复用少量历史几何值。
  *
- * v16（2026-11-30，「克制的深色」风格模板）：字阶七级归一（§2）、表面阶梯 + hairline（§1.2）、
+ * 「克制的深色」风格模板：字阶七级归一（§2）、表面阶梯 + hairline（§1.2）、
  * 图表标题 / 标签统一入口（[OpenUiChartHeading] / [OpenUiChartLabelText]）。文件级
  * [LocalOpenUiInCard] 上下文标记 + 卡内 CAPTION 换色规则（[isSecondaryCaption] 判定 /
  * [OpenUiSecondaryCaptionText] 唯一渲染入口）——数值由 OpenUiCardTokensTest 钉住。
@@ -91,7 +91,7 @@ object OpenUiCardTokens {
     // ── 间距阶梯（官方七档 t-shirt scale → Spacing） ──
 
     /**
-     * 容器间距统一映射（2026-11-01 间距词汇统一批次）：官方 thesysdev/openui 七档
+     * 容器间距统一映射：官方 thesysdev/openui 七档
      * t-shirt scale → Spacing 阶梯（none/xs/s/m/l/xl/2xl → 0/4/8/12/16/24/32dp，8pt
      * 网格）；Row/Column/Card/Grid/List 的 spacing、Stack.gap、Spacer.size 共用本函数
      * 单一映射。legacy 别名（A2UI 词汇）COMPACT/STANDARD/COMFORTABLE → xs/m/l 保持
@@ -126,10 +126,10 @@ object OpenUiCardTokens {
     /** BarChart 柱端圆角（topStart/topEnd）。 */
     val barCornerRadius: Dp = OpenUiTokenValues.barCornerRadius
 
-    /** 多系列 / 官方形态柱图满高柱道底色 alpha（onSurface × alpha）。单系列 v14 起去柱道。 */
+    /** 多系列 / 官方形态柱图满高柱道底色 alpha（onSurface × alpha）。单系列无柱道。 */
     val barTrackAlpha: Float = OpenUiTokenValues.barTrackAlpha
 
-    /** 有选中态时未选中柱透明度（v16：0.30，未选中柱退成「柱道」质感，选中柱成为一屏唯一强调落点）。 */
+    /** 有选中态时未选中柱透明度（0.30，未选中柱退成「柱道」质感，选中柱成为一屏唯一强调落点）。 */
     val barUnselectedAlpha: Float = OpenUiTokenValues.barUnselectedAlpha
 
     /** PieChart 环形描边宽（donut，中心承载总值）。 */
@@ -152,7 +152,7 @@ object OpenUiCardTokens {
     val listRowCornerRadius: Dp = OpenUiTokenValues.listRowCornerRadius
     val listRowPadding: Dp = OpenUiTokenValues.listRowPadding
 
-    /** FollowupBar 追问行内边距（14 / 12，v11 重设计沿用）。 */
+    /** FollowupBar 追问行内边距（14 / 12）。 */
     val followupRowPaddingH: Dp = OpenUiTokenValues.followupRowPaddingH
     val followupRowPaddingV: Dp = OpenUiTokenValues.followupRowPaddingV
 
@@ -162,9 +162,9 @@ object OpenUiCardTokens {
     val tagSoftAlpha: Float = OpenUiTokenValues.tagSoftAlpha
 
     /**
-     * 图表 6 色相离散色板（§1.1 数据色，v16 主色优先）：前三色 = 正典帧环图三色（绿 primary /
+     * 图表 6 色相离散色板（§1.1 数据色，主色优先）：前三色 = 正典帧环图三色（绿 primary /
      * 琥珀 / 灰），后三色蓝 / 紫 / 青为 ≥4 系列保留。PieChart / LineChart 全板轮转；
-     * 单系列 BarChart 柱色不走本板（直接读 colorScheme.primary，v14 决定 D1）。
+     * 单系列 BarChart 柱色不走本板（直接读 colorScheme.primary）。
      */
     val chartPalette: List<Color> = listOf(
         OpenUiTokenValues.chartPrimary,
@@ -176,7 +176,7 @@ object OpenUiCardTokens {
     )
     val chartSingleSeries: Color get() = chartPalette.first()
 
-    // ── 卡内次级文字（v14）：onSurface × 0.62，落在 surfaceContainer 卡底上 Dark / Light 对比度均 ≥ 4.5:1 ──
+    // ── 卡内次级文字：onSurface × 0.62，落在 surfaceContainer 卡底上 Dark / Light 对比度均 ≥ 4.5:1 ──
 
     val secondaryTextAlpha: Float = OpenUiTokenValues.secondaryTextAlpha
 
@@ -224,14 +224,14 @@ object OpenUiCardTokens {
     /** Callout 共用表面圆角（AppShapes 无 12dp 整角档）。 */
     val calloutCornerRadius: Dp = OpenUiTokenValues.calloutCornerRadius
 
-    /** Callout 内容内边距（横 14 / 纵 12，v16 对帧；start 自导轨右缘起算）。 */
+    /** Callout 内容内边距（横 14 / 纵 12，对帧；start 自导轨右缘起算）。 */
     val calloutContentPaddingH: Dp = OpenUiTokenValues.calloutContentPaddingH
     val calloutContentPaddingV: Dp = OpenUiTokenValues.calloutContentPaddingV
 
     /** Callout 标题行：18dp 语义色图标与标题文字的间距。 */
     val calloutIconTitleGap: Dp = OpenUiTokenValues.calloutIconTitleGap
 
-    /** Callout 标题行与正文间距（v16：6）。 */
+    /** Callout 标题行与正文间距（6）。 */
     val calloutBodyGap: Dp = OpenUiTokenValues.calloutBodyGap
 
     /** Callout 无标题形态图标与正文间距。 */
@@ -244,21 +244,21 @@ object OpenUiCardTokens {
         fontWeight = FontWeight.SemiBold,
     )
 
-    /** Progress 轨道高（v16：4dp）。 */
+    /** Progress 轨道高（4dp）。 */
     val progressHeight: Dp = OpenUiTokenValues.progressHeight
 
-    /** Progress 轨道 / 填充圆角（v16：2dp）。 */
+    /** Progress 轨道 / 填充圆角（2dp）。 */
     val progressCornerRadius: Dp = OpenUiTokenValues.progressCornerRadius
 
     /**
-     * 单系列柱图画布高（柱最大高度，v16：84dp）；柱下轴标签带
+     * 单系列柱图画布高（柱最大高度，84dp）；柱下轴标签带
      * （A2uiCardTokens.barLabelHeight 20dp）不变，柱区 Row 高 = 轴标签带 + 本值（barChartBarHeight 取本值）。
      */
     val barPlotHeight: Dp = OpenUiTokenValues.barPlotHeight
 
     /**
      * 卡内 CAPTION 次级态判定（纯函数）：[inCard]（= [LocalOpenUiInCard].current）且 role == CAPTION
-     * 且未显式声明 colorRole。命中 → 颜色 [secondaryText]（v16 起字阶不再升档，卡内外同为 Caption 12/18）；
+     * 且未显式声明 colorRole。命中 → 颜色 [secondaryText]（字阶不升档，卡内外同为 Caption 12/18）；
      * 未命中一律维持现状——卡外 CAPTION + onSurfaceVariant，显式 colorRole → 映射色（含 SURFACE
      * 这一弱色角色），非 CAPTION 不受影响。规则的唯一执行点是 [OpenUiSecondaryCaptionText]。
      */
@@ -271,7 +271,7 @@ object OpenUiCardTokens {
         lineHeight = OpenUiTokenValues.markdownLineHeight,
     )
 
-    /** 卡内 Markdown 正文字阶 = BODY 14sp / 行高 22（v16 七级归一，卡内正文不再是视觉主体）。 */
+    /** 卡内 Markdown 正文字阶 = BODY 14sp / 行高 22（七级归一，卡内正文不再是视觉主体）。 */
     private val inCardMarkdownStyle: TextStyle = TextStyle(
         fontSize = OpenUiTokenValues.bodyFontSize,
         lineHeight = OpenUiTokenValues.bodyLineHeight,
@@ -296,7 +296,7 @@ object OpenUiCardTokens {
 val LocalOpenUiInCard = staticCompositionLocalOf { false }
 
 /**
- * 「当前图表画在 ChartGrid 里」上下文标记（v16 §3.1）：ChartGrid 分支 provide `true`，其内的图表标题
+ * 「当前图表画在 ChartGrid 里」上下文标记（§3.1）：ChartGrid 分支 provide `true`，其内的图表标题
  * 降为 MICRO 11 次级色（正典帧 `pattern-stats-report` 迷你图）；缺省 `false` = 独立图表，卡内标题为
  * SUBHEAD 14（正典帧「按月新增」分区标题档）。只影响 [OpenUiChartHeading]。
  */
@@ -305,7 +305,7 @@ val LocalOpenUiChartCompact = staticCompositionLocalOf { false }
 /**
  * 卡面内作用域：在 [content] 上 provide [LocalOpenUiInCard] = true。Card 分支与解包根 Card 的宿主共用，
  * 新增「直渲 Card children」的宿主时必须包本作用域，否则其下每个子级都读到 false、整张卡吃不到卡内
- * 次级色（v14 评审修复 A：任务卡 OpenUI 信息区曾因此恒为卡外样式）。
+ * 次级色。
  */
 @Composable
 internal fun OpenUiInCardScope(content: @Composable () -> Unit) {
@@ -313,12 +313,11 @@ internal fun OpenUiInCardScope(content: @Composable () -> Unit) {
 }
 
 /**
- * 卡内 CAPTION 说明文字的唯一渲染入口（v14 评审修复 C：原 Text 组件 / 本函数 / 单系列柱图标题三处各写一遍
- * if/else）——Text 组件的 CAPTION 路径（OpenUiNodeRenderer）、CardHeader / InlineHeader 副题、Label、
+ * 卡内 CAPTION 说明文字的唯一渲染入口——Text 组件的 CAPTION 路径（OpenUiNodeRenderer）、CardHeader / InlineHeader 副题、Label、
  * 小号 TextContent、StatRow 标签、卡不可用兜底文案全部经此。规则 = [OpenUiCardTokens.isSecondaryCaption]：
  * 卡内（[LocalOpenUiInCard]）且未显式声明 [colorRole] → 颜色 [OpenUiCardTokens.secondaryText]；未命中一律
  * 维持现状——颜色：显式 colorRole 一律胜出（含 SURFACE 这一弱色角色）→ [OpenUiStyleMapper.color] 映射色，
- * 未声明 → onSurfaceVariant。字阶 = CAPTION 12/18（v16 起卡内外同阶）；[micro] = true 时改用 MICRO 11/16
+ * 未声明 → onSurfaceVariant。字阶 = CAPTION 12/18（卡内外同阶）；[micro] = true 时改用 MICRO 11/16
  * （StatRow 标签 / 图表轴标签与图例，§2 第七级）。读 [LocalOpenUiInCard] 而非假定恒在卡内（渲染层不依赖该前提）。
  * [maxLines] / [overflow] 缺省同 Text（不限行、Clip），StatRow 标签传单行省略号。
  */
@@ -351,7 +350,7 @@ internal fun OpenUiSecondaryCaptionText(
 }
 
 /**
- * 图表标题唯一渲染入口（v16 §3.1，Bar / Pie / Line / Area 等全图表共用；ChartGrid 内经
+ * 图表标题唯一渲染入口（§3.1，Bar / Pie / Line / Area 等全图表共用；ChartGrid 内经
  * [LocalOpenUiChartCompact] 降档）：ChartGrid 内 → MICRO 11 次级色；卡内独立图表 → SUBHEAD 14 SemiBold
  * `onSurface`（分区标题档）；卡外 → CAPTION 12 onSurfaceVariant。
  */

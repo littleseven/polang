@@ -141,11 +141,7 @@ data class StageConfig(
 
 /**
  * AI Agent 推理模式（领域模型）
- * 控制使用本地 MNN-LLM 模型还是远程 API
- *
- * 自 2026-06-17 起默认切换为 REMOTE（远程推理优先策略）。
- * 参考：apkClaw（/Users/guoshuai/code/ApkClaw）的 DefaultAgentService 设计，
- *       远程控制链路使用 langchain4j 的 tool_calls 机制编排。
+ * 控制使用本地模型还是远程 API；默认 REMOTE（远程推理优先策略）。
  */
 enum class AiAgentMode {
     OFF,     // 完全关闭 Agent

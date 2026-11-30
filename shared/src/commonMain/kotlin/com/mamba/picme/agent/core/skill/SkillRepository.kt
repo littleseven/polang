@@ -6,11 +6,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * 端侧 skill 资产仓库（2026-11-08，端侧 load_skill 执行器的资产层）。
+ * 端侧 skill 资产仓库（端侧 load_skill 执行器的资产层）。
  *
  * 职责：自 picme-server `/v1/skills` 同步技能资产到本地缓存，向 chat runtime 提供
  * 清单披露段（[promptSection]）与正文加载（[content]）。与云端 `SkillCenter`（磁盘直读、
- * 零网络跳数）同契约不同落点——分层 runtime「同一资产源、runtime 落点不同」的 skill 层兑现。
+ * 零网络跳数）同契约不同落点：同一资产源、runtime 落点不同。
  *
  * **版本与更新策略**（版本 = 服务端内容哈希，编辑即新版）：
  * - 全量同步 [syncIfStale]：TTL（默认 30min）到期才拉清单；逐技能按 version 比对，

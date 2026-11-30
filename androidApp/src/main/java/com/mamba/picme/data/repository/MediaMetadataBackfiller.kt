@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * media_assets.relativePath/sizeBytes 存量回填器（Room v29，Agent 清理 M1 数据基础）。
+ * media_assets.relativePath/sizeBytes 存量回填器（Room v29）。
  *
  * 仿 [com.mamba.picme.data.indexing.geo.LocationIndexer]：三函数注入（候选查询 /
  * MediaStore meta 批查 / 批量回写）让核心循环 JVM 纯可测。语义不变式：

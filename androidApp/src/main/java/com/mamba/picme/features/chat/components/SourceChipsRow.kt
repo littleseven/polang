@@ -67,7 +67,7 @@ internal fun sourceChipsOf(anchor: MessagePart, parts: List<MessagePart>): List<
 }
 
 /**
- * SOURCE_CHIPS item（值域终态 2026-11-08，spec《chat-value-domain-ideal》§6.2）：
+ * SOURCE_CHIPS item：
  * flattener 把消息内连续 SourceUrl/SourceDocument parts 聚合为单条引用 chips 行——
  * 序号 + 域名横排（样式对齐 iOS sourceChipsItem：11sp 半粗序号 + 12sp 域名、
  * surfaceVariant 底 16dp 圆角胶囊、横 8 竖 6 流式排布）；点击经 [onOpenUrl]

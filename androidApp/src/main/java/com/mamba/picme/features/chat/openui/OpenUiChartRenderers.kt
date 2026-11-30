@@ -32,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.core.designsystem.A2uiCardTokens
 import com.mamba.picme.core.designsystem.Spacing
-import com.mamba.picme.domain.chat.openui.OpenUiTextRole
 import com.mamba.picme.domain.chat.openui.OpenUiAction
 import com.mamba.picme.domain.chat.openui.OpenUiValue
 import kotlin.math.cos
@@ -40,7 +39,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * OpenUI 图表批次渲染器（M4c，2026-10-25 全量补全，spec《2026-10-25-openui-full-library-design》§3.4）：
+ * OpenUI 图表批次渲染器：
  * AreaChart / HorizontalBarChart / RadarChart / RadialChart / SingleStackedBarChart / ScatterChart。
  *
  * 样式口径与主文件三图一致：标题 SUBHEAD（[OpenUiCardTokens.textStyle]）、标签 CAPTION 弱色、
@@ -136,11 +135,11 @@ private fun parseSliceData(node: OpenUiValue.ComponentVal): List<SliceData> =
 
 @Composable
 private fun OpenUiChartTitle(title: String?) {
-    // v16 §3.1：图表标题统一入口（卡内 SUBHEAD 14 / ChartGrid 内 MICRO 11 / 卡外 CAPTION 12）
+    // §3.1：图表标题统一入口（卡内 SUBHEAD 14 / ChartGrid 内 MICRO 11 / 卡外 CAPTION 12）
     title?.let { text -> OpenUiChartHeading(text) }
 }
 
-/** 图例行（PieChart 图例同径）：色点 + MICRO 11 次级色 label（v16）。 */
+/** 图例行（PieChart 图例同径）：色点 + MICRO 11 次级色 label。 */
 @Composable
 private fun OpenUiChartLegend(
     entries: List<Pair<Color, String>>,

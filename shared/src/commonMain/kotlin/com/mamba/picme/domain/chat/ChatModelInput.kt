@@ -1,7 +1,7 @@
 package com.mamba.picme.domain.chat
 
 /**
- * UIMessage → ModelMessage 双层分离（ADR-016 D1 / spec §6）的 commonMain 表达。
+ * UIMessage → ModelMessage 双层分离（ADR-016）的 commonMain 表达。
  *
  * 渲染/持久层保存富 parts 文档（[ChatMessage.parts]，防信息丢失）；回灌 LLM 时经
  * [toModelInput] 显式转换为精简项序列：
@@ -35,7 +35,7 @@ sealed interface ModelInputItem {
         val argsSummary: String,
     ) : ModelInputItem
 
-    /** 工具结果（卡片类 part 的产物侧投影；工具失败以 isError 落上下文，模型可自我修正——spec §5.3）。 */
+    /** 工具结果（卡片类 part 的产物侧投影；工具失败以 isError 落上下文，模型可自我修正）。 */
     data class ToolResult(
         val toolCallId: String,
         val toolName: String,
@@ -44,7 +44,7 @@ sealed interface ModelInputItem {
     ) : ModelInputItem
 }
 
-/** Room role 列（"user"/"agent"）→ 模型角色（spec §2：role 升格为独立列后的唯一派生点）。 */
+/** Room role 列（"user"/"agent"）→ 模型角色（role 升格为独立列后的唯一派生点）。 */
 fun roleOf(roomRole: String): ModelInputRole =
     if (roomRole == "user") ModelInputRole.USER else ModelInputRole.ASSISTANT
 
@@ -97,7 +97,7 @@ private fun MessagePart.toModelInput(role: ModelInputRole, messageId: String): L
         ),
     )
 
-    // 图片本体不进上下文（[PRIVACY] 媒体红线）；英文中性占位文本保住回合结构（spec §6）。
+    // 图片本体不进上下文（[PRIVACY] 媒体红线）；英文中性占位文本保住回合结构。
     is MessagePart.Image -> listOf(
         ModelInputItem.TextMessage(
             role,
@@ -106,7 +106,7 @@ private fun MessagePart.toModelInput(role: ModelInputRole, messageId: String): L
     )
 
     // 编辑结果图不进上下文；文字说明回灌（沿旧路径 (agent_edit_result, content) 语义），
-    // 防多轮编辑上下文断裂（spec §6）。
+    // 防多轮编辑上下文断裂。
     is MessagePart.EditResult ->
         if (description.isBlank()) emptyList() else listOf(ModelInputItem.TextMessage(role, description))
 
@@ -124,14 +124,14 @@ private fun MessagePart.toModelInput(role: ModelInputRole, messageId: String): L
         ),
     )
 
-    // reasoning / source part：回灌剥离（值域终态 spec §3/§6，对齐 Vercel
+    // reasoning / source part：回灌剥离（值域终态，对齐 Vercel
     // convertToModelMessages 丢弃规则——思考链与引用来源不回灌 LLM）
     is MessagePart.Reasoning,
     is MessagePart.SourceUrl,
     is MessagePart.SourceDocument,
     -> emptyList()
 
-    // data part：默认不进上下文（spec §6）；Tombstone（前向兼容/退役占位）同口径——
+    // data part：默认不进上下文；Tombstone（前向兼容/退役占位）同口径——
     // 模型从未见过的占位类型进上下文只会引入噪声；CleanupReport（AI 清理回联战报，
     // 数字由端侧引擎算）/ CleanupPlan（AI 清理方案摘要卡，只存 planId）同属 data part，不回灌
     is MessagePart.OptimizeCandidates,

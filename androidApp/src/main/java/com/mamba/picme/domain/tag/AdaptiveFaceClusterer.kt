@@ -102,9 +102,9 @@ object AdaptiveFaceClusterer {
      * 构建 k-NN 无向图。
      * 对每个节点保留与其最相似的 k 个邻居，且相似度 ≥ minSimilarity 才建边。
      *
-     * 2026-10-02 OOM 修复：全原生数组实现——原 `(0 until n).filter{}.sortedByDescending{}`
-     * 每节点物化 ~n 个装箱 Integer（n=万级时亿级分配churn 直接打爆 256MB 堆），
-     * 现改为单条 FloatArray 相似度 + 长度 k 的插入选择 + 两遍 IntArray 邻接表。
+     * 全原生数组实现（OOM 教训，勿改回装箱集合）：`filter{}.sortedByDescending{}` 这类
+     * 写法每节点物化 ~n 个装箱 Integer（n=万级时亿级分配 churn 直接打爆 256MB 堆），
+     * 因此采用单条 FloatArray 相似度 + 长度 k 的插入选择 + 两遍 IntArray 邻接表。
      */
     private fun buildKnnGraph(
         embeddings: List<FloatArray>,

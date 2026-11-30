@@ -12,7 +12,7 @@ import java.util.Locale
  * 扫码载荷/手输 → 会话 ID → `GET /agent/sessions/{id}/final-program` 拉最终程序 →
  * 端上真实渲染器预览（Skill 调试产物与 Agent 直接输出同口径）。
  *
- * 2026-11-07 起 UI 宿主自 Debug 页 Tab 迁入云端 Agent 调试页（OpenUiDebugOverlay，
+ * UI 宿主在云端 Agent 调试页（OpenUiDebugOverlay，
  * features/cloudagent/），本文件只留数据/解析辅助供 Overlay 与渲染点共用。
  * 渲染取数接缝在宿主侧接真实实现（AppContainer.localHandleLookup / openUiPhotoResolver）：
  * 本机产生的 local://scan/... handle 可解析出真实照片；跨设备会话 handle 本机不存在 →

@@ -225,11 +225,11 @@ class MainActivity : ComponentActivity() {
                     setLocale(getLocaleFromLanguage(appLanguage))
                 }
             ) {
-                // dynamicColor 显式钉 false：2026-08-19 签核全局钉青玉，防 Theme.kt 默认值未来回摆
+                // dynamicColor 显式钉 false：全局钉青玉，防 Theme.kt 默认值未来回摆
                 PoLangTheme(themeMode = themeMode, dynamicColor = false) {
                     // 「删除不再询问」删除现场一次性引导（全宿主共享单例，根级弹窗覆盖所有页面）
                     SilentTrashGuidanceDialog(app.container.silentTrashGuidance)
-                    // AI 清理的系统回收站确认（Agent 清理 M2）：只负责拉起弹窗，结局由后台执行器消费并结算；
+                    // AI 清理的系统回收站确认：只负责拉起弹窗，结局由后台执行器消费并结算；
                     // 不能用 TrashAuthEffects——它会抢着消费 errorEvent，可能让执行器永远等不到确认的结局
                     TrashConsentLauncher(controller = app.container.cleanupConsentController)
                     val navController = rememberNavController()
@@ -293,7 +293,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // AI 清理（Agent 清理 M2）：主按钮「让 AI 整理」与「方案详情 ›」进整份方案（类目 null）；点某条
+                    // AI 清理：主按钮「让 AI 整理」与「方案详情 ›」进整份方案（类目 null）；点某条
                     // 清理建议行进只含这一类的方案（批准也只清理这一类）。复用 30 分钟内同一范围的草稿，否则重新生成：
                     // 媒体清单优先复用整理首页 hub 保鲜期内的快照（hub 与 loadItems 同一条 mergeRows 管线，省掉一次
                     // 全量取数），快照过期再自己读媒体库；去重结果里用户改过的保留项并进保护信号。
@@ -338,7 +338,7 @@ class MainActivity : ComponentActivity() {
                     )
 
                     // Navigation/System Capability：依赖 NavController/Context，在 Activity 期创建并
-                    // 注册到全局 CapabilityRegistry（唯一注册表，2026-07-29 单轨收敛——Compose
+                    // 注册到全局 CapabilityRegistry（唯一注册表，单轨收敛——Compose
                     // CapabilityHost 已退役，不再有第二注册容器）。
                     // 主页面（相册等）已收敛进 HorizontalPager，经 mainPageSwitcher 切页；
                     // 相机为 NavHost 路由，由 Capability 内部直接 navigate
@@ -435,14 +435,14 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     },
-                                    // hub「按月回顾」入口（P0-3）：带月份起点进滑动整理（按月建队）
+                                    // hub「按月回顾」入口：带月份起点进滑动整理（按月建队）
                                     onOpenMonthReview = { monthStart ->
                                         navController.navigate(Screen.SwipeReview.createRoute(monthStart)) {
                                             launchSingleTop = true
                                         }
                                     },
                                     onOpenCategory = openOrganizeCategory,
-                                    // hub 来源账行（Agent 清理 M1 Task 7.5）：来源详情页路由
+                                    // hub 来源账行：来源详情页路由
                                     onOpenSource = { source ->
                                         navController.navigate(
                                             Screen.OrganizeSource.createRoute(source.name)
@@ -450,7 +450,7 @@ class MainActivity : ComponentActivity() {
                                             launchSingleTop = true
                                         }
                                     },
-                                    // hub「空间去哪了」卡「立即分析」（Agent 清理 M1）：调度器自身 scope 异步执行
+                                    // hub「空间去哪了」卡「立即分析」：调度器自身 scope 异步执行
                                     onAnalyzeNow = {
                                         app.container.preAnalysisScheduler.runNowAsync(
                                             PreAnalysisScheduler.TRIGGER_MANUAL,
@@ -472,18 +472,18 @@ class MainActivity : ComponentActivity() {
                                     taskAnchor = chatTaskAnchor,
                                     onTaskAnchorConsumed = { chatTaskAnchor = null },
                                     activeUserTaskCount = activeUserTaskCount,
-                                    // 整理首页 AI 清理入口（Agent 清理 M2）：开关关闭 / 平台不支持时为 false，首页回到旧去向
+                                    // 整理首页 AI 清理入口：开关关闭 / 平台不支持时为 false，首页回到旧去向
                                     aiCleanupEnabled = aiCleanupEnabled,
                                     aiCleanupOpening = cleanupPlanOpening,
                                     onStartAiCleanup = { openCleanupPlan(null) },
                                     onOpenPlan = openCleanupPlan,
-                                    // AI 清理方案摘要卡（Agent 清理 M2 对话路径）：按 planId 实时读方案，卡片随勾选 / 状态同步
+                                    // AI 清理方案摘要卡：按 planId 实时读方案，卡片随勾选 / 状态同步
                                     cleanupPlanFlow = { planId ->
                                         app.container.cleanupPlanCoordinator.observePlan(planId)
                                     },
                                 )
                             }
-                            // 相机：2026-08-26 起为 NavHost 全屏路由（原 Pager 页 0 席位由相册整理接替），
+                            // 相机：NavHost 全屏路由（原 Pager 页 0 席位由相册整理接替），
                             // 入口为头像拍摄（AvatarCaptureController 登记 pending 后 navigate）与 Agent navigate_to(camera)
                             composable(Screen.Camera.route) { backStackEntry ->
                                 // 按路由生命周期门控相机会话（替代原 Pager isActivePage）：
@@ -611,7 +611,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                 )
                             }
-                            // AI 清理方案详情审批页（Agent 清理 M2）：唯一的批准闸门；planId 为空直接不渲染（不崩溃）
+                            // AI 清理方案详情审批页：唯一的批准闸门；planId 为空直接不渲染（不崩溃）
                             composable(Screen.CleanupPlan.route) { entry ->
                                 val planId = entry.arguments?.getString("planId").orEmpty()
                                 if (planId.isNotEmpty()) {

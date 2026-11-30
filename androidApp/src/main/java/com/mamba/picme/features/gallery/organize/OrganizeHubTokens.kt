@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * 整理首页 v3 页面级 token（spec《2026-11-28-organize-home-redesign-design》§5）。
+ * 整理首页页面级 token。
  * 颜色一律取 Material colorScheme 语义色 + 透明度；圆角 / 间距对齐 Ardot 正典帧
  * `organize/hub`（首屏）/ `organize/hub_full`（长页）。
  */

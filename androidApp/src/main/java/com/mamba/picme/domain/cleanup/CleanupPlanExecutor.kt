@@ -45,7 +45,7 @@ data class CleanupExecuteProgress(
 }
 
 /**
- * 清理方案执行器（Agent 清理 spec §4/§15 D1）：批准后串行驱动既有回收站通路。
+ * 清理方案执行器：批准后串行驱动既有回收站通路。
  * - 静默可用：`TrashBackend.trySilentTrash` 分批（[SILENT_BATCH_SIZE]），批间更新进度、落库、可取消；
  * - 否则 / 漏网：剩余 uri 合成一个系统确认请求，经独占的 [TrashSessionController] 等界面宿主拉起弹窗；
  * - 已回收的不回滚（回收站即撤销通道），CANCEL 只停后续；
@@ -387,7 +387,7 @@ class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
     }
 
     companion object {
-        /** 静默回收每批 uri 数（spec §15 D1；`createTrashRequest` 的 URI 数没有平台上限，保守取值）。 */
+        /** 静默回收每批 uri 数（`createTrashRequest` 的 URI 数没有平台上限，保守取值）。 */
         const val SILENT_BATCH_SIZE = 50
         private const val TAG = "CleanupPlanExecutor"
         private const val TAG_PREFIX = "cleanup:"

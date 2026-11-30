@@ -3,9 +3,8 @@ package com.mamba.picme.domain.chat
 import kotlinx.serialization.Serializable
 
 /**
- * 工程师模式任务卡状态（spec 2026-09-25-engineer-task-card-design D1/D2）。
- * 纯数据形状，双端 SSOT；状态迁移在 androidApp `EngineerTaskReducer`（消费 ClaudeEvent）。
- * org.json 序列化为平台边界，由 androidApp ChatModelCommonMainShim 提供（对齐 ClaudeAgentState 先例）。
+ * 工程师模式任务卡状态。纯数据形状，双端 SSOT；状态迁移在 androidApp `EngineerTaskReducer`（消费 ClaudeEvent）。
+ * org.json 序列化为平台边界，由 androidApp ChatModelCommonMainShim 提供（与 ClaudeAgentState 同口径）。
  */
 enum class EngineerTaskStatus { RUNNING, AWAITING_CONTINUE, AWAITING_DELIVER, COMPLETED, FAILED }
 

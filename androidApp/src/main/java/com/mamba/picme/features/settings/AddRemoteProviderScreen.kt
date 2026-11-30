@@ -47,7 +47,7 @@ import com.mamba.picme.features.common.topbar.AppTopBarNavBack
 import com.mamba.picme.navigation.Screen
 
 /**
- * 添加远程模型 — 供应商列表页（2026-08-21 弹窗改页面，spec=specs/screens/settings.yaml add_remote_provider）。
+ * 添加远程模型 — 供应商列表页（spec=specs/screens/settings.yaml add_remote_provider）。
  *
  * 分区一「已接入」：数据源为 shared 侧 [RemoteModelConfig.PROVIDERS]（SSOT，双端共享）；
  * 分区二「更多供应商」：未接入厂商静态展示（不可点击）；底部独立卡片为自定义供应商入口。

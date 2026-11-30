@@ -34,7 +34,7 @@ interface ChatCleanupGateway {
 }
 
 /**
- * 聊天里的 AI 清理工具面（Agent 清理 spec §10 三能力的执行点）。
+ * 聊天里的 AI 清理工具面（三能力的执行点）。
  * - `prepare`：走 [CleanupPlanCoordinator.openPlan]（复用 30 分钟内的草稿），方案卡由端侧插进发起请求的会话。
  *   工具调用有 20s 级的超时，大库冷读可能更慢——所以只等 [PREPARE_BUDGET_MS]：没好就先回「正在生成」，
  *   结局（卡 / 失败 / 没有可清理内容）由后台补进会话，绝不出现「说在生成然后没下文」——发起方在预算内被取消（用户点停止）
@@ -148,7 +148,7 @@ class ChatCleanupTools @Suppress("LongParameterList") constructor(
         CleanupToolResult.Reply(if (coordinator.retry(plan.id)) startedText else CleanupToolTexts.BUSY)
 
     private suspend fun unapproved(plan: CleanupPlan, sessionId: String?): CleanupToolResult.Reply {
-        // 真机 2026-11-29：模型会沿用会话历史里的 planId 直接调 execute，回复让用户「往上翻到那张方案卡」——
+        // 真机实证：模型会沿用会话历史里的 planId 直接调 execute，回复让用户「往上翻到那张方案卡」——
         // 草稿还在就把卡重新插到当前会话；作废的草稿不出卡（要重新生成）。
         if (plan.status == CleanupPlanStatus.DRAFT && sessionId != null) publishCard(sessionId, plan)
         val text = if (plan.status == CleanupPlanStatus.DRAFT) CleanupToolTexts.NOT_APPROVED else CleanupToolTexts.DISCARDED

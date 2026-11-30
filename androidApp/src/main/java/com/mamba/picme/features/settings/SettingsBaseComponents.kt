@@ -386,7 +386,7 @@ internal fun SettingsTextInputRow(
     }
 }
 
-// ── 设置主菜单列表式组件（2026-08-17 重设计，iOS 式分组列表；spec=specs/screens/refs/ardot settings/main_list）──
+// ── 设置主菜单列表式组件（iOS 式分组列表）──
 
 /** 列表分组容器：微信式灰底白组（cell 底 + 8dp 圆角），行间由 [SettingsListDivider] 分隔。 */
 @Composable
@@ -498,7 +498,7 @@ internal fun SettingsListDivider() {
 }
 
 
-// ── 设置底部选项弹层（2026-08-17，spec=specs/screens/refs/ardot settings/dialog_*）──
+// ── 设置底部选项弹层 ──
 // 范式：顶圆角 24 + 把手 + 标题副题 + 48dp 选项行（选中=浅底+绿✓+加粗）+ 取消；
 // 替代系统 AlertDialog（主题/语言/档位/打标/语音/阶段配置六处复用）。
 

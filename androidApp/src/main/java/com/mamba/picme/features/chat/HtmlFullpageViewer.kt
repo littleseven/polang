@@ -43,7 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.mamba.picme.R
 
 /**
- * HTML 卡全屏查看器（spec《HTML 卡双形态》§6）：预览卡点击后进入，全量渲染同一条消息的
+ * HTML 卡全屏查看器：预览卡点击后进入，全量渲染同一条消息的
  * HTML payload。与 [HtmlLinkPreviewOverlay] 同级 overlay，宿主（ChatScreen）统一 BackHandler 收口。
  *
  * 与卡片沙箱完全一致（渲染对象是同一清洗产物，非通用 web 内容）：零 JS 桥接 / 禁文件 /
@@ -61,7 +61,7 @@ fun HtmlFullpageViewer(
     content: HtmlFullpageContent?,
     onOpenLink: (String) -> Unit,
     onDismiss: () -> Unit,
-    /** 本地媒体缩略图点击 → 宿主开原生预览（与卡片沙箱同机制，2026-11-15）。 */
+    /** 本地媒体缩略图点击 → 宿主开原生预览（与卡片沙箱同机制）。 */
     onOpenMedia: ((Long) -> Unit)? = null
 ) {
     if (content == null) return
@@ -166,7 +166,7 @@ fun HtmlFullpageViewer(
 /**
  * 全屏查看器沙箱：与卡片沙箱逐项对齐（零桥/禁文件/禁 DOM Storage/无缓存），
  * 差异仅竖滚放行 + 滚动条显示；不注入测高 JS/ResizeObserver；永不导航（`<a>` 回传 [onOpenLink]）。
- * 缩略图点击预览（2026-11-15）与卡片同机制：注入 [MEDIA_VIEW_CLICK_JS] +
+ * 缩略图点击预览与卡片同机制：注入 [MEDIA_VIEW_CLICK_JS] +
  * `polang-media-view://{id}` 拦截回调 [onOpenMedia]。
  */
 @SuppressLint("SetJavaScriptEnabled")

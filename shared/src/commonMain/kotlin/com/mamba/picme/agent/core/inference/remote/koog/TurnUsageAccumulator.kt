@@ -4,7 +4,7 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * 回合 token 用量累加器（U2-1：本地回合切 turn-native 后，流式/非流式两路 metrics 的
+ * 回合 token 用量累加器（本地回合切 turn-native 后，流式/非流式两路 metrics 的
  * 统一落点，替代 agent 层直读 AtomicInt）。
  *
  * 两路入口对应 Koog 1.3.0 事件语义：流式轮只发 `StreamFrame.End`（不触发

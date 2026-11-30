@@ -30,9 +30,9 @@ import kotlin.math.abs
 
 /**
  * ProMode 面板内容（WB chips + EV/对比度/饱和度/色温滑杆）。
- * 2026-08-15 改版：由底部半屏 Sheet 改为顶部内联面板（specs/screens/camera.yaml §4 inline_panels），
+ * 顶部内联面板形态（specs/screens/camera.yaml §4 inline_panels），
  * 容器外壳由调用方 InlineControlPanel 提供，本组件仅承载内容、不自带滚动/手柄/关闭按钮。
- * 2026-08-18 六修重设计（画布同步）：三段式=WB 组(标签@70+胶囊行) → 0.5dp 分隔线 → 滑杆组；
+ * 三段式=WB 组(标签@70+胶囊行) → 0.5dp 分隔线 → 滑杆组；
  * 滑杆标签默认白@85、数值默认白@40（未调态弱化）、已调 cameraAccent；
  * WB 胶囊 h34/12sp/间距8，选中 #0F766E；滑杆标签与数值 12sp 常显实际值。
  */

@@ -68,7 +68,7 @@ object RemoteModelFactory {
     // ── Koog（原 :agent-core 已删除；Koog 为唯一 Agent 执行路径）─────────────
 
     /**
-     * Koog 执行器组装产物：Phase 4 chat 链路用它构建 [ai.koog.agents.core.agent.AIAgent]。
+     * Koog 执行器组装产物：chat 链路用它构建 [ai.koog.agents.core.agent.AIAgent]。
      *
      * - [executor]：单模型 PromptExecutor（按 config.protocol 分流：OPENAI 走 OpenAI 兼容
      *   客户端，CLAUDE 走 Anthropic 原生 Messages 客户端，均接自定义 baseUrl）。
@@ -102,8 +102,8 @@ object RemoteModelFactory {
         config: RemoteModelConfig,
         extraHeaders: Map<String, String> = emptyMap(),
         /**
-         * 自定义 Koog HTTP 工厂（分层 runtime M1：server 传 CF_AIG 鉴权改写包装或裸
-         * Ktor 工厂）。null = 默认路径 `createKoogHttpClientFactory(extraHeaders)`。
+         * 自定义 Koog HTTP 工厂（server 传 CF_AIG 鉴权改写包装或裸 Ktor 工厂）。
+         * null = 默认路径 `createKoogHttpClientFactory(extraHeaders)`。
          */
         httpClientFactory: KoogHttpClient.Factory? = null,
     ): KoogExecutorBundle {
@@ -112,11 +112,11 @@ object RemoteModelFactory {
         // KoogHttpClient.Factory provider，而 Koog 1.1.1 的 http-client-ktor-android 变体**未发布**
         // META-INF/services/ai.koog.http.client.KoogHttpClient$Factory（KMP android 发布缺陷），
         // Android runtime 下 ServiceLoader 永远空 → "No KoogHttpClient.Factory provider found"
-        //（真机实测 2026-08-07 复现；Ktor 自身的 HttpClientEngineContainer provider 正常在 APK 内）。
+        //（真机实测复现；Ktor 自身的 HttpClientEngineContainer provider 正常在 APK 内）。
         // createKoogHttpClientFactory（同包）内部显式构造 KtorKoogHttpClient.Factory()
         // 绕过（显式构造也更利于 R8：无需为 ServiceLoader provider 加 keep），并按需包
         // HeaderInjectingHttpClientFactory 注入网关 header。Anthropic client 同理必须显式传工厂。
-        // wire tap（2026-11-12 可观测性缺口清偿）：tap 非空时最外层再包 WireTapHttpClientFactory
+        // wire tap：tap 非空时最外层再包 WireTapHttpClientFactory
         //（请求体 / SSE 帧旁路）；null 时零包装，语义与此前逐字节一致。
         val baseFactory = httpClientFactory ?: createKoogHttpClientFactory(extraHeaders)
         val factory = wireTap?.let { WireTapHttpClientFactory(baseFactory, it) } ?: baseFactory
