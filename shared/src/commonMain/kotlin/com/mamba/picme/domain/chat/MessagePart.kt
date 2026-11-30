@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * part 五分类（值域终态，spec《chat-value-domain-ideal》§3）：内容物 / 思考链 /
+ * part 五分类（值域终态）：内容物 / 思考链 /
  * 工具产物 / 数据载荷 / 引用来源。
  * 由子类型携带（[MessagePart.category]），代码面永不解析字符串前缀——
  * `tool_`/`data_`/`source_` 前缀只是线格式设计约定 + 测试锁定。
@@ -27,13 +27,13 @@ enum class PartCategory {
  * 一条回复 = 一条消息 = 有序 parts 数组（**数组顺序即锚点**，禁用文内锚点占位符）。
  * 块级 [partId] 是流式三段式（start/delta/end）与 UI LazyColumn key（`messageId:partId`）的锚。
  *
- * 不可变性约定（spec §3）：全部子类型为纯 data class（val -only，List 构造点以 listOf 收口），
+ * 不可变性约定：全部子类型为纯 data class（val -only，List 构造点以 listOf 收口），
  * DONE 后的 part 不可变，原位更新仅允许 [TaskCard.state] 与 data part 的同 id 覆写。
  * `@Immutable` 注解不进 commonMain（ADR-013 纯度守卫禁 androidx.compose import），
  * Compose 稳定性注解属 M4 性能清单的 androidApp 侧收口。
  *
  * 序列化：kotlinx JSON（[MessagePartsCodec]），`type` 鉴别字段值遵循「4+1 分类 13 值」
- * 终态（spec《chat-value-domain-ideal》§3）+ Agent 清理 M2 增补的 `data_cleanup_report` /
+ * 终态 + Agent 清理增补的 `data_cleanup_report` /
  * `data_cleanup_plan`（15 值）：
  * content（text/image）+ reasoning +
  * tool_（tool_chart/tool_html/tool_task/tool_image_edit/tool_browser）+ data_
@@ -45,19 +45,19 @@ enum class PartCategory {
 sealed interface MessagePart {
 
     /**
-     * 块级 id：消息内唯一。M4 定稿的**分轨命名空间**方案（spec §3/§10）：
+     * 块级 id：消息内唯一。定稿的**分轨命名空间**方案：
      * - 瞬态轨（流式 turn，TurnPartsReducer 合成）：`txt-N`（文本块）/ `call-N`（工具块，
      *   占位原位填充 partId 不变）；
      * - 持久轨（Room partsJson，持久点直建）：`p0`/`p1`… 消息内序号。
      * 两轨不交叉：流式消息不落 Room，落库消息不经 reducer——同一条消息任一时刻只属于一轨，
      * 故各生命周期内 LazyColumn key（`messageId:partId`）恒定。流式→落库边界 messageId
-     * 必然变更（一 turn 拆多行的持久模型使然，spec §11 不做消息树），该边界 item 重建与
+     * 必然变更（一 turn 拆多行的持久模型使然，不做消息树），该边界 item 重建与
      * M2 前基线行为一致（整条流式气泡本就被新行替换），不属 key 跳变回归。
      */
     val partId: String
 
     /**
-     * part 五分类（[PartCategory]，值域终态 spec §3）。子类 getter-only 覆盖，无后备字段 →
+     * part 五分类（[PartCategory]，值域终态）。子类 getter-only 覆盖，无后备字段 →
      * kotlinx.serialization 不序列化本属性，线格式零变化。
      */
     val category: PartCategory
@@ -74,11 +74,10 @@ sealed interface MessagePart {
     }
 
     /**
-     * 思考链文本（一等 part，2026-11-08 值域终态新增——对齐 OpenAI Responses
-     * `reasoning` item / Vercel `reasoning` part）。可折叠渲染；回灌剥离
-     * （[ChatModelInput] 丢弃规则）；生产开关默认关（extended thinking 成本/延迟
-     * 属产品决策，本值域只落类型与编解码）。[state] 沿 [Text] 两态流式口径；
-     * 排序约定：reasoning 排在 text 前。partId 分轨约定同 [partId]。
+     * 思考链文本（一等 part，对齐 OpenAI Responses `reasoning` item / Vercel
+     * `reasoning` part）。可折叠渲染；回灌剥离（[ChatModelInput] 丢弃规则）；
+     * 生产开关默认关（extended thinking 成本/延迟属产品决策，本值域只落类型与编解码）。
+     * [state] 沿 [Text] 两态流式口径；排序约定：reasoning 排在 text 前。partId 分轨约定同 [partId]。
      */
     @Serializable
     @SerialName("reasoning")
@@ -92,7 +91,7 @@ sealed interface MessagePart {
 
     /**
      * draw_chart 的渲染投影（端侧生成的 SVG 字符串）。
-     * [state] = 工具状态机（spec §5.1）：M2 流式占位 INPUT_STREAMING/INPUT_AVAILABLE →
+     * [state] = 工具状态机：流式占位 INPUT_STREAMING/INPUT_AVAILABLE →
      * 产出原位填充 OUTPUT_AVAILABLE / 失败 OUTPUT_ERROR；持久化卡恒 OUTPUT_AVAILABLE
      * （默认值——M1 存量 partsJson 行无此字段，解码落默认值，线格式兼容）。
      */
@@ -137,19 +136,18 @@ sealed interface MessagePart {
     }
 
     /**
-     * OpenUI GenUI 卡（data part：默认不回灌 LLM，openui P1）。
+     * OpenUI GenUI 卡（data part：默认不回灌 LLM）。
      *
-     * 鉴别值 `data_genui_program`——自 `data_ui_openui` 改名（2026-11-08 值域终态，
-     * 命名规约第 2 条「禁嵌实现技术名」首次执行：OpenUI 是 GenUI 范式的技术实现，
-     * kind 用范式名 `genui`；聊天表随 v28 重置，改名零迁移成本）。
+     * 鉴别值 `data_genui_program`——kind 用范式名 `genui` 而非实现技术名（命名规约
+     * 「禁嵌实现技术名」：OpenUI 是 GenUI 范式的技术实现）。
      *
      * [program] 为 OpenUI Lang 1.0 程序原文（骨架 + Query 绑定，无数据），
-     * 数据经 Query("local_handle") 端上补全（隐私闸对偶 D2/D6）。
+     * 数据经 Query("local_handle") 端上补全（隐私闸对偶）。
      * [fallbackSummary] 为投影级降级摘要（云端可持有）。
-     * [viewState] 为交互态（"selected=<label>"，同 part id 覆写持久化，对偶 US-7）。
+     * [viewState] 为交互态（"selected=<label>"，同 part id 覆写持久化）。
      * [langVersion] 为服务端程序的语言版本（done 帧 `lang_version`，见
      * OpenUiContract.LANG_VERSION；旧 server 无此字段 = null，端侧比对更高版本时
-     * 卡顶部提示升级）。默认值 null 保证旧 partsJson（无此字段）解码兼容。
+     * 卡顶部提示升级）。默认值 null 保证无此字段的旧 partsJson 解码兼容。
      */
     @Serializable
     @SerialName("data_genui_program")
@@ -164,7 +162,7 @@ sealed interface MessagePart {
     }
 
     /**
-     * AI 清理战报（Agent 清理 spec §9 回联卡）：`CLEANUP_EXECUTE` 任务终态后由端侧生成插入，
+     * AI 清理战报（回联卡）：`CLEANUP_EXECUTE` 任务终态后由端侧生成插入，
      * 数据同源 `CleanupPlan`（数字由引擎算，不经 LLM）。`byCategory` 键 = `CleanupCategory.name`。
      */
     @Serializable
@@ -182,7 +180,7 @@ sealed interface MessagePart {
     }
 
     /**
-     * AI 清理方案摘要卡（Agent 清理 spec §10）：`prepare_cleanup_plan` 执行后由端侧插入。
+     * AI 清理方案摘要卡：`prepare_cleanup_plan` 执行后由端侧插入。
      * 只存 [planId]——数字由卡片实时读方案（勾选 / 状态变化同步），不经 LLM；
      * [notice] 非空 = 通知卡：后台生成方案的结局（此时 [planId] 为空串），或去重分析完成、方案已更新（planId 非空）。
      */
@@ -257,10 +255,9 @@ sealed interface MessagePart {
     }
 
     /**
-     * web_search 引用来源（source part，2026-11-08 值域终态新增——对齐 Vercel
-     * `source-url`）。引擎层自搜索代理结果抽取（≤5 条）挂当轮 assistant 消息；
-     * 渲染为引用 chips 行（序号 + 域名 + 落地页）；回灌剥离。正文 markdown 图链
-     * 行为不变（图=配图，chip=来源列表，职责不同）。
+     * web_search 引用来源（source part，对齐 Vercel `source-url`）。引擎层自搜索代理结果
+     * 抽取（≤5 条）挂当轮 assistant 消息；渲染为引用 chips 行（序号 + 域名 + 落地页）；
+     * 回灌剥离。正文 markdown 图链与 chip 职责不同（图=配图，chip=来源列表）。
      */
     @Serializable
     @SerialName("source_url")
@@ -274,8 +271,8 @@ sealed interface MessagePart {
     }
 
     /**
-     * 文档引用来源（source part，2026-11-08 值域终态预留——对齐 Vercel
-     * `source-document`，暂无生产者；命名规约先行占位）。
+     * 文档引用来源（source part，对齐 Vercel `source-document`）。暂无生产者，
+     * 为命名规约先行占位。
      */
     @Serializable
     @SerialName("source_document")
@@ -290,15 +287,14 @@ sealed interface MessagePart {
     }
 
     /**
-     * 墓碑占位 part（2026-11-08 值域终态转正改名：前名 `Unsupported` / 鉴别值
-     * `unsupported`）：**前向兼容 + 退役 part 的可读占位——读时投影，永不出现于
+     * 墓碑占位 part：**前向兼容 + 退役 part 的可读占位——读时投影，永不出现于
      * 生产写路径**。
      *
      * 两类场景解码原位落本 part：① 前向兼容——旧版本读到新版本写入的未知 part 类型
      * （或已知类型字段损坏），块序保住、其余 part 正常渲染、UI 落「此内容需新版本
      * App 查看」默认卡（ADR-016 降级口径的广义化：不丢消息、不崩、可感知）；② 退役
-     * 占位——已出清值域的 legacy 鉴别值（如 A2UI `data_ui`）不再单值显式拦截，
-     * 解码失败统一走本兜底。本 part 读时投影、改名零数据成本。
+     * 占位——已出清值域的 legacy 鉴别值（如 A2UI `data_ui`）不单值显式拦截，
+     * 解码失败统一走本兜底。本 part 读时投影，无数据迁移成本。
      *
      * [originalType] 为原始鉴别值（如未来的 `tool_video_edit` 或退役的 `data_ui`），
      * 仅作调试/日志；[summary] 在 payload 携带可读摘要字段（fallbackSummary/summary/
@@ -325,18 +321,18 @@ data class BrowserActionEntry(
     val ok: Boolean = true,
 )
 
-/** 正文段流式状态（spec §3）。 */
+/** 正文段流式状态。 */
 enum class PartState { STREAMING, DONE }
 
 /**
  * 方案摘要卡的通知态。`FAILED` / `NOTHING_TO_CLEAN` = 后台慢路径的结局，此时 part 的 planId 为空串；
- * [ANALYSIS_DONE] = 去重分析完成、方案已更新（Agent 清理 spec §15 D5），此时 planId 非空——卡片照常按 planId 渲染方案。
+ * [ANALYSIS_DONE] = 去重分析完成、方案已更新，此时 planId 非空——卡片照常按 planId 渲染方案。
  */
 @Serializable
 enum class CleanupPlanNotice { FAILED, NOTHING_TO_CLEAN, ANALYSIS_DONE }
 
 /**
- * 工具调用状态机（spec §5.1，对齐 Vercel v5/v6 四态 + 审批态）。
+ * 工具调用状态机（对齐 Vercel v5/v6 四态 + 审批态）。
  * M1 仅作持久化枚举落地；流式迁移语义（INPUT_STREAMING 等中间态驱动）属 M2。
  */
 enum class ToolPartState {
@@ -349,7 +345,7 @@ enum class ToolPartState {
     OUTPUT_DENIED,
 }
 
-/** 工程师任务卡五态 → 工具状态机渲染投影（spec §5.2 映射表）。 */
+/** 工程师任务卡五态 → 工具状态机渲染投影。 */
 fun EngineerTaskStatus.toToolPartState(): ToolPartState = when (this) {
     EngineerTaskStatus.RUNNING -> ToolPartState.INPUT_AVAILABLE
     EngineerTaskStatus.AWAITING_CONTINUE,

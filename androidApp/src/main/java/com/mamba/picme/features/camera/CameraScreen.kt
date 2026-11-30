@@ -846,7 +846,7 @@ fun CameraContent(
     }
 
 // voiceCoordinator 变化或页面退出时释放语音资源
-// 修复 P0-1：不应该完全释放 voiceCoordinator，因为它在多个 Chat 屏幕间共享
+// 不应该完全释放 voiceCoordinator，因为它在多个 Chat 屏幕间共享
 // 而应该只进行"软释放"（停止监听但保留引擎）
 DisposableEffect(voiceCoordinator) {
 onDispose {
@@ -1134,7 +1134,7 @@ voiceCoordinator.stopPushToTalk()
     val beautyVideoRecorder = remember { BeautyVideoRecorder() }
 
     // 页面级 CameraCapability：随页面进入注册到全局 CapabilityRegistry、退出注销
-    // （2026-07-29 单轨收敛，Compose CapabilityHost 已退役；实例仍为页面级，持有相机状态）
+    // （单轨收敛，Compose CapabilityHost 已退役；实例仍为页面级，持有相机状态）
     val cameraCapability = remember { CameraCapability() }
     DisposableEffect(cameraCapability) {
         val orchestrator = AgentOrchestrator.getInstance()

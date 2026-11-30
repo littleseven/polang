@@ -43,20 +43,19 @@ import com.mamba.picme.domain.chat.openui.OpenUiAction
 import com.mamba.picme.domain.chat.openui.OpenUiValue
 
 /**
- * OpenUI 卡块批次（M4d，spec《2026-10-25-openui-full-library-design》§3.5）七组件渲染。
+ * OpenUI 卡块批次七组件渲染。
  *
  * Block 壳共性：items* OBJECT_ARRAY ≥1（解析后空 → 丢组件不炸卡）、layout?=grid/carousel
  * （缺省 grid → FlowRow 双列，carousel → 横滑定宽条目）、action?（Block 级，点击卡片经
  * `onAction(actions)` 宿主动作通道）。Item 是对象形状不独立注册，这里直接解析
  * 字段渲染；组件数组槽（lhs/rhs/top/bottom/header/body/footer，COMPONENT_LIST）递归
  * [OpenUiNodeRenderer]——IconText/ImageText/Text/BoldText 等卡块内构件的样式由各自
- * 渲染分支负责（M4a/M4d 各司其职，渲染器位置无关）。
+ * 渲染分支负责（渲染器位置无关）。
  *
- * 半信任输入防御（§6）：未知组件 → 空 Box 占位；item 缺必填字段剔除，全丢 → 空 Box；
+ * 半信任输入防御：未知组件 → 空 Box 占位；item 缺必填字段剔除，全丢 → 空 Box；
  * items 上限 [MAX_BLOCK_ITEMS] 护栏；VisualCardBlock 题图双源——bgPhoto 相册投影 id
- * （2026-10-31 经典组合版式批次，端侧 id→uri + 人脸聚焦，与 bgImageSrc 二选一、
- * bgPhoto 优先）/ bgImageSrc 限 https（[PRIVACY] 同 Image src 口径），皆无 →
- * surfaceVariant 纯色底。
+ * （端侧 id→uri + 人脸聚焦，与 bgImageSrc 二选一、bgPhoto 优先）/ bgImageSrc 限 https
+ * （[PRIVACY] 同 Image src 口径），皆无 → surfaceVariant 纯色底。
  */
 internal val openUiCardBlockComponentNames: Set<String> = setOf(
     "SnippetCardBlock",
@@ -71,7 +70,7 @@ internal val openUiCardBlockComponentNames: Set<String> = setOf(
 /** 单 Block items 上限（List MAX_LIST_CHILDREN 同口径：LLM 生成面无界，渲染端 take 兜底）。 */
 private const val MAX_BLOCK_ITEMS = 20
 
-/** VisualCardBlock 大卡高（spec §3.5：大图底 + 底部文字板）。 */
+/** VisualCardBlock 大卡高（大图底 + 底部文字板）。 */
 private val VISUAL_CARD_HEIGHT = 160.dp
 
 @Composable
@@ -354,7 +353,7 @@ private fun OpenUiCompositeCardBlock(
     }
 }
 
-// ── VisualCardBlock（大图底 + 底部文字板；2026-10-31 +bgPhoto 相册投影题图） ──────────
+// ── VisualCardBlock（大图底 + 底部文字板；+bgPhoto 相册投影题图） ──────────
 
 private data class VisualCardItemData(
     val body: String,
@@ -394,7 +393,7 @@ private fun OpenUiVisualCardItem(
     photoResolver: OpenUiPhotoResolver,
     modifier: Modifier = Modifier,
 ) {
-    // bgImageSrc 限 https（[PRIVACY]：Image src 同口径）；bgPhoto（2026-10-31）= 相册投影 id，
+    // bgImageSrc 限 https（[PRIVACY]：Image src 同口径）；bgPhoto = 相册投影 id，
     // 端侧 id→uri 解析（uri 不出端），与 bgImageSrc 二选一、bgPhoto 优先；皆无/解析中 →
     // surfaceVariant 纯色底
     val httpsSrc = item.bgImageSrc?.takeIf { src -> src.startsWith("https://") }

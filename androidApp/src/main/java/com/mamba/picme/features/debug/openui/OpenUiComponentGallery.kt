@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,9 +28,9 @@ import com.mamba.picme.features.chat.openui.OpenUiPhotoResolver
  * `OpenUiLibrary` 全部可独立渲染组件，每个组件一条独立 OpenUI Lang 程序、
  * 经真实发卡路径（[OpenUiCardHost]：prepare → 渲染 → 交互回写）渲染。
  *
- * 2026-11-07 起宿主自 Debug 页 Tab 迁入云端 Agent 调试页的 OpenUiDebugOverlay
- * （features/cloudagent/），本文件只留演示数据（[openUiDemoGroups]）与单卡渲染件
- * （[OpenUiDemoItem]）供 Overlay 嵌入，不再自持独立页面。
+ * 宿主为云端 Agent 调试页的 OpenUiDebugOverlay（features/cloudagent/），本文件只留
+ * 演示数据（[openUiDemoGroups]）与单卡渲染件（[OpenUiDemoItem]）供 Overlay 嵌入，
+ * 不自持独立页面。
  *
  * 单组件单卡隔离：任一组件 prepare 失败/静默丢弃不影响其他卡；每条卡上方标注
  * 组件协议名 + prepare 错误计数（✗=Failed 降级 / ⚠=Rendered 带非致命错误），
@@ -54,7 +53,7 @@ internal data class OpenUiDemoGroup(val title: String, val demos: List<OpenUiCom
 private val D = '$'
 
 internal val openUiDemoGroups: List<OpenUiDemoGroup> = listOf(
-    // 卡精致化 v14（2026-11-29）：皮肤样例置顶（真机验收免滚动即可见），数据见 OpenUiComponentGalleryV14.kt
+    // 皮肤样例置顶（真机验收免滚动即可见），数据见 OpenUiComponentGalleryV14.kt
     OpenUiDemoGroup("v14 皮肤样例", openUiComponentDemosV14),
     OpenUiDemoGroup(
         "Layout 布局容器",
@@ -384,8 +383,8 @@ internal val openUiDemoGroups: List<OpenUiDemoGroup> = listOf(
             ),
         ),
     ),
-    // 布局可控性批次（2026-10-31）：CompareRow/Timeline/ChartGrid 固化件（spec
-    // 《2026-10-31-openui-layout-controllability》§5）；CompareRow 照片走相册投影 id
+    // 布局可控性：CompareRow/Timeline/ChartGrid 固化件；
+    // CompareRow 照片走相册投影 id
     // （画廊 resolver 恒 null → 占位框为预期形态），ChartGrid 为图表横向并排唯一合法出口
     OpenUiDemoGroup(
         "布局可控性批次",
@@ -406,7 +405,7 @@ internal val openUiDemoGroups: List<OpenUiDemoGroup> = listOf(
     ),
 )
 
-internal val openUiElementShapeNote =
+internal const val openUiElementShapeNote =
     "元素形状组件（仅在父组件槽内有语义，独立渲染为空占位，不单独演示）：TabItem / AccordionItem / " +
         "ListItem / StepsItem / SelectItem / CheckBoxItem / RadioItem / SwitchItem / ChipItem / OptionCard / " +
         "Series / Slice / ScatterSeries / Point / SnippetCardItem / OverviewCardItem / ContextCardItem / " +

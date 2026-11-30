@@ -12,16 +12,16 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /**
- * 云端 Agent `run_gallery_script` 工具的无头 JS 执行器（2026-11-08 补录）。
+ * 云端 Agent `run_gallery_script` 工具的无头 JS 执行器。
  *
- * 背景：云端工具目录（shared `CloudAgentToolCatalog`）原只有 summary/search/refine 三件，
- * 月度趋势等聚合明细在云端无取数通路，LLM 只能臆造数据画图（2026-11-08 真机事故）。
+ * 云端工具目录（shared `CloudAgentToolCatalog`）只有 summary/search/refine 三件，
+ * 月度趋势等聚合明细在云端无取数通路，LLM 只能臆造数据画图。
  * 本类把 chat 链路同款只读 JS 沙盒挂到云端工具桥上，补齐真实聚合通路。
  *
  * 与 chat 链路持久 JsRuntime 的差异（保持云端面只读）：
  * - handler 集 = `registerGalleryHandlers`（gallery/media/face/tag 只读 12 件，唯一注册点同源）；
  * - **不注册** `capability.dispatch` 写通路；
- * - 加载 Chart bootstrap（含 `Chart.echarts` 固定模板）——产物为**注册制**（2026-11-09）：
+ * - 加载 Chart bootstrap（含 `Chart.echarts` 固定模板）——产物为**注册制**：
  *   JS 侧 `Chart.echarts` 调用即把 {html, summary} 推入 `globalThis.__polangArtifacts`，
  *   本类每次执行前清空、执行后统一回收（[drainArtifacts]），与脚本 return 形状彻底解耦
  *   （LLM 把图卡结果包进别的对象返回也不丢卡；原 return 递归剥除 html 后作为 stats
@@ -88,28 +88,28 @@ class CloudAgentScriptTools(
                             "globalThis.__polangArtifacts=[];",
                     )
                 }.onFailure { Logger.w(tag, "pre-run inject failed", it) }
-                when (val result = rt.evalAsync(code, evalTimeoutMs, traceId = null)) {
-                    is JsValue.Str -> result.value
-                    else -> {
-                        val cards = drainArtifacts(rt)
-                        val obj = result as? JsValue.Obj
-                        when {
-                            // 注册制产物：调用即发卡，与 return 形状解耦；
-                            // 原 return 剥除 html 后作为 stats 随信封上行（保住 LLM 要的统计）
-                            cards.isNotEmpty() ->
-                                wrapHtmlArtifact(cards, statsJsonOf(result))
-                            // 兼容兜底：bootstrap 未加载时脚本自组 {html, summary} 仍发卡
-                            obj?.entries?.get("html") is JsValue.Str -> {
-                                val html = obj.entries.getValue("html") as JsValue.Str
-                                val summary = (obj.entries["summary"] as? JsValue.Str)?.value ?: ""
-                                wrapHtmlArtifact(listOf(html.value to summary), stats = null)
-                            }
-                            // SVG 图卡云端无渲染通路：拦截省 token（SVG 不回传）并引导改用 Chart.echarts
-                            obj?.entries?.get("chart") is JsValue.Str ->
-                                "${CloudAgentToolContract.ERROR_PREFIX} SVG chart 不支持云端渲染，" +
-                                    "请改用 Chart.echarts(cfg) 返回 {html, summary}"
-                            else -> result.toJson()
+                val result = rt.evalAsync(code, evalTimeoutMs, traceId = null)
+                if (result is JsValue.Str) {
+                    result.value
+                } else {
+                    val cards = drainArtifacts(rt)
+                    val obj = result as? JsValue.Obj
+                    when {
+                        // 注册制产物：调用即发卡，与 return 形状解耦；
+                        // 原 return 剥除 html 后作为 stats 随信封上行（保住 LLM 要的统计）
+                        cards.isNotEmpty() ->
+                            wrapHtmlArtifact(cards, statsJsonOf(result))
+                        // 兼容兜底：bootstrap 未加载时脚本自组 {html, summary} 仍发卡
+                        obj?.entries?.get("html") is JsValue.Str -> {
+                            val html = obj.entries.getValue("html") as JsValue.Str
+                            val summary = (obj.entries["summary"] as? JsValue.Str)?.value ?: ""
+                            wrapHtmlArtifact(listOf(html.value to summary), stats = null)
                         }
+                        // SVG 图卡云端无渲染通路：拦截省 token（SVG 不回传）并引导改用 Chart.echarts
+                        obj?.entries?.get("chart") is JsValue.Str ->
+                            "${CloudAgentToolContract.ERROR_PREFIX} SVG chart 不支持云端渲染，" +
+                                "请改用 Chart.echarts(cfg) 返回 {html, summary}"
+                        else -> result.toJson()
                     }
                 }
             }
@@ -136,7 +136,7 @@ class CloudAgentScriptTools(
 
     /**
      * 原 return 值递归剥除 html 后的 JSON（stats 上行用）：剥掉 `html` 键、及值为「含 html
-     * 的 Obj」的 `chart` 键（2026-11-09 真机事故形状：{chart: {html, summary}, total...}），
+     * 的 Obj」的 `chart` 键（形状 {chart: {html, summary}, total...}），
      * 保证完整 HTML 绝不随 stats 上行 LLM。清洗后为空对象/非容器则返回 null。
      */
     private fun statsJsonOf(result: JsValue): String? =
@@ -172,7 +172,7 @@ class CloudAgentScriptTools(
         const val ARTIFACT_HTML_CARD = "html_card"
 
         /**
-         * 产物信封（注册制，2026-11-09）：`cards` 数组承载本轮全部图卡（调用即发卡，一稿可多卡）；
+         * 产物信封（注册制）：`cards` 数组承载本轮全部图卡（调用即发卡，一稿可多卡）；
          * 兼容单字段 `html`/`summary`（取最后一卡）保留给旧解析方；
          * `stats` = 原 return 剥除 html 后的统计小对象，随信封上行 LLM 写分析。
          */

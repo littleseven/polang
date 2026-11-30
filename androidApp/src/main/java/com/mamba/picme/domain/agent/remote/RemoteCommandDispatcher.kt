@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.util.UUID
 
 /**
  * 远程命令调度器
@@ -23,12 +22,12 @@ import java.util.UUID
  * 接收飞书消息，统一通过 [AgentOrchestrator.processRemoteImInput] 处理，
  * 使用 ReAct 循环完成应用内 UI 自动化，并将结果通过 [FeishuChannelHandler] 回复给用户。
  *
- * **架构（2026-06-18，ADR-006 Phase 5）**：
+ * **架构**：
  * - ReAct Agent 生命周期由 [AgentConfigurator] 管理（懒创建、缓存、清理）
  * - [AgentOrchestrator] 提供统一的 `processRemoteImInput()` 入口
  * - 本调度器仅负责：消息接收 → 调用 Orchestrator → 结果回复
  *
- * **聊天记录同步（2026-06-19）**：
+ * **聊天记录同步**：
  * - 飞书消息收发同步写入本地 Room 数据库（sessionId = "feishu"）
  * - 用户可在 App 内聊天页面查看与飞书的完整对话历史
  *

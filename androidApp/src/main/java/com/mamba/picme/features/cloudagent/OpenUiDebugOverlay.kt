@@ -56,11 +56,10 @@ import com.mamba.picme.features.debug.openui.QrCodeScanner
 import kotlinx.coroutines.launch
 
 /**
- * OpenUI 调试合一页（debug 专用，2026-11-07 自 Debug 页「OpenUI 画廊」与「扫码预览」
- * 两个 Tab 合并迁入云端 Agent 调试页，头部 OpenUI 图标进入）：
+ * OpenUI 调试合一页（debug 专用，经云端 Agent 调试页头部 OpenUI 图标进入）：
  * 会话加载（手输/扫码 → `GET /agent/sessions/{id}/final-program`）+ 预览历史 +
  * 全组件画廊同页承载。加载成功的最终程序经 [onLoaded] 注入云端 Agent 页消息流
- * （OPENUI_CARD 内存消息）渲染并关闭本页；画廊组件卡在本页内联渲染（原画廊口径）。
+ * （OPENUI_CARD 内存消息）渲染并关闭本页；画廊组件卡在本页内联渲染。
  *
  * [I18N]：页面文案复用 debug_qr_* 五语字符串；「OpenUI」与组件/分组名为协议标识符豁免。
  */

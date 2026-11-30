@@ -23,13 +23,13 @@ import kotlinx.coroutines.CoroutineScope
  * - 命令分发到对应 Capability
  * - 跨页面命令队列管理（委托给 CrossPageCommandQueue）
  *
- * **架构原则（2026-07-29 单轨收敛）**：
+ * **架构原则**：
  * - 本类是唯一注册表：应用级 Capability 在 Application.onCreate() 注册一次、永不注销；
  *   页面级 Capability（CameraCapability）随页面进入 [register]、退出 [unregister]
  * - 注册与可用性分离：能否找到 = 注册表（静态）；能否执行 = activeScenes() + isAvailable()
  * - 支持跨页面指令排队执行
  *
- * 重构后职责拆分：
+ * 职责拆分：
  * - CapabilityRegistry：纯注册表 + 查询 + 分发入口
  * - CommandExecutor：命令执行（超时、异常处理）
  * - CrossPageCommandQueue：跨页面队列管理
@@ -211,7 +211,7 @@ class CapabilityRegistry private constructor(
         if (capability == null) {
             Logger.w(tag, "[$commandType] No capability found for command in scene $currentScene")
             val detail = "No capability found for command '${AgentCommand.getMethodName(command)}' in scene $currentScene"
-            // 查找失败此前不过 CommandExecutor，tool_call_log 无记录（2026-07-29 盘点不可用故障即此类）
+            // 查找失败此前不过 CommandExecutor，tool_call_log 无记录（盘点不可用故障即此类）
             CommandExecutor.recordDispatchEvent(
                 capability = "(unresolved)",
                 commandType = AgentCommand.getMethodName(command),

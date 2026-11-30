@@ -14,7 +14,7 @@ fun interface DedupScanControl {
 }
 
 /**
- * 去重扫描适配器（spec §6，仿 [TagScanTaskAdapter]）：整个扫描会话 = 1 个 UserTask
+ * 去重扫描适配器（仿 [TagScanTaskAdapter]）：整个扫描会话 = 1 个 UserTask
  * （id 固定 dedupscan:main）。订阅 Service 静态进度流；动词经 [DedupScanControl] 转发。
  * 引擎零侵入。
  *
@@ -85,7 +85,7 @@ class DedupScanTaskAdapter(
             UserTaskAction.PAUSE -> control("pause")
             UserTaskAction.RESUME -> control("resume")
             UserTaskAction.CANCEL -> control("cancel")
-            // RETRY → start：进程死亡对账（FAILED）唯一出口，「点重试重新开始」链（spec §9-2）
+            // RETRY → start：进程死亡对账（FAILED）唯一出口，「点重试重新开始」链
             UserTaskAction.RETRY -> control("start")
         }
     }

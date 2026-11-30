@@ -7,7 +7,7 @@ import com.mamba.picme.agent.core.inference.remote.koog.SessionCompaction
  * 对话记忆持久化抽象。Android actual = DataStore；iOS actual = NSUserDefaults。
  *
  * M2 扩展摘要存取（US-2.3）：[SessionCompaction] 是 L2 情节记忆的持久化形态，
- * 随会话落盘、会话恢复时重放（spec §4 US-2.3）。摘要键独立于历史键（`koog_summary_` 前缀），
+ * 随会话落盘、会话恢复时重放。摘要键独立于历史键（`koog_summary_` 前缀），
  * 与历史互不清除——[clear] 会话销毁时才一并清（双端 actual 语义对齐）。
  */
 interface ChatMemoryStore {

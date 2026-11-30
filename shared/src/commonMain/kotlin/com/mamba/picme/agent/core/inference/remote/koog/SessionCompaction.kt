@@ -8,10 +8,10 @@ import kotlinx.serialization.json.Json
  *
  * 会话内「旧轮」的滚动压缩产物：当 L1 工作记忆（token 预算制组装）装不下时，最旧 M 个对话轮
  * 经 server 网关（S4，纯文本 [PRIVACY] 合规）压缩为四槽位摘要，随会话持久化（[ChatMemoryStore]），
- * 会话恢复时重放——早期语境以摘要形态保留，不再硬遗忘（spec §4 US-2.1~2.6）。
+ * 会话恢复时重放——早期语境以摘要形态保留，不再硬遗忘。
  *
  * - [version] 单调递增（每次 compaction +1），注入时据此判新旧；
- * - [slots] 四槽位（intent/decisions/todos/entities），槽位化抗细节丢失（spec §5 决策 4）；
+ * - [slots] 四槽位（intent/decisions/todos/entities），槽位化抗细节丢失；
  * - [compactedUpToTurnId] 已压缩到的实轮序号（增量合并时定位新轮起点）；
  * - [createdAt]  epoch millis（kotlin.time.Clock，编码约定见 shared/AGENTS.md §6）。
  *
@@ -33,7 +33,7 @@ public data class SessionCompaction(
 
         public fun encode(value: SessionCompaction): String = json.encodeToString(serializer(), value)
 
-        /** 解码失败返回 null（调用方兜底为空摘要，绝不因解析阻断对话，spec §5 决策 9）。 */
+        /** 解码失败返回 null（调用方兜底为空摘要，绝不因解析阻断对话）。 */
         public fun decode(raw: String): SessionCompaction? = runCatching {
             json.decodeFromString(serializer(), raw)
         }.getOrNull()
@@ -42,7 +42,7 @@ public data class SessionCompaction(
 
 /**
  * 四槽位摘要（US-2.2）。LLM 输出经 [parseSlots] 解析——合法 JSON 按槽位填，解析失败整体回退
- * 自由文本进 [intent]（降级不阻断，spec §5 决策 9）。
+ * 自由文本进 [intent]（降级不阻断）。
  */
 @Serializable
 public data class CompactionSlots(

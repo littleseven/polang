@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * 云端 Agent 最小聊天页状态机（spec §5，调试入口实验页；内存态消息列表，不落 Room——镜像属 M3）。
+ * 云端 Agent 最小聊天页状态机（调试入口实验页；内存态消息列表，不落 Room）。
  *
  * 生命周期：prepare()（通道解析 + 建会话，幂等）→ Chat 态 send()/stop() 循环。
  * 回合内核（SSE 收帧/工具桥上行）委托 [CloudAgentTurnRunner]——Chat 主页云端模式共用同一内核。
@@ -89,7 +89,7 @@ class CloudAgentChatViewModel(
     private var prepareStarted = false
     private val turnRunner = CloudAgentTurnRunner(api, deviceToolExecutor, viewModelScope)
 
-    /** 入口：通道解析（spec §6 表）→ 建会话。幂等（同步守卫防快速双击竞态 + 非 Preparing 直接返回）。 */
+    /** 入口：通道解析 → 建会话。幂等（同步守卫防快速双击竞态 + 非 Preparing 直接返回）。 */
     fun prepare() {
         if (prepareStarted) return
         prepareStarted = true
@@ -159,10 +159,10 @@ class CloudAgentChatViewModel(
             stepTimeline.clear()
             _steps.value = emptyList()
             try {
-                // 界面语言（OpenUI 多语言，2026-11-22）：与主聊天 runCloudTurn 同一解析规则
+                // 界面语言（OpenUI 多语言）：与主聊天 runCloudTurn 同一解析规则
                 val replyLanguage = settingsRepository.appLanguageFlow.first()
                     .toReplyLanguage(java.util.Locale.getDefault().toLanguageTag()).name
-                // AG-UI 回滚闸（spec《AG-UI 迁移》M2，与主聊天同一 DataStore 闸）
+                // AG-UI 回滚闸（与主聊天同一 DataStore 闸）
                 val agUiEnabled = settingsRepository.cloudAgUiEnabledFlow.first()
                 // 单趟尝试：CloudAgentClient 非 2xx 直抛异常，归一为 Result 便于 409 判定与重试
                 val attempt: suspend () -> Result<Unit> = {
@@ -183,7 +183,7 @@ class CloudAgentChatViewModel(
                     }
                 }
                 var result = attempt()
-                // 409 跑轮占用（M2.8）：显式取消旧轮（服务端等租约释放后返回）+ 同会话重发一次，
+                // 409 跑轮占用：显式取消旧轮（服务端等租约释放后返回）+ 同会话重发一次，
                 // 仍 409 才走下方等待提示——发新消息即作废旧轮，与主聊天 runCloudTurn 同语义
                 if (result.isFailure && isRoundInFlight(result.exceptionOrNull())) {
                     api.cancelRound(appToken)
@@ -199,7 +199,7 @@ class CloudAgentChatViewModel(
                     setInFlight(false)
                 }
             } catch (e: CancellationException) {
-                // 停止/离页：本地断流 ≠ 服务端停轮（per-user 租约仍占），显式通知取消（M2.8）。
+                // 停止/离页：本地断流 ≠ 服务端停轮（per-user 租约仍占），显式通知取消。
                 // 独立协程（finishSessionBestEffort 先例）：不拖住本 Job 收尾
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { api.cancelRound(appToken) }
                 throw e
@@ -266,7 +266,7 @@ class CloudAgentChatViewModel(
         }
     }
 
-    /** 停止当前轮（取消穿透断流 + send 的取消路径显式通知服务端终止在跑轮，M2.8）。 */
+    /** 停止当前轮（取消穿透断流 + send 的取消路径显式通知服务端终止在跑轮）。 */
     fun stop() {
         turnJob?.cancel()
         setInFlight(false)
@@ -293,7 +293,7 @@ class CloudAgentChatViewModel(
     }
 
     /**
-     * 终结云端会话（2026-11-07 会话卫生）：尽力而为通知服务端 close，
+     * 终结云端会话：尽力而为通知服务端 close，
      * 防 agent_session 表 running 僵尸堆积。viewModelScope 已随 onCleared 取消，
      * finish 走一次性独立协程（一个往返即终，完成即回收）；失败仅记日志，
      * 服务端 stalled 语义兜底。internal 供单测直调（onCleared 是 protected）。

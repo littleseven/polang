@@ -1,13 +1,14 @@
 package com.mamba.picme.agent.core.inference.local
 
 /**
- * 端侧 VLM 图像推理引擎抽象（TAG 打标 / 图像理解）。Android actual = LocalLlmEngine(MNN JNI)；iOS actual 属 Phase 6.1。
+ * 端侧 VLM 图像推理引擎抽象（TAG 打标 / 图像理解）。Android actual = LocalLlmEngine(MNN JNI)；
+ * iOS 为 `IosUnavailableImageInferenceEngine` 桩（端侧 VLM 尚不可用）。
  *
  * 方法签名与 Android 实现 `LocalLlmEngine`（`inference.local.llm`）公开 API 逐项对应，
- * 仅将 Bitmap 入参统一改为 [ByteArray]（编码后的图片字节，如 JPEG/PNG）；
+ * 唯一区别是入参用 [ByteArray]（编码后的图片字节，如 JPEG/PNG）而非 Bitmap；
  * ByteArray → Bitmap 的解码在 Android actual 内完成。
  *
- * TODO(Task 9+): 错误返回统一为 sealed class 或 Result，消除 `__ERROR_` 魔法前缀字符串契约（旧实现遗留编码风格，iOS actual 暂需遵守）。
+ * TODO: 错误返回统一为 sealed class 或 Result，消除 `__ERROR_` 魔法前缀字符串契约（iOS actual 暂需遵守）。
  */
 interface ImageInferenceEngine {
 

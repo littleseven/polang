@@ -14,7 +14,6 @@ import com.mamba.picme.features.editor.EditRecipe
 
 /**
  * chat 页 AI 优化抽卡编排器。
- * spec: 2026-08-06 chat-optimize-gacha 设计稿（已随交付清理，git 历史可查）
  *
  * 职责：
  * - 调 [AiOptimizeUseCase.optimizeWithGacha] 抽卡，候选缩略图经 [ChatImageStore] 落盘，
@@ -23,7 +22,7 @@ import com.mamba.picme.features.editor.EditRecipe
  * - 确认：全尺寸渲染 + 写 [ChatEditStateHolder]（多轮 delta 续调基础）+ 落库 user
  * - 废弃：落库 dismiss（用户发新消息 / 切会话 / 清空对话时由 ViewModel 触发）
  *
- * 内存态为进程级：进程重建后 pending 丢失，对应卡条由 UI 降级只读（spec §4）。
+ * 内存态为进程级：进程重建后 pending 丢失，对应卡条由 UI 降级只读。
  */
 class ChatOptimizeGachaController(
     private val optimizeUseCase: AiOptimizeUseCase,

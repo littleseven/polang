@@ -22,7 +22,7 @@ sealed interface CleanupPlanBottomBar {
     ) : CleanupPlanBottomBar
 }
 
-/** 方案页的重复照片分析横幅（Agent 清理 spec §15 D5）；与 [CleanupPlanBottomBar] 同为 [CleanupPlanUiState] 的纯数据形态。 */
+/** 方案页的重复照片分析横幅（无快照冷启动）；与 [CleanupPlanBottomBar] 同为 [CleanupPlanUiState] 的纯数据形态。 */
 enum class CleanupPlanDedupBanner { ANALYZING, STALE, UPDATABLE }
 
 data class CleanupPlanUiState(

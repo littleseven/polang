@@ -45,17 +45,17 @@ import com.mamba.picme.features.chat.openui.OpenUiPhoto
 import com.mamba.picme.features.chat.openui.OpenUiPhotoResolver
 
 /**
- * 任务卡信息区 OpenUI 路径（H3，spec《2026-11-02-engineer-taskcard-openui》§3.2；
- * 从 [EngineerTaskCard.kt] 拆出——OpenUI 路径独立成件，legacy WebView 路径留在原文件）：
+ * 任务卡信息区 OpenUI 路径（与 [EngineerTaskCard.kt] 中的 legacy WebView 路径分件，
+ * 本文件只承载 OpenUI 路径）：
  * 节流态经 [EngineerTaskProgram] 合成程序文本 → [OpenUiSession] 全管线（无
  * local_handle/无 viewState）→ **解包根 Card 渲染 children**——卡壳由外层两分区
- * 原生 Surface 提供（对齐 H2 期 HtmlCard cardColor/contentPadding=0 中和手法）。
+ * 原生 Surface 提供（对齐 HtmlCard cardColor/contentPadding=0 中和手法）。
  *
  * - 重合成零闪烁：保留旧根直至新根 prepare 就绪（程序小、无工具调用，毫秒级）；
- * - 组装/prepare 失败 → [EngineerTaskFallbackCard]（spec §9.3 口径，动作区照常）；
- * - 双形态复刻（spec D5）：折叠/展开 = 程序带 showExpanded 重合成；展开态
- *   `onSizeChanged` 原生量高超 [viewportHeightDp] 升格 FULLPAGE（方向粘滞仅内存，
- *   spec §10 口径）——升格后内联回落折叠形态，点击整卡开 [EngineerTaskFullpageDialog]；
+ * - 组装/prepare 失败 → [EngineerTaskFallbackCard]（动作区照常）；
+ * - 双形态复刻：折叠/展开 = 程序带 showExpanded 重合成；展开态
+ *   `onSizeChanged` 原生量高超 [viewportHeightDp] 升格 FULLPAGE（方向粘滞仅内存）
+ *   ——升格后内联回落折叠形态，点击整卡开 [EngineerTaskFullpageDialog]；
  *   WebView 测高缓存/防抖机制此路径天然不需要（原生布局同步完成）。
  */
 @Suppress("LongParameterList")

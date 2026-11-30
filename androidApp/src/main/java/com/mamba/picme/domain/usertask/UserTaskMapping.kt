@@ -5,7 +5,7 @@ import com.mamba.picme.domain.dedup.DedupScanState
 import com.mamba.picme.domain.tag.scan.ScanSessionState
 
 /**
- * 体系状态 → 协议状态的纯映射（spec §4.1/§4.2）；UI 零逻辑，全部可单测。
+ * 体系状态 → 协议状态的纯映射；UI 零逻辑，全部可单测。
  * 协议侧纯推导（actionsFor/isActive/destinationFor）在 shared `UserTaskMapping`（本 object 由 shared 透出）；
  * 本文件仅承载依赖 Android 体系类型（ScanSessionState/DownloadStatus）的投影扩展——
  * 扩展挂 shared object，调用形态 `UserTaskMapping.fromXxx(...)` 不变。

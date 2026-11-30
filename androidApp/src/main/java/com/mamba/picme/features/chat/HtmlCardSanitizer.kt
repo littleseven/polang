@@ -4,14 +4,14 @@ package com.mamba.picme.features.chat
  * render_html 卡片 HTML 清洗器（纯函数，便于单测）。
  *
  * 渲染对象是远程 LLM 生成的**不可信内容**。端侧 HtmlCard 的 WebView 保持
- * 零 JS 桥接 / 禁文件访问防线；2026-09-25 起远程资源（img/CSS/`<a>` 外链）放行
+ * 零 JS 桥接 / 禁文件访问防线；远程资源（img/CSS/`<a>` 外链）放行
  * （表现力优先，暂时放开），本清洗器保留的剔除面收窄为：
  * 远程 script（远程 JS 执行是底线）、iframe/object/embed/form 等高危嵌入、
  * meta refresh 自动跳转。`<a href="https://…">` 保留——点击由卡片回调宿主打开落地页。
  *
- * 2026-11-04 SOE 修复：带 src 的 script 与高危嵌入的整段剔除由懒惰点星正则
- * （`.*?</script>`，GroupCurly 逐字符递归，tag 体超长/缺闭合扫到全文尾爆
- * StackOverflowError）改为单次手动扫描，语义对齐旧正则（无闭合标签的残缺段保留）。
+ * 带源码 src 的 script 与高危嵌入的整段剔除不用懒惰点星正则
+ * （`.*?</script>` 在 GroupCurly 下逐字符递归，tag 体超长/缺闭合时会扫到全文尾并爆
+ * StackOverflowError），而是单次手动扫描；无闭合标签的残缺段保留。
  */
 object HtmlCardSanitizer {
 
@@ -43,7 +43,7 @@ object HtmlCardSanitizer {
 
     /**
      * 清洗 [html]：超限 → [Result.Rejected]；否则剔除远程 script/高危标签后返回 [Result.Ok]。
-     * 远程 img/CSS/`<a>` 外链保留（2026-09-25 起放开，表现力优先）。
+     * 远程 img/CSS/`<a>` 外链保留（表现力优先）。
      */
     fun sanitize(html: String): Result {
         if (html.isBlank()) return Result.Rejected("html is blank; nothing to render")

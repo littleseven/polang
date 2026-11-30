@@ -111,7 +111,7 @@ class UserPreferencesRepository(private val context: Context) : UserSettingsRepo
         val LOCAL_ASR_MODEL = stringPreferencesKey("local_asr_model")
         val LOCAL_KWS_MODEL = stringPreferencesKey("local_kws_model")
         val VOICE_ENTRY_ENABLED = booleanPreferencesKey("voice_entry_enabled")
-        // 相机页 AI 对话入口（悬浮 FAB），默认关闭（2026-08-19 语音/AI 悬浮入口全面默认隐藏）
+        // 相机页 AI 对话入口（悬浮 FAB），默认关闭（语音/AI 悬浮入口全面默认隐藏）
         val AI_CHAT_ENTRY_ENABLED = booleanPreferencesKey("ai_chat_entry_enabled")
 
         // 「删除不再询问」：持 MANAGE_MEDIA 后回收站删除静默执行（零系统弹框），默认关闭

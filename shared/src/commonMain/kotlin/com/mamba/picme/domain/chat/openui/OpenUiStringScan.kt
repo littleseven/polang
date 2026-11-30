@@ -1,18 +1,17 @@
 package com.mamba.picme.domain.chat.openui
 
 /**
- * OpenUI 程序文本的字符串字面量字符级扫描器（2026-11-04 StackOverflowError 修复）。
+ * OpenUI 程序文本的字符串字面量字符级扫描器。
  *
- * 背景：java.util.regex 对「分组 + 量词」（GroupCurly）的匹配是**每重复单元一层
+ * 为什么不用正则：java.util.regex 对「分组 + 量词」（GroupCurly）的匹配是**每重复单元一层
  * 递归栈帧**——`"([^"\\]|\\.)*"` 这类交替-星号字符串字面量正则在 512KB 栈下
  * 2288 字符即爆 StackOverflowError（实测）；拆环写法 `"[^"\\]*(?:\\.[^"\\]*)*"`
  * 只把递归深度换成转义数，HTML 转义密集（\" 遍地）照样炸。turn-native 线
  * `Html("...")` 内嵌整页 HTML 动辄数万字符，终结校验（ProgramGuard /
- * ensureValidProgram）对全程序跑该正则必崩——2026-11-03 勾股定理卡事故根因。
+ * ensureValidProgram）对全程序跑该正则必崩。
  *
- * 结论：字符串字面量处理一律改字符级扫描（[OpenUiCallTree] 同宗先例），
- * O(n) 零递归。语义与旧正则逐字对齐（回归测试钉住）：只配对**完整**字面量，
- * 未闭合尾段原样保留不剥离。
+ * 口径：字符串字面量处理一律字符级扫描（与 [OpenUiCallTree] 同宗），O(n) 零递归。
+ * 只配对**完整**字面量，未闭合尾段原样保留不剥离（回归测试钉住）。
  */
 object OpenUiStringScan {
 

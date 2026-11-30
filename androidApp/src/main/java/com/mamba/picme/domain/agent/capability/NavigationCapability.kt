@@ -37,8 +37,8 @@ class NavigationCapability(
     private val navController: NavController,
     /**
      * 主页面（相册等 HorizontalPager 内页面）切换器。
-     * 主页面已不再是 NavController destination，必须由外层通过 Pager 切换。
-     * 相机 2026-08-26 起改回 NavHost 全屏路由（Screen.Camera），不走此切换器。
+     * 主页面不是 NavController destination，必须由外层通过 Pager 切换。
+     * 相机走 NavHost 全屏路由（Screen.Camera），不走此切换器。
      */
     private val mainPageSwitcher: ((Destination) -> Unit)? = null
 ) : BaseCapability() {

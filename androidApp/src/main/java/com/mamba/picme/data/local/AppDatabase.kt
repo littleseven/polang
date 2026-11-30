@@ -280,9 +280,9 @@ abstract class AppDatabase : RoomDatabase() {
          * 3. 清空规范化标签表 tags / media_tag_cross_ref（旧 ML Kit 与废弃 ImageTagIndexingWorker 数据）
          */
         /**
-         * Migration 11 → 12：新增 media_assets.labelsEn / labelsZh（英文打标 + 双字段汉化，见 spec §3.2）。
+         * Migration 11 → 12：新增 media_assets.labelsEn / labelsZh（英文打标 + 双字段汉化）。
          *
-         * 只 ADD COLUMN（全版本 SQLite 安全）；labels / mlKit* 死列暂不动（懒回填，见 spec §4）。
+         * 只 ADD COLUMN（全版本 SQLite 安全）；labels / mlKit* 死列暂不动（懒回填）。
          */
         private val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(database: SupportSQLiteDatabase) {
@@ -441,7 +441,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
-         * Migration 19 → 20：新增 optimize_feedback 表（AI 优化抽卡反馈，见 spec §7）
+         * Migration 19 → 20：新增 optimize_feedback 表（AI 优化抽卡反馈）
          */
         private val MIGRATION_19_20 = object : Migration(19, 20) {
             override fun migrate(database: SupportSQLiteDatabase) {
@@ -509,7 +509,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
-         * Migration 23 → 24：新增 user_task 表（用户任务注册表身份行，spec §5）。
+         * Migration 23 → 24：新增 user_task 表（用户任务注册表身份行）。
          */
         private val MIGRATION_23_24 = object : Migration(23, 24) {
             override fun migrate(database: SupportSQLiteDatabase) {
@@ -532,11 +532,10 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
-         * Migration 24 → 25：chat_messages 新增 partsJson 列（ADR-016 M1 parts 模型）。
+         * Migration 24 → 25：chat_messages 新增 partsJson 列（ADR-016 parts 模型）。
          *
-         * 仅保留 ADD COLUMN DDL 保证升级链不断——原存量回填（legacy 标量 → parts）数据工作
-         * 已随 v28 聊天表重置出清（2026-11-08 值域终态）：老聊天行在 27→28 即被丢弃，
-         * 中间版本的 partsJson 内容不再有任何读者。
+         * 仅保留 ADD COLUMN DDL 保证升级链不断：老聊天行在 27→28 即被丢弃，
+         * 中间版本的 partsJson 内容不再有任何读者，无需存量回填。
          */
         internal val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(database: SupportSQLiteDatabase) {
@@ -545,7 +544,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
-         * Migration 25 → 26：chat_messages 新增 role 列（spec §2 role 升格）。
+         * Migration 25 → 26：chat_messages 新增 role 列（role 升格）。
          *
          * 仅保留 ADD COLUMN DDL——原存量 type/role/partsJson 全量改写（legacy 13 值映射）
          * 已随 v28 聊天表重置出清。DEFAULT 'agent' 仅为 ALTER TABLE 安全网。
@@ -576,13 +575,10 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
-         * Migration 27 → 28：chat 值域终态聊天表重置（spec《chat-value-domain-ideal》§4，
-         * 2026-11-08 用户裁决「不在乎聊天历史债」）。
+         * Migration 27 → 28：chat 值域终态聊天表重置（聊天历史清零是接受的代价）。
          *
          * - `chat_sessions` / `chat_messages` **DROP + 按 v28 Entity 现状重建**（partsJson
-         *   非空、type/content/metadata 为派生投影列）——聊天历史清零，legacy 13 值行、
-         *   退役横滑卡行、A2UI 墓碑行随表消亡，双端回放过滤与 legacy 类型映射机器自此
-         *   无数据可消费（源码随本迁移出清）；
+         *   非空、type/content/metadata 为派生投影列）——聊天历史清零，legacy 行随表消亡；
          * - **其余表一律不动**：media_assets / tags / face_embeddings / persons /
          *   memory_facts / photo_edit_recipes 等昂贵数据原样保留；`chat_image_cache`
          *   显式保留不清（键独立于聊天表、孤儿缓存无害且按 LRU 自然淘汰）；
@@ -626,7 +622,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         /**
          * Migration 28 → 29：media_assets 新增 relativePath / sizeBytes 列（MediaStore
-         * 元数据持久化，Agent 清理 M1 数据基础）。只 ADD COLUMN（全版本 SQLite 安全）：
+         * MediaStore 元数据持久化）。只 ADD COLUMN（全版本 SQLite 安全）：
          * 存量行 NULL 由 MediaMetadataBackfiller 启动回填，新行随 MediaRepositoryImpl
          * 同步插入路径直接带列。
          */
@@ -638,7 +634,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
-         * Migration 29 → 30：新表 cleanup_plan（AI 清理方案，Agent 清理 M2）。只建表，不动存量行；
+         * Migration 29 → 30：新表 cleanup_plan（AI 清理方案）。只建表，不动存量行；
          * 明细整体存 payloadJson（无 TypeConverter 先例延续），不进 Tag 备份。
          */
         internal val MIGRATION_29_30 = object : Migration(29, 30) {

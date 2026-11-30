@@ -16,13 +16,13 @@ fun interface SummaryGenerator {
 }
 
 /**
- * M2 滚动压缩执行器（US-2.1/2.3/2.5，spec §4）。
+ * 滚动压缩执行器。
  *
  * 触发判定 → 选候选 → 构造 prompt（含旧摘要增量合并）→ 经 [SummaryGenerator] 发请求 →
  * 解析/合并/版本递增 → 存 [ChatMemoryStore.saveSummary]。**不改写历史消息**——历史仍按 M1
  * `assembleForPersistence` 预算组装；摘要只增量叠加（compaction 是叠加式摘要，非替换式删消息）。
  *
- * 失败模式（spec §5 决策 9）：摘要请求失败/解析回退都**静默跳过本轮**，绝不因记忆系统阻断对话。
+ * 失败模式：摘要请求失败/解析回退都**静默跳过本轮**，绝不因记忆系统阻断对话。
  */
 class SessionCompactor(
     private val store: ChatMemoryStore,

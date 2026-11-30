@@ -26,10 +26,10 @@ import com.mamba.picme.features.editor.PhotoEditorViewModel
 /**
  * 底部 tab 条（editor.yaml §5 tab_bar）。
  *
- * chip 宽度 hug 文本 + 紧凑内距（2026-08-23 EN 折行修复定稿，Ardot editor/tabbar-en-preview 方案A）：
+ * chip 宽度 hug 文本 + 紧凑内距：
  * 等宽平分槽位（SpaceEvenly ≈ 68dp）在英文下容不下 labelLarge 14sp + M3 32dp 内距，
- * "Adjust/Markup" 折行且第二行被 chip 圆角裁掉——改为自适应宽度、水平内距 8dp、间距 6dp 整行居中；
- * 选中态仅以 primaryContainer 底色区分（M3 FilterChip 自动 ✓ 图标随本次一并去除）。
+ * "Adjust/Markup" 折行且第二行被 chip 圆角裁掉——故用自适应宽度、水平内距 8dp、间距 6dp 整行居中；
+ * 选中态仅以 primaryContainer 底色区分（不使用 M3 FilterChip 自动 ✓ 图标）。
  */
 @Composable
 fun EditorBottomBar(

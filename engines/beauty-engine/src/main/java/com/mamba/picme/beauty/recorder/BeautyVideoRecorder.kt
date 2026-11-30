@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 2. 提供输入 Surface，供 OpenGL 管线直接渲染
  * 3. 独立线程管理编码器生命周期和输出缓冲
  *
- * Phase 1：仅支持视频（无音频），输出 MP4 文件。
+ * 仅支持视频（无音频），输出 MP4 文件。
  */
 class BeautyVideoRecorder {
 

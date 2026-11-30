@@ -92,7 +92,7 @@ fun shareChatLocalImage(context: Context, uriString: String) {
 }
 
 /**
- * chat 图片全屏预览（2026-11-27 统一）：复用相册 [MediaPager] 组件，与相册页预览
+ * chat 图片全屏预览：复用相册 [MediaPager] 组件，与相册页预览
  * 同一页面——缩放/长图/上滑删除/信息面板/OCR/图像理解/证件照全量继承。
  *
  * 桥接职责（本组件唯一增量）：

@@ -1,7 +1,7 @@
 package com.mamba.picme.features.chat
 
 /**
- * 本地回合 OpenUI 程序预览流的写入节流器（Task 13，U2 跟进）。
+ * 本地回合 OpenUI 程序预览流的写入节流器。
  *
  * 镜像 server `OpenUiContentStreamTracker` 的发射粒度（≥[MIN_EMIT_CHARS] 字符增量且
  * 距上次发射 ≥[MIN_EMIT_INTERVAL_MS]），压低 TextSnapshot 帧直写 `_openUiStreamProgram`

@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * D5 无快照冷启动（Agent 清理 spec §15）：去重结果缺失 / 过旧时把后台分析跑起来，
+ * 无快照冷启动：去重结果缺失 / 过旧时把后台分析跑起来，
  * 分析完成后更新草稿并回联。方案本身始终即时出（过期截图 / 应用转存 / 大文件），不等分析。
  */
 class CleanupDedupRefresher(

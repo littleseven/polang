@@ -97,18 +97,17 @@ import com.mamba.picme.features.chat.media.ChatVideoPlayer
 import com.mamba.picme.features.common.chat.AgentMarkdown
 
 /**
- * OpenUI 组件树 → Compose 递归渲染（openui P2 + M2/M3 二十一组件；与 OpenUiLibrary 一一对应）。
+ * OpenUI 组件树 → Compose 递归渲染（与 OpenUiLibrary 一一对应）。
  *
  * 语义样式令牌（role/colorRole/spacing）：枚举解析与 colorRole 颜色映射只读复用
- * [OpenUiStyleMapper]；字阶/间距阶梯自 M4 起走 OpenUI 专属 [OpenUiCardTokens]（A2UI 是
- * 对比实验对照组，样式冻结）。BarChart 几何与 PolangBarChartComponent 逐项对齐（柱高公式
- * barChartBarHeight + 标签抽稀 barChartLabelInterval + 点选回写规则；v14 起单系列柱色 primary、
- * 绘图区 72dp，见文末）；Image 经 [photoResolver]
- * 渲染期端侧 id→uri 解析（[PRIVACY]：uri 不出端，spec《openui-image-component-design》D4）。
+ * [OpenUiStyleMapper]；字阶/间距阶梯走 OpenUI 专属 [OpenUiCardTokens]。BarChart 几何
+ * （柱高公式 barChartBarHeight + 标签抽稀 barChartLabelInterval + 点选回写规则；单系列柱色
+ * primary、绘图区 72dp，见文末）；Image 经 [photoResolver]
+ * 渲染期端侧 id→uri 解析（[PRIVACY]：uri 不出端）。
  *
- * M2（2026-10-24，spec《openui-component-library-m2-design》）：
- * - Text.text 升 BINDABLE_STRING：Binding 从 state 快照读，解析不出丢该 Text 不炸卡；
- * - Icon name → 图标映射用 openui 包内 [openUiIcon]（A2UI catalog v1 59 枚同口径；
+ * 基础组件约定：
+ * - Text.text 为 BINDABLE_STRING：Binding 从 state 快照读，解析不出丢该 Text 不炸卡；
+ * - Icon name → 图标映射用 openui 包内 [openUiIcon]（59 枚；
  *   material3-a2ui 内建 A2uiIcon 是库内 internal 不可复用，故映射表自持并由测试钉住同源）；
  * - List VERTICAL 限高纵向滚动（[LIST_VERTICAL_MAX_HEIGHT]，规避聊天 LazyColumn 嵌套滚动）；
  * - Tabs 选中页签是渲染期 remember 本地态，不进 OpenUI state（纯 UI 导航无 LLM 语义）；
@@ -116,11 +115,11 @@ import com.mamba.picme.features.common.chat.AgentMarkdown
  *   点选同机制）；Binding 缺失（LLM 传裸字面量）→ 只读展示不写入（BarChart 裸字面量口径）；
  * - Slider 渲染用 AppSlider（全 app 滑杆红线，禁裸 M3 Slider）。
  *
- * M3（2026-10-24，spec《openui-component-library-m3-design》）+7：
+ * 数据/复合组件：
  * - Table：表头行 + 数据行（[MAX_TABLE_ROWS] 护栏），等宽列，列宽合计超容器宽时横滑；
- * - PieChart：Canvas 扇形 + 图例列（M4 起色板换 6 色相离散色，见 [OpenUiCardTokens.chartPalette]），
+ * - PieChart：Canvas 扇形 + 图例列（色板为 6 色相离散色，见 [OpenUiCardTokens.chartPalette]），
  *   [MAX_PIE_SLICES] 护栏；
- * - LineChart：Canvas 折线 + 数据点 + 横轴标签抽稀（barChartLabelInterval 先例），
+ * - LineChart：Canvas 折线 + 数据点 + 横轴标签抽稀（barChartLabelInterval 同一函数），
  *   values 缺位 = null 断点断开折线，[MAX_LINE_SERIES] 护栏；
  * - Callout：tone（INFO/SUCCESS/WARNING/ERROR）→ StatusColor 色块 + Icon 映射 + 可选加粗 title；
  * - Markdown：复用 [AgentMarkdown]（mikepenz，全 app 唯一 Agent 正文 Markdown 入口）；
@@ -128,49 +127,46 @@ import com.mamba.picme.features.common.chat.AgentMarkdown
  * - Switch：M3 Switch 配 token 色（AppSlider 红线只管滑杆，Switch 无既有封装），
  *   checked BINDABLE_BOOLEAN 与 CheckBox 同构（点按 → @Set 回写，裸字面量只读）。
  *
- * M4（2026-10-25，spec《openui-visual-m4-design》卡内视觉规范，A2UI 对照组零改动）：
- * - 字阶/间距/Divider/Image 圆角收口 OpenUI 专属 [OpenUiCardTokens]：字阶 20B/15SB/14/12，
- *   组件间距默认 md、Section（SUBHEAD/图表/表格）前 lg，Divider 0.5dp 弱色，Image 12dp 圆角；
- * - 图表色板弃「colorScheme 角色 + alpha 阶梯」同族色，换 [OpenUiCardTokens.chartPalette]
- *   6 色相离散色（蓝/橙/绿/紫/红/青）；BarChart 单系列用板首色（蓝），选中高亮沿用 primary
- *   （v14 起单系列改 primary，见下）；
- * - Tabs 弃 M3 TabRow/ScrollableTabRow，改自绘胶囊分段控件（surfaceVariant 圆角容器 +
- *   primary 选中胶囊），>4 页签横滑；选中态 remember 键 = 页签标题列表（M2 口径不变）；
+ * 卡内视觉口径（字阶/间距/Divider/Image 圆角收口 [OpenUiCardTokens]）：
+ * - 字阶 20B/15SB/14/12，组件间距默认 md、Section（SUBHEAD/图表/表格）前 lg，Divider 0.5dp
+ *   弱色，Image 12dp 圆角；
+ * - 图表色板为 [OpenUiCardTokens.chartPalette] 6 色相离散色（蓝/橙/绿/紫/红/青），不用
+ *   「colorScheme 角色 + alpha 阶梯」同族色；BarChart 单系列用 primary；
+ * - Tabs 为自绘胶囊分段控件（surfaceVariant 圆角容器 + primary 选中胶囊），>4 页签横滑；
+ *   选中态 remember 键 = 页签标题列表；
  * - 空绑定兜底：Text/Markdown 含 Binding 且解析结果 trim 后以 `:`/`：` 结尾 → 丢组件不渲染。
  *
- * M4.2（2026-10-25 真机验收修复，非视觉项）：
+ * 无界宽上下文与解析接线：
  * - Image 无界宽上下文（HORIZONTAL List 横滑行内 fillMaxWidth 失效、aspectRatio 双维无界
  *   塌 0×0）落固定条目宽 [OpenUiCardTokens.horizontalImageWidth]；
  * - Row 同上下文 weight 分栏失效（无限宽约束下子项拿不到宽度）→ 无界宽时子项按内容
  *   自尺寸、不挂 weight（BoxWithConstraints 判界）；
- * - photoResolver 接线升级双通道（AppContainer）：Room 正 id 直查 + 未索引系统媒体负
- *   synthetic id 经 allMedia 反查（此前直查 DAO 致负 id 恒 null、Image 永久占位）。
+ * - photoResolver 双通道（AppContainer）：Room 正 id 直查 + 未索引系统媒体负 synthetic id
+ *   经 allMedia 反查（只直查 DAO 会使负 id 恒 null、Image 永久占位）；
  * - BarChart 点桶回写目标跟随 selected 的绑定变量（LLM 自定义变量名如 $month 时硬写
  *   $selected 会点了没反应）；未绑定才回落 [OpenUiContract.STATE_SELECTED]。
  *
- * M5（2026-10-25 全量补全，spec《2026-10-25-openui-full-library-design》§3.4）：
- * - BarChart/PieChart/LineChart 三图官方 prop 扩展（BarChart buckets 缺省时启用
- *   labels+series+variant=grouped/stacked 官方形态；PieChart variant=donut/pie 实心；
- *   LineChart variant=step 阶梯）；6 个新图表（AreaChart/HorizontalBarChart/RadarChart/
- *   RadialChart/SingleStackedBarChart/ScatterChart）在 OpenUiChartRenderers.kt。
+ * 图表形态：BarChart/PieChart/LineChart 三图支持官方 prop（BarChart buckets 缺省时启用
+ * labels+series+variant=grouped/stacked 官方形态；PieChart variant=donut/pie 实心；
+ * LineChart variant=step 阶梯）；AreaChart/HorizontalBarChart/RadarChart/RadialChart/
+ * SingleStackedBarChart/ScatterChart 在 OpenUiChartRenderers.kt。
  *
  * 半信任输入防御：null 字面量 → 空 Box 占位，不炸整卡；未知组件（新版本服务端
  * 部署、本端未识别，OpenUiValue.UnknownComponent）→ [OpenUiUnknownComponentPlaceholder]
- * 可见降级块（2026-11-11 协议版本协商起不再静默丢弃）；BarChart buckets
- * 元素形态不符剔除、count 钳制非负（同 A2UI 侧口径）；Image 解析不到/加载中 →
- * surfaceVariant 占位 Box（同形防跳动）。
+ * 可见降级块，不静默丢弃；BarChart buckets 元素形态不符剔除、count 钳制非负；
+ * Image 解析不到/加载中 → surfaceVariant 占位 Box（同形防跳动）。
  *
- * M6（2026-10-31 图片比例治理）：帧宽高比决策链全组件统一——显式 aspect prop >
- * 图片真实比例（相册元数据 / 网络图 intrinsic，加载成功采集、单帧过渡）> 组件缺省框；
- * 帧=真实比例时 Crop 退化为无损铺满。[frameAspectOf] 兜底比例参数化，
- * [intrinsicAspectOf] 为 coil intrinsic 采集入口（内容批组件接线见 OpenUiContentRenderers）。
+ * 图片帧宽高比决策链全组件统一——显式 aspect prop > 图片真实比例（相册元数据 / 网络图
+ * intrinsic，加载成功采集、单帧过渡）> 组件缺省框；帧=真实比例时 Crop 退化为无损铺满。
+ * [frameAspectOf] 兜底比例参数化，[intrinsicAspectOf] 为 coil intrinsic 采集入口
+ * （内容批组件接线见 OpenUiContentRenderers）。
  *
- * v14（2026-11-29，spec《openui-card-refinement-design》卡精致化，协议不变）：Card 容器色
- * surfaceContainer；卡内（[LocalOpenUiInCard]）CAPTION 13/17 次级色、Markdown 正文 15/22——
- * 卡外与显式 colorRole 一律维持现状（判定见 [OpenUiCardTokens.isSecondaryCaption]）；Callout 改画
- * [OpenUiCalloutSurface] 左导轨表面（与 TextCallout 同源，NEUTRAL 语义色改 secondaryText）；
- * 单系列 BarChart：柱色 primary（spec §10 D1）、去柱道、绘图区 [OpenUiCardTokens.barPlotHeight]
- * 72dp、标题 / 轴标签卡内次级色（多系列 / Pie / Line 不动）。
+ * 卡精致化（协议不变）：Card 容器色 surfaceContainer；卡内（[LocalOpenUiInCard]）CAPTION
+ * 13/17 次级色、Markdown 正文 15/22——卡外与显式 colorRole 一律维持原样（判定见
+ * [OpenUiCardTokens.isSecondaryCaption]）；Callout 画 [OpenUiCalloutSurface] 左导轨表面
+ * （与 TextCallout 同源，NEUTRAL 语义色为 secondaryText）；单系列 BarChart：柱色 primary、
+ * 去柱道、绘图区 [OpenUiCardTokens.barPlotHeight] 72dp、标题 / 轴标签卡内次级色
+ * （多系列 / Pie / Line 不受影响）。
  */
 @Composable
 fun OpenUiNodeRenderer(
@@ -181,20 +177,20 @@ fun OpenUiNodeRenderer(
     modifier: Modifier = Modifier,
 ) {
     when (node.type) {
-        // 2026-10-31 对帧校准（OpenUILayouts 七帧）：卡壳 16dp 圆角=画布 chat 卡惯例
+        // 对帧校准（OpenUILayouts 七帧）：卡壳 16dp 圆角=画布 chat 卡惯例
         // （AppShapes.card=8 无此档，BrowserLiveCard 12 硬编码先例同款注记）
-        // v14（2026-11-29）：容器色 surfaceContainer（对齐 Ardot 帧与全 app 聊天卡；M3 缺省
+        // 容器色 surfaceContainer（对齐 Ardot 帧与全 app 聊天卡；缺省
         // surfaceContainerHighest 深一档，卡内 surfaceVariant 块与卡同色、边界消失）；圆角 / 内边距 16 不变
         "Card" -> Card(
             modifier = modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         ) {
-            // v14（2026-11-29）：卡内上下文标记——子级据此切卡内字阶 / 次级色（LocalOpenUiInCard）；
+            // 卡内上下文标记——子级据此切卡内字阶 / 次级色（LocalOpenUiInCard）；
             // Card 自身在外，卡外恒 false。解包根 Card 直渲 children 的宿主（EngineerTaskOpenUiCard）
             // 须同样包 [OpenUiInCardScope]（v14 评审修复 A）
             OpenUiInCardScope {
-                // 2026-10-30 align 治理（官方语义）：内容列恒 fillMaxWidth 使 align 相对卡宽
+                // align 治理（官方语义）：内容列恒 fillMaxWidth 使 align 相对卡宽
                 // 生效；缺省 stretch（官方 CSS 缺省）= 子组件撑满整宽
                 val alignRaw = node.alignRaw()
                 Column(
@@ -229,13 +225,13 @@ fun OpenUiNodeRenderer(
             }
             // M4.2：无界宽上下文（HORIZONTAL List 横滑行内）weight 分栏失效（无限宽约束
             // 下子项拿不到宽度），子项改按内容自尺寸——Image 等由自身 BoxWithConstraints
-            // 兜底固定条目宽；有界上下文保持等宽分栏（2026-10-24 复杂图文排版事故修复口径）
+            // 兜底固定条目宽；有界上下文保持等宽分栏（复杂图文排版事故修复口径）
             BoxWithConstraints(
                 modifier = if (hasVerticalDivider) modifier.height(IntrinsicSize.Min) else modifier,
             ) {
                 val weightsUsable = maxWidth != Dp.Infinity
                 val alignRaw = node.alignRaw()
-                // 2026-10-30 通用布局原语批次：weights 按比例分栏（CSS flex-grow 语义）——
+                // weights 按比例分栏（CSS flex-grow 语义）——
                 // 槽位只数组件子项（Divider/Spacer 分隔件不占），个数不符回退全 1 等宽
                 val declaredWeights = (node.props["weights"] as? OpenUiValue.Arr)?.v
                     ?.mapNotNull { value -> (value as? OpenUiValue.Num)?.v?.toFloat() }
@@ -246,7 +242,7 @@ fun OpenUiNodeRenderer(
                 var weightSlot = 0
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(node.spacingDp()),
-                    // 2026-10-30 align 治理（官方语义）：start/center/end 容器直映射；
+                    // align 治理（官方语义）：start/center/end 容器直映射；
                     // stretch/baseline 由子项修饰符承担（见下）
                     verticalAlignment = openUiRowAlign(alignRaw),
                 ) {
@@ -255,10 +251,10 @@ fun OpenUiNodeRenderer(
                     for (child in children) {
                         if (child is OpenUiValue.ComponentVal) {
                             val isSeparator = child.type == "Divider" || child.type == "Spacer"
-                            // 任务卡 OpenUI 化（2026-11-02）：weights 槽位值 0 = hug（CSS
+                            // weights 槽位值 0 = hug（CSS
                             // flex-grow:0 语义，子项按内容自尺寸）——解锁「固定图标 + 弹性
                             // 标题 + 贴边 chip」类排版；负值/NaN 仍走值域防御回退 1f 等宽
-                            // （2026-11-01 review 🔴1：直通 Modifier.weight() 会抛
+                            // （直通 Modifier.weight() 会抛
                             // IllegalArgumentException（require(weight > 0)）击穿渲染层）
                             val declaredWeight = if (isSeparator) {
                                 null
@@ -303,7 +299,7 @@ fun OpenUiNodeRenderer(
             }
         }
         "Column" -> run {
-            // 2026-10-30 align 治理（官方语义）：stat tile 数字栏 align="center" 居中
+            // align 治理（官方语义）：stat tile 数字栏 align="center" 居中
             // 可表达；缺省 stretch（官方 CSS 缺省）= 子组件撑满整宽。列恒 fillMaxWidth
             // 使对齐相对父宽生效（Row weight 栏内本就填满栏宽，fillMaxWidth 幂等）
             val alignRaw = node.alignRaw()
@@ -317,7 +313,7 @@ fun OpenUiNodeRenderer(
                 )
             }
         }
-        // ── 通用布局原语批次（2026-10-30，spec《2026-10-30-openui-layout-primitives-design》）──
+        // ── 通用布局原语 ──
         "Grid" -> run {
             // 通用 N 列网格（四宫格 = columns 2）：children 分块成多行 Row，cell 等宽
             // weight(1f)，末行缺 cell 补空位保持列对齐；align 交叉轴语义同 Row
@@ -391,7 +387,7 @@ fun OpenUiNodeRenderer(
         }
         "Text" -> {
             // M2：text 升 BINDABLE_STRING——Binding 从 state 快照读；Str 直取，Num/Bool
-            // 回退文本形态（Text($level) 绑 Slider 数字变量是 LLM 自然写法，review 🟡2）；
+            // 回退文本形态（Text($level) 绑 Slider 数字变量是 LLM 自然写法）；
             // 解析不出丢该 Text 不炸卡；M4：空绑定兜底（冒号尾前缀）同口径丢组件
             val textProp = node.props["text"]
             val text = when (textProp) {
@@ -402,7 +398,7 @@ fun OpenUiNodeRenderer(
             if (isEmptyBindingFallback(text)) return
             val roleStr = (node.props["role"] as? OpenUiValue.Str)?.v
             val colorRole = OpenUiStyleMapper.parseColorRole((node.props["colorRole"] as? OpenUiValue.Str)?.v)
-            // 任务卡 OpenUI 化（2026-11-02）：可选行数上限（Ellipsis）——通用长文本截断；
+            // 可选行数上限（Ellipsis）——通用长文本截断；
             // 缺省不限制（Int.MAX_VALUE = Compose 无限行口径）
             val maxLinesRaw = (node.props["maxLines"] as? OpenUiValue.Num)?.v?.toInt()
             // DISPLAY（设计规范 §2：stat tile 大数字）：OpenUI 专属 role，OpenUiTextRole 之外
@@ -419,7 +415,7 @@ fun OpenUiNodeRenderer(
             }
             val role = OpenUiStyleMapper.parseTextRole(roleStr)
             if (role == OpenUiTextRole.CAPTION) {
-                // v14（2026-11-29）：卡内 CAPTION 且未显式声明 colorRole → 13/17 次级色（卡内读不清，
+                // 卡内 CAPTION 且未显式声明 colorRole → 13/17 次级色（卡内读不清，
                 // onSurfaceVariant 在 surfaceContainer 卡底仅 3.49:1）；卡外与显式 colorRole 维持 M4 现状——
                 // 整条规则只在 OpenUiSecondaryCaptionText 一处（v14 评审修复 C）
                 OpenUiSecondaryCaptionText(
@@ -451,7 +447,7 @@ fun OpenUiNodeRenderer(
                 "tertiary" -> TextButton(onClick = { onAction(actions) }, modifier = modifier) {
                     Text(text = label)
                 }
-                // 2026-10-30 align 治理：主按钮 full-width（卡底主 CTA 独占一行，
+                // align 治理：主按钮 full-width（卡底主 CTA 独占一行，
                 // Row weight 栏内填满所在栏）；secondary/tertiary 保持内容宽
                 else -> Button(onClick = { onAction(actions) }, modifier = modifier.fillMaxWidth()) {
                     Text(text = label)
@@ -463,7 +459,7 @@ fun OpenUiNodeRenderer(
         "Video" -> OpenUiVideoPlayer(node, photoResolver, modifier)
         "Icon" -> OpenUiIcon(node, modifier)
         "Divider" -> OpenUiDivider(node, modifier)
-        // Html（turn-native M1，spec《2026-11-01-openui-turn-native-design》§3.6）：L2 沙箱卡
+        // Html（turn-native）：L2 沙箱卡
         // 入树——完整自包含 HTML 经既有 HtmlCardSanitizer 清洗（含 128KB 尺寸闸，见
         // HtmlCardSanitizer.MAX_HTML_BYTES）后复用 HtmlCard WebView 沙箱渲染（零 JS 桥接、
         // 禁文件访问不变式继承）；清洗拒绝 → 降级 CAPTION 文本不炸卡。
@@ -471,12 +467,12 @@ fun OpenUiNodeRenderer(
         // INLINE 分支永不重分流——meta=null 是「待测高」而非 inline，长 HTML（>1.0×屏高）
         // 会被混合分流打成 FULLPAGE 0.5 屏预览，而 onOpenFullpage 未接 → 死 CTA 内容不可达。
         // 纯组合期内存值，不写 metadata，不触碰「不落 displayMode 持久化」约束。
-        // TODO(turn-native 后续期)：display prop（ENUM INLINE/FULLPAGE，Task 1 已注册）——
+        // TODO(turn-native 后续期)：display prop（ENUM INLINE/FULLPAGE）——
         // FULLPAGE 语义（点击弹全屏查看器）需宿主接 onOpenFullpage 回调，本期未接。
         "Html" -> run {
             val rawHtml = (node.props["html"] as? OpenUiValue.Str)?.v.orEmpty()
             if (rawHtml.isBlank()) {
-                // 空 html 直接降级（2026-11-01 终审修复波）：不构建 HtmlCard 空白 WebView，
+                // 空 html 直接降级：不构建 HtmlCard 空白 WebView，
                 // 形态与 sanitizer Rejected 降级一致（CAPTION 弱色文案，经共享入口 OpenUiSecondaryCaptionText）
                 OpenUiSecondaryCaptionText(
                     text = stringResource(R.string.chat_openui_card_unavailable),
@@ -521,9 +517,9 @@ fun OpenUiNodeRenderer(
         "Markdown" -> OpenUiMarkdown(node, state, modifier)
         "Accordion" -> OpenUiAccordion(node, state, photoResolver, onAction, modifier)
         "Switch" -> OpenUiSwitch(node, state, onAction, modifier)
-        // M5（2026-10-25 全量补全）：68 新组件按域分派四个渲染文件（内容/布局、表单、
+        // 68 新组件按域分派四个渲染文件（内容/布局、表单、
         // 图表、卡块）；元素形状组件（Series/Slice 等）不在任何集合 → else 空占位
-        // （2026-10-31 起 ListItem 例外：经典 ListTile 实渲染化，入内容域集合）
+        // （ListItem 例外：经典 ListTile 实渲染化，入内容域集合）
         in openUiContentComponentNames -> OpenUiContentNode(node, state, photoResolver, onAction, modifier)
         in openUiFormComponentNames -> OpenUiFormNode(node, state, photoResolver, onAction, modifier)
         in openUiChartComponentNames -> OpenUiChartNode(node, state, photoResolver, onAction, modifier)
@@ -585,7 +581,7 @@ internal fun OpenUiSkeletonPlaceholder(refName: String, modifier: Modifier = Mod
  * Card/Column 内容排布（M4 §1.1 间距阶梯）：组件间默认 [spacingDp]（md），Section 起头
  * （SUBHEAD 标题/图表/表格）前升为 [OpenUiCardTokens.sectionGap]（lg）。null 字面量渲染
  * 零尺寸空占位但不贡献间距；Text/Markdown 的确定性丢弃形态（绑定解析不出/空绑定冒号尾，
- * §1.4）布局前预过滤不占隙（review 🟡2：被丢组件前后各贡献一个 Spacer 会形成双倍空隙）。
+ * §1.4）布局前预过滤不占隙（被丢组件前后各贡献一个 Spacer 会形成双倍空隙）。
  */
 @Composable
 private fun OpenUiGappedChildren(
@@ -593,7 +589,7 @@ private fun OpenUiGappedChildren(
     state: Map<String, OpenUiValue>,
     photoResolver: OpenUiPhotoResolver,
     onAction: (List<OpenUiAction>) -> Unit,
-    // 2026-10-30 align 治理：stretch 语义由父容器传入（fillMaxWidth 撑满整宽），其余对齐缺省
+    // align 治理：stretch 语义由父容器传入（fillMaxWidth 撑满整宽），其余对齐缺省
     childModifier: Modifier = Modifier,
 ) {
     val children = (node.props["children"] as? OpenUiValue.Arr)?.v.orEmpty()
@@ -647,7 +643,7 @@ private fun OpenUiValue.ComponentVal.willRenderTextLike(state: Map<String, OpenU
 }
 
 /**
- * Section 起头判定（M4 §1.1）：SUBHEAD 标题 / 图表 / 表格；M5：新图表同档。
+ * Section 起头判定：SUBHEAD 标题 / 图表（含各新图形态）/ 表格。
  * 与 prompt 文案耦合：DSL_RULES 7.6 ③「分区起头自动 ≥16dp」与「页内分区标题 → Text(…, "SUBHEAD")」
  * 两条（OpenUiPromptAssets.kt）按本集合口径写——改本集合必须同改那两处文案，反之亦然。
  */
@@ -711,7 +707,7 @@ private fun OpenUiPhotoImage(
                 Box(modifier = frameFor(frameAspectOf(propAspect, null)))
                 return@BoxWithConstraints
             }
-            // 2026-10-31 图片比例治理：网络图加载成功后采 intrinsic 真实比例（端侧可信
+            // 图片比例治理：网络图加载成功后采 intrinsic 真实比例（端侧可信
             // 数据，元数据同口径宽界 [0.3,3.0]），帧随真实比例过渡——帧=真实比例时 Crop
             // 退化为无损铺满，竖图不再被缺省 4:3 横框拦腰裁
             var srcRatio by remember(src) { mutableStateOf<Float?>(null) }
@@ -752,7 +748,7 @@ private fun OpenUiPhotoImage(
 }
 
 /**
- * Video（2026-11-04 视频组件批次）：photo = #videos 投影元素的 id（渲染期端侧 id→uri，
+ * Video：photo = #videos 投影元素的 id（渲染期端侧 id→uri，
  * 与 Image 同一 [OpenUiPhotoResolver] 双 id 空间接缝，uri 不出端 [PRIVACY]）；src = https
  * 公网视频（server 正则硬校验 + 端侧前缀防御双闸，同 Image 口径）。播放复用
  * [ChatVideoPlayer]（卡片语境不自动播、离组即释放）；photo/src 皆无 → 同形占位不炸整卡。
@@ -808,8 +804,8 @@ private const val VIDEO_FALLBACK_ASPECT = 16.0 / 9.0
  * Image 框宽高比（宽/高）决策链（纯函数，OpenUiFrameAspectTest 钉住）：
  * LLM 显式 aspect（半信任输入，clamp [0.5, 2.5]）> 图片真实比例（端侧可信数据——相册
  * 元数据 / 网络图 intrinsic 同径，宽 sanity 界 [0.3, 3.0] 只防脏数据——不套 LLM 窄
- * clamp，9:19.5 竖屏截图 0.46 被夹到 0.5 仍会拦腰裁，2026-10-25 review 🟡1）> [fallback]
- * （组件缺省框：Image/ImageBlock 4:3、Banner/ImageTextLarge 16:9，2026-10-31 参数化）。
+ * clamp，9:19.5 竖屏截图 0.46 被夹到 0.5 仍会拦腰裁）> [fallback]
+ * （组件缺省框：Image/ImageBlock 4:3、Banner/ImageTextLarge 16:9）。
  */
 internal fun frameAspectOf(
     propAspect: Double?,
@@ -825,7 +821,7 @@ internal fun intrinsicAspectOf(size: Size): Float? =
     if (size.width > 0f && size.height > 0f) size.width / size.height else null
 
 /**
- * Row.weights 单槽值域防御（半信任输入，2026-11-01 review 🔴1，OpenUiRowWeightsTest 钉住）：
+ * Row.weights 单槽值域防御（半信任输入，OpenUiRowWeightsTest 钉住）：
  * 零/负值/NaN/Infinity 一律回退 1f 等宽——Compose Modifier.weight() 内部
  * require(weight > 0.0)，非法值直通会在 measure 期抛 IllegalArgumentException 击穿整卡。
  */
@@ -841,7 +837,7 @@ private const val FALLBACK_ASPECT = 4.0 / 3.0
 private fun OpenUiValue.ComponentVal.spacingDp() =
     OpenUiCardTokens.spacingDpOf((props["spacing"] as? OpenUiValue.Str)?.v)
 
-/** 2026-10-30 align 治理：三容器 align prop 原文（schema 已枚举校验五值，缺省 stretch 求值期物化）。 */
+/** 三容器 align prop 原文（schema 已枚举校验五值，缺省 stretch 求值期物化）。 */
 private fun OpenUiValue.ComponentVal.alignRaw() = (props["align"] as? OpenUiValue.Str)?.v
 
 /**
@@ -865,7 +861,7 @@ private fun openUiColumnAlign(raw: String?): Alignment.Horizontal = when (raw) {
     else -> Alignment.Start // start/stretch/baseline：stretch 见子项 fillMaxWidth
 }
 
-/** Box 叠放容器 contentAlignment 九值（2026-10-30 通用布局原语批次；缺省 topStart = Compose Box 官方缺省）。 */
+/** Box 叠放容器 contentAlignment 九值（缺省 topStart = Compose Box 官方缺省）。 */
 private fun openUiBoxAlign(raw: String?): Alignment = when (raw) {
     "topCenter" -> Alignment.TopCenter
     "topEnd" -> Alignment.TopEnd
@@ -878,25 +874,25 @@ private fun openUiBoxAlign(raw: String?): Alignment = when (raw) {
     else -> Alignment.TopStart
 }
 
-/** Spacer 留白档位 → 统一间距映射（词汇统一批次 2026-11-01 收编，禁魔法数，缺省 m）。 */
+/** Spacer 留白档位 → 统一间距映射（禁魔法数，缺省 m）。 */
 private fun openUiSpacerSize(prop: OpenUiValue?): Dp =
     OpenUiCardTokens.spacingDpOf((prop as? OpenUiValue.Str)?.v)
 
 /**
- * 空绑定兜底（M4 §1.4，M4.1 放宽）：解析结果 trim 后以 `:`/`：` 结尾（绑定值为空只剩
- * 「当前选中：」式前缀）→ 丢该组件不渲染。不再限 prop 形态：Str+Binding 拼接写法
+ * 空绑定兜底：解析结果 trim 后以 `:`/`：` 结尾（绑定值为空只剩
+ * 「当前选中：」式前缀）→ 丢该组件不渲染。不限 prop 形态：Str+Binding 拼接写法
  * （Text("当前选中: " + $selected)，黄金示例同款）eval 后槽位已是 Str、无法回溯绑定
- * 来源。已知误伤面：静态冒号尾文本（如「备注：」）同丢（review 🔵6 记录在案，可接受）。
+ * 来源。已知误伤面：静态冒号尾文本（如「备注：」）同丢，可接受。
  */
 private fun isEmptyBindingFallback(resolved: String): Boolean {
     val trimmed = resolved.trim()
     return trimmed.endsWith(":") || trimmed.endsWith("：")
 }
 
-/** List VERTICAL 限高（spec §2：约 320dp，规避聊天 LazyColumn 内嵌滚动的嵌套滚动事故）。 */
+/** List VERTICAL 限高（约 320dp，规避聊天 LazyColumn 内嵌滚动的嵌套滚动事故）。 */
 private val LIST_VERTICAL_MAX_HEIGHT = 320.dp
 
-/** 单 List 子项上限 / 单 Tabs 页签上限（review 🟡4：LLM 生成面无界，渲染端 take 兜底）。 */
+/** 单 List 子项上限 / 单 Tabs 页签上限（LLM 生成面无界，渲染端 take 兜底）。 */
 private const val MAX_LIST_CHILDREN = 50
 private const val MAX_TABS = 8
 
@@ -911,7 +907,7 @@ private fun OpenUiIcon(node: OpenUiValue.ComponentVal, modifier: Modifier = Modi
     val colorRole = OpenUiStyleMapper.parseColorRole((node.props["colorRole"] as? OpenUiValue.Str)?.v)
     val tint = colorRole?.let { role -> OpenUiStyleMapper.color(role) }
         ?: MaterialTheme.colorScheme.onSurfaceVariant
-    // 任务卡 OpenUI 化（2026-11-02）：tonal = 图标嵌 surfaceContainerHigh 圆角容器块
+    // tonal = 图标嵌 surfaceContainerHigh 圆角容器块
     // （28dp r7 + 15dp 图标，通用「图标块」形态，对齐任务卡 ⚙ 块设计）
     if ((node.props["container"] as? OpenUiValue.Str)?.v == "tonal") {
         Box(
@@ -1006,7 +1002,7 @@ private fun OpenUiTabs(
         return
     }
     // 键 = 页签标题列表而非整颗 node：页签内容含 state 派生值时，@Set 回写重求值会改变
-    // node 相等性，以 node 为键会把选中页签重置回 0（review 🟡3）
+    // node 相等性，以 node 为键会把选中页签重置回 0
     var selectedTab by remember(tabs.map { tab -> tab.title }) { mutableIntStateOf(0) }
     val safeIndex = selectedTab.coerceIn(0, tabs.size - 1)
     Column(modifier = modifier.fillMaxWidth()) {
@@ -1197,7 +1193,7 @@ private fun OpenUiSlider(
         else -> null
     } ?: return
     // 拖动态跨重组保持；外部写入（其他组件 @Set 同变量 / 重开卡重种）经
-    // LaunchedEffect 回写同步 thumb（review 🟡3）；拖动期 resolved 不变（Set 只在拖动结束发）
+    // LaunchedEffect 回写同步 thumb；拖动期 resolved 不变（Set 只在拖动结束发）
     var dragValue by remember(node) { mutableStateOf(resolved.toFloat().coerceIn(min, max)) }
     LaunchedEffect(resolved) { dragValue = resolved.toFloat().coerceIn(min, max) }
     Column(modifier = modifier.fillMaxWidth()) {
@@ -1228,13 +1224,12 @@ private fun OpenUiSlider(
 private data class Bucket(val label: String, val count: Int)
 
 /**
- * BarChart（单系列 buckets 形态）：几何与 PolangBarChartComponent 逐项对齐；点桶 = @Set(selected 绑定变量, label)。
- * v14（2026-11-29，spec《openui-card-refinement-design》§4 + §10 D1）：柱色统一 primary（无选中态全部实色，
- * 有选中态只压暗未选中柱 [isBarChartBarDimmed]）、去掉满高柱道、绘图区高 [OpenUiCardTokens.barPlotHeight]
- * （Row 高 = 轴标签带 + 柱区 120 → 92dp）；标题走卡内 CAPTION 规则（卡内 13/17 次级色）、轴标签 12sp 卡内
- * 次级色（抽稀标签同字阶同色——评审修复，原回落 labelSmall 10sp）；抽稀标签首尾按越界量内收
- * （[barChartEdgeLabelInset]，中间居中）；横滑 / 点选回写不变。多系列 / 官方形态见 [OpenUiSeriesBarChart]，
- * 不在本批变更面。
+ * BarChart（单系列 buckets 形态）：几何经 OpenUiBarChartGeometry（柱高 / 抽稀 / 选中态纯函数）；点桶 = @Set(selected 绑定变量, label)。
+ * 柱色统一 primary（无选中态全部实色，有选中态只压暗未选中柱 [isBarChartBarDimmed]）、无满高柱道、
+ * 绘图区高 [OpenUiCardTokens.barPlotHeight]（Row 高 = 轴标签带 + 柱区 = 92dp）；标题走卡内 CAPTION
+ * 规则（卡内 13/17 次级色）、轴标签 12sp 卡内次级色（抽稀标签同字阶同色，不回落 labelSmall 10sp）；
+ * 抽稀标签首尾按越界量内收（[barChartEdgeLabelInset]，中间居中）；横滑 / 点选回写同单系列柱图口径。
+ * 多系列 / 官方形态见 [OpenUiSeriesBarChart]。
  */
 @Composable
 private fun OpenUiBarChart(
@@ -1251,7 +1246,7 @@ private fun OpenUiBarChart(
         Bucket(label = label, count = count.coerceAtLeast(0))
     }
     if (buckets.isEmpty()) {
-        // M5 官方对齐（2026-10-25）：buckets 缺省时启用 labels+series+variant 官方形态；
+        // buckets 缺省时启用 labels+series+variant 官方形态；
         // 两形态皆无 → 空占位（schema 已降为二缺一，渲染层防御兜底）
         OpenUiSeriesBarChart(node, modifier)
         return
@@ -1259,7 +1254,7 @@ private fun OpenUiBarChart(
     // selected 是 BINDABLE_STRING：Binding → 从 state 快照读；Str 字面量 → 直接用（LLM 意图预选）
     val selectedProp = node.props["selected"]
     // M4.2：点桶回写目标跟随 selected 的绑定变量（LLM 会自定义变量名，如 $month——
-    // 2026-10-25 真机事故：硬写 $selected 而卡读 $month → 点了没反应）；未绑定回落 $selected
+    // 真机事故：硬写 $selected 而卡读 $month → 点了没反应）；未绑定回落 $selected
     val selectedTarget = (selectedProp as? OpenUiValue.Binding)?.name ?: OpenUiContract.STATE_SELECTED
     val selected = when (selectedProp) {
         is OpenUiValue.Binding -> (state[selectedProp.name] as? OpenUiValue.Str)?.v
@@ -1278,17 +1273,16 @@ private fun OpenUiBarChart(
         colorRole = null,
     )
     val labelColor = if (secondaryCaption) OpenUiCardTokens.secondaryText() else MaterialTheme.colorScheme.onSurfaceVariant
-    // 轴标签字阶（2026-10-31 对帧校准：CAPTION 12sp）：普通 / 抽稀标签同一字阶同一颜色——抽稀标签曾回落
+    // 轴标签字阶（对帧校准：CAPTION 12sp）：普通 / 抽稀标签同一字阶同一颜色——抽稀标签曾回落
     // labelSmall（10sp Medium），与同图普通标签两种字阶并排（v14 评审修复）
     val labelStyle = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION)
-    // 多桶抽稀：与 PolangBarChartComponent 同一 barChartLabelInterval（all_years ~80 桶
-    // 全量标签叠成数字串的事故在 A2UI 侧已修，此处保持逐项对齐）
+    // 多桶抽稀：barChartLabelInterval（all_years ~80 桶全量标签会叠成数字串）
     val labelInterval = barChartLabelInterval(buckets.size)
-    // 超多桶横滑模式（同 PolangBarChartComponent：桶数过阈 weight 列归零，柱体隐身）
+    // 超多桶横滑模式（桶数过阈 weight 列归零，柱体隐身）
     val scrollMode = buckets.size > BAR_CHART_SCROLL_THRESHOLD
     Column(modifier = modifier.fillMaxWidth()) {
         title?.let { text ->
-            // 2026-10-31 对帧校准（OpenUILayouts）：图表标题 CAPTION 弱色；v14：卡内走 13/17 次级色——
+            // 对帧校准（OpenUILayouts）：图表标题 CAPTION 弱色；卡内走 13/17 次级色——
             // 与 Text 组件 CAPTION 路径同一入口（OpenUiSecondaryCaptionText，评审修复 C）
             OpenUiSecondaryCaptionText(text = text)
         }
@@ -1361,7 +1355,7 @@ private fun OpenUiBarChart(
                                 style = labelStyle,
                             )
                         } else {
-                            // 2026-10-31 对帧校准（OpenUILayouts）：轴标签 CAPTION 12sp；v14：卡内次级色（字号不变）；
+                            // 对帧校准（OpenUILayouts）：轴标签 CAPTION 12sp；卡内次级色（字号不变）；
                             // 单行不折行（v14 评审修复 D）：长标签折行会撑破「轴标签带 20dp + 柱区 72dp」的定高行；
                             // 超宽省略号 + 居中（与抽稀分支同形；maxLines = 1 下 Text 缺省 Clip 会把 2025-01 硬切成 202）
                             Text(
@@ -1384,12 +1378,12 @@ private fun OpenUiBarChart(
 }
 
 /**
- * BarChart 官方形态（M5，2026-10-25 全量补全）：labels + series[{name, values}] +
+ * BarChart 官方形态：labels + series[{name, values}] +
  * variant=grouped（默认，每 label 一组并排柱，柱宽均分）/stacked（每 label 单柱分段堆叠）；
- * series>1 加图例行。几何仍走 A2uiCardTokens 档（barAreaHeight 120dp 行高 / barGap /
+ * series>1 加图例行。几何走 A2uiCardTokens 档（barAreaHeight 120dp 行高 / barGap /
  * barChartLabelInterval / 满高柱道 barTrackAlpha + 圆角柱端），与单系列 buckets 形态
- * [OpenUiBarChart] 自 v14 起已分道：单系列绘图区 [OpenUiCardTokens.barPlotHeight] 72dp、无柱道、
- * 柱色 primary；本形态（多系列 / 官方形态）不在 v14 变更面，色板 / 柱道 / 120dp 行高原样。
+ * [OpenUiBarChart] 分道：单系列绘图区 [OpenUiCardTokens.barPlotHeight] 72dp、无柱道、
+ * 柱色 primary；本形态（多系列 / 官方形态）色板 / 柱道 / 120dp 行高自成一套。
  * 官方形态无 selected 绑定语义——不点选不回写（buckets 形态点桶回写不变）。labels/series
  * 解析不出 → 空占位不炸卡。
  */
@@ -1429,7 +1423,7 @@ private fun OpenUiSeriesBarChart(node: OpenUiValue.ComponentVal, modifier: Modif
     )
     Column(modifier = modifier.fillMaxWidth()) {
         title?.let { text ->
-            // 2026-10-31 对帧校准（OpenUILayouts）：图表标题 CAPTION 12 弱色（帧 SSOT）
+            // 对帧校准（OpenUILayouts）：图表标题 CAPTION 12 弱色（帧 SSOT）
             Text(
                 text = text,
                 style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
@@ -1560,7 +1554,7 @@ private fun OpenUiSeriesBarChart(node: OpenUiValue.ComponentVal, modifier: Modif
     }
 }
 
-// ── M3 七组件（2026-10-24，spec《openui-component-library-m3-design》§4.3） ──────
+// ── 七组件 ──────
 
 /** 原始值单元格/标签的文本形态（Num 整数不带小数点，同 Text 绑定回退口径；null/其他 → null）。 */
 private fun openUiPrimitiveText(value: OpenUiValue): String? = when (value) {
@@ -1574,7 +1568,7 @@ private const val MAX_TABLE_ROWS = 50
 private val TABLE_CELL_MIN_WIDTH = 88.dp
 
 /**
- * action prop 统一解包（M5，review 🟡6）：eval 层收单个 ActionVal 或 Arr<ActionVal>
+ * action prop 统一解包：eval 层收单个 ActionVal 或 Arr<ActionVal>
  * （含 OBJECT_ARRAY 元素内动作，OpenUiEval objectFieldOk ACTION 分支），渲染层三处
  * 消费点（Button / 内容域 contentActions / 卡块壳点击）都经此函数，数组形态逐个执行。
  */
@@ -1639,11 +1633,11 @@ private data class PieSlice(val label: String, val value: Double)
 private const val MAX_PIE_SLICES = 12
 private val PIE_CHART_SIZE = 120.dp
 
-/** PieChart：Canvas 扇形（-90° 起顺时针）+ 图例列（色点 + label + value）；value 钳非负（BarChart 同口径）。M5：variant=donut（默认，环形+中心总值）/pie（实心扇形，无中心文本）。 */
+/** PieChart：Canvas 扇形（-90° 起顺时针）+ 图例列（色点 + label + value）；value 钳非负（BarChart 同口径）。variant=donut（默认，环形+中心总值）/pie（实心扇形，无中心文本）。 */
 @Composable
 private fun OpenUiPieChart(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
     val title = (node.props["title"] as? OpenUiValue.Str)?.v
-    // M5 官方对齐（2026-10-25）：variant=donut（默认）/pie（实心扇形，内半径 0）
+    // variant=donut（默认）/pie（实心扇形，内半径 0）
     val solidPie = (node.props["variant"] as? OpenUiValue.Str)?.v == "pie"
     val slices = (node.props["slices"] as? OpenUiValue.Arr)?.v.orEmpty().mapNotNull { item ->
         val obj = (item as? OpenUiValue.Obj)?.v ?: return@mapNotNull null
@@ -1659,7 +1653,7 @@ private fun OpenUiPieChart(node: OpenUiValue.ComponentVal, modifier: Modifier = 
     val palette = OpenUiCardTokens.chartPalette
     Column(modifier = modifier.fillMaxWidth()) {
         title?.let { text ->
-            // 2026-10-31 对帧校准（OpenUILayouts）：图表标题 CAPTION 12 弱色（帧 SSOT）
+            // 对帧校准（OpenUILayouts）：图表标题 CAPTION 12 弱色（帧 SSOT）
             Text(
                 text = text,
                 style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
@@ -1783,8 +1777,8 @@ private fun OpenUiLineChart(node: OpenUiValue.ComponentVal, modifier: Modifier =
         return
     }
     val palette = OpenUiCardTokens.chartPalette
-    // M5 官方对齐（2026-10-25）：variant=step 阶梯折线（水平→垂直两段）；
-    // natural≈linear 简化（spec §3.1 口径），缺省 linear 直线段
+    // variant=step 阶梯折线（水平→垂直两段）；
+    // natural≈linear 简化，缺省 linear 直线段
     val stepVariant = (node.props["variant"] as? OpenUiValue.Str)?.v == "step"
     val allValues = series.flatMap { serie -> serie.values.filterNotNull() }
     val minValue = allValues.min()
@@ -1864,11 +1858,11 @@ private fun OpenUiLineChart(node: OpenUiValue.ComponentVal, modifier: Modifier =
 
 /**
  * Callout：tone → 语义色 + Icon 映射（INFO=info/SUCCESS=check/WARNING=warning/ERROR=error）+ 可选 title，
- * v14（2026-11-29，spec《openui-card-refinement-design》§4）起画在 [OpenUiCalloutSurface] 左导轨表面上
- * （与 TextCallout 同源：底 surfaceVariant + 左缘 3dp 语义色竖条，正文通栏不再缩进在图标右侧）。
- * tone 颜色映射维持现状，仅 NEUTRAL（M5 官方五档对齐）的弱色由 onSurfaceVariant 改
- * [OpenUiCardTokens.secondaryText]（与 TextCallout(variant=neutral) 同口径）。
- * 协议尚无 actionLabel / action（P2 接入），动作参数恒传 null。无标题且正文空白 → 整件不渲染（不出空壳）。
+ * 画在 [OpenUiCalloutSurface] 左导轨表面上
+ * （与 TextCallout 同源：底 surfaceVariant + 左缘 3dp 语义色竖条，正文通栏不缩进在图标右侧）。
+ * NEUTRAL（官方五档之一）的弱色为 [OpenUiCardTokens.secondaryText]
+ * （与 TextCallout(variant=neutral) 同口径）。
+ * 协议尚无 actionLabel / action，动作参数恒传 null。无标题且正文空白 → 整件不渲染（不出空壳）。
  */
 @Composable
 private fun OpenUiCallout(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
@@ -1903,7 +1897,7 @@ private fun OpenUiCallout(node: OpenUiValue.ComponentVal, modifier: Modifier = M
 /**
  * Markdown：复用 [AgentMarkdown]（mikepenz，全 app 唯一 Agent 正文 Markdown 入口，禁新引
  * markdown 依赖）；text BINDABLE_STRING——Binding 从 state 快照读，解析不出丢该组件不炸卡
- * （同 Text 口径）；M4：空绑定兜底（冒号尾前缀）同 Text 口径丢组件。
+ * （同 Text 口径）；空绑定兜底（冒号尾前缀）同 Text 口径丢组件。
  */
 @Composable
 private fun OpenUiMarkdown(
@@ -1918,12 +1912,12 @@ private fun OpenUiMarkdown(
         else -> null
     } ?: return
     if (isEmptyBindingFallback(text)) return
-    // v14（2026-11-29）：卡内正文降一档 15/22（卡内正文不再是视觉主体）；卡外仍与对话气泡同字号
+    // 卡内正文降一档 15/22（卡内正文不再是视觉主体）；卡外仍与对话气泡同字号
     val typography = OpenUiCardTokens.markdownTypography(LocalOpenUiInCard.current)
     AgentMarkdown(
         content = text,
         color = MaterialTheme.colorScheme.onSurface,
-        // 2026-11-01 回复活感批次：正文与对话气泡同字号（SegmentedAgentText 16/24 对齐，
+        // 正文与对话气泡同字号（SegmentedAgentText 16/24 对齐，
         // 裸 Markdown 回复不再比提问小一号）
         fontSize = typography.fontSize,
         lineHeight = typography.lineHeight,
@@ -1938,7 +1932,7 @@ private const val MAX_ACCORDION_ITEMS = 12
 
 /**
  * Accordion：展开集是渲染期 remember 本地态，不进 OpenUI state（纯 UI 导航，Tabs 同口径）；
- * 键 = items 标题列表（Tabs review 🟡3：node 相等性随 state 派生值变化会把展开态重置）。
+ * 键 = items 标题列表（node 相等性随 state 派生值变化会把展开态重置，故不能以 node 为键）。
  */
 @Composable
 private fun OpenUiAccordion(

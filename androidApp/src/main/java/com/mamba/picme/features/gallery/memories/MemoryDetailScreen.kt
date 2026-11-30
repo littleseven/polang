@@ -76,14 +76,14 @@ import com.mamba.picme.features.gallery.components.TrashAuthEffects
 import com.mamba.picme.domain.trash.TrashOutcome
 
 /**
- * 回忆详情页（F3，2026-09-18 蒙德里安重设计）：顶栏（返回 + Memories + 分享图标）→
+ * 回忆详情页（蒙德里安风格）：顶栏（返回 + Memories + 分享图标）→
  * 整页一条竖向滚动长列表：16:9 头图（左下蒙层白字标题/副行，随列表滚动不钉顶）→
  * 元信息行（左 = 精选/全部胶囊分段开关，右 = 当前集合计数，内联随列表滚动）→
  * 蒙德里安拼贴网格（五种卡块按 memory.id 种子确定性洗牌、同向不相邻，[MemoryMosaic]
  * 纯函数；精选 = 美学分截 12，全部 = 全部命中时间降序）。分享集合跟随开关。
  * [memory] 为 null（id 已失效，如媒体清空后）时显示空态文案。
  *
- * 图片预览（2026-09-06 补齐）：封面与网格照片点击均打开全屏 [MediaPager]（初始页按 uri
+ * 图片预览：封面与网格照片点击均打开全屏 [MediaPager]（初始页按 uri
  * 在 [assetsByUri] 反查后的预览集合中定位，未解析项自动剔除）；预览内删除/授权链路复用
  * [mediaViewModel]（写法同 ChatScreen 图片预览），删除后预览集合随媒体库流自动收缩，
  * 删空自动收起预览；系统返回键优先关闭预览再弹栈。

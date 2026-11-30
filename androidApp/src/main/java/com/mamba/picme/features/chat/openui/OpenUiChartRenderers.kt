@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * OpenUI 图表批次渲染器（M4c，2026-10-25 全量补全，spec《2026-10-25-openui-full-library-design》§3.4）：
+ * OpenUI 图表批次渲染器：
  * AreaChart / HorizontalBarChart / RadarChart / RadialChart / SingleStackedBarChart / ScatterChart。
  *
  * 样式口径与主文件三图一致：标题 SUBHEAD（[OpenUiCardTokens.textStyle]）、标签 CAPTION 弱色、
@@ -137,7 +137,7 @@ private fun parseSliceData(node: OpenUiValue.ComponentVal): List<SliceData> =
 @Composable
 private fun OpenUiChartTitle(title: String?) {
     title?.let { text ->
-        // 2026-10-31 对帧校准（OpenUILayouts）：图表标题 CAPTION 12 弱色（帧 SSOT）
+        // 对帧校准（OpenUILayouts）：图表标题 CAPTION 12 弱色（帧 SSOT）
         Text(
             text = text,
             style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),

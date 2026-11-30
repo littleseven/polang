@@ -57,11 +57,11 @@ import com.mamba.picme.features.common.topbar.AppTopBarNavBack
 import com.mamba.picme.navigation.Screen
 
 /**
- * 供应商配置页（2026-08-21 弹窗改页面，spec=specs/screens/settings.yaml provider_config）。
+ * 供应商配置页（spec=specs/screens/settings.yaml provider_config）。
  *
  * 按 providerId 动态渲染：预置供应商展示摘要卡 + API Key + 预置模型单选 + 自定义模型 ID；
  * [Screen.ProviderConfig.CUSTOM_PROVIDER_ID] 为自定义供应商形态（额外 Base URL 输入、无预置模型）。
- * 保存路径与原 AddProviderModelDialog 完全一致：构造 [RemoteModelConfig] 后经
+ * 保存路径：构造 [RemoteModelConfig] 后经
  * [RemoteModelConfigs.addConfig] upsert、toJson 回写 UserPreferences（uniqueKey = providerId:modelId）。
  */
 @Composable

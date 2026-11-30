@@ -1,7 +1,7 @@
 package com.mamba.picme.domain.organize
 
 /**
- * 清理方案面的保护信号（Agent 清理 spec §15 D4）：能进「默认勾选」的成员必须先过这一层。
+ * 清理方案面的保护信号：能进「默认勾选」的成员必须先过这一层。
  * 纯数据，由数据层按当前快照装配；首页清理建议与 AI 清理方案共用，账天然一致。
  */
 data class CleanupProtections(

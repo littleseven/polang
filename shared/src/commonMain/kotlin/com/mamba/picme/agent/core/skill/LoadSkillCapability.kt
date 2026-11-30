@@ -9,7 +9,7 @@ import com.mamba.picme.agent.core.model.context.PageContext
 import kotlinx.coroutines.CancellationException
 
 /**
- * skill 加载能力（chat `load_skill` 工具的执行体，2026-11-08 端侧落地）。
+ * skill 加载能力（chat `load_skill` 工具的执行体）。
  *
  * 与云端 `LoadSkillToolService`（server 直读磁盘）同契约不同落点：工具名/描述/error 前缀
  * 逐字节一致（见 [AgentSkillContract]），端侧正文来自 [SkillRepository] 的本地缓存 +

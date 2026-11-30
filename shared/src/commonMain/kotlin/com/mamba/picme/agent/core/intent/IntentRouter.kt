@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * 意图路由器（Intent Router）——spec《意图路由契约与意图路由器》§3.2。
+ * 意图路由器（Intent Router）。
  *
  * 职责边界：专用 LLM 闭集分类（~1k token prompt、temperature=0、JSON 强校验），
  * 输出**意图**而非工具；路由策略（意图→命令）归 [ChatRoutingPolicy] 确定性代码。
@@ -29,7 +29,7 @@ import kotlinx.serialization.json.Json
  *   一律落 OPEN_QA（现有完整 agent loop，优雅退化）。
  * - person 槽位只原样透传称谓/人物名，实体消歧在端侧（关系词表 + 搜索引擎人物解析）。
  *
- * 路由审计：每次判定（含降级/门控直通）经 [recorder] 落 turn 级审计（spec §3.7 前半），
+ * 路由审计：每次判定（含降级/门控直通）经 [recorder] 落 turn 级审计，
  * 使「护栏前路由正确率」可观测（M2 验收指标）。
  */
 
@@ -94,10 +94,10 @@ fun interface RoutingAuditRecorder {
 /** 路由器的纯函数内核（门控/pattern/解析/prompt 组装），commonTest 直接覆盖。 */
 object IntentRouterCore {
 
-    /** 置信度降级阈值（spec §9 初值 0.6，M2 期间按误路由率调）。 */
+    /** 置信度降级阈值（初值 0.6，按误路由率调）。 */
     const val CONFIDENCE_THRESHOLD = 0.6
 
-    /** 路由器硬超时（spec §3.2：1.5s）。 */
+    /** 路由器硬超时（1.5s）。 */
     const val ROUTER_TIMEOUT_MS = 1500L
 
     /**
@@ -250,7 +250,7 @@ object IntentRouterCore {
         "统计", "盘点", "几张", "趋势", "分布", "记住", "忘掉", "忘记",
         "打开", "返回", "设置", "主题", "语言", "删除", "分享", "收藏",
         "优化", "美颜", "磨皮", "瘦脸", "美白", "滤镜", "调亮", "调暗",
-        // AI 清理（Agent 清理 M2 对话路径）："清理一下""空间不够了"不带「相册」二字，
+        // AI 清理："清理一下""空间不够了"不带「相册」二字，
         // 不入强信号表就会被门控直通 OPEN_QA、进不了闭集分类
         "清理", "空间",
     )
@@ -350,7 +350,7 @@ class IntentRouter(
                 .also { result -> audit(result, traceId) }
         }
         repeat(2) { attempt ->
-            // 单次尝试 1.5s 硬超时；schema 重试不共享预算（最坏 2×1.5s 才降级，spec §3.2 注记）
+            // 单次尝试 1.5s 硬超时；schema 重试不共享预算（最坏 2×1.5s 才降级）
             val raw = runCatching {
                 withTimeout(IntentRouterCore.ROUTER_TIMEOUT_MS) {
                     callRouterLlm(bundle, query, state, today, traceId)
@@ -378,7 +378,7 @@ class IntentRouter(
             val parsed = IntentRouterCore.parseRouterOutput(raw)
             if (parsed != null) {
                 val latency = Clock.System.now().toEpochMilliseconds() - started
-                // 低置信同路降级（spec §3.2）
+                // 低置信同路降级
                 if (parsed.confidence < IntentRouterCore.CONFIDENCE_THRESHOLD) {
                     return RoutingResult(
                         openQaOutput(), RoutePath.DEGRADED_LOW_CONFIDENCE, latency,
@@ -417,7 +417,7 @@ class IntentRouter(
         val response = try {
             bundle.executor.execute(routerPrompt, bundle.model, emptyList())
         } catch (e: Exception) {
-            // 失败同样落 llm_call_log（降级率需与推理侧错误详情交叉，spec §3.7）
+            // 失败同样落 llm_call_log（降级率需与推理侧错误详情交叉）
             recordRouterCall(bundle, started, traceId, success = false, text = null, error = e.message)
             throw e
         }

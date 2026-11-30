@@ -77,8 +77,8 @@ object BackgroundScanGuard {
         if (type == IssueType.MIUI_AUTOSTART) visited else !stillMissing
 
     /**
-     * 仍需提醒的缺失项（「先检查再提醒」口径，2026-10-01 用户反馈驱动）：
-     * - 裸事实 [diagnose] 扣除用户已确认过的项 → 全部确认过则静默（不再每次弹）；
+     * 仍需提醒的缺失项（「先检查再提醒」口径）：
+     * - 裸事实 [diagnose] 扣除用户已确认过的项 → 全部确认过则静默；
      * - 惰性清理：已恢复 OK 的项顺手清掉确认标记——未来回归缺失（如通知被再关）会重新提醒；
      * - MIUI_AUTOSTART 无读取 API 恒缺失：确认一次即静默。
      */

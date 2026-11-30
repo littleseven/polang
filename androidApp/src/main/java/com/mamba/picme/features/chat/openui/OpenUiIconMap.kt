@@ -64,7 +64,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.mamba.picme.domain.chat.openui.OpenUiLibrary
 
 /**
- * OpenUI Icon name → Material 图标映射（M2，spec《openui-component-library-m2-design》§4）。
+ * OpenUI Icon name → Material 图标映射。
  *
  * 名称域 = A2UI catalog v1 的 59 枚预定义图标名（禁 svgPath 同口径），与 shared
  * [OpenUiLibrary.iconNames] ENUM 域同源——[OpenUiIconMappingTest] 钉住每个名字都有映射。

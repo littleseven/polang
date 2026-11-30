@@ -17,7 +17,7 @@ import com.mamba.picme.agent.core.platform.thread.SharedDispatcherProvider
 import com.mamba.picme.agent.core.skill.SkillRepository
 
 /**
- * Android 组合根（Phase 4 KMP 抽取）：所有平台实现的**唯一直构点**。
+ * Android 组合根：所有平台实现的**唯一直构点**。
  *
  * commonMain 的 facade（[AgentOrchestrator] / [AgentConfigurator] / LocalModelService /
  * RemoteChatEngine）只依赖注入接口；本 object 负责构建 Android actual 并一次性 wiring：
@@ -50,7 +50,7 @@ object AndroidAgentComposition {
     /**
      * 应用启动接线入口（幂等：重复调用直接跳过，单例语义与 AgentOrchestrator.initialize 对齐）。
      *
-     * @param skillRepository 端侧 skill 资产仓库（2026-11-08 端侧 load_skill 执行器）：
+     * @param skillRepository 端侧 skill 资产仓库（供端侧 load_skill 执行器使用）：
      *   由调用方（PoLangApplication）构建——transport 需 token/deviceId 供给者（app 层状态），
      *   本组合根只负责注入；null = 不接线（load_skill 恒回 unknown_skill、prompt 无技能段）。
      */

@@ -11,10 +11,10 @@ import com.mamba.picme.agent.core.platform.thread.DispatcherProvider
 import com.mamba.picme.agent.core.skill.SkillRepository
 
 /**
- * [AgentOrchestrator] 的全部平台注入项（Phase 4 KMP 抽取，组合根模式）。
+ * [AgentOrchestrator] 的全部平台注入项（组合根模式）。
  *
  * 由平台组合根（Android = `androidApp` 的 `AndroidAgentComposition`，所有平台实现的
- * 唯一直构点）构建并传入 [AgentOrchestrator.initialize]；facade 自身不再触碰任何
+ * 唯一直构点）构建并传入 [AgentOrchestrator.initialize]；facade 自身不触碰任何
  * 平台类型（Context / WindowManager / DataStore / Koog reflect）。
  *
  * 工具集说明（reflect.ToolSet / asToolsByClass 是 Koog JVM-only API，commonMain 不可引用）：
@@ -62,14 +62,14 @@ data class AgentDependencies(
     val remoteImToolRegistryProvider: () -> ToolRegistry,
 
     /**
-     * chat system prompt 组装器（Phase 6.2 iOS 注入点）：输入 chat 工具描述元数据，输出完整 prompt。
-     * 默认 = [RemoteChatEngine.buildChatSystemPrompt]（Android 现状，零行为变化）；iOS 组合根注入
+     * chat system prompt 组装器（iOS 注入点）：输入 chat 工具描述元数据，输出完整 prompt。
+     * 默认 = [RemoteChatEngine.buildChatSystemPrompt]（Android）；iOS 组合根注入
      * `IosChatPrompt.build`（精简版——iOS v1 无 JS/修图/记忆工具，沿用全量 prompt 会诱使 LLM 幻觉调用）。
      */
     val chatPromptBuilder: (List<ToolDescriptor>) -> String = RemoteChatEngine::buildChatSystemPrompt,
 
     /**
-     * 端侧 skill 资产仓库（2026-11-08 端侧 load_skill 执行器）：组合根以平台实现
+     * 端侧 skill 资产仓库（供端侧 load_skill 执行器）：组合根以平台实现
      *（transport = picme-server `/v1/skills` 客户端，store = 本地 JSON 缓存）构建注入；
      * null = 平台未接线——load_skill 工具仍在工具面但恒回 unknown_skill、prompt 无技能段。
      */

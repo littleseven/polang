@@ -22,7 +22,7 @@ interface UserTaskDao {
     @Query("SELECT id FROM user_task WHERE kind = :kind AND status IN ('PENDING', 'RUNNING', 'PAUSED')")
     suspend fun activeIdsOfKind(kind: String): List<String>
 
-    /** 历史封顶：仅保留最近 [keep] 条终态任务（spec §5 历史语义）。 */
+    /** 历史封顶：仅保留最近 [keep] 条终态任务。 */
     @Query(
         "DELETE FROM user_task WHERE id IN (" +
             "SELECT id FROM user_task WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED') " +

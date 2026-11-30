@@ -135,7 +135,7 @@ object CameraToolHelper {
     /**
      * 执行相机命令，确保在相机场景下执行。
      *
-     * suspend 化（KMP 抽取 Task 7）：`future{}.get(timeout)` 阻塞桥改写为 `withTimeout`
+     * suspend 化：`future{}.get(timeout)` 阻塞桥改写为 `withTimeout`
      * 结构化等待（超时经协程取消级联终止底层 dispatch，语义对齐旧 TimeoutException 分支），
      * 场景轮询的 `runBlocking` 改为挂起 `delay`，瞬时戳改 `kotlin.time.Clock`。
      *

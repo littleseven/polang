@@ -47,7 +47,7 @@ private sealed interface PlanLoad {
 }
 
 /**
- * AI 清理方案摘要卡（Agent 清理 M2 对话路径）：`data_cleanup_plan` part 的原生渲染。
+ * AI 清理方案摘要卡：`data_cleanup_plan` part 的原生渲染。
  * 数字不落 part——按 planId 实时读方案，用户在方案页改勾选、执行完成，卡片同步。
  */
 @Composable

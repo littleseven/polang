@@ -5,18 +5,18 @@ import com.mamba.picme.domain.chat.EngineerTaskState
 import com.mamba.picme.domain.chat.EngineerTaskStatus
 
 /**
- * 工程师任务卡 L1 模板组装器（spec《HTML 卡双形态》2026-09-26 §7；ADR-016 D5 L1 轨首个兑现场景）。
+ * 工程师任务卡 L1 模板组装器（ADR-016 L1 轨）。
  *
  * - HTML 来源 = 端侧模板 + [EngineerTaskState]（App 渲染，非 LLM 产物）——样式权威在 App，
  *   模板本身可信，**变量插值是唯一注入面**：所有状态文本字段（阶段/事件行/原因/摘要）入模板前
- *   一律经 [escapeHtml] 纯文本转义（spec §11），不经 HtmlCardSanitizer（那是 LLM 产物的清洗轨）。
+ *   一律经 [escapeHtml] 纯文本转义，不经 HtmlCardSanitizer（那是 LLM 产物的清洗轨）。
  * - CSS 变量由 [EngineerTaskPalette] 注入（UI 层从主题运行时取色 → hex），
  *   Light/Dark 随主题切换（design-tokens 单源，与 Ardot taskcard 四帧逐值对齐）。
  * - 文案由 [EngineerTaskTexts] 预解析传入（各端本地化预解析），组装器只做拼接与转义——纯函数可测。
  * - 产物为完整文档（含 `<html`），宿主管线原样放行；
  *   viewport width=device-width → 1 CSS px ≈ 1 dp/pt（测高/排版基准与 HtmlCard 管线一致）。
- * - 卡片为上下两分区（2026-09-27 Muse 修订）：本模板只渲染上半信息区（InfoZone）；
- *   下半动作区（停止/radio 选项/双按钮/重试）由原生层在卡容器内组合（零 JS 桥接红线不动）。
+ * - 卡片为上下两分区：本模板只渲染上半信息区（InfoZone）；下半动作区（停止/radio 选项/双按钮/重试）
+ *   由原生层在卡容器内组合（零 JS 桥接红线不动）。
  *
  * 与设计稿（taskcard/collapsed、expanded、approval、done，Ardot 页 438:2，帧 438:181/438:208/438:264/444:31）
  * 的既知偏差（状态无对应数据，设计值为示意）：进度 % 为活动量启发式（[progressFraction]，封顶 80%）；
@@ -104,7 +104,7 @@ data class EngineerTaskStageMaps(
 @Suppress("TooManyFunctions") // 模板组装器按段落拆私有构件（header/meta/timeline/events…），职责单一
 object EngineerTaskHtml {
 
-    /** 重渲染合帧窗口（spec §7：SSE 状态变化 → 500ms 合帧重渲染）。 */
+    /** 重渲染合帧窗口（SSE 状态变化 → 500ms 合帧重渲染）。 */
     const val FRAME_MS = 500L
 
     /** 时间线最多渲染条数（recentStages 已封顶 20，时间线再收窄防长卡）。 */
@@ -177,7 +177,7 @@ object EngineerTaskHtml {
         return document(palette, body.toString())
     }
 
-    /** HTML 实体转义（spec §11：变量插值是唯一注入面，五字符全覆盖）。 */
+    /** HTML 实体转义（变量插值是唯一注入面，五字符全覆盖）。 */
     fun escapeHtml(raw: String): String = raw
         .replace("&", "&amp;")
         .replace("<", "&lt;")
@@ -429,7 +429,7 @@ font-family:ui-monospace,Menlo,'Courier New',monospace}
 }
 
 /**
- * 500ms 合帧判定（spec §7）：状态/裁决**跃迁**即时渲染（用户可感知的形态变化不等帧），
+ * 500ms 合帧判定：状态/裁决**跃迁**即时渲染（用户可感知的形态变化不等帧），
  * RUNNING 态字段微更新（stage/turns/cost/阶段列表）走合帧窗口；纯函数，单测覆盖。
  */
 object EngineerTaskThrottle {

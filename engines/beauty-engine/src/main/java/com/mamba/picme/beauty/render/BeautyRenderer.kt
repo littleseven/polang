@@ -11,7 +11,7 @@ import com.mamba.picme.beauty.api.Logger
  * 功能：
  * 1. 使用美颜 Shader 渲染相机预览帧
  * 2. 支持实时调整磨皮、美白、大眼、瘦脸、唇色、腮红
- * 3. Phase 2: 支持风格特效多 Pass 渲染（Toon/Sketch/Posterize/Emboss/Crosshatch）
+ * 3. 支持风格特效多 Pass 渲染（Toon/Sketch/Posterize/Emboss/Crosshatch）
  */
 class BeautyRenderer(private val context: Context) : GLRenderer() {
     companion object {
@@ -103,13 +103,13 @@ class BeautyRenderer(private val context: Context) : GLRenderer() {
     private var lastErrorCategory: String = ""
     private var lastErrorReason: String = ""
 
-    // Phase 2: 风格特效多 Pass 支持
+    // 风格特效多 Pass 支持
     private val styleEffectShader = StyleEffectShader(context)
     private var intermediateFbo: Framebuffer? = null
     private var fboWidth: Int = 0
     private var fboHeight: Int = 0
 
-    // Phase 3: GPUPixel 风格多 Pass 美颜支持
+    // GPUPixel 风格多 Pass 美颜支持
     private val fboPool = FramebufferPool()
     private val lutTextureLoader = LutTextureLoader(context)
 
@@ -121,7 +121,7 @@ class BeautyRenderer(private val context: Context) : GLRenderer() {
     private val beautyUnitPass = BeautyPass(context)
     private var beautyUnitPassCompiled = false
 
-    // Phase 4: GPUPixel 风格妆容 Pass（三角网格 + 纹理贴图）
+    // GPUPixel 风格妆容 Pass（三角网格 + 纹理贴图）
     private val faceMakeupPass = FaceMakeupPass(context)
     private var faceMakeupPassCompiled = false
     private var faceMakeupEnabled: Boolean = true
@@ -472,7 +472,7 @@ class BeautyRenderer(private val context: Context) : GLRenderer() {
         return shaderProgram.compile(vertexShader, fragmentShader)
     }
 
-    // ========== Phase 2: 风格特效多 Pass 支持 ==========
+    // ========== 风格特效多 Pass 支持 ==========
 
     /**
      * 设置风格特效类型
@@ -1227,7 +1227,7 @@ class BeautyRenderer(private val context: Context) : GLRenderer() {
         styleEffectShader.render(fbo.getTextureId(), outputWidth, outputHeight)
     }
 
-    // ========== Phase 2 结束 ==========
+    // ========== 风格特效多 Pass 支持 结束 ==========
 
     override fun onBeforeRender() {
         super.onBeforeRender()

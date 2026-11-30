@@ -75,7 +75,7 @@ fun LevelBadge(level: DedupLevel, modifier: Modifier = Modifier) {
     )
 }
 
-/** 内容类型 badge（spec §10.4）：中性描边小胶囊，与彩色级别 badge 区分；GENERAL 不渲染（避免噪音） */
+/** 内容类型 badge：中性描边小胶囊，与彩色级别 badge 区分；GENERAL 不渲染（避免噪音） */
 @Composable
 fun ContentTypeBadge(contentType: DedupContentType, modifier: Modifier = Modifier) {
     val labelRes = when (contentType) {
@@ -120,7 +120,7 @@ fun RoleBadge(role: VersionRole, modifier: Modifier = Modifier) {
  * - 保留项：绿色 2.5dp 描边 + 左上角绿色实心「保留」小标
  * - 待删项：右上角半透明黑圆 + 白色 ×
  * - 左下角叠加 [RoleBadge]
- * - [showMarks]=false（未预选组的卡片预览，spec §10.3）时保留框/✕ 均不渲染
+ * - [showMarks]=false（未预选组的卡片预览）时保留框/✕ 均不渲染
  */
 @Composable
 fun DedupThumb(
@@ -210,7 +210,7 @@ fun DedupThumb(
 
 /**
  * 去重分组卡片：header（级别 + 内容类型 badge + 元信息 + 手动标记 + chevron）+ 最多 3 张缩略图
- * + footer（保留策略提示，spec §10.4 按内容类型差异化）。
+ * + footer（保留策略提示，按内容类型差异化）。
  * 未预选组（autoPreselected=false 且未改选）缩略图不显示保留框/✕ 删除标记。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -305,7 +305,7 @@ fun DedupGroupCard(
 }
 
 /**
- * 组卡片 footer 文案（spec §10.4）：截图/文档未预选组与人像默认规则组用类型专属策略文案，
+ * 组卡片 footer 文案：截图/文档未预选组与人像默认规则组用类型专属策略文案，
  * 其余（含用户已改选、EXACT 截图/文档组）沿用现行默认文案。
  */
 @Composable

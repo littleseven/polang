@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * 云端 Agent 单回合执行器（spec §5 状态机的共享内核，M2.5 自 CloudAgentChatViewModel 提取）：
+ * 云端 Agent 单回合执行器（状态机的共享内核，自 CloudAgentChatViewModel 提取）：
  * postMessage SSE 收帧 → Event 解析上屏 / ToolRequest 端执行 + postToolResult 上行 / Done / Error。
  *
  * 工具执行 launch 到 [toolScope]（不阻塞收帧循环）；回合取消（停止按钮）穿透 postMessage
@@ -35,7 +35,7 @@ class CloudAgentTurnRunner(
         /** App 界面语言（shared `ReplyLanguage.name`；null 走服务端简中缺省）。 */
         replyLanguage: String? = null,
         /**
-         * AG-UI 回滚闸（spec《AG-UI 迁移》M2，DataStore `cloud_ag_ui_enabled` 默认 true）：
+         * AG-UI 回滚闸（DataStore `cloud_ag_ui_enabled` 默认 true）：
          * true = 优先 v2 端点，路由缺失（老服务端 404/406 无 error 体）自动回落 v1 同会话重发
          * （v2 路由未命中不产生副作用，重发安全）；false = 强制 v1 kind 帧链路。
          */
@@ -132,8 +132,8 @@ class CloudAgentTurnRunner(
         when (event.optString("type")) {
             // 助手答复（user 回声跳过——本地已先上屏）；
             // turn-native（openui）：assistant content = OpenUI 程序 → OpenUiCard 事件
-            // （spec§3.7）；非程序形态（兜底包装理论上已被 server 兜住）按文本降级。
-            // 门判纯按内容嗅探（2026-11-02 跨线污染修复；A2UI 线 2026-11-05 退役后仍保留）：
+            // 非程序形态（兜底包装理论上已被 server 兜住）按文本降级。
+            // 门判纯按内容嗅探（跨线污染修复；A2UI 线退役后仍保留）：
             // LLM 可能模仿会话历史里的程序格式把 OpenUI 程序当纯文本输出——若放行文本路径，
             // 程序原文会经 AgentMarkdown 直接糊上屏（真机事故：调试页白气泡显示整颗程序源码）
             "message" -> if (event.optString("role") == "assistant") {

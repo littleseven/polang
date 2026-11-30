@@ -4,12 +4,11 @@ import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.MessagePart
 
 /**
- * 工具循环熔断器（端侧 chat / camera / feishu ReAct 循环共用，2026-11-08）。
+ * 工具循环熔断器（端侧 chat / camera / feishu ReAct 循环共用）。
  *
- * 回归背景：deepseek-v4-flash 在工具结果持续为空/报错时会原地打转（真机事故：「看看我
- * 最近拍的照片」连续 15 轮工具调用、每轮结果仅 14~20 token 的短文本，直到撞满 Koog
- * maxIterations=30 步硬顶，裸英文异常文案上屏）。模型打转时 maxIterations 只是兜底，
- * 需要在策略层提前识别「无进展循环」主动熔断。
+ * 背景：deepseek-v4-flash 在工具结果持续为空/报错时会原地打转——连续多轮工具调用、
+ * 每轮结果仅十几 token 的短文本，直到撞满 Koog maxIterations=30 步硬顶，裸英文异常
+ * 文案上屏。模型打转时 maxIterations 只是兜底，需要在策略层提前识别「无进展循环」主动熔断。
  *
  * 判定双通道：
  * 1. **周期循环**：轮签名（工具名 + 输出采样）出现周期 ≤ [maxPeriod] 的序列且连续重复
@@ -96,8 +95,8 @@ class ToolLoopGuard(
 class AgentLoopStuckException(message: String) : Exception(message)
 
 /**
- * LLM 响应的日志摘要：正文 + 工具调用清单（原实现只取 textContent，纯工具调用轮全部记成
- * null——2026-11-08 循环事故复盘发现的观测盲区，事后无法还原模型在调什么）。
+ * LLM 响应的日志摘要：正文 + 工具调用清单（只取 textContent 会把纯工具调用轮全部记成
+ * null，事后无法还原模型在调什么）。
  * 文本优先，工具调用以 `toolCalls: name(args)` 尾随行追加；均空返回 null。
  */
 internal fun summarizeResponseForLog(response: Message?): String? {

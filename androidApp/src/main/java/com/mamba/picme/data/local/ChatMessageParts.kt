@@ -13,8 +13,7 @@ import java.util.UUID
 import org.json.JSONObject
 
 /**
- * chat_messages 表的 parts-first 持久接缝（D1a，spec《chat-value-domain-ideal》§4.1
- * 裁决 (a)，2026-11-08 自 M1 标量主写接缝反转；Room v28 起表即为此形态重建）。
+ * chat_messages 表的 parts-first 持久接缝（Room v28 形态）。
  *
  * - **写侧**：所有插入统一走 [insertPartsMessage] / [insertPartsMessages] /
  *   [replacePartsMessage]——persist 点直建 `List<MessagePart>` 落 partsJson（权威列），
@@ -31,7 +30,7 @@ private fun fallbackText(content: String): List<MessagePart> =
     listOf(MessagePart.Text(partId = "p0", markdown = content, state = PartState.DONE))
 
 /**
- * 实体 → LLM 回灌项序列（spec §6：UIMessage→ModelMessage 显式转换）。
+ * 实体 → LLM 回灌项序列（UIMessage→ModelMessage 显式转换）。
  * 角色取自 Room `role` 列，经 commonMain 单点 [roleOf] 派生（精确匹配 "user" → USER，
  * 其余 ASSISTANT）；data part 不进上下文（转换规则见 commonMain `toModelInput`）。
  */

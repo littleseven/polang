@@ -42,20 +42,19 @@ sealed interface TrashOutcome {
 }
 
 /**
- * 通用回收站删除/恢复编排（从 DedupViewModel 提炼，供整理中心/手势整理复用）。
+ * 通用回收站删除/恢复编排，供整理中心/手势整理复用。
  * 线程：build 走 ioDispatcher；pendingRequest 由 UI 层以 StartIntentSenderForResult 拉起；
  * 授权回调 [onTrashResult]/[onRestoreResult] 只同步清 pending（授权回调在主线程），
  * queryExisting 残留复查（逐 uri ContentResolver binder IPC，批量可达成百上千次）
- * 移入 ioDispatcher 执行（[PERF] 红线，2026-09-05 审查修复），结果经 [outcomes] 流抛出。
+ * 在 ioDispatcher 执行（[PERF] 红线），结果经 [outcomes] 流抛出。
  * API<30（!isSupported）不拉起授权：errorEvent 置位（UI snackbar）+ [TrashOutcome.Unsupported]
- * 入流（VM 编排层据此回滚在途提交状态，2026-09-05 F2 审查修复——此前仅 errorEvent，VM 侧
- * commitInFlight/finishing 永久悬挂死锁）。
- * 静默快路径（2026-09-08，MANAGE_MEDIA）：trash 请求在 token 构建前先试
+ * 入流（VM 编排层据此回滚在途提交状态——否则 VM 侧 commitInFlight/finishing 永久悬挂死锁）。
+ * 静默快路径（MANAGE_MEDIA）：trash 请求在 token 构建前先试
  * [TrashBackend.trySilentTrash]——用户开关「删除不再询问」开 + 持 MANAGE_MEDIA（API 31+）时
  * 直写 IS_TRASHED 零弹框，Trashed 直接入流、不产生 pendingRequest；返回 null 回落系统授权框通路。
- * 失败子集回落（2026-09-12）：直写被 ROM 拒绝时成功集照常入流，失败子集改走 token 通路
+ * 失败子集回落：直写被 ROM 拒绝时成功集照常入流，失败子集改走 token 通路
  * （持 MANAGE_MEDIA 时 createTrashRequest 免弹框自动通过），无感兜底不丢图。
- * 一次性引导（2026-10-01）：快路径不可用且未引导过时，先经 [TrashGuidanceGate] 征询用户
+ * 一次性引导：快路径不可用且未引导过时，先经 [TrashGuidanceGate] 征询用户
  * 「开启免确认删除」——开启并就绪后重试静默回收（本次删除零弹框），拒绝则回落系统授权框。
  */
 class TrashSessionController(
@@ -81,7 +80,7 @@ class TrashSessionController(
     val isSupported: Boolean get() = backend.isSupported
 
     /**
-     * token 构建在途标志（2026-09-08 审查修复单槽竞态）：request 同步置位，
+     * token 构建在途标志（单槽竞态防护）：request 同步置位，
      * 构建协程落定（成功置 pending / 失败 / 被取消）时清位；在途期间后续 request 一律拒绝，
      * 杜绝「同步查 pending 为空 → 异步构建窗口内第二次 request 覆盖第一个 pending」的错配。
      */
@@ -178,7 +177,7 @@ class TrashSessionController(
     }
 
     /**
-     * tag 宿主解绑清理（2026-09-08 审查修复悬挂）：仅清空匹配 [tag] 的 pending；
+     * tag 宿主解绑清理：仅清空匹配 [tag] 的 pending；
      * token 仍在构建则标记取消（构建完成后不落 pending）。两种情况均按 Cancelled 入流——
      * 用户未响应即视为取消，调用方编排层据此回滚在途状态。
      */

@@ -18,7 +18,6 @@ import com.mamba.picme.domain.chat.EngineerTaskState
 import com.mamba.picme.domain.chat.EngineerTaskStatus
 import com.mamba.picme.domain.chat.MessagePart
 import com.mamba.picme.domain.chat.ModelInputRole
-import com.mamba.picme.domain.chat.OptimizeCandidateGroup
 import com.mamba.picme.domain.chat.ToolPartState
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -139,7 +138,9 @@ class BackupChatRestoreTest {
                 ),
                 chatRow(
                     "m7", "optimize_candidates", "",
-                    """{"sourceImageUri":"u","scene":"GENERAL","recommendedIndex":1,"drawIndex":1,"candidates":[{"direction":"base","thumbPath":"/t.jpg","nimaScore":6.5,"rejected":false}],"usedFingerprints":[]}""",
+                    """{"sourceImageUri":"u","scene":"GENERAL","recommendedIndex":1,"drawIndex":1,"candidates":""" +
+                        """[{"direction":"base","thumbPath":"/t.jpg","nimaScore":6.5,"rejected":false}""" +
+                        """],"usedFingerprints":[]}""",
                 ),
                 // 退役卡：机器 JSON → Tombstone（data_ui 摘要提升可读字段）
                 chatRow("m8", "media_results", """{"items":[{"uri":"content://1"}]}"""),

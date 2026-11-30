@@ -21,8 +21,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 /**
- * 备份恢复 chat 段的一次性粗映射表（spec《chat-value-domain-ideal》§4 第 3 条，
- * 2026-11-08 备份 v6 落地时自 shared 已退役的标量→parts 转换器收编，原件随本任务整删）。
+ * 备份恢复 chat 段的一次性粗映射表。
  *
  * **只活在备份模块，运行时零 legacy 知识**——恢复入口按容器版本分流：
  * - **v6+ 包**：[BackupChatMessage.partsJson] 直通（Room parts-first 列原值）；
@@ -62,7 +61,7 @@ internal object BackupChatRestoreMapper {
         "media_results", "data_media_results", "data_ui",
     )
 
-    /** v5 窗口期鉴别值改名（data_ui_openui → data_genui_program，2026-11-08 值域终态）。 */
+    /** v5 窗口期鉴别值改名（data_ui_openui → data_genui_program）。 */
     private const val LEGACY_OPENUI_TYPE = "data_ui_openui"
 
     /** Tombstone 摘要提升的候选字段（优先级序，口径对齐 codec `SUMMARY_KEYS`）。 */
@@ -301,7 +300,7 @@ internal object BackupChatRestoreMapper {
      * 缺失/损坏抛异常 → 行级 Text 兜底，键与 `OptimizeCandidateGroup.fromJson` 对齐）。
      */
     private fun parseOptimizeGroup(metadata: String?): OptimizeCandidateGroup {
-        if (metadata.isNullOrBlank()) throw IllegalArgumentException("optimize_candidates metadata missing")
+        require(!metadata.isNullOrBlank()) { "optimize_candidates metadata missing" }
         val obj = JSONObject(metadata) // 必需字段缺失由下方严格取值抛出
         val arr = obj.getJSONArray("candidates")
         return OptimizeCandidateGroup(

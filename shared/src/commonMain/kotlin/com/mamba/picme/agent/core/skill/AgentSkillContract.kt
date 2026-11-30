@@ -1,13 +1,13 @@
 package com.mamba.picme.agent.core.skill
 
 /**
- * skill 机制契约（端云 LLM 可见面 SSOT，2026-11-08 端侧 load_skill 执行器落地）。
+ * skill 机制契约（端云 LLM 可见面 SSOT）。
  *
  * skill = 按需加载的**指令包**（SKILL.md），回答「怎么做」；与 tool（回答「能做什么」）
  * 互补。Koog 1.3.0 无框架级 Skill 抽象，加载通路走 Koog 官方 Tool 扩展点——`load_skill`
  * 是普通工具，skill 正文以工具结果（Observation）进上下文，策略层零改动。
  *
- * 本对象是端云两个 runtime 的同一份字面量源（分层 runtime M1 收口范式的延伸）：
+ * 本对象是端云两个 runtime 的同一份字面量源：
  * - 云端：server `LoadSkillToolService`（@Tool 注解实参引用本对象 const）+ `SkillCenter`
  *   的 prompt 清单段（经 [buildPromptSection] 生成）；
  * - 端侧：shared `ChatToolService.loadSkill`（同注解引用）+ `SkillRepository.promptSection`

@@ -169,7 +169,7 @@ sealed class AgentCommand {
      * @property intent 可选的标准化搜索意图。当 LLM 能可靠拆出时间/关键词/地点/人物时填充，
      *                  下游可直接用结构化过滤执行精确 Room 查询；为 null 时退回到字符串解析。
      * @property mediaType 媒体类型过滤（"photo"/"video"/"all"；空串与未知值按 photo 口径）。
-     *                     回执句柄注册的类型过滤与 refine 跟随语义见 ChatSearchCapability（U2-7）。
+     *                     回执句柄注册的类型过滤与 refine 跟随语义见 ChatSearchCapability。
      */
     data class SearchMedia(
         override val commandId: Int = AgentIdGenerator.nextId(),
@@ -491,7 +491,7 @@ sealed class AgentCommand {
     // ==================== 技能加载（Skill 中心，经 picme-server /v1/skills） ====================
 
     /**
-     * 按名称加载技能（SKILL）的完整指令（2026-11-08 端侧 load_skill 执行器）。
+     * 按名称加载技能（SKILL）的完整指令（供端侧 load_skill 执行器）。
      * 技能清单在 system prompt 技能段；正文经 SkillRepository 缓存优先 + 单点穿透获取。
      */
     data class LoadSkill(
@@ -499,7 +499,7 @@ sealed class AgentCommand {
         val name: String
     ) : AgentCommand()
 
-    // ==================== AI 清理（Agent 清理 M2 对话路径） ====================
+    // ==================== AI 清理 ====================
 
     /** 生成（或复用 30 分钟内的）AI 清理方案并把方案卡插入聊天。不写媒体库。 */
     data class PrepareCleanupPlan(
@@ -515,7 +515,7 @@ sealed class AgentCommand {
         val planId: String
     ) : AgentCommand()
 
-    /** 存储空间叙事（Agent 清理 M1 账本）：照片 / 视频 / 截图占用、来源账本、预计可释放。 */
+    /** 存储空间叙事：照片 / 视频 / 截图占用、来源账本、预计可释放。 */
     data class GetStorageStory(
         override val commandId: Int = AgentIdGenerator.nextId()
     ) : AgentCommand()
@@ -587,7 +587,7 @@ sealed class AgentCommand {
     ) : AgentCommand()
 
     /**
-     * 召回当前会话的聊天历史（Room 长期轨文本行检索，2026-11-12 recall_chat_history 工具）。
+     * 召回当前会话的聊天历史（Room 长期轨文本行检索，recall_chat_history 工具）。
      *
      * 会话范围不经 LLM 参数——由 [ChatToolService] 的 chatSessionId holder（引擎每轮
      * setSessionId 同步）经 [AgentContext.memorySessionId] 下传，Capability 层据此过滤

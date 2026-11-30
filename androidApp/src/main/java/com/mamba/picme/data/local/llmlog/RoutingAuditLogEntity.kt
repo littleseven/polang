@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 /**
  * 意图路由判定审计实体（独立数据库 polang_llm_log 第四张表 routing_audit_log）。
  *
- * spec《意图路由契约与意图路由器》§3.7 前半：每回合路由判定（含门控直通/降级）
+ * 每回合路由判定（含门控直通/降级）
  * 落一条记录，使「护栏前路由正确率」「降级率」「pattern 命中率」可观测。
  *
  * 只含路由维度指标（path / deliverable / confidence / latency / degradeReason），

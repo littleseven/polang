@@ -3,7 +3,7 @@ package com.mamba.picme.domain.usertask
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 用户任务持久化行（spec §5：元数据落库，进度走内存）。
+ * 用户任务持久化行（元数据落库，进度走内存）。
  * 枚举以 name 字符串落线格式（与 Room user_task 表列口径一致）；非法值由注册表侧丢弃整行。
  * 静态文案不入库（I18N 红线）——标题由 UI 按 kind 取本地文案。
  */
@@ -31,7 +31,7 @@ interface UserTaskStore {
 
     suspend fun upsert(row: UserTaskRow)
 
-    /** 历史封顶：仅保留最近 [keep] 条终态任务（spec §5 历史语义）。 */
+    /** 历史封顶：仅保留最近 [keep] 条终态任务。 */
     suspend fun trimHistory(keep: Int)
 
     /** 某 kind 的活动态（PENDING/RUNNING/PAUSED）任务 id，适配器启动对账用。 */

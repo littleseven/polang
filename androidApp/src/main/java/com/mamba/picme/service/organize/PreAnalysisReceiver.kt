@@ -6,7 +6,7 @@ import android.content.Intent
 import com.mamba.picme.PoLangApplication
 
 /**
- * 后台预分析共用入口（Agent 清理 M1 Task 6）：
+ * 后台预分析共用入口：
  * - `ACTION_POWER_CONNECTED`：插电即评估（充电是硬前置，插电时刻最接近全条件满足）；
  * - [ACTION_PRE_ANALYSIS_ALARM]：每日 03:00 闲时闹钟 fire。
  *

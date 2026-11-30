@@ -1,7 +1,7 @@
 package com.mamba.picme.agent.core.inference.remote.tool
 
 /**
- * 出端投影闸（spec §3.1 集中投影函数 + §3.4 强制不变式）——一切上云的端侧工具结果
+ * 出端投影闸（集中投影函数 + 强制不变式）——一切上云的端侧工具结果
  * 必经此闸，不散落在各工具里。
  *
  * fail-closed：命中禁出模式时原内容**不出端**，替换为 `error: projection_blocked:<tool>`

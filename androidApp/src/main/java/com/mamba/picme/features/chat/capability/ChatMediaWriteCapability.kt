@@ -24,10 +24,10 @@ import java.lang.ref.WeakReference
  * 与 GalleryCapability 的 favorite 先例一致）；分享直接拉系统分享面板
  *（shareMediaAssets，无需相册页在场）。
  *
- * share_media 于 2026-11-08 补入本类：此前 CHAT 场景 dispatch 只能命中 GalleryCapability
- *（场景不匹配 → 跨页队列 + 「正在切换页面」话术，实际不跳转），是与 view_media 同类的
- * 工具陷阱；iOS 侧本就有执行体（IosChatGalleryCapability.handleShare → Swift 消费
- * uiActions 弹分享面板），本补全对齐 iOS 并消除 Android 陷阱（[PARITY]）。
+ * share_media 与 view_media 同类：若 CHAT 场景 dispatch 命中 GalleryCapability
+ *（场景不匹配 → 跨页队列 + 「正在切换页面」话术，实际不跳转）即为工具陷阱，故由本类执行；
+ * iOS 侧对应执行体为 IosChatGalleryCapability.handleShare → Swift 消费 uiActions 弹分享面板
+ * （[PARITY]）。
  *
  * **写操作确认两层策略的执行汇聚点**：本 Capability 是 CHAT 场景媒体写的唯一执行体，两条触发
  * 链路都汇此——(A) JS `capability.dispatch` 经 [com.mamba.picme.features.chat.js.CapabilityDispatchHandler]

@@ -4,7 +4,7 @@ package com.mamba.picme.domain.dedup
 internal const val DOCUMENT_OCR_CHAR_THRESHOLD = 200
 
 /**
- * DOCUMENT 文字密度阈值（字符数 / 百万像素，spec §10.2 面积归一）。
+ * DOCUMENT 文字密度阈值（字符数 / 百万像素，面积归一）。
  * 依据：旧绝对阈值 200 字符在典型 12MP 照片上等价约 17 字符/MP，取整 20；
  * 归一后大图低文字密度（海报/路牌/漫画）不再误判文档，小图密集文字仍可命中。
  */
@@ -39,7 +39,7 @@ private fun labelsIndicateDocument(labels: String): Boolean {
 }
 
 /**
- * OCR 文字密度判定（spec §10.2 面积归一）：[pixelArea] 可用时按字符数/图面积，
+ * OCR 文字密度判定（面积归一）：[pixelArea] 可用时按字符数/图面积，
  * 否则（尺寸列缺失或脏值）退回绝对字符数兜底。
  */
 private fun isDocumentText(ocrText: String?, pixelArea: Long?): Boolean {
@@ -53,7 +53,7 @@ private fun isDocumentText(ocrText: String?, pixelArea: Long?): Boolean {
 }
 
 /**
- * 内容类型识别纯函数（spec §10.2，零额外推理，可 JVM 单测）。
+ * 内容类型识别纯函数（零额外推理，可 JVM 单测）。
  * 优先级 SCREENSHOT > DOCUMENT > PORTRAIT > GENERAL；TAG 未覆盖（信号全空）一律 GENERAL。
  *
  * 位于 domain 层：dedup 取数（features/gallery/dedup）与整理中心 DOCUMENT 类目判定

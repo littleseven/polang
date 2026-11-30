@@ -35,7 +35,7 @@ interface FinalOutputCorrector {
 }
 
 /**
- * ReAct 策略配置（分层 runtime M1：端云共用同一策略工厂，差异仅配置）。
+ * ReAct 策略配置（端云共用同一策略工厂，差异仅配置）。
  *
  * @param name 策略名（Koog 图标识；端侧默认 "polang_single_run"，云端 "polang_cloud_single_run"）
  * @param streaming true = LLM 节点走流式（逐帧触发 EventHandler 流式钩子，openui 预览旁路的
@@ -56,27 +56,26 @@ data class PoLangReActStrategyConfig(
 )
 
 /**
- * PoLang 单跑 ReAct 策略（分层 runtime M1：端云共用工厂，server `cloudAgentStrategy`
+ * PoLang 单跑 ReAct 策略（端云共用工厂，server `cloudAgentStrategy`
  * 经 [PoLangReActStrategyConfig] 同源消费）。
  *
  * 与 Koog 内建 singleRunStrategy 的差异：`nodeSendToolResult` 出边把 `onToolCalls`
  * 声明在 `onTextMessage` **之前**——内建版先匹配文本，DeepSeek 惯用的「叙述文本 +
  * tool_calls 同帧」响应会被静默丢弃工具调用，agent 把叙述文本当最终答复返回
- * （表现为「只说不做」；真机 2026-08-07 实测复现，飞书 RPA 多轮工具场景）。
+ * （表现为「只说不做」，飞书 RPA 多轮工具场景）。
  *
  * 背景细节：Koog 的边匹配是「声明序优先」，`onTextMessage` 只要求响应**含** Text part，
  * `onToolCalls` 要求含 Tool.Call part，两者对「叙述文本 + tool_calls 同帧」的响应
  * **同时命中**。叙述文本不会丢——onToolCalls 边只消费 Tool.Call part，Text part 仍由
  * EventHandler 的流式事件旁路到 onPartialText（用户可见）。
  *
- * 时效（2026-09-25 核实）：Koog 1.3.0 内建策略**仍未修**——nodeSendToolResult 出边
+ * Koog 1.3.0 内建策略**仍未修**——nodeSendToolResult 出边
  * onTextMessage→nodeFinish 仍声明在 onToolCalls 之前（AIAgentSimpleStrategies.kt），
  * 谓词仍是「含 Text part 即命中」。本策略在 1.3.0 下继续必要，勿因升级误删。
  *
- * 默认配置（非流式 + 无纠正）= 端侧 chat 现行路径，保留内建节点实现逐字节一致；
- * 非默认配置 = 云端路径（server `cloudAgentStrategy` 原实现收口）：流式节点 + 可选
- * correctInvalidProgram 纠正节点（OpenUI 回合原生 ProgramGuard，2026-11-06 起云端
- * 无条件启用）。
+ * 默认配置（非流式 + 无纠正）= 端侧 chat 路径，与内建节点实现逐字节一致；
+ * 非默认配置 = 云端路径（server `cloudAgentStrategy`）：流式节点 + 可选
+ * correctInvalidProgram 纠正节点（OpenUI 回合原生 ProgramGuard，云端无条件启用）。
  *
  * ⚠️ Koog 1.3.0 `onTextMessage { block }` 的 block 是**分片过滤器**（transform 语义：
  * 过滤后 join 成 String，空串也算命中），不是门控条件——条件必须写在后续级联的

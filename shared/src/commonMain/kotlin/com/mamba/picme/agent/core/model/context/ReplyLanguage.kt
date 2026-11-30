@@ -8,14 +8,13 @@ import com.mamba.picme.domain.model.AppLanguage
  * 与 [AppLanguage] 分离：`AppLanguage.SYSTEM` 不是具体回复语言，必须经
  * [toReplyLanguage] 结合系统 locale 解析后使用。
  *
- * 先行落地供助手性格段选语言（2026-08-22-assistant-persona-design.md）；
- * 「回复语言跟随界面语言」规则段复用本枚举（2026-08-22-chat-reply-language-design.md）。
+ * 助手性格段与「回复语言跟随界面语言」规则段均按本枚举选段。
  */
 enum class ReplyLanguage { SIMPLIFIED_CHINESE, TRADITIONAL_CHINESE, ENGLISH, SPANISH, FRENCH }
 
 /**
- * 云端 Agent（OpenUI turn-native）`X-App-Language` 头解析（2026-11-22 OpenUI 多语言批次）：
- * 端侧上报 [ReplyLanguage.name]，非法/缺失一律回落简中（向后兼容旧端不带头）。
+ * 云端 Agent（OpenUI turn-native）`X-App-Language` 头解析：
+ * 端侧上报 [ReplyLanguage.name]，非法/缺失一律回落简中（兼容不带头旧端）。
  */
 fun replyLanguageFromName(name: String?): ReplyLanguage =
     ReplyLanguage.entries.firstOrNull { it.name == name } ?: ReplyLanguage.SIMPLIFIED_CHINESE
@@ -74,7 +73,7 @@ internal fun replyLanguageRuleSegment(language: ReplyLanguage): String = when (l
 
 /**
  * 追加到云端 Agent（OpenUI turn-native）system prompt 最末尾的语言规则段
- *（server `AgentRoutes` 按 `X-App-Language` 头选段，2026-11-22 OpenUI 多语言批次）。
+ *（server `AgentRoutes` 按 `X-App-Language` 头选段）。
  *
  * 与 chat 版 [replyLanguageRuleSegment] 的差异：云端回复本体是 OpenUI 程序，规则必须显式
  * 覆盖程序内一切用户可见文案（Markdown 正文/标题/标签/按钮/Callout/summary 行），同时
@@ -95,7 +94,7 @@ fun openUiReplyLanguageRuleSegment(language: ReplyLanguage): String = when (lang
 }
 
 /**
- * `ensureValidProgram` 终结兜底的五语文案（2026-11-22 OpenUI 多语言批次）：
+ * `ensureValidProgram` 终结兜底的五语文案：
  * 非法输出 Markdown 包装时的 summary 标签 / 包装复验仍失败时硬降级错误卡的 summary 与正文。
  */
 fun openUiWrappedSummaryLabel(language: ReplyLanguage): String = when (language) {

@@ -75,16 +75,16 @@ import kotlinx.coroutines.launch
 
 /**
  * 整理中心 hub（主页面 Pager 页 1「整理」Tab 的 Config 态）。
- * 首页 v3（spec《2026-11-28-organize-home-redesign-design》，2026-11-29）：自上而下 =
+ * 首页自上而下 =
  * Hero（可安全清理）→ 清理建议列表 → 索引就绪度状态带 → 自己整理封面瓷贴 → 空间去哪了 → 最近 → 隐私 caption。
  * 区块实现分散在同包 DedupHub*.kt；本文件只做组装（DedupHubContent）并保留随类目卡下移到
  * 「全部类目」页继续复用的类目卡 / 去重配置组件。
- * 「重复与相似照片」不再在首页内联展开：点击瓷贴或清理建议的重复行弹出底部弹层
- * （DedupOptionsSheet），展开后仍是原去重 Config 三件套（尺度勾选 + 保留规则 + 开始扫描），功能零回归。
+ * 「重复与相似照片」不在首页内联展开：点击瓷贴或清理建议的重复行弹出底部弹层
+ * （DedupOptionsSheet），展开后是去重 Config 三件套（尺度勾选 + 保留规则 + 开始扫描）。
  */
 
 /**
- * 整理首页 v3（spec《2026-11-28-organize-home-redesign-design》§4）：
+ * 整理首页：
  * Hero（可安全清理）→ 清理建议列表 → 索引就绪度状态带 → 自己整理瓷贴 → 空间去哪了 → 最近 → 隐私脚注。
  * Hero 数字与清理建议同源（CleanupSuggestions），逐行对账。看板未加载（stateIn 初值）时
  * Hero / 清理建议 / 瓷贴不渲染（防 0 假数据）；索引带与最近不依赖看板，恒渲染。
@@ -110,7 +110,7 @@ fun DedupHubContent(
     onOpenTaskCenter: () -> Unit,
     onOpenDedupSheet: () -> Unit,
     onAnalyzeNow: () -> Unit,
-    /** AI 清理入口开启（Agent 清理 M2：开关开 且 平台支持）：显示 Hero 主按钮 +「方案详情 ›」；建议行点击进只含该类的方案页。 */
+    /** AI 清理入口开启（开关开 且 平台支持）：显示 Hero 主按钮 +「方案详情 ›」；建议行点击进只含该类的方案页。 */
     aiCleanupEnabled: Boolean = false,
     /** 正在打开方案（openPlan 读全量媒体行 1–3 s）：主按钮转圈、方案详情忽略点击。 */
     aiCleanupOpening: Boolean = false,
@@ -332,12 +332,12 @@ internal fun DedupCategoryCard(
 }
 
 /**
- * 类目卡 v3（竖向分行，治真机挤压折行）：卡内 Column 四行结构——
+ * 类目卡（竖向分行，治真机挤压折行）：卡内 Column 四行结构——
  * Row1 图标块 + 标题（weight 1f）+ chevron；Row2 meta 行（weight 1f）+ 右侧「可释放 X」；
  * Row3 置信度徽标行（● 高置信 / ○ 需确认 / N 受保护，FlowRow 按徽标粒度折行）；
  * Row4 4 缩略图条（独占一行，文字永不与缩略图竞争横向宽度）。
  * NEEDS_SCAN 引导态：底色降档（surfaceContainerLow）+「需先扫描」副行，点击跳 SCAN tab
- * （修复 v1 类目静默消失）；不压整卡 alpha，标题/引导文案保持全不透明（WCAG AA 对比度）。
+ * （需扫描的类目不得静默消失）；不压整卡 alpha，标题/引导文案保持全不透明（WCAG AA 对比度）。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

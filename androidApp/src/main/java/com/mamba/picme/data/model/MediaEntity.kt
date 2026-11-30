@@ -26,7 +26,7 @@ data class MediaEntity(
     val hasFace: Boolean = false,
     val faceId: String? = null,
     val source: String? = null,
-    // 元数据索引字段（Phase 1 自然语言搜索）
+    // 元数据索引字段（自然语言搜索）
     val labels: String? = null,           // JSON 数组：["猫","户外","食物"]
     /** 打标统一规格英文 JSON（tagger 原语，默认 Florence-2；英文搜索/展示来源） */
     val labelsEn: String? = null,

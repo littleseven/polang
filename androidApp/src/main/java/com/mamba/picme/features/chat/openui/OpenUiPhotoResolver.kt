@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /**
- * OpenUI Image 组件渲染期解析到的照片（spec《openui-image-component-design》D4）。
+ * OpenUI Image 组件渲染期解析到的照片。
  * uri 只在端侧存在——不进 program、不进 handle payload、不回灌 LLM（[PRIVACY]）。
  */
 data class OpenUiPhoto(
@@ -26,13 +26,12 @@ private val EMPTY_DELETED_MEDIA_URIS: StateFlow<Set<String>> = MutableStateFlow(
 /**
  * OpenUI Image 组件 photoId → 端侧媒体解析接缝（DI 显式注入，Agent First §2.1）。
  * 实现 = AppContainer 内 `AndroidMediaRepository.getMediaById` 双通道：Room 正 id 直查
- * DAO；未索引系统媒体的负 synthetic id 经 allMedia 合并流反查（2026-10-25 修复，此前
- * 直查 DAO 致负 id 恒 null）。解析不到（已删除/未索引）→ null，渲染层落占位（半信任
- * 输入防御，不炸整卡）。
+ * DAO；未索引系统媒体的负 synthetic id 经 allMedia 合并流反查（直查 DAO 对负 id 恒 null）。
+ * 解析不到（已删除/未索引）→ null，渲染层落占位（半信任输入防御，不炸整卡）。
  *
  * [deletedMediaUris] = 本进程已成功删除（回收站/永久）的媒体 uri 累积集：持有静态
  * uri 快照的消费方（PhotoGrid 网格 / 卡 host 翻页全集预解析）据此失效剔除已删项——
- * 2026-11-28 修复：chat 预览上滑删除后 OpenUI 卡缩略图黑洞（静态快照不失效 +
+ * 否则 chat 预览上滑删除后 OpenUI 卡缩略图黑洞（静态快照不失效 +
  * Coil 缓存被清 → 死 uri 渲染成空格）。非抽象成员，默认空集（无删除事件）。
  *
  * ⚠️ 本接口刻意不用 `fun interface`：带默认 getter 的属性会让 Kotlin 给 SAM lambda
@@ -51,15 +50,15 @@ interface OpenUiPhotoResolver {
 private const val SESSION_PHOTO_RESOLVE_PARALLELISM = 8
 
 /**
- * 批量解析照片 id → uri 列表（有界并行，2026-11-11 性能收口）：
+ * 批量解析照片 id → uri 列表（有界并行）：
  * `resolveAllProgressively` 并行模式 + Semaphore 限界的整批形态——结果顺序与 [ids]
  * 对齐（索引槽位），解析失败（null，已删除/未索引）跳过，mapNotNull 语义不变。
- * 替代 OpenUiCardHost 会话照片的串行 `mapNotNull { resolve(it)?.uri }`：~300 张
- * 串行在扫描负载下秒级白付，用户不点照片也全量执行（PhotoGrid 串行灰格同病灶）。
+ * 不用串行 `mapNotNull { resolve(it)?.uri }`：~300 张串行在扫描负载下秒级白付，
+ * 用户不点照片也全量执行。
  *
  * 聚合前必须 [joinAll]：coroutineScope block 的返回表达式在 block 同步完成时即求值，
- * launch 的子协程此时仍排队在调度器上未执行（2026-11-27 真机实证：非 immediate
- * Main 调度器下 slots 恒空，函数恒返回空列表）。
+ * launch 的子协程此时仍排队在调度器上未执行（非 immediate Main 调度器下 slots 恒空，
+ * 函数恒返回空列表）。
  */
 internal suspend fun OpenUiPhotoResolver.resolveAllUrisInOrder(ids: List<Long>): List<String> = coroutineScope {
     val slots = arrayOfNulls<OpenUiPhoto?>(ids.size)
@@ -87,8 +86,9 @@ internal fun filterLiveGridIds(
     resolveDone: Boolean,
 ): List<Long> = ids.filter { id ->
     val photo = resolved[id]
-    when {
-        photo != null -> photo.uri !in deletedUris
-        else -> !resolveDone
+    if (photo != null) {
+        photo.uri !in deletedUris
+    } else {
+        !resolveDone
     }
 }

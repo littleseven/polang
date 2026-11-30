@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *   (polang_llm_log.db)、单独 version / migration，零外键、零共享 schema。
  * - 含 llm_call_log（推理层：LLM 调用）、tool_call_log（行动层：tool 执行指标）、
  *   js_run_log（端侧执行层：JS 沙盒运行事件）、routing_audit_log（路由层：意图路由
- *   判定审计，spec《意图路由契约与意图路由器》§3.7）四张表。
+ *   判定审计）四张表。
  * - 全构建写入；release 构建仅落纯指标，不落消息内容（隐私红线）。
  * - 采用 fallbackToDestructiveMigration（诊断数据可丢）。
  */
@@ -35,7 +35,7 @@ abstract class LlmLogDatabase : RoomDatabase() {
         private var INSTANCE: LlmLogDatabase? = null
 
         /**
-         * v5→v6（2026-11-12）：llm_call_log 加 `cachedTokens` 列（SSE usage 帧 cached_tokens
+         * v5→v6：llm_call_log 加 `cachedTokens` 列（SSE usage 帧 cached_tokens
          * 端侧采集，LlmWireTap）。纯增量 ALTER，保留既有诊断历史；
          * fallbackToDestructiveMigration 仍作兜底（诊断数据可丢）。
          */

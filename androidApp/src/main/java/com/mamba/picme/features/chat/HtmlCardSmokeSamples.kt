@@ -13,7 +13,7 @@ package com.mamba.picme.features.chat
  * 6. [INLINE_JS]：内联 JS 交互（点按钮计数）；
  * 7. [INTERACTIVE]：复合交互（Tab 切换 + 手风琴折叠 + 计数，全在沙盒 JS 内完成）；
  * 8. [REMOTE_CASES]：远程资源与外链用例——远程 img 应可加载、`<a>` 外链点击应打开
- *    全屏落地页（2026-09-25 起安全限制暂时放开，表现力优先）；远程 script 仍应被
+ *    全屏落地页（安全限制暂时放开，表现力优先）；远程 script 仍应被
  *    [HtmlCardSanitizer] 剔除（本样本故意绕过清洗器直插，远程 script 标签会原样进
  *    WebView 但加载失败无原生副作用——零 JS 桥接防线不变）。
  * 9. [ALL_IN_ONE]：真实内容综合长文卡（NVIDIA 专题，编辑式排版）——HERO 封面大图+渐变遮罩、
@@ -23,15 +23,15 @@ package com.mamba.picme.features.chat
  *    预告片）、远程音乐（SoundHelix，含旋转唱片封面动画）、真实地图（Esri World Street Map
  *    瓦片 3×2 马赛克 + SVG 图钉脉冲，免 key；CARTO 瓦片有 API KEY REQUIRED 水印不可用，
  *    Google Maps 国内不可达、Mapbox Static 需 token 可一行 URL 替换）。
- * 10. 双形态用例（2026-09-26，spec《HTML 卡双形态》）：
+ * 10. 双形态用例：
  *    [LONG_ARTICLE]——超一屏长文卡（未声明 display），测高后应自动转固定高预览形态
  *    （渐隐遮罩 + 提示条，点击进全屏查看器）；
  *    [FULLPAGE_DECLARED]——短内容但声明 display="fullpage"，应免测高直接预览形态。
- * 11. [LOCAL_MEDIA]：本地相册媒体引用（`media://{id}` 契约 → 白名单域注入，
- *    2026-09-27）——id 为占位符 [LOCAL_MEDIA_ID_PLACEHOLDER]，注入时替换为本机
+ * 11. [LOCAL_MEDIA]：本地相册媒体引用（`media://{id}` 契约 → 白名单域注入）
+ *    ——id 为占位符 [LOCAL_MEDIA_ID_PLACEHOLDER]，注入时替换为本机
  *    首张照片的真实 chat 媒体 id；显示兜底文案 = 通道未生效或相册为空。
  * 12. [ECHARTS]：预制 ECharts 库图表卡（`<meta name="polang-lib" content="echarts">`
- *    声明 → [LocalWebViewLibs] 渲染期注入 assets 预制库，2026-11-08）——应渲染柱线
+ *    声明 → [LocalWebViewLibs] 渲染期注入 assets 预制库）——应渲染柱线
  *    复合图；显示兜底文案 = 预制库注入未生效。
  *
  * 形态速查：inline 卡完全撑开（≥120dp）、自身不滚动、卡内直接交互、滚动条隐藏；
@@ -559,7 +559,7 @@ object HtmlCardSmokeSamples {
     """
 
     /**
-     * 本地媒体引用用例（2026-09-27，`media://{id}` 契约 → LocalMediaWebViewAssets 白名单域注入）。
+     * 本地媒体引用用例（`media://{id}` 契约 → LocalMediaWebViewAssets 白名单域注入）。
      * id 为占位符 [LOCAL_MEDIA_ID_PLACEHOLDER]，由 /html 注入侧（ChatViewModel）替换为本机相册
      * 首条媒体的真实 id（相册为空时替换为 -1，onerror 兜底文案外显——据此即可肉眼分辨
      * 白名单通道是否生效）。
@@ -579,7 +579,7 @@ object HtmlCardSmokeSamples {
     const val LOCAL_MEDIA_ID_PLACEHOLDER = "__LOCAL_MEDIA_ID__"
 
     /**
-     * 预制 ECharts 库用例（2026-11-08，`<meta name="polang-lib" content="echarts">` 声明 →
+     * 预制 ECharts 库用例（`<meta name="polang-lib" content="echarts">` 声明 →
      * LocalWebViewLibs 渲染期注入 assets 预制库）。肉眼验收：应渲染柱线复合图（可 hover 出
      * tooltip）；显示兜底文案 = 注入通道未生效。离线可用（库随 APK 预制）。
      */

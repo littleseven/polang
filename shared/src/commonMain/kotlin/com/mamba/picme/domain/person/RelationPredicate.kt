@@ -1,14 +1,11 @@
 package com.mamba.picme.domain.person
 
 /**
- * 人物关系谓词（封闭枚举）—— 人物关系图谱边的类型
+ * 人物关系谓词（封闭枚举）—— 人物关系图谱边的类型；人物域的跨端单一事实来源
+ * （iOS 人物页关系选择器经 [PersonRelationSupport] 消费）。
  *
  * 每个取值带中/英/日三语标签，供命名对话框下拉与聊天工具展示使用；
  * 数据库存储枚举名（[name]），通过 [fromStored] 还原。
- *
- * 2026-08-09：由 androidApp 下沉至 :shared/commonMain，作为人物域的跨端单一事实来源
- * （iOS 人物页关系选择器经 [PersonRelationSupport] 消费）。包名保持
- * `com.mamba.picme.domain.person` 不变，androidApp 既有引用同包自动解析。
  */
 enum class RelationPredicate(
     val labelZh: String,

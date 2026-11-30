@@ -27,7 +27,7 @@ object KeepPolicyEngine {
                 .thenByDescending { member -> member.sizeBytes }
                 .thenByDescending { member -> member.aestheticScore ?: -1f }
                 .thenByDescending { member -> member.captureDate }
-        // spec §10.3：人像组排序键前置 faceQualityScore（null 排最后），保留人脸质量最佳者
+        // 人像组排序键前置 faceQualityScore（null 排最后），保留人脸质量最佳者
         if (members.any { member -> member.contentType == DedupContentType.PORTRAIT }) {
             quality = compareByDescending<DedupMember> { member -> member.faceQualityScore ?: -1f }
                 .then(quality)

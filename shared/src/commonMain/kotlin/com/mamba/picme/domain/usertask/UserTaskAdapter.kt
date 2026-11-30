@@ -1,6 +1,6 @@
 package com.mamba.picme.domain.usertask
 
-/** 体系与协议之间的唯一接缝（spec §6）：订阅体系状态 → 翻译进注册表；统一动词 → 体系原生 API。 */
+/** 体系与协议之间的唯一接缝：订阅体系状态 → 翻译进注册表；统一动词 → 体系原生 API。 */
 interface UserTaskAdapter {
     val kind: UserTaskKind
 

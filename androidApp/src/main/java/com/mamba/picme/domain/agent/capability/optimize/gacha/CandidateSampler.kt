@@ -14,7 +14,7 @@ import kotlin.random.Random
  *   人像类场景（SELFIE/PORTRAIT/GROUP）额外叠加 smoothing/whitening 小幅抖动。
  *
  * 扰动只动调色维度 + smoothing/whitening；形变维度（slimFace/bigEyes 等）保持 base 值，
- * 因为形变依赖人脸关键点，512px 候选小图上不可靠（见 spec §4）。
+ * 因为形变依赖人脸关键点，512px 候选小图上不可靠。
  */
 class CandidateSampler(private val random: Random = Random.Default) {
 

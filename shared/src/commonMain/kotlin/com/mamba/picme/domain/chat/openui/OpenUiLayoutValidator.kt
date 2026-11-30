@@ -1,12 +1,11 @@
 package com.mamba.picme.domain.chat.openui
 
 /**
- * OpenUI 布局结构门禁（2026-10-31 布局可控性批次，spec §2.2）——只判结构合法性，
- * 不判好坏/最优（语义错配仍归食谱软引导）。GenUI 唯一化后经终结链路消费
- * （ProgramGuard 纠正回环 / ensureValidProgram 兜底），违规回 error 文本，
+ * OpenUI 布局结构门禁——只判结构合法性，不判好坏/最优（语义错配仍归食谱软引导）。
+ * 经终结链路消费（ProgramGuard 纠正回环 / ensureValidProgram 兜底），违规回 error 文本，
  * LLM 同轮修正重试。
  *
- * 规则数值初值由 spec §2.2 给出，Ardot 范式帧定稿后可调（常量一处改）。
+ * 规则数值均为常量，可按设计语言范式帧调整（常量一处改）。
  */
 object OpenUiLayoutValidator {
 
@@ -19,7 +18,7 @@ object OpenUiLayoutValidator {
     /** 单卡渲染组件节点数宽松护栏（防 token/渲染失控，非卡片膨胀治理）。 */
     const val MAX_COMPONENT_NODES = 60
 
-    /** 规则开关（spec §2.3：误伤止血——把规则名（"R1"~"R4"/"NODE_CAP"）加进集合即关，不改代码）。 */
+    /** 规则开关（误伤止血——把规则名（"R1"~"R4"/"NODE_CAP"）加进集合即关，不改代码）。 */
     internal val DISABLED_RULES: Set<String> = emptySet()
 
     private val CONTAINERS = setOf("Row", "Column", "Grid", "Box", "Stack")
@@ -106,7 +105,7 @@ object OpenUiLayoutValidator {
     }
 
     /** 门禁错误文本（对齐 [RenderOpenUiValidator] errorText 文风：逐条 + 回显开头）。
-     *  turnNative=true 走回合原生口径（2026-11-01 T2 审查修复）：响应即程序无工具可回调，
+     *  turnNative=true 走回合原生口径：响应即程序无工具可回调，
      *  指引「重新输出完整程序」，不得出现 render_ui_openui 工具口径文案。 */
     fun errorText(violations: List<String>, program: String, turnNative: Boolean = false): String = buildString {
         if (turnNative) {

@@ -41,7 +41,7 @@ fun organizeCategoryIcon(category: OrganizeCategory): ImageVector = when (catego
 }
 
 /**
- * 来源 App → 文案映射（hub 来源账 + 来源详情页顶栏同源共享；Task 7.5）。
+ * 来源 App → 文案映射（hub 来源账 + 来源详情页顶栏同源共享）。
  * 键名不含路由语义（AppSource 枚举名才是 `organize_source/{source}` 路由段）。
  */
 fun appSourceLabelRes(source: AppSource): Int = when (source) {
@@ -72,7 +72,7 @@ fun appSourceIcon(source: AppSource): ImageVector = when (source) {
     AppSource.OTHER -> Icons.Rounded.Apps
 }
 
-/** 保护原因 → 文案映射（详情页保护区 label；Task 7.6 五语同步）。 */
+/** 保护原因 → 文案映射（详情页保护区 label；五语同步）。 */
 fun protectReasonLabelRes(reason: ProtectReason): Int = when (reason) {
     ProtectReason.OLD_PHOTO -> R.string.org_protect_old_photo
     ProtectReason.SCARCE_PERSON -> R.string.org_protect_scarce_person

@@ -788,7 +788,13 @@ fun isModelDownloaded(modelId: String): Boolean {
             updateServiceState()
             emit(DownloadProgress(modelId, actualTotalBytes, actualTotalBytes, DownloadStatus.COMPLETED))
             Logger.i(TAG, "Model download completed: $modelId")
-            telemetryReporter?.reportModelCompleted(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, resumed = true, source = telemetrySource(config.sources))
+            telemetryReporter?.reportModelCompleted(
+                modelId,
+                actualTotalBytes,
+                System.currentTimeMillis() - downloadStartMs,
+                resumed = true,
+                source = telemetrySource(config.sources),
+            )
             reportModelsReadyIfAllDownloaded()
 
         } catch (e: Exception) {
@@ -800,7 +806,14 @@ fun isModelDownloaded(modelId: String): Boolean {
                 _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.FAILED, 0, actualTotalBytes)) }
                 updateServiceState()
                 emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.FAILED))
-                telemetryReporter?.reportModelFailed(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, "integrity", resumed = true, source = telemetrySource(config.sources))
+                telemetryReporter?.reportModelFailed(
+                    modelId,
+                    actualTotalBytes,
+                    System.currentTimeMillis() - downloadStartMs,
+                    "integrity",
+                    resumed = true,
+                    source = telemetrySource(config.sources),
+                )
                 return@flow
             }
             // 优先按暂停意图判定：OkHttp 取消消息不定（"stream was reset: CANCEL" 等），
@@ -818,7 +831,13 @@ fun isModelDownloaded(modelId: String): Boolean {
                 _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.CANCELLED, 0, actualTotalBytes)) }
                 updateServiceState()
                 emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.CANCELLED))
-                telemetryReporter?.reportModelCancelled(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, resumed = true, source = telemetrySource(config.sources))
+                telemetryReporter?.reportModelCancelled(
+                    modelId,
+                    actualTotalBytes,
+                    System.currentTimeMillis() - downloadStartMs,
+                    resumed = true,
+                    source = telemetrySource(config.sources),
+                )
                 return@flow
             }
             val errorMsg = e.message ?: e.javaClass.simpleName
@@ -826,7 +845,14 @@ fun isModelDownloaded(modelId: String): Boolean {
             _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.FAILED, 0, actualTotalBytes)) }
             updateServiceState()
             emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.FAILED))
-            telemetryReporter?.reportModelFailed(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, classifyDownloadError(e), resumed = true, source = telemetrySource(config.sources))
+            telemetryReporter?.reportModelFailed(
+                modelId,
+                actualTotalBytes,
+                System.currentTimeMillis() - downloadStartMs,
+                classifyDownloadError(e),
+                resumed = true,
+                source = telemetrySource(config.sources),
+            )
         }
     }.flowOn(Dispatchers.IO)
 
@@ -1059,7 +1085,13 @@ fun isModelDownloaded(modelId: String): Boolean {
             updateServiceState()
             emit(DownloadProgress(modelId, actualTotalBytes, actualTotalBytes, DownloadStatus.COMPLETED))
             Logger.i(TAG, "Model download completed: $modelId")
-            telemetryReporter?.reportModelCompleted(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, resumed = false, source = "modelscope")
+            telemetryReporter?.reportModelCompleted(
+                modelId,
+                actualTotalBytes,
+                System.currentTimeMillis() - downloadStartMs,
+                resumed = false,
+                source = "modelscope",
+            )
             reportModelsReadyIfAllDownloaded()
 
         } catch (e: Exception) {
@@ -1071,7 +1103,14 @@ fun isModelDownloaded(modelId: String): Boolean {
                 _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.FAILED, 0, actualTotalBytes)) }
                 updateServiceState()
                 emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.FAILED))
-                telemetryReporter?.reportModelFailed(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, "integrity", resumed = false, source = "modelscope")
+                telemetryReporter?.reportModelFailed(
+                    modelId,
+                    actualTotalBytes,
+                    System.currentTimeMillis() - downloadStartMs,
+                    "integrity",
+                    resumed = false,
+                    source = "modelscope",
+                )
                 return@flow
             }
             // 优先按暂停意图判定：OkHttp 取消消息不定（"stream was reset: CANCEL" 等），
@@ -1089,7 +1128,13 @@ fun isModelDownloaded(modelId: String): Boolean {
                 _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.CANCELLED, 0, actualTotalBytes)) }
                 updateServiceState()
                 emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.CANCELLED))
-                telemetryReporter?.reportModelCancelled(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, resumed = false, source = "modelscope")
+                telemetryReporter?.reportModelCancelled(
+                    modelId,
+                    actualTotalBytes,
+                    System.currentTimeMillis() - downloadStartMs,
+                    resumed = false,
+                    source = "modelscope",
+                )
                 return@flow
             }
             val errorMsg = e.message ?: e.javaClass.simpleName
@@ -1097,7 +1142,14 @@ fun isModelDownloaded(modelId: String): Boolean {
             _downloadStates.update { it + (modelId to DownloadState(modelId, DownloadStatus.FAILED, 0, actualTotalBytes)) }
             updateServiceState()
             emit(DownloadProgress(modelId, 0, actualTotalBytes, DownloadStatus.FAILED))
-            telemetryReporter?.reportModelFailed(modelId, actualTotalBytes, System.currentTimeMillis() - downloadStartMs, classifyDownloadError(e), resumed = false, source = "modelscope")
+            telemetryReporter?.reportModelFailed(
+                modelId,
+                actualTotalBytes,
+                System.currentTimeMillis() - downloadStartMs,
+                classifyDownloadError(e),
+                resumed = false,
+                source = "modelscope",
+            )
         }
     }.flowOn(Dispatchers.IO)
 
@@ -1464,7 +1516,7 @@ data class ModelConfig(
         )
 
         /**
-         * 中文条件必备模型（2026-11-22 用户决策）：en→zh 汉化的产出仅中文 UI 可见，
+         * 中文条件必备模型：en→zh 汉化的产出仅中文 UI 可见，
          * 非中文用户（系统语言非中文 且 应用语言非中文）免除该项下载（423MB，占原必备总量 27%）。
          */
         val REQUIRED_MODEL_IDS_ZH = setOf(ModelPathConfig.MODEL_ID_OPUS_MT_EN_ZH)
@@ -1481,7 +1533,7 @@ data class ModelConfig(
 
         /**
          * 中文标签需求判定：应用语言显式选了中文，或应用跟随系统且系统语言为中文。
-         * 用户规则（2026-11-22）：「系统语言非中文 且 应用语言非中文」才算非中文用户。
+         * 规则：「系统语言非中文 且 应用语言非中文」才算非中文用户。
          */
         fun isChineseLanguageContext(
             appLanguage: AppLanguage,
@@ -1507,7 +1559,7 @@ data class ModelConfig(
          * 推荐模型 ID 集合（Tier 2：非核心，WiFi 下可静默预下载）。
          *
          * 含语音输入/唤醒（[CHAT_MODEL_IDS] + KWS）、证件照抠图、相册人脸标记预览。
-         * 2026-08-19：语音能力降级为默认关闭的实验能力，语音模型（ASR/KWS）全部归入推荐，
+         * 语音能力为默认关闭的实验能力，语音模型（ASR/KWS）全部归入推荐，
          * 任何语音模型都不得进入 [REQUIRED_MODEL_IDS]。
          */
         val RECOMMENDED_MODEL_IDS: Set<String> = CHAT_MODEL_IDS + setOf(

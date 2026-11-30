@@ -7,14 +7,14 @@ import com.mamba.picme.domain.chat.ClaudeStepUi
 import org.json.JSONObject
 
 /**
- * ClaudeEvent（spec §6）→ [ClaudeAgentState] 的有状态折叠器。
+ * ClaudeEvent → [ClaudeAgentState] 的有状态折叠器。
  *
  * 纯逻辑，单测覆盖（[ClaudeAgentRendererTest]）。ViewModel 持有一个实例，每条事件 [apply]
  * 后取 [state] 写入 ChatMessageUi.claudeAgent，实现文本流式 + 步骤配对 + 文件改动徽标。
  *
  * 折叠规则：
  * - [ClaudeEvent.Session] / [ClaudeEvent.Cost] / [ClaudeEvent.AppToolRequest]：无视觉变化
- *   （sid 由 ViewModel 另存；AppToolRequest 由 Task 7 在 ViewModel 合成 ToolUse/ToolResult 事件）。
+ *   （sid 由 ViewModel 另存；AppToolRequest 在 ViewModel 合成 ToolUse/ToolResult 事件）。
  * - [ClaudeEvent.Done]：truncated 时置 [ClaudeAgentState.truncatedReason]（粘滞），否则无变化。
  * - [ClaudeEvent.AssistantText]：delta 追加到 [ClaudeAgentState.text]。
  * - [ClaudeEvent.ToolUse]：追加一步（RUNNING + input 简述）。

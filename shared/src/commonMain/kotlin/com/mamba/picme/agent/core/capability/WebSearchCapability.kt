@@ -68,7 +68,7 @@ class WebSearchCapability(
 private val json = Json { ignoreUnknownKeys = true }
 
 /**
- * web_search 结构化引用抽取（capability 层，值域终态 source_url spec §6.2）：自服务端
+ * web_search 结构化引用抽取（capability 层，值域终态 source_url）：自服务端
  * 紧凑 JSON（`{"status":"ok","results":[{title,url,snippet,images,…}]}`）取前 ≤5 条
  * url 非空结果 → [MessagePart.SourceUrl]（sourceId = url 稳定身份；partId 置空占位，
  * 由装配方 `TurnPartsReducer` 统一重编 `src-N` 保唯一）。抽取只读 title/url，snippet 与

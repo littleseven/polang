@@ -6,8 +6,7 @@ import androidx.room.PrimaryKey
 /**
  * Room 数据库实体：聊天消息
  *
- * 对应表：chat_messages（Room v28 起即为本形态——parts-first 权威列 + 派生投影列，
- * 2026-11-08 值域终态重置重建）。
+ * 对应表：chat_messages（Room v28 形态：parts-first 权威列 + 派生投影列）。
  */
 @Entity(tableName = "chat_messages")
 data class ChatMessageEntity(
@@ -60,7 +59,7 @@ data class ChatMessageEntity(
 
     /**
      * 消息内容块数组 JSON（ADR-016 parts 模型；[com.mamba.picme.domain.chat.MessagePartsCodec]
-     * 线格式）——**权威列（D1a，2026-11-08 parts-first 接缝反转）**：写入侧由
+     * 线格式）——**权威列**：写入侧由
      * `ChatMessageParts.insertPartsMessage` 等接缝直建 parts 落库，type/content/metadata
      * 反向由 [com.mamba.picme.domain.chat.projectChatRow] 投影派生；读侧
      * [com.mamba.picme.data.local.decodeParts] 直读本列，损坏行降级原文 Text part（不丢消息）。

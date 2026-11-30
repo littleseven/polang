@@ -26,10 +26,10 @@ import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 
 /**
- * chat 链路的 Koog Agent（Phase 4：替代 RemoteReActAgent + StreamingSyncChatModel 的 chat 专用路径）。
+ * chat 链路的 Koog Agent。
  *
- * 与旧 langchain4j AiServices 路径的关键差异：
- * - **纯 suspend**：`agent.run(input, sessionId)` 即协程挂起，删除 CountDownLatch / suspendCoroutine 桥。
+ * 关键设计点：
+ * - **纯 suspend**：`agent.run(input, sessionId)` 即协程挂起。
  *   取消经调用方 `withTimeout` 的协程 cancel 级联（Koog 0.5.3+ 已修 cancellation 包裹）。
  * - **记忆**：Koog ChatMemory feature + [KoogSessionHistoryProvider]（包 [ChatMemoryStore]），
  *   三不变式（System 不落盘 / tool_call 块原子裁剪 / 双向配对剔除）由 store 强制；feature **不**设 windowSize
@@ -38,12 +38,12 @@ import kotlin.time.Clock
  *   auth 仍走 apiKey 标准路径。
  * - **流式**：onLLMStreamingFrameReceived 把 TextDelta 累积成本轮快照（[com.mamba.picme.agent.core.inference.remote.ChatStreamEvent.TextSnapshot]
  *   语义=累计全文非 delta），onLLMStreamingStarting 重置（新一轮从空累计）并发射显式轮边界
- *   [com.mamba.picme.agent.core.inference.remote.ChatStreamEvent.RoundStarted]（M4，spec §10）；onToolCallStarted 发 ToolCallStarted；
+ *   [com.mamba.picme.agent.core.inference.remote.ChatStreamEvent.RoundStarted]；onToolCallStarted 发 ToolCallStarted；
  *   ReasoningDelta 同构累积为 [com.mamba.picme.agent.core.inference.remote.ChatStreamEvent.ReasoningSnapshot]
- *   （值域终态 §6.1，生产开关默认关——thinking=disabled）。
+ *   （生产开关默认关——thinking=disabled）。
  * - **指标**：[TurnUsageAccumulator] 统一流式/非流式两路 usage（流式轮只随
- *   `StreamFrame.End` 抵达、非流式轮经 onLLMCallCompleted——Koog 1.3.0 事件语义互斥，
- *   server 0.9.17 实证），每回合 reset；onLLMCallCompleted 另录制 [LlmCallRecord]
+ *   `StreamFrame.End` 抵达、非流式轮经 onLLMCallCompleted——Koog 1.3.0 事件语义互斥），
+ *   每回合 reset；onLLMCallCompleted 另录制 [LlmCallRecord]
  *   （DEBUG 全文 / release 纯指标，双模式隐私，录制直读 metaInfo 不经 accumulator）。
  *
  * **不可变契约**：[runChat] 返回 `(summary, AgentExecutionMetrics)`，由 RemoteChatEngine 包成冻结的
@@ -107,7 +107,7 @@ class KoogChatAgent(
     private val snapshotBuffer = StringBuilder()
 
     /**
-     * 思考链累计缓冲（值域终态 spec §6.1）：Koog `StreamFrame.ReasoningDelta` 逐帧累积为
+     * 思考链累计缓冲：Koog `StreamFrame.ReasoningDelta` 逐帧累积为
      * 本轮累计快照（与 [snapshotBuffer] 同构语义）。**生产开关默认关**——模型配置层
      * thinking=disabled（RemoteModelFactory）且 Koog Thinking capability 未声明，缓冲
      * 恒空零开销；上游启用 extended thinking 后自动透出。
@@ -115,7 +115,7 @@ class KoogChatAgent(
     private val reasoningBuffer = StringBuilder()
 
     /**
-     * 回合 token 用量累加器（U2-2）：流式轮 usage 只随 `StreamFrame.End` 抵达、
+     * 回合 token 用量累加器：流式轮 usage 只随 `StreamFrame.End` 抵达、
      * 非流式轮经 onLLMCallCompleted（Koog 1.3.0 两路互斥，server 0.9.17 实证），
      * 本累加器统一两路计数，终值在 runChat 收尾读出（替代原两 AtomicInt 直读直加）。
      * 每回合与 [toolLoopGuard] 同点位 reset。
@@ -126,7 +126,7 @@ class KoogChatAgent(
     @Volatile private var currentPartialText: ((snapshot: String) -> Unit)? = null
     @Volatile private var currentToolCall: ((toolName: String, args: String) -> Unit)? = null
 
-    /** M4：显式轮边界回调（[ChatStreamEvent.RoundStarted] 的发射源）。 */
+    /** 显式轮边界回调（[ChatStreamEvent.RoundStarted] 的发射源）。 */
     @Volatile private var currentRoundStarted: (() -> Unit)? = null
 
     /** 思考链累计快照回调（[ChatStreamEvent.ReasoningSnapshot] 的发射源；生产开关默认关）。 */
@@ -136,14 +136,14 @@ class KoogChatAgent(
     private var currentSessionId: String = "default"
 
     /**
-     * 工具循环熔断（2026-11-08，真机事故：模型在空/错工具结果上打转 15 轮撞 30 步硬顶）。
+     * 工具循环熔断（防模型在空/错工具结果上打转、撞步数硬顶）。
      * per-agent 单实例：runs 串行（isRunning 互斥），每回合 [ToolLoopGuard.reset]；
      * 熔断命中时策略携哨兵落终点，runChat 识别后抛 [AgentLoopStuckException]。
      */
     private val toolLoopGuard = ToolLoopGuard()
 
     /**
-     * OpenUI 终结程序守卫（U2-2 turn-native）：flag on 时经 [asCorrector] 挂进策略
+     * OpenUI 终结程序守卫（turn-native）：flag on 时经 [asCorrector] 挂进策略
      * 纠正节点（非法终结程序带错误清单回环重发，上限 [OpenUiProgramGuard.MAX_CORRECTIONS]）。
      * per-agent 单实例跨回合复用，runChat 开头与 [toolLoopGuard] 同点位 reset——
      * 纠正计数不得跨回合累积（server 每轮新实例天然归零，本地缓存 agent 靠显式 reset）。
@@ -151,13 +151,13 @@ class KoogChatAgent(
     private val openUiGuard = OpenUiProgramGuard()
 
     /**
-     * 策略配置（U2-2）：flag 驱动选择——见 [chatReActStrategyConfig]（纯函数，
+     * 策略配置：flag 驱动选择——见 [chatReActStrategyConfig]（纯函数，
      * commonTest 直测）。config 不可变故配置恒稳定，构建期一次求值。
      */
     private val strategyConfig = chatReActStrategyConfig(config.openUiTurnNative, openUiGuard, toolLoopGuard)
 
     /**
-     * OpenUI 回合原生契约段（U2-2，仅 flag on；空串 = flag off）：契约 prompt
+     * OpenUI 回合原生契约段（仅 flag on；空串 = flag off）：契约 prompt
      * （端侧身份行、无 server_time 工具句）+ 语言规则段，拼在技能清单段之后（prompt 最末）。
      * 段文本比对入 AIAgent 重建键（与 skillSection 同槽）；config 不可变故段恒稳定，
      * 入键为后续动态化（如逐轮语言）留位。
@@ -175,12 +175,12 @@ class KoogChatAgent(
 
     // 记忆快照 + 摘要文本 + 工具子集 + 技能清单段 + OpenUI 契约段驱动的懒重建（五者任一变更才
     // 重建 AIAgent；executor/store/provider 复用）。
-    // 摘要每轮新鲜渲染（US-2.4），变化经文本比对反映（2026-11-27 起——不再仅比 version，
+    // 摘要每轮新鲜渲染，变化经文本比对反映（不再仅比 version，
     // 防跨会话同版本号串摘要，见 agent() 注释）——压缩后文本变 → 重建 → 新摘要烘焙。
-    // 技能清单段（2026-11-08）：内容随 SkillRepository 同步变化，段文本比对入键——
+    // 技能清单段：内容随 SkillRepository 同步变化，段文本比对入键——
     // 技能新增/删除/描述变更即重建烘焙新清单，正文更新（version 变、name/description 不变）
     // 不触发重建（清单段无变化，load_skill 拉的是最新缓存正文，无需重建）。
-    // OpenUI 契约段（U2-2）：与技能清单段同槽文本比对入键；flag off 时空串入键零扰动。
+    // OpenUI 契约段：与技能清单段同槽文本比对入键；flag off 时空串入键零扰动。
     private var builtSnapshot: String? = null
     private var builtSummaryText: String? = null
     private var builtToolSetKey: String? = null
@@ -195,7 +195,7 @@ class KoogChatAgent(
     fun isRunning(): Boolean = running
 
     /**
-     * 意图级工具子集覆写（M3 分支化，2026-10-17）：引擎层按路由契约把 tool schema 裁到
+     * 意图级工具子集覆写：引擎层按路由契约把 tool schema 裁到
      * 意图白名单时，单次 runChat 携带此覆写——[registry] 与 [systemPrompt]（子集清单段
      * 同源生成 + 动态尾段）替换构造期的全量默认值；[key] 进 AIAgent 重建键，子集切换
      * 与记忆快照/摘要变更同级触发重建（executor/memoryStore 仍单份复用，
@@ -239,7 +239,7 @@ class KoogChatAgent(
             val summary = runCatching { memoryStoreRef.loadSummary(currentSessionId) }.getOrNull()
             val summaryText = summary?.slots?.render()?.ifBlank { null }
             toolLoopGuard.reset()
-            // per-agent 跨回合复用的回合级状态同点位复位（U2-2）：程序守卫纠正计数、
+            // per-agent 跨回合复用的回合级状态同点位复位：程序守卫纠正计数、
             // token 用量累加器——不得跨回合残留。
             openUiGuard.reset()
             usageAccumulator.reset()
@@ -272,16 +272,15 @@ class KoogChatAgent(
 
     /**
      * 取或按「记忆快照 + 摘要文本 + 工具子集 + 技能清单段 + OpenUI 契约段」新鲜度重建
-     * AIAgent（M2：摘要变更同样触发重建，使新压缩的摘要即时烘焙进 system prompt——
-     * 2026-11-27 起比对摘要文本本体而非版本号，防跨会话同版本号串摘要；
-     * M3：意图子集切换同级触发，覆写 registry/prompt 即时生效；U2-2：契约段文本
-     * 变更同级触发——config 不可变故当前恒稳定，为动态化留位）。
+     * AIAgent：摘要变更同样触发重建，使新压缩的摘要即时烘焙进 system prompt——
+     * 比对摘要文本本体而非版本号，防跨会话同版本号串摘要；意图子集切换同级触发，
+     * 覆写 registry/prompt 即时生效；契约段文本变更同级触发——config 不可变故当前恒稳定，为动态化留位。
      */
     private fun agent(summaryText: String?, summaryVersion: Int, toolSet: ChatToolSetOverride?): AIAgent<String, String> {
         val snapshot = config.memoryContextProvider?.snapshot()?.trim()?.ifEmpty { null }
         val skillSection = config.skillPromptProvider?.invoke()?.trim()?.ifEmpty { null }
         val cached = builtAgent
-        // 摘要比对用文本本体而非版本号（2026-11-27 跨会话串摘要缺口修复）：version 是
+        // 摘要比对用文本本体而非版本号（防跨会话串摘要）：version 是
         // 会话内单调序号，两会话同版本号不同内容时仅比 version 会复用旧 agent——
         // 烘焙的摘要段是别的会话的（会话切换经 setSessionId，单实例服务多会话）。
         // version 仍记录仅用于日志。文本比对 O(摘要长)，仅 runChat 入口一次，可忽略。
@@ -315,8 +314,8 @@ class KoogChatAgent(
         val historyProvider = KoogSessionHistoryProvider(memoryStoreRef, systemPrompt)
         // 自定义策略：修复 Koog 1.1.1 内建 singleRunStrategy 丢「文本+tool_calls 同帧」
         // 工具调用的缺陷（chat 多轮工具任务同样受影响），详见 poLangSingleRunStrategy KDoc。
-        //（2026-09-25 核实：1.3.0 仍未修，本策略继续必要。）
-        // U2-2：策略配置经 [strategyConfig] flag 驱动——off = 现行内建节点路径
+        //（核实：1.3.0 仍未修，本策略继续必要。）
+        // 策略配置经 [strategyConfig] flag 驱动——off = 现行内建节点路径
         // （streaming=false 无纠正），on = OpenUI turn-native（流式 + 终结程序守卫纠正）。
         return AIAgent.builder()
             // 直接传策略实例（命名 lambda 重载 graphStrategy(name){...} 是 Koog 1.1.1 JVM-only
@@ -330,7 +329,7 @@ class KoogChatAgent(
             .prompt(polangSystemPrompt(id = "polang-chat", systemPrompt = systemPrompt, params = executorBundle.baseParams))
             // Koog maxIterations 数的是子图节点执行次数（一轮工具调用 ≈ 2-3 步），旧 AiServices
             // 数的是 LLM 轮次；×3 对齐旧语义上限（详见 KoogReActAgent 同款注释，飞书真机撞顶实测）。
-            //（2026-09-25 核实：1.3.0 仍按 plan step 计数——AIAgentPlanner 每 step ++iterations，
+            //（核实：1.3.0 仍按 plan step 计数——AIAgentPlanner 每 step ++iterations，
             // 语义未变，换算仍必要。）
             .maxIterations((config.maxIterations * KOOG_STEPS_PER_LLM_ROUND).coerceAtLeast(KOOG_STEPS_PER_LLM_ROUND))
             .install(ChatMemory.Feature) { cm ->
@@ -342,7 +341,7 @@ class KoogChatAgent(
                     Logger.d(tag, "streaming round start: model=${ctx.model?.id}")
                     snapshotBuffer.setLength(0)
                     reasoningBuffer.setLength(0)
-                    // M4：显式轮边界信号（spec §10 收口），turn 装配器据此闭合上一轮文本块
+                    // 显式轮边界信号，turn 装配器据此闭合上一轮文本块
                     currentRoundStarted?.invoke()
                 }
                 events.onLLMStreamingFrameReceived { ctx ->
@@ -352,7 +351,7 @@ class KoogChatAgent(
                             snapshotBuffer.append(frame.text)
                             currentPartialText?.invoke(snapshotBuffer.toString())
                         }
-                        // reasoning 生产者接线（值域终态 spec §6.1；探针实证 2026-11-08：Koog
+                        // reasoning 生产者接线（探针实证：Koog
                         // 1.3.0 StreamFrame 透出 ReasoningDelta/ReasoningComplete）。逐帧累积
                         // 为本轮累计快照（与 TextDelta 同构）；ReasoningComplete 不单独消费——
                         // 块闭合由轮边界信号统一承担（与 TextComplete 同口径）。生产开关默认关
@@ -361,11 +360,11 @@ class KoogChatAgent(
                             reasoningBuffer.append(frame.text)
                             currentReasoning?.invoke(reasoningBuffer.toString())
                         }
-                        // 回合用量（U2-2 流式 metrics 修复）：Koog 1.3.0 流式轮只发
+                        // 回合用量：Koog 1.3.0 流式轮只发
                         // onLLMStreaming* 事件、不触发 onLLMCallCompleted（后者仅非流式
                         // execute 路径发射，server 0.9.17 实证），流式 usage 只能从 End 帧
                         // metaInfo 拿（OpenAI 客户端自上游 usage chunk 构建）。
-                        // Task 13：同点位补录 llm_call_log（流式回合调用流水审计，
+                        // 同点位补录 llm_call_log（流式回合调用流水审计，
                         // 口径与非流式录制对齐，见 recordStreamingLlmCall）。
                         is StreamFrame.End -> {
                             usageAccumulator.onStreamingEnd(
@@ -391,7 +390,7 @@ class KoogChatAgent(
                     // 非流式轮 usage 入回合累加器（与流式 End 帧两路互斥，见 usageAccumulator）。
                     // LlmCallRecord 录制直读 metaInfo 不经累加器（录制语义 = 单次调用快照）。
                     usageAccumulator.onCallCompleted(meta?.inputTokensCount, meta?.outputTokensCount)
-                    // wire tap（2026-11-12 缺口清偿）：请求体（DEBUG）与 SSE usage 帧
+                    // wire tap：请求体（DEBUG）与 SSE usage 帧
                     // cached_tokens（纯指标）自 HttpClient 装饰层旁路捕获——Koog EventHandler
                     // 不暴露原始请求，metaInfo 亦丢弃 cachedTokens（1.3.0 createMetaInfo）。
                     val tap = RemoteModelFactory.wireTap
@@ -426,15 +425,15 @@ class KoogChatAgent(
     }
 
     /**
-     * base system prompt + 【关于用户】记忆快照 + 【会话摘要】段（M2，US-2.4）+ 技能清单段
-     * + OpenUI 契约段（U2-2，flag on 才追加，恒最末）。
+     * base system prompt + 【关于用户】记忆快照 + 【会话摘要】段 + 技能清单段
+     * + OpenUI 契约段（flag on 才追加，恒最末）。
      * 摘要段拼在快照后；空则跳过（零开销）。每轮新鲜渲染（[CompactionSlots.render]），
      * 与 system prompt 同样不落盘——摘要记录落盘，渲染文本现算（不变式①语义）。
-     * M3：意图子集覆写时 base 取子集 prompt（清单段与覆写 registry 同源），否则取 config 全量。
-     * 技能清单段（[skillSection]，2026-11-08）拼在摘要后（全量/子集 base 共用）——
+     * 意图子集覆写时 base 取子集 prompt（清单段与覆写 registry 同源），否则取 config 全量。
+     * 技能清单段（[skillSection]）拼在摘要后（全量/子集 base 共用）——
      * 技能是跨意图的元能力，子集裁剪不裁技能披露面。
      * OpenUI 契约段（[openUiContractSection]）追加在技能清单段之后、语言规则段收尾——
-     * flag off 时空串零追加，产物与现行逐字节一致。
+     * flag off 时空串零追加。
      * internal（非 private）：commonTest 契约测试钉 flag on/off 组装行为。
      */
     internal fun composeSystemPrompt(
@@ -468,11 +467,11 @@ class KoogChatAgent(
         const val OPENUI_IDENTITY_LINE = "你是 PoLang 相册 AI 助手。"
 
         /**
-         * 端侧模式覆盖段（2026-11-26 照片图集引导修复）：基础规则段（ChatPromptRules
+         * 端侧模式覆盖段：基础规则段（ChatPromptRules
          * 收敛规则）与工具描述里的「看照片 → render_html 出图集卡收尾」指引在
-         * turn-native 模式下与「响应即程序」直接冲突（1.0.96 真机实证模型服从
+         * turn-native 模式下与「响应即程序」直接冲突（模型会服从
          * 收敛规则，搜索照片出 HTML 卡而非 PhotoGrid 程序）——本段在契约段内、
-         * DSL 规则前显式作废该指引。工具描述已中性化（双模共用不能写死路径），
+         * DSL 规则前显式作废该指引。工具描述为双模共用、不写死路径，
          * 收敛规则段是 flag-off 文本气泡路径的活指引不能改，故覆盖只能落在这里。
          */
         const val OPENUI_TOOL_MODE_OVERRIDE =
@@ -490,7 +489,7 @@ class KoogChatAgent(
 private const val RECORD_SOURCE = "chat-koog"
 
 /**
- * 流式轮 llm_call_log 补录（Task 13，U2 跟进）：Koog 1.3.0 流式路径
+ * 流式轮 llm_call_log 补录：Koog 1.3.0 流式路径
  * （`ContextualPromptExecutor.executeStreaming`）只发 onLLMStreaming* 事件、不触发
  * onLLMCallCompleted（后者仅 `execute` 非流式路径发射，字节码实证）——T5 切流式后
  * 原录制点在流式回合整段缺失（llm_call_log 零记录）。本函数以 End 帧 metaInfo 补录，
@@ -533,7 +532,7 @@ internal fun recordStreamingLlmCall(
 }
 
 /**
- * chat 链路策略配置选择（U2-2 OpenUI turn-native）：flag 驱动——
+ * chat 链路策略配置选择（OpenUI turn-native）：flag 驱动——
  * - off：现行配置逐字节不变（只传 [toolLoopGuard]，策略走内建节点非流式路径）；
  * - on：流式节点 + 终结程序守卫纠正（[openUiGuard.asCorrector]）+ 流式失败告警出口
  *   （流式失败回退一次性请求由策略层内建，轮次可用性优先，与 server 同语义）。

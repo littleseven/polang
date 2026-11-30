@@ -244,9 +244,9 @@ class DedupViewModelFactory(
     private val settingsRepository: UserSettingsRepository,
     /** API < 30 无回收站授权接口，由调用方（MainActivity）注入旧删除流回调兜底。 */
     private val legacyDeleter: ((List<String>) -> Unit)?,
-    /** 清理建议的保护信号源（Agent 清理 M2）：hub 行与清理方案同一来源。 */
+    /** 清理建议的保护信号源：hub 行与清理方案同一来源。 */
     private val protectionSource: CleanupProtectionSource,
-    /** 去重保留项镜像出口（Agent 清理 M2）：VM 每次变化推一次，容器侧落到 dedupUserKeptUris。 */
+    /** 去重保留项镜像出口：VM 每次变化推一次，容器侧落到 dedupUserKeptUris。 */
     private val userKeptUrisSink: (Set<String>) -> Unit = {},
 ) : ViewModelProvider.Factory {
 
@@ -303,7 +303,7 @@ class OrganizeCategoryViewModelFactory(
     }
 }
 
-/** 来源详情页 VM 工厂（Agent 清理 M1 Task 7.5）：同 F1 类目工厂，仅过滤维度换为 AppSource。 */
+/** 来源详情页 VM 工厂：同 F1 类目工厂，仅过滤维度换为 AppSource。 */
 class OrganizeSourceViewModelFactory(
     private val source: AppSource,
     private val organizeRepository: OrganizeRepository,
@@ -392,7 +392,7 @@ class TaskCenterViewModelFactory(
     }
 }
 
-/** AI 清理方案详情页 VM 工厂（Agent 清理 M2）：按方案 id 参数化；协调器、任务注册表与去重分析状态源由容器注入。 */
+/** AI 清理方案详情页 VM 工厂：按方案 id 参数化；协调器、任务注册表与去重分析状态源由容器注入。 */
 class CleanupPlanViewModelFactory(
     private val planId: String,
     private val coordinator: CleanupPlanCoordinator,
@@ -426,7 +426,7 @@ interface AppContainer {
     val llmModelDownloadManager: LlmModelDownloadManager
     /** 遥测上报器（转化漏斗：模型下载/模型就绪/扫描会话）；进程级注入 downloadManager companion */
     val telemetryReporter: TelemetryReporter
-    /** 用户任务注册表（spec §5）：任务中心后台任务 Tab 与顶栏角标的数据源 */
+    /** 用户任务注册表：任务中心后台任务 Tab 与顶栏角标的数据源 */
     val userTaskRegistry: UserTaskRegistry
     val kwsEngine: KeywordSpotterEngine?
     val mediaSearchEngine: MediaSearchEngine
@@ -483,7 +483,7 @@ interface AppContainer {
     val memoryCapability: MemoryCapability
     /** 聊天历史召回 Capability（CHAT 场景，recall_chat_history 工具 → Room 长期轨检索） */
     val chatHistoryRecallCapability: ChatHistoryRecallCapability
-    /** AI 清理对话路径（Agent 清理 M2）：三工具（prepare / execute / storage story）的执行面，直接落 CleanupPlanCoordinator。 */
+    /** AI 清理对话路径：三工具（prepare / execute / storage story）的执行面，直接落 CleanupPlanCoordinator。 */
     val chatCleanupTools: ChatCleanupGateway
     /** AI 清理 Capability（CHAT 场景，prepare_cleanup_plan / execute_cleanup_plan / get_storage_story 落点） */
     val chatCleanupCapability: ChatCleanupCapability
@@ -491,7 +491,7 @@ interface AppContainer {
     val controlledVocab: ControlledVocab
     /** 服务端账号客户端（内含独立 OkHttpClient，进程级单例；设置页账号区与 chat 依赖共用） */
     val picMeAuthClient: PoLangAuthClient
-    /** 浏览器直播 WS 推流客户端（M2）；token/deviceId 由 PoLangApplication 预热缓存后注入 */
+    /** 浏览器直播 WS 推流客户端；token/deviceId 由 PoLangApplication 预热缓存后注入 */
     val browserWebSocketClient: BrowserWebSocketClient
 
     /** 去重 2.0：MD5/pHash 缓存 DAO（增量扫描） */
@@ -508,13 +508,13 @@ interface AppContainer {
     /** 整理中心（F1）：Room + MediaStore 按 uri 合并的类目数据源 */
     val organizeRepository: OrganizeRepository
 
-    /** 清理方案面保护信号源（Agent 清理 M2）：KEEP 抑制历史 + 已命名 / 「我」人物聚类；hub 清理建议与方案生成共用。 */
+    /** 清理方案面保护信号源：KEEP 抑制历史 + 已命名 / 「我」人物聚类；hub 清理建议与方案生成共用。 */
     val cleanupProtectionSource: CleanupProtectionSource
 
     /** 去重结果里用户改过的保留项的进程内镜像（保护信号；去重结果本身不落库，随进程消失）。 */
     val dedupUserKeptUris: MutableStateFlow<Set<String>>
 
-    /** AI 清理方案（Agent 清理 M2）：方案落库仓库（`cleanup_plan` 表）。 */
+    /** AI 清理方案：方案落库仓库（`cleanup_plan` 表）。 */
     val cleanupPlanRepository: CleanupPlanRepository
     /** 静默回收用的后端（带用户开关）；执行器直接调它分批。 */
     val cleanupSilentBackend: TrashBackend
@@ -522,17 +522,17 @@ interface AppContainer {
     val cleanupConsentController: TrashSessionController
     val cleanupPlanExecutor: CleanupPlanExecutor
     val cleanupPlanCoordinator: CleanupPlanCoordinator
-    /** 方案执行完成后的回联口（实现 = 向当前聊天会话插战报卡，Agent 清理 M2 Task 10）。 */
+    /** 方案执行完成后的回联口（实现 = 向当前聊天会话插战报卡）。 */
     val cleanupReportPublisher: CleanupReportPublisher
-    /** 对话路径「插卡」口（Agent 清理 M2 对话路径 C1）：方案摘要卡 / 通知卡写进发起请求的会话。 */
+    /** 对话路径「插卡」口：方案摘要卡 / 通知卡写进发起请求的会话。 */
     val cleanupPlanCardPublisher: CleanupPlanCardPublisher
     /**
-     * D5 无快照冷启动（Agent 清理 M2 对话路径 C4）：去重分析信号 + 生成草稿前的钩子（协调器持有）
+     * 无快照冷启动：去重分析信号 + 生成草稿前的钩子（协调器持有）
      * + 分析完成后的草稿更新 / 回联观察者（`PoLangApplication` 启动）。与 [cleanupPlanCoordinator] 互相引用。
      */
     val cleanupDedupRefresher: CleanupDedupRefresher
 
-    /** 后台预分析调度器（Agent 清理 M1）：hub「立即分析」手动入口接缝；与 Receiver/闲时闹钟链共享同实例。 */
+    /** 后台预分析调度器：hub「立即分析」手动入口接缝；与 Receiver/闲时闹钟链共享同实例。 */
     val preAnalysisScheduler: PreAnalysisScheduler
 
     fun createMediaViewModelFactory(): ViewModelProvider.Factory
@@ -549,7 +549,7 @@ interface AppContainer {
     /** 整理中心（F1）类目详情 ViewModel 工厂（按类目参数化） */
     fun createOrganizeCategoryViewModelFactory(category: OrganizeCategory): ViewModelProvider.Factory
 
-    /** 来源详情页 ViewModel 工厂（Agent 清理 M1 Task 7.5：按 AppSource 参数化） */
+    /** 来源详情页 ViewModel 工厂（按 AppSource 参数化） */
     fun createOrganizeSourceViewModelFactory(source: AppSource): ViewModelProvider.Factory
 
     /** 手势快速整理（F2）ViewModel 工厂（monthStartMs 非 null = 按月回顾建队；-1L 为路由「无月份」哨兵，负值月份起点合法——东八区 1970-01 起点为负） */
@@ -561,7 +561,7 @@ interface AppContainer {
     /** 任务中心页 ViewModel 工厂（无参数：跨会话任务卡聚合，DAO 由容器注入） */
     fun createTaskCenterViewModelFactory(): ViewModelProvider.Factory
 
-    /** AI 清理方案详情页 ViewModel 工厂（Agent 清理 M2；按方案 id 参数化） */
+    /** AI 清理方案详情页 ViewModel 工厂（按方案 id 参数化） */
     fun createCleanupPlanViewModelFactory(planId: String): ViewModelProvider.Factory
 
     /** 云端 Agent 最小聊天页 ViewModel 工厂（调试入口实验页；每次进入新建 VM，消息仅内存态） */
@@ -574,19 +574,19 @@ interface AppContainer {
     val localHandleLookup: HandleLookup
 
     /**
-     * OpenUI Image 组件 photoId → uri 的端侧解析接缝（spec《openui-image-component-design》D4）。
+     * OpenUI Image 组件 photoId → uri 的端侧解析接缝。
      * [PRIVACY]：uri 只在渲染期端侧解析，不进 program / handle payload / 不回灌 LLM。
      */
     val openUiPhotoResolver: OpenUiPhotoResolver
 
     /**
-     * 启动用户任务适配器（spec §6 组合根接线）。
+     * 启动用户任务适配器（组合根接线）。
      * 幂等：由 Application.onCreate 单点调用；实现侧守卫兜底，重复调用直接返回（防双订阅）。
      */
     fun startUserTaskAdapters()
 
     /**
-     * 注入本地回合 OpenUI 回滚闸（spec《本地回合 OpenUI 统一》U2-8）：DataStore
+     * 注入本地回合 OpenUI 回滚闸：DataStore
      * `local_turn_openui_enabled`（默认 true）经 @Volatile 缓存桥接为同步 provider 注入
      * AgentOrchestrator（engine 每轮采样，翻转触发 chat agent 重建）。
      * 幂等：由 Application.onCreate 在 AndroidAgentComposition.initialize 之后单点调用；
@@ -595,7 +595,7 @@ interface AppContainer {
     fun injectLocalTurnOpenUiGate()
 
     /**
-     * 接线 chat 相册工具句柄回执（spec《本地回合 OpenUI 统一》U2-7）：向
+     * 接线 chat 相册工具句柄回执：向
      * ChatSearchCapability / ChatGallerySummaryCapability 注入 LocalHandleStore 与
      * id→MediaAsset 解析/全库快照——search_media/refine_media_search/get_gallery_summary
      * 回执尾部注册 local://scan 句柄供 OpenUI 程序绑定（镜像 CloudAgentGalleryTools 接线
@@ -649,7 +649,7 @@ class AppContainerImpl(
         ChatHistoryRecallCapability(chatMessageDao = database.chatMessageDao())
     }
 
-    /** AI 清理对话路径（Agent 清理 M2）：三工具的执行面 + Capability。 */
+    /** AI 清理对话路径：三工具的执行面 + Capability。 */
     override val chatCleanupTools: ChatCleanupGateway by lazy {
         ChatCleanupTools(
             coordinator = cleanupPlanCoordinator,
@@ -783,7 +783,7 @@ class AppContainerImpl(
     override val tagGenerationSessionProgress: kotlinx.coroutines.flow.StateFlow<TagScanSessionProgress?>
         get() = TagGenerationService.sessionProgress
 
-    /** 库级 AI 打标完成率（2026-10-01 口径立法：全 app 唯一对外百分比数据源） */
+    /** 库级 AI 打标完成率（全 app 唯一对外百分比数据源） */
     override val tagGenerationLibraryCompletion: kotlinx.coroutines.flow.StateFlow<com.mamba.picme.domain.tag.scan.LibraryCompletion?>
         get() = TagGenerationService.libraryCompletion
 
@@ -990,7 +990,7 @@ class AppContainerImpl(
     private var userTaskAdaptersStarted = false
 
     /**
-     * 启动用户任务适配器（spec §6 组合根接线）。
+     * 启动用户任务适配器（组合根接线）。
      * 幂等：正常由 Application.onCreate 单点调用；守卫兜底重复调用直接返回。
      */
     override fun startUserTaskAdapters() {
@@ -1020,7 +1020,7 @@ class AppContainerImpl(
                     override fun cancel(modelId: String) = llmModelDownloadManager.cancelDownload(modelId)
 
                     // retry 走 enqueueDownload（downloadModel 路径，审查钉死项）：其内部对已完成且
-                    // 校验通过的文件会跳过，不会整模型重复下载（spec §4.2「重新下载」语义）
+                    // 校验通过的文件会跳过，不会整模型重复下载（「重新下载」语义）
                     override fun retry(modelId: String) =
                         enqueueVerifiedModelDownload(modelId, llmModelDownloadManager::enqueueDownload)
 
@@ -1037,7 +1037,7 @@ class AppContainerImpl(
         )
         // 去重扫描任务卡（agent-cleanup M1）：控制面复用 DedupViewModel 同款
         // ServiceBackedDedupScanSession intent 通道——start 走 startForegroundService、
-        // pause/resume/cancel 走 startService+runCatching 防崩（Task 4 先例）；
+        // pause/resume/cancel 走 startService+runCatching 防崩；
         // 任务卡 RETRY 以默认 DedupScanConfig 重启扫描（用户上次自定义档位不持久化，无法复原）
         val dedupScanSession = ServiceBackedDedupScanSession(context)
         userTaskRegistry.registerAdapter(
@@ -1055,7 +1055,7 @@ class AppContainerImpl(
                 scope = userTaskScope,
             )
         )
-        // AI 清理执行（Agent 清理 M2）：一个方案一个任务（cleanup:<planId>），进度取自执行器；
+        // AI 清理执行：一个方案一个任务（cleanup:<planId>），进度取自执行器；
         // 动词（取消 / 续跑）转给协调器。启动即订阅执行器进度流：进程重启后残留的 RUNNING 行由其对账为 FAILED
         userTaskRegistry.registerAdapter(
             CleanupExecuteTaskAdapter(
@@ -1067,7 +1067,7 @@ class AppContainerImpl(
         )
     }
 
-    // ── 本地回合 OpenUI 回滚闸（spec《本地回合 OpenUI 统一》U2-8） ──
+    // ── 本地回合 OpenUI 回滚闸 ──
 
     /** 回滚闸 DataStore 值的同步快照（默认 true 对齐持久化缺省）；engine provider 经它读取。 */
     @Volatile
@@ -1099,7 +1099,7 @@ class AppContainerImpl(
     private var chatGalleryScanHandlesAttached = false
 
     /**
-     * 接线 chat 相册工具句柄回执（U2-7）：能力件为进程级单例，依赖经 attach 注入
+     * 接线 chat 相册工具句柄回执：能力件为进程级单例，依赖经 attach 注入
      * （CloudAgentGalleryTools 为容器构造注入，能力件无构造缝——组合根单点等价接线）。
      */
     override fun attachChatGalleryScanHandles() {
@@ -1133,7 +1133,7 @@ class AppContainerImpl(
      *   校验 throw 位于 flow 内层 try 之外，而 enqueue* 的 managerScope launch 无 catch，
      *   throw 会穿透崩溃。可达路径：注册表持久化的 modelId 已从模型清单下架 → 对账 FAILED →
      *   用户点 RETRY。此处先同步查配置并显式传入（跳过冷流内的重复查找），不可用则直接
-     *   FAILED 落注册表不发起（spec §9 降级语义，状态自愈可再 RETRY）。
+     *   FAILED 落注册表不发起（降级语义，状态自愈可再 RETRY）。
      */
     private fun enqueueVerifiedModelDownload(
         modelId: String,
@@ -1315,7 +1315,7 @@ class AppContainerImpl(
     /** 去重保留项镜像：DedupViewModel 推、方案构建方读；进程内单例，不落库。 */
     override val dedupUserKeptUris: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet())
 
-    // ---------- AI 清理方案（Agent 清理 M2） ----------
+    // ---------- AI 清理方案 ----------
 
     override val cleanupPlanRepository: CleanupPlanRepository by lazy {
         RoomCleanupPlanRepository(database.cleanupPlanDao(), ioDispatcher = Dispatchers.IO)
@@ -1383,7 +1383,7 @@ class AppContainerImpl(
     }
 
     /**
-     * D5 无快照冷启动（Agent 清理 M2 对话路径 C4）：去重结果缺失 / 过旧且没在跑时，经协调器的钩子起后台分析；
+     * 无快照冷启动：去重结果缺失 / 过旧且没在跑时，经协调器的钩子起后台分析；
      * 分析完成后由 [CleanupDedupRefresher.start] 起的观察者原地更新保鲜期内的草稿并回联。
      * 信号 = 任务注册表里的 DEDUP_SCAN 行 + 去重服务的进程级会话流，构造期只取两个流的引用，不做 IO。
      */
@@ -1397,8 +1397,8 @@ class AppContainerImpl(
     }
 
     /**
-     * 后台预分析调度器（Agent 清理 M1）：单实例语义——backfiller/scope 复用 PoLangApplication
-     * 处的既有 lazy（启动回填 × 预分析调度共享单例，Task 6 注释口径不变）；App 属性委托本
+     * 后台预分析调度器：单实例语义——backfiller/scope 复用 PoLangApplication
+     * 处的既有 lazy（启动回填 × 预分析调度共享单例）；App 属性委托本
      * getter，Receiver/闹钟/hub 手动入口三触发点同对象。
      */
     override val preAnalysisScheduler: PreAnalysisScheduler by lazy {
@@ -1597,14 +1597,14 @@ class AppContainerImpl(
     override val openUiPhotoResolver: OpenUiPhotoResolver by lazy {
         object : OpenUiPhotoResolver {
             // 已删 uri 累积集透传：OpenUI 卡 PhotoGrid / 翻页全集预解析据此失效剔除
-            // （2026-11-28 chat 预览删除后卡内缩略图黑洞修复）
+            // （chat 预览删除后卡内缩略图黑洞修复）
             override val deletedMediaUris: StateFlow<Set<String>>
                 get() = repository.deletedMediaUris
 
             override suspend fun resolve(photoId: Long): OpenUiPhoto? {
                 // repository.getMediaById 双通道：Room 正 id 直查 DAO；未索引系统媒体的负
                 // synthetic id（-(mediaStoreId*10+typeSalt)，扫描快照持有此类 id）经 allMedia
-                // 合并流反查——2026-10-25 真机事故：直查 DAO 恒 null → Image 永久占位
+                // 合并流反查——真机事故：直查 DAO 恒 null → Image 永久占位
                 return repository.getMediaById(photoId)?.let { asset ->
                     OpenUiPhoto(
                         uri = asset.uri,
@@ -1660,7 +1660,7 @@ class AppContainerImpl(
     private val mediaAspectRatioCache = java.util.concurrent.ConcurrentHashMap<String, Float>()
 
     /**
-     * 云端 Agent 相册工具的无头执行器（ADR-018 M2）：绕过场景注册表直执，
+     * 云端 Agent 相册工具的无头执行器（ADR-018）：绕过场景注册表直执，
      * 不再委托 ChatToolService（后者依赖 ChatScreen 存活期绑定的 Delegate + CHAT 场景，
      * 云端 Agent 页双重不满足会被注册表入队而永不执行）。
      */
@@ -1688,7 +1688,7 @@ class AppContainerImpl(
     }
 
     /**
-     * 云端 run_gallery_script 的无头 JS 执行器（2026-11-08 补录真实聚合通路）。
+     * 云端 run_gallery_script 的无头 JS 执行器。
      * 只读 handler 与 chat 链路同源（registerGalleryHandlers 唯一注册点）；
      * 不注册 capability.dispatch 写通路，保持云端面只读；
      * 加载 Chart bootstrap（Chart.echarts 固定模板产物通路，HTML 信封不出端）。

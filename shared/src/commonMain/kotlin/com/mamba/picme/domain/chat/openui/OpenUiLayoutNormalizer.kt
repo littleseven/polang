@@ -3,20 +3,20 @@ package com.mamba.picme.domain.chat.openui
 import com.mamba.picme.agent.core.platform.logging.Logger
 
 /**
- * OpenUI 布局无声矫正器（2026-10-31 布局可控性批次，spec §2.1）——只做「有唯一
- * 正确解」的机械性改写，不改组件选型与内容（不替 LLM 做语义决策）：
+ * OpenUI 布局无声矫正器——只做「有唯一正确解」的机械性改写，不改组件选型与内容
+ * （不替 LLM 做语义决策）：
  * - N1 图文 Row 缺 weights：恰好两个组件子项其一为 Image → 按图位补 [1,2]/[2,1]；
  * - N2 节奏归一：连续 Spacer ≥2 合并取最大档；Column/Card 纵向流内 xs 降 s、xl/2xl 降 l；
  * - N3 单子裸容器解包：Row/Column/Grid/Box/Stack 仅一个子项且无命名实参 → 解包；
  * - N4 stat 拼装居中：Row 直接子级 Column 含 DISPLAY 大数字未 align="center" → 补。
- * - N5 DSML 尾标剥离（2026-11-01 故宫卡事故）：模型（deepseek-v4-flash）偶发把其
- *   DSML 工具调用收尾标记（`</｜｜DSML｜｜ parameter>` 等，全角｜）吐在程序尾部——
- *   turn-native「响应即程序」语境下无工具可收、标记纯属污染——尾部标记行整体剥除。
- * - N6 字符串字面量内裸双引号转义（2026-11-28 回复截断事故）：模型给文案里的词语加
- *   未转义半角引号，端侧严格词法在首个内引号处闭合字面量、回复只剩开头——按语法上下文
- *   恢复字面量边界后转义（[OpenUiStringRepair]，无损）；ensureValidProgram / ProgramGuard
- *   两条终结通路共用本漏斗，落库文本即矫正后文本。
- * - N7 追问条出卡（2026-11-29 卡精致化 v14，spec §7）：Card 直接子级出现 FollowupBar →
+ * - N5 DSML 尾标剥离：模型（deepseek-v4-flash）偶发把其 DSML 工具调用收尾标记
+ *   （`</｜｜DSML｜｜ parameter>` 等，全角｜）吐在程序尾部——turn-native「响应即程序」
+ *   语境下无工具可收、标记纯属污染——尾部标记行整体剥除。
+ * - N6 字符串字面量内裸双引号转义：模型给文案里的词语加未转义半角引号，端侧严格词法
+ *   在首个内引号处闭合字面量、回复只剩开头——按语法上下文恢复字面量边界后转义
+ *   （[OpenUiStringRepair]，无损）；ensureValidProgram / ProgramGuard 两条终结通路共用
+ *   本漏斗，落库文本即矫正后文本。
+ * - N7 追问条出卡：Card 直接子级出现 FollowupBar →
  *   根语句层机械上提：根自身是 Card → 整句包成 Column([Card([...其余子级]), FollowupBar([...])])；
  *   根已是 Column → 追问条插到该 Card 闭括号之后（多卡各提各的、顺序不变）；根是其它
  *   容器 → 整句值包一层 Column 再落追问条。只看根语句值的直接子级 Card，更深层的 Card 不动；
@@ -39,7 +39,7 @@ import com.mamba.picme.agent.core.platform.logging.Logger
  */
 object OpenUiLayoutNormalizer {
 
-    /** 规则开关（spec §2.3：误伤止血——把规则名（"N1"~"N7"）加进集合即关该条，不改代码）。 */
+    /** 规则开关（误伤止血——把规则名（"N1"~"N7"）加进集合即关该条，不改代码）。 */
     internal val DISABLED_RULES: Set<String> = emptySet()
 
     private val UNWRAP_CONTAINERS = setOf("Row", "Column", "Grid", "Box", "Stack")
@@ -55,13 +55,13 @@ object OpenUiLayoutNormalizer {
     /** N7 的源文本编辑：删除闭区间 [cut]，或在 [offset] 处（该下标字符之前）插入 [text]——二者互斥。 */
     private data class Edit(val offset: Int, val cut: IntRange?, val text: String)
 
-    /** 纵向流降档表（2026-11-01 间距词汇统一批次改为显式映射）：xs→s、xl/2xl→l。 */
+    /** 纵向流降档表（显式映射）：xs→s、xl/2xl→l。 */
     private val DOWNGRADE_VERTICAL = mapOf("xs" to "s", "xl" to "l", "2xl" to "l")
     private val NAMED_ARG = Regex("""[A-Za-z_][A-Za-z0-9_]*\s*=""")
     private val NAMED_WEIGHTS = Regex("""(?<![A-Za-z0-9_])weights\s*=""")
     private val NAMED_ALIGN = Regex("""(?<![A-Za-z0-9_])align\s*=""")
     private val QUOTED_SIZE = Regex(""""(2xl|xs|s|m|l|xl)"""")
-    // 字符串剥离走 OpenUiStringScan 字符级扫描（2026-11-04 SOE 修复——
+    // 字符串剥离走 OpenUiStringScan 字符级扫描（SOE 修复——
     // Html 节点 args 内含整页 HTML，旧交替-星号字面量正则逐字符递归必爆栈）
 
     /**
@@ -84,7 +84,7 @@ object OpenUiLayoutNormalizer {
         }
         return runCatching { normalizeInternal(repaired) }
             // warn 而非 debug：runCatching 只兜矫正器自身 bug（残缺程序走 parse null 不到此）——
-            // 稀有 + 高信号；生产 INFO 级下 debug 会让安全网成黑洞（Task 12+13 质量 I-1）
+            // 稀有 + 高信号；生产 INFO 级下 debug 会让安全网成黑洞
             .onFailure { e ->
                 Logger.w("picme-agent", "normalize 静默放行：$e | program 开头：${program.take(120)}")
             }

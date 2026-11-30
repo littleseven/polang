@@ -56,7 +56,7 @@ internal fun MessagePart.CleanupReport.categoryRows(): List<CleanupReportCategor
     }
 
 /**
- * AI 清理回联战报卡（`MessagePart.CleanupReport` 的渲染，Agent 清理 spec §9）：
+ * AI 清理回联战报卡（`MessagePart.CleanupReport` 的渲染）：
  * `CLEANUP_EXECUTE` 任务终态后端侧插进当前会话的 data part——标题 + 释放量大数字 + 回收计数 +
  * 各类目一行 + 动作行（「查看方案」进方案详情页；「分享战报」出与方案页同款的分享图）。
  * 数字由引擎算好落在 part 里，本件只渲染、不查方案仓库（方案被替换 / 删除后卡仍自洽；

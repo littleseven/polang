@@ -11,8 +11,7 @@ data class ScanPhotoEntry(
     val id: Long,
     /** 拍摄时刻，epoch milliseconds。 */
     val captureDate: Long,
-    /** 媒体类型（MediaType 枚举名："PHOTO"/"VIDEO"；2026-11-04 Video 组件批次新增，
-     *  null = 旧版 payload 一律按 PHOTO 处理）。 */
+    /** 媒体类型（MediaType 枚举名："PHOTO"/"VIDEO"；null（旧 payload 无此字段）一律按 PHOTO 处理）。 */
     val mediaType: String? = null,
 )
 
@@ -25,7 +24,7 @@ data class HistogramBucket(
 )
 
 /**
- * 命中集 → 月度直方图（OpenUI 卡 local_handle 取数用纯函数，spec §7 接缝 3）。
+ * 命中集 → 月度直方图（OpenUI 卡 local_handle 取数用纯函数）。
  * GenUI 只生成骨架不生成数据：桶计算永远在端上发生。
  */
 object GalleryHistogramBuilder {

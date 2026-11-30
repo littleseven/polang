@@ -41,13 +41,13 @@ fun tagPassProgress(total: Int, remaining: Int): TagPassProgress {
 
 /**
  * 阶段完成率整数百分比（0..100，四舍五入）。阶段行 trailing、图库统计圆环、
- * 前台通知与任务中心共用本函数（2026-10-01 口径立法），杜绝多处口径/舍入漂移。
+ * 前台通知与任务中心共用本函数，杜绝多处口径/舍入漂移。
  */
 fun TagPassProgress.percentRounded(): Int =
     if (total > 0) (processed.toDouble() / total * 100).roundToInt() else 0
 
 /**
- * 库级 AI 完成度——全 app 唯一对外百分比口径（2026-10-05 口径立法修订）。
+ * 库级 AI 完成度——全 app 唯一对外百分比口径。
  *
  * 口径 = 照片两阶段工作量加权完成率：
  *   ( w₁×(N−r₁) + w₃×(N−r₃) ) / ( N×(w₁+w₃) )

@@ -3,10 +3,10 @@ package com.mamba.picme.agent.core.model.config
 import com.mamba.picme.agent.core.model.context.ReplyLanguage
 
 /**
- * Chat 助手性格预设（spec：docs/superpowers/specs/2026-08-22-assistant-persona-design.md）。
+ * Chat 助手性格预设。
  *
  * 仅影响 Chat 回复的语气/语言方式；相机指令、打标等链路不消费。
- * [DEFAULT] 不注入任何 prompt 段落（行为与引入本特性前逐字节一致）。
+ * [DEFAULT] 不注入任何 prompt 段落。
  */
 enum class AssistantPersona {
     DEFAULT, // 默认（中性简洁，不注入性格段）

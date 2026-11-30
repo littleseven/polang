@@ -57,7 +57,7 @@ fun BackgroundScanGuardBanner(modifier: Modifier = Modifier) {
     val issues by produceState<List<BackgroundScanGuard.Issue>>(initialValue = emptyList(), context) {
         value = runCatching { BackgroundScanGuard.unacknowledgedIssues(context.applicationContext) }
             .getOrDefault(emptyList())
-            // 先检查再提醒（2026-10-01）：MIUI 自启动无读取 API（恒报）不入常驻 Banner；
+            // 先检查再提醒：MIUI 自启动无读取 API（恒报）不入常驻 Banner；
             // 电池/通知按系统事实 + 用户按项确认（确认过即隐，回归缺失自动复现）
             .filter { it.type != BackgroundScanGuard.IssueType.MIUI_AUTOSTART }
     }

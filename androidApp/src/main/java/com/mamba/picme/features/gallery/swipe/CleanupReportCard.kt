@@ -20,7 +20,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 清理战报分享卡（P0-2 获客钩子）：1080×1350 PNG——深色底 + 品牌渐变「释放空间」大数字
+ * 清理战报分享卡（获客钩子）：1080×1350 PNG——深色底 + 品牌渐变「释放空间」大数字
  * + 保留/删除/跳过三桶计数 + 日期 + 应用署名；写出 cacheDir/share/cleanup_report.png
  * 经既有 FileProvider（${applicationId}.ota.provider，share/ 路径）分享。
  */

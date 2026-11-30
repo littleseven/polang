@@ -448,7 +448,7 @@ private fun BoxScope.CameraPreviewSideControls(
     uiState: CameraPreviewUiState,
     actions: CameraPreviewActions
 ) {
-    // 返回箭头：融入顶部工具栏行——icon 中心与胶囊行垂直中心对齐（2026-08-18 六修：
+    // 返回箭头：融入顶部工具栏行——icon 中心与胶囊行垂直中心对齐（推导：
     // 胶囊 Text 有 48dp 最小触达垫高，行中心=inset+8+24；icon 中心=inset+P+20 → P=12；
     // a11y 实测校准 icon 中心 67.7→72dp 与胶囊中心重合，P 取 8.8dp）
     CameraBackButton(
@@ -578,7 +578,7 @@ private fun BoxScope.CameraTopControls(
 /**
  * 相机预览页右下角浮动按钮组
  * - AI Chat 入口：使用 KeyboardVoice icon（与 Gallery/Settings 一致），
- *   仅设置开启「相机页 AI 助手入口」时显示（2026-08-19 起默认隐藏）
+ *   仅设置开启「相机页 AI 助手入口」时显示（默认隐藏）
  * - 语音控制入口：使用 RecordVoiceOver icon（区别于 Chat 入口），
  *   仅设置开启「语音控制入口」时显示
  * 两个开关均关闭（默认）时不渲染任何按钮
@@ -672,7 +672,7 @@ private fun CameraFloatingActionButtons(
         }
 
         // AI Chat 入口按钮 - 使用 KeyboardVoice（与 Gallery/Settings 一致）
-        // 2026-08-19：语音/AI 悬浮入口全面默认隐藏，仅设置开启「相机页 AI 助手入口」时显示
+        // 语音/AI 悬浮入口全面默认隐藏，仅设置开启「相机页 AI 助手入口」时显示
         if (showAiChatEntry) {
             FloatingActionButton(
                 onClick = onToggleAiAgentPanel,

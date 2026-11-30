@@ -10,17 +10,13 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /**
- * iOS chat 工具手工清单（Phase 6.2 T2）：K/N 无反射，`asToolsByClass()` 不可用，
- * 用 [SimpleTool] 子类逐字面对齐 [ChatToolService] 的 7 个相册工具 + ai_optimize
- * （2026-08-16 抽卡追齐新增；2026-09-26 意图路由 M1：`view_media` 移出 chat 工具面；
- * `search_media` 增补 person/fromMs/toMs 结构化参数透传；2026-09-29 再增补 hasFace；
- * 2026-11-08 横滑相册卡退役：search/refine 描述去「自动出卡」，改为取数 + render_html
- * 出图集卡；同日终审补登 `render_html` 本体——描述指向的工具必须在工具面物理存在；
- * 2026-11-26 U2-7 端侧句柄回执：search/refine/summary 描述增 handle 双轨措辞，
- * `search_media` 增补 mediaType 第 6 参）。
- * 2026-11-08 端侧 load_skill 执行器 iOS 接线：+`load_skill`（技能是跨意图元能力，
- * 名字/描述/参数描述直接引用 [AgentSkillContract] const——端云 LLM 可见面 SSOT，
- * 天然与 @Tool 真源逐字节一致，无双写漂移面）。
+ * iOS chat 工具手工清单：K/N 无反射，`asToolsByClass()` 不可用，
+ * 用 [SimpleTool] 子类逐字面对齐 [ChatToolService] 的 chat 工具面（7 个相册工具 +
+ * ai_optimize / render_html / load_skill 等扩展工具；`view_media` 不在 chat 工具面）。
+ * search/refine 描述为取数 + render_html 出图集卡（描述指向的工具必须在工具面物理存在）；
+ * search/refine/summary 描述含 handle 双轨措辞，`search_media` 含 person/fromMs/toMs/hasFace/mediaType
+ * 结构化参数。`load_skill` 是跨意图元能力，名字/描述/参数描述直接引用 [AgentSkillContract] const——
+ * 端云 LLM 可见面 SSOT，天然与 @Tool 真源逐字节一致，无双写漂移面。
  *
  * 一致性纪律：name/description/参数名/参数描述**逐字节**照抄 @Tool(customName) 与
  * @LLMDescription 原文（改任何一侧都会触发 jvmTest `ChatToolManifestConsistencyTest`
@@ -29,8 +25,8 @@ import kotlinx.serialization.Serializable
  * 工具实现直接委托 [ChatToolService] 的 suspend 方法（同一 dispatchCommand →
  * CapabilityRegistry(scene=CHAT) + uiActions 通路，Android/iOS 行为同源）。
  *
- * 未纳入的 @Tool（JS/修图/记忆/其余设置/导航等）见 plan §1「不进第一版」——iOS prompt
- * （IosChatPrompt）不引用这些能力，LLM 无从幻觉调用。
+ * 未纳入的 @Tool（JS/修图/记忆/其余设置/导航等）：iOS prompt（IosChatPrompt）不引用这些能力，
+ * LLM 无从幻觉调用。
  */
 @OptIn(ExperimentalSerializationApi::class)
 object ChatToolManifest {
@@ -161,7 +157,7 @@ object ChatToolManifest {
             ChatToolService.getInstance().shareMedia(args.mediaIds)
     }
 
-    /** ai_optimize（2026-08-16 抽卡追齐）：逐字节对齐 ChatToolService.aiOptimize。 */
+    /** ai_optimize：逐字节对齐 ChatToolService.aiOptimize。 */
     private class AiOptimizeTool : SimpleTool<AiOptimizeArgs>(
         argsType = typeToken<AiOptimizeArgs>(),
         name = "ai_optimize",
@@ -172,13 +168,12 @@ object ChatToolManifest {
     }
 
     /**
-     * render_html（2026-11-08 横滑卡退役追齐，终审 🔴2 修复）：浏览展示的出卡工具——
-     * 退役后 search/refine 描述指引模型「展示用 render_html 出图集卡」，iOS 工具面缺它
-     * 就是教模型调不存在的工具（幻觉诱导）。执行走 ChatToolService.renderHtml →
-     * dispatchCommand → IosRenderHtmlCapability（组合根已注册，bridge=null 时能力自报
-     * 不可用回 Error）。描述/参数逐字节对齐 ChatToolService.renderHtml（含 draw_chart /
-     * run_gallery_script 提及——二者不在 iOS chat 工具面，但一致性测试要求零漂移；
-     * 模型误调会被未知工具拒绝并自恢复，IosChatPrompt 收敛规则只引 render_html）。
+     * render_html：浏览展示的出卡工具——search/refine 描述指引模型「展示用 render_html
+     * 出图集卡」，iOS 工具面缺它就是教模型调不存在的工具（幻觉诱导）。执行走
+     * ChatToolService.renderHtml → dispatchCommand → IosRenderHtmlCapability（组合根已注册，
+     * bridge=null 时能力自报不可用回 Error）。描述/参数逐字节对齐 ChatToolService.renderHtml
+     * （含 draw_chart / run_gallery_script 提及——二者不在 iOS chat 工具面，但一致性测试要求
+     * 零漂移；模型误调会被未知工具拒绝并自恢复，IosChatPrompt 收敛规则只引 render_html）。
      */
     private class RenderHtmlTool : SimpleTool<RenderHtmlArgs>(
         argsType = typeToken<RenderHtmlArgs>(),
@@ -211,9 +206,9 @@ object ChatToolManifest {
     }
 
     /**
-     * load_skill（2026-11-08 端侧执行器 iOS 接线）：name/description/参数描述引用
-     * [AgentSkillContract] const（与 @Tool 真源同源，零漂移面）；执行端 =
-     * [LoadSkillCapability]（组合根注册），正文来自 SkillRepository 缓存 + 单点穿透。
+     * load_skill：name/description/参数描述引用 [AgentSkillContract] const（与 @Tool 真源
+     * 同源，零漂移面）；执行端 = [LoadSkillCapability]（组合根注册），正文来自
+     * SkillRepository 缓存 + 单点穿透。
      */
     private class LoadSkillTool : SimpleTool<LoadSkillArgs>(
         argsType = typeToken<LoadSkillArgs>(),

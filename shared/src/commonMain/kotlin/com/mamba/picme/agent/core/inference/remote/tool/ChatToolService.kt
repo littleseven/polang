@@ -41,10 +41,10 @@ import kotlinx.coroutines.withTimeout
  * + 方法级 `@LLMDescription`（工具描述）+ 每参数 `@LLMDescription`（参数描述）。组合根
  *（Android/JVM 侧）经 Koog 反射（`asToolsByClass()`，与 `reflect.ToolSet.asTools()` 同一
  * 扫描函数）直接派发 @Tool 方法——`reflect.ToolSet` 标记接口是 Koog 1.1.1 jvmCommonMain API，
- * commonMain 不可引用，故本类不实现它（KMP 抽取 Task 7）。**无需** langchain4j 期的
+ * commonMain 不可引用，故本类不实现它。**无需** langchain4j 期的
  * `callTool(toolName, argsJson)` 手写 when 分发。
  *
- * **并发模型（KMP 抽取 Task 7 suspend 化）**：@Tool 方法为 suspend（Koog 1.1.1 支持 suspend
+ * **并发模型（suspend 化）**：@Tool 方法为 suspend（Koog 1.1.1 支持 suspend
  * 工具函数），dispatch 从 `future{}.get(5s)` 阻塞桥改写为 `withTimeout` 结构化等待
  *（默认 20s（[DISPATCH_TIMEOUT_MS]，冷搜索预算）；browser_* 远程慢
  * 工具族分级为 25s，与 registry 内层 CommandExecutor 25s 同源，见 [BROWSER_DISPATCH_TIMEOUT_MS]），
@@ -64,12 +64,10 @@ class ChatToolService private constructor() : TraceIdAware {
 
     companion object {
         /**
-         * dispatch 等待超时（毫秒）。原 5s 对齐旧 `future{}.get(5, SECONDS)`，但真机实测
-         * 冷搜索（MediaStore 首查 + 索引冷启动）需 ~8s，5s 预算下冷启动搜索必超时
-         *（2026-11-08 循环事故一环）。15s 仍不够：2026-11-15 真机实测大库冷语义搜索
-         * 首查 13~16s（TagTranslator MT 回退 + 全库内容过滤），15s 档即误报「0 张」
-         * 诱发 LLM 重试。放宽到 20s，仍 < registry 内层 25s（层叠不变式不破），
-         * 由 `CommandTimeoutLayeringTest` 钉住。
+         * dispatch 等待超时（毫秒）。取 20s 的依据：冷搜索（MediaStore 首查 + 索引冷启动）
+         * 需 ~8s；大库冷语义搜索首查可达 13~16s（TagTranslator MT 回退 + 全库内容过滤），
+         * 预算不足会误报「0 张」诱发 LLM 重试。20s 仍 < registry 内层 25s
+         * （层叠不变式不破），由 `CommandTimeoutLayeringTest` 钉住。
          */
         internal const val DISPATCH_TIMEOUT_MS = 20_000L
 
@@ -113,14 +111,14 @@ class ChatToolService private constructor() : TraceIdAware {
     val uiActions = MutableSharedFlow<AgentAction>(extraBufferCapacity = 16)
 
     /**
-     * [uiActions] 的只读视图（SKIE spike S5）：SKIE 不转换 MutableSharedFlow 属性，
+     * [uiActions] 的只读视图：SKIE 不转换 MutableSharedFlow 属性，
      * 只读 SharedFlow 才会生成 Swift `AsyncSequence` 包装（`for await` 直消费）。
      * Swift 侧订阅一律用此属性；`uiActions` 保留为 Kotlin 内部发射口。
      */
     val uiActionsReadOnly: SharedFlow<AgentAction> get() = uiActions
 
     /**
-     * web_search 结构化引用流（值域终态 source_url，spec《chat-value-domain-ideal》§6.2）：
+     * web_search 结构化引用流（值域终态 source_url）：
      * [webSearch] @Tool 成功路径自 observation（服务端紧凑 JSON）抽取 ≤5 条 (url/title)
      * `MessagePart.SourceUrl` 发射；Android ChatViewModel collect 后喂
      * `TurnStreamEvent.SourcesAvailable` 挂当轮 assistant 消息（正文下方 chips 行，
@@ -132,7 +130,7 @@ class ChatToolService private constructor() : TraceIdAware {
 
     /**
      * 当轮 traceId 持有器：由组合根自 [com.mamba.picme.agent.core.inference.remote.koog.KoogChatAgent]
-     *（chat 链路 Phase 4 起）的 traceIdHolder 接线写入，dispatchCommand 读取后注入 AgentContext，
+     * 的 traceIdHolder 接线写入，dispatchCommand 读取后注入 AgentContext，
      * 使 chat 远程 ReAct 路径下的 tool（含 JS 脚本）执行也带 traceId，与 LLM 调用关联。
      */
     @Volatile
@@ -229,13 +227,13 @@ class ChatToolService private constructor() : TraceIdAware {
         @LLMDescription("true 收藏 / false 取消") favorite: Boolean
     ): String = dispatchCommand(AgentCommand.FavoriteMedia(mediaId = mediaId, favorite = favorite))
 
-    // 注：switch_view_mode 已移出 chat 工具面（2026-11-08）——CHAT 场景无执行体
+    // 注：switch_view_mode 已移出 chat 工具面——CHAT 场景无执行体
     //（GalleryCapability 属 GALLERY 场景），dispatch 必落跨页队列回「正在切换页面」
     // 但页面不跳转，与 view_media 同类的工具陷阱；命令本身在 GalleryCapability 保留。
 
     // ── 打标 / 修图 ───────────────────────────────────────────────
 
-    // 工具名 2026-11-08 由 start_tag_scan 更名 query_tag_scan_status：旧名说谎——
+    // 工具名由 start_tag_scan 更名 query_tag_scan_status：旧名说谎——
     // 实现硬编码 action="query"，永不启动扫描，LLM 按名理解会误导用户「扫描已开始」。
     // 命令层 AgentCommand.StartTagScan / ChatStartTagScanCapability 不动（命令本身
     // 支持 start|pause|resume|cancel|query，仅本工具面只暴露查询）。
@@ -264,7 +262,7 @@ class ChatToolService private constructor() : TraceIdAware {
         val c = contrast.toFloatOrNull()
         val s = saturation.toFloatOrNull()
         val t = temperature.toFloatOrNull()
-        // suspend 化（Task 7）：handler 本就 suspend，旧 runBlocking 桥随删。
+        // suspend 化：handler 本就 suspend，旧 runBlocking 桥随删。
         return handler.invoke(imageUri, b, c, s, t)
     }
 
@@ -289,7 +287,7 @@ class ChatToolService private constructor() : TraceIdAware {
         )
     }
 
-    // 描述 2026-11-08 瘦身：完整 handler 目录/写操作清单/示例抽到 gallery-script
+    // 描述瘦身：完整 handler 目录/写操作清单/示例抽到 gallery-script
     // skill（server/skills/gallery-script，端云经 load_skill 按需加载），此处只留
     // 硬约束与指针——渐进披露，常驻 prompt 每轮省约 1.5k 字符。
     @Tool(customName = "run_gallery_script")
@@ -456,7 +454,7 @@ class ChatToolService private constructor() : TraceIdAware {
     ): String =
         dispatchCommand(AgentCommand.LoadSkill(name = name), timeoutMillis = SKILL_DISPATCH_TIMEOUT_MS)
 
-    // ── AI 清理（Agent 清理 M2） ────────────────────────────────────
+    // ── AI 清理 ────────────────────────────────────
 
     @Tool(customName = "prepare_cleanup_plan")
     @LLMDescription("按当前相册生成 AI 清理方案（重复照片、过期截图、社交 App 转存、大文件照片），端侧会把方案卡插入聊天。用户想清理/整理相册、腾出空间、删除重复或旧截图时调用。不会删除任何照片——清理只会在用户于方案页亲自批准后执行。无需参数。")
@@ -716,8 +714,8 @@ class ChatToolService private constructor() : TraceIdAware {
 
     /**
      * 把 search_media 的 person/fromMs/toMs/hasFace 组装成 [SearchIntent]。
-     * 实现已收口 [GallerySearchIntents]（端云各链路同源 SSOT）；本包装保留给
-     * iosMain `IosCloudAgentToolBridge` 同模块 internal 复用（2026-10-17，cloud-agent-m2 iOS 批）。
+     * 实现为 [GallerySearchIntents]（端云各链路同源 SSOT）；本包装保留给
+     * iosMain `IosCloudAgentToolBridge` 同模块 internal 复用。
      */
     internal fun structuredSearchIntent(
         query: String,

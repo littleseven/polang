@@ -14,7 +14,7 @@ fun interface CleanupExecuteControl {
 }
 
 /**
- * `CLEANUP_EXECUTE` 适配器（Agent 清理 M2，仿 [DedupScanTaskAdapter]）：一个方案一个任务（`cleanup:<planId>`），
+ * `CLEANUP_EXECUTE` 适配器（仿 [DedupScanTaskAdapter]）：一个方案一个任务（`cleanup:<planId>`），
  * 进度取自执行器的 `progress` 流；动词经 [CleanupExecuteControl] 转发。引擎零侵入。
  *
  * 进度口径：`progress` = 已处理 / 执行清单（等待系统确认期间为 null → 不定进度）；

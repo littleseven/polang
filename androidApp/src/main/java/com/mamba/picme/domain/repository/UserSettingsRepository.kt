@@ -152,7 +152,7 @@ interface UserSettingsRepository {
     val voiceEntryEnabledFlow: Flow<Boolean>
     suspend fun updateVoiceEntryEnabled(enabled: Boolean)
 
-    /** 相机页 AI 对话入口（悬浮 FAB）是否显示，默认 false（2026-08-19 语音/AI 悬浮入口全面默认隐藏） */
+    /** 相机页 AI 对话入口（悬浮 FAB）是否显示，默认 false（语音/AI 悬浮入口默认隐藏） */
     val aiChatEntryEnabledFlow: Flow<Boolean>
     suspend fun updateAiChatEntryEnabled(enabled: Boolean)
 
@@ -216,12 +216,12 @@ interface UserSettingsRepository {
     val cloudAgentEnabledFlow: Flow<Boolean>
     suspend fun updateCloudAgentEnabled(enabled: Boolean)
 
-    // ── 本地回合 OpenUI 统一回滚闸（spec《本地回合 OpenUI 统一》U2-8） ──
+    // ── 本地回合 OpenUI 统一回滚闸 ──
     /** Chat 本地回合 OpenUI turn-native 开关（默认 true；false = 回退文本气泡回滚位）。 */
     val localTurnOpenUiEnabledFlow: Flow<Boolean>
     suspend fun updateLocalTurnOpenUiEnabled(enabled: Boolean)
 
-    // ── 云端回合 AG-UI(v2) 回滚闸（spec《AG-UI 迁移》M2） ──
+    // ── 云端回合 AG-UI(v2) 回滚闸 ──
     /** 云端回合走 AG-UI v2 端点（默认 true；false = 强制 v1 kind 帧链路回滚位）。 */
     val cloudAgUiEnabledFlow: Flow<Boolean>
     suspend fun updateCloudAgUiEnabled(enabled: Boolean)
@@ -239,13 +239,13 @@ interface UserSettingsRepository {
     suspend fun incrementGuestChatMessageCount(): Int
     suspend fun resetGuestChatMessageCount()
 
-    // ── 整理后台预分析（Agent 清理 M1） ─────────────────────
+    // ── 整理后台预分析 ─────────────────────
     /** 上次后台预分析（元数据回填 + 去重扫描触发）执行时刻 epoch ms；0 = 从未执行。 */
     val organizePreAnalysisRanAtMsFlow: Flow<Long>
     suspend fun updateOrganizePreAnalysisRanAt(nowMs: Long)
 
-    // ── 整理首页 AI 清理入口（Agent 清理 M2） ──────────────────
-    /** 整理首页「让 AI 整理」入口（Agent 清理 M2 回滚闸，默认开）。接口给默认实现：既有 fake / 测试替身零改动。 */
+    // ── 整理首页 AI 清理入口 ──────────────────
+    /** 整理首页「让 AI 整理」入口（回滚闸，默认开）。接口给默认实现：既有 fake / 测试替身零改动。 */
     val organizeAiCleanupEnabledFlow: Flow<Boolean> get() = flowOf(true)
     suspend fun updateOrganizeAiCleanupEnabled(enabled: Boolean) {
         // 默认实现：不持久化（生产由 UserPreferencesRepository 覆写落 DataStore）

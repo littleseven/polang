@@ -24,16 +24,16 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * 浏览器直播 WebSocket 客户端（M2 推流模式）：
+ * 浏览器直播 WebSocket 客户端（推流模式）：
  * 连接 wss://api.polang.net/v1/browser/ws?sessionId=xxx，接收二进制 JPEG 帧 + 文本元数据。
  *
  * 协议（bridge ws.js 同源）：
  *   Server → Client  binary: JPEG 帧字节
  *   Server → Client  text:    {"type":"frame_meta",seq,width,height,timestamp}
  *
- * takeover 动作（clickAt/typeText/scroll/...）M2.7 起走 HTTP 原文透传
- * （[BrowserSessionClient.rawAction]），不再经本连接：推帧洪泛时 WS 下行被二进制帧
- * 占满，动作回执排队在帧后实测 >13s 不可达；WS 仅保留帧接收与连接健康感知。
+ * takeover 动作（clickAt/typeText/scroll/...）走 HTTP 原文透传
+ * （[BrowserSessionClient.rawAction]），不经本连接：推帧洪泛时 WS 下行被二进制帧
+ * 占满，动作回执排队在帧后实测 >13s 不可达；WS 仅负责帧接收与连接健康感知。
  *
  * 帧以 [SharedFlow] 推送，UI 侧 collect 后更新 StateFlow。
  * 主动断开（[disconnect]/[disconnectAll]）不产生事件；非主动断开（网络/对端关闭）

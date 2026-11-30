@@ -14,7 +14,7 @@ import okhttp3.Request
 
 /**
  * picme-server Skill 中心客户端（/v1/skills，shared [SkillTransport] 的 Android 实现，
- * 2026-11-08 端侧 load_skill 执行器）。
+ * 供端侧 load_skill 执行器使用）。
  *
  * 服务端直读 `server/skills/` 磁盘（生产 SSOT），本类只做鉴权转发与「失败即 null」
  * 的错误映射（SkillRepository 据此回落本地缓存，stale-while-revalidate）。

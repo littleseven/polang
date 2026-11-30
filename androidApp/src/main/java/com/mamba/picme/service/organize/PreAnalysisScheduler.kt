@@ -31,20 +31,20 @@ import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 /**
- * 后台预分析调度器（Agent 清理 M1 Task 6）：充电 + 闲置窗口内推进
+ * 后台预分析调度器：充电 + 闲置窗口内推进
  * 「media_assets 元数据回填 → 去重扫描触发」链，为 Agent 相册清理备数据。
  *
  * ## 触发链
  * - [PreAnalysisReceiver]（插电 `ACTION_POWER_CONNECTED` / 每日 03:00 闲时闹钟）→ [runNow]；
- * - 手动入口接缝 = [TRIGGER_MANUAL]（hub「立即分析」，Task 7 接线）/ [TRIGGER_CLEANUP_PLAN]
- *   （AI 清理方案生成前，去重结果缺失或过旧时，Agent 清理 M2 D5）。
+ * - 手动入口接缝 = [TRIGGER_MANUAL]（hub「立即分析」）/ [TRIGGER_CLEANUP_PLAN]
+ *   （AI 清理方案生成前，去重结果缺失或过旧时）。
  *
  * ## 条件守卫
  * 全部采集进 [PreAnalysisInputs] 交 [PreAnalysisConditions.decide] 纯函数裁决：
  * 充电 = sticky `ACTION_BATTERY_CHANGED`；亮屏 = `PowerManager.isInteractive`；
  * TAG 活跃 = [TagGenerationService.isScanning]；去重活跃 = [DedupScanService.sessionProgress]；
  * 上次去重完成 = DEDUP_SCAN 用户任务行（COMPLETED 终态的 completedAt，Room 持久化）。
- * [TRIGGER_MANUAL] / [TRIGGER_CLEANUP_PLAN]（用户在场的手动入口）豁免充电/亮屏守卫（Task 7 评审 R-1），
+ * [TRIGGER_MANUAL] / [TRIGGER_CLEANUP_PLAN]（用户在场的手动入口）豁免充电/亮屏守卫，
  * 仅保留 TAG 扫描互斥与去重会话互斥。
  *
  * ## 结束记录
@@ -178,7 +178,7 @@ class PreAnalysisScheduler(
     }
 
     /**
-     * 上次去重扫描完成时间：读 DEDUP_SCAN 用户任务行（Task 5 落库）的 completedAt。
+     * 上次去重扫描完成时间：读 DEDUP_SCAN 用户任务行的 completedAt。
      * 只认 COMPLETED 终态（FAILED/CANCELLED 视为无有效结果 → 过期 → 重扫）；
      * 非本 App 进程上下文（单测/预览）读不到 container，返回 null 视为过期，安全偏保守。
      */
@@ -268,7 +268,7 @@ class PreAnalysisScheduler(
         const val TRIGGER_MANUAL = "manual"
 
         /**
-         * AI 清理方案生成前触发（Agent 清理 spec §15 D5 无快照冷启动，`CleanupDedupRefresher` 的钩子）：
+         * AI 清理方案生成前触发（无快照冷启动，`CleanupDedupRefresher` 的钩子）：
          * 去重结果缺失 / 过旧时先把后台分析跑起来，方案照常即时出。同属用户在场的手动入口——
          * 与 [TRIGGER_MANUAL] 同样豁免充电 / 亮屏守卫，只保留 TAG 扫描互斥与去重会话互斥。
          */

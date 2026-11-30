@@ -98,6 +98,7 @@ class TagGenerationService : Service() {
          * 尝试，成本可忽略），待 24h 滚动窗口重置后续跑。
          */
         const val WINDOW_EXHAUSTED_RETRY_MS = 6 * 60 * 60 * 1000L
+        private const val MS_PER_HOUR = 3_600_000L
 
         /** 电池电量阈值：低于此值暂停扫描 */
         private const val BATTERY_LOW_THRESHOLD = 15
@@ -229,7 +230,7 @@ class TagGenerationService : Service() {
         val sessionProgress: MutableStateFlow<TagScanSessionProgress?> = MutableStateFlow(null)
 
         /**
-         * 库级 AI 打标完成率（2026-10-01 口径立法：全 app 唯一对外百分比数据源）。
+         * 库级 AI 打标完成率（全 app 唯一对外百分比数据源）。
          * 扫描会话活跃期间由 progressJob 节流刷新；会话终态/Service 销毁时置 null。
          */
         val libraryCompletion: MutableStateFlow<LibraryCompletion?> = MutableStateFlow(null)
@@ -577,19 +578,10 @@ class TagGenerationService : Service() {
     }
 
     /**
-     * Android 14+ dataSync 前台服务超时回调(API 35+,低版本系统不调用)。
-     *
-     * 超时后系统要求停止服务,且 START_STICKY 不保证重启。此处安排一个
-     * [TagScanRescheduleReceiver] 闹钟,到点重新拉起本 Service,由 Orchestrator.init 的
-     * `resetRunningToPending()` + `maybeResumeOnStartup()` 自动接续被中断的会话。
-     * 前提:用户已加电池优化白名单(BackgroundScanGuard 引导),否则后台启动 FGS 受限。
-     */
-    /**
-     * 进入前台（含失败降级，2026-11-08 FGS 窗口耗尽 crash 修复）。
+     * 进入前台（含失败降级）。
      *
      * Android 15+ dataSync 型 FGS 有 6h/24h 运行窗口——窗口耗尽后（含 onTimeout 闹钟
-     * 重启路径）startForeground 抛 ForegroundServiceStartNotAllowedException，此前
-     * 未捕获直接 crash。降级策略：
+     * 重启路径）startForeground 抛 ForegroundServiceStartNotAllowedException，不捕获即 crash。降级策略：
      * - 窗口耗尽类（ForegroundServiceStartNotAllowedException）：stopSelf +
      *   [WINDOW_EXHAUSTED_RETRY_MS] 长退避闹钟，待 24h 滚动窗口重置后续跑；
      * - 其他失败（通知权限被拒等）：对齐 ModelDownloadForegroundService 先例，
@@ -612,7 +604,8 @@ class TagGenerationService : Service() {
             if (windowExhausted) {
                 android.util.Log.w(
                     TAG,
-                    "startForeground rejected: dataSync FGS window exhausted, retry in ${WINDOW_EXHAUSTED_RETRY_MS / 3_600_000}h"
+                    "startForeground rejected: dataSync FGS window exhausted, " +
+                        "retry in ${WINDOW_EXHAUSTED_RETRY_MS / MS_PER_HOUR}h"
                 )
                 notifyWindowPaused()
                 TagScanRescheduleReceiver.scheduleResume(applicationContext, WINDOW_EXHAUSTED_RETRY_MS)
@@ -651,6 +644,14 @@ class TagGenerationService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
 
+    /**
+     * Android 14+ dataSync 前台服务超时回调(API 35+,低版本系统不调用)。
+     *
+     * 超时后系统要求停止服务,且 START_STICKY 不保证重启。此处安排一个
+     * [TagScanRescheduleReceiver] 闹钟,到点重新拉起本 Service,由 Orchestrator.init 的
+     * `resetRunningToPending()` + `maybeResumeOnStartup()` 自动接续被中断的会话。
+     * 前提:用户已加电池优化白名单(BackgroundScanGuard 引导),否则后台启动 FGS 受限。
+     */
     override fun onTimeout(startId: Int, fgsType: Int) {
         android.util.Log.w(
             TAG,
@@ -667,7 +668,7 @@ class TagGenerationService : Service() {
 
     override fun onDestroy() {
         // onDestroy 即将取消 progressJob（isScanning 唯一写者），取消后残留值无人刷新——
-        // 显式归零，防服务中途死亡后标志残留 true 误导底 bar 落点（2026-09-30）
+        // 显式归零，防服务中途死亡后标志残留 true 误导底 bar 落点
         isScanning.value = false
         // 库级完成率同理归零：残留值会让任务中心/通知拿陈旧口径渲染
         libraryCompletion.value = null
@@ -772,7 +773,7 @@ class TagGenerationService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        // 口径立法（2026-10-05 修订）：通知进度条 = 任务域加权进度（weightedFraction，
+        // 口径立法：通知进度条 = 任务域加权进度（weightedFraction，
         // sweep 连续、新增照片不回退）；缺帧回退库域完成度，再缺不定态
         val percent = progress?.weightedFraction?.let { fraction -> (fraction * 100).toInt() }
             ?: libraryCompletion.value?.percentRounded()
@@ -789,7 +790,7 @@ class TagGenerationService : Service() {
                 }
             else -> R.string.tag_gen_notification_title
         }
-        // 任务级进度只允许「第 x/y 张」叙述形态（spec §4），ETA 仅运行中有意义
+        // 任务级进度只允许「第 x/y 张」叙述形态，ETA 仅运行中有意义
         val content = if (progress != null && progress.total > 0) {
             if (progress.state == ScanSessionState.RUNNING && progress.estimatedRemainingMs != null) {
                 getString(

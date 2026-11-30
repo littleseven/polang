@@ -55,10 +55,10 @@ import java.util.Date
 private val HintOrange = Color(0xFFFF9800)
 
 /**
- * 组详情全屏页（2026-08-27 由底部半屏弹层改全屏，对齐 Ardot dedup/group_detail 整屏帧）：
+ * 组详情全屏页（对齐 Ardot dedup/group_detail 整屏帧）：
  * 顶栏（返回 + 标题 + 保留规则入口）+ 组 meta + 成员两列对比（缩略图 + 大小/时间 +
  * 「保留这张」radio）+ EDITED 提示条 + 底部固定确认按钮。点「保留这张」改选后立即收起
- * 回结果列表（2026-09-05 交互修正，组卡片「已手动选择」即时反馈），不再停留待二次确认。
+ * 回结果列表（组卡片「已手动选择」即时反馈），不停留待二次确认。
  * Scanning 态为只读（setKeep 仅 Results 生效）：隐藏 radio 与 CTA，
  * 不假装可交互。点缩略图经 [onPreview]（成员下标）进全屏对比预览，比较后再改选。
  */
@@ -233,7 +233,7 @@ private fun DedupGroupDetailContent(
                     .navigationBarsPadding()
             ) {
                 // 未预选且未改选组 deleteUris 为空：按钮不显示「删除其余 0 张」，
-                // 改为「确认本组选择」中性文案（spec §10.4 逐组确认语义）
+                // 改为「确认本组选择」中性文案（逐组确认语义）
                 Text(
                     if (group.deleteUris.isEmpty()) {
                         stringResource(R.string.dedup_confirm_selection)

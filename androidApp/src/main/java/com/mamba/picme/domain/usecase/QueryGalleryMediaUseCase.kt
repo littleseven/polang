@@ -98,9 +98,8 @@ class QueryGalleryMediaUseCase(
      * - 将 [fromMs, toMs] 范围内的媒体按 [bucketMs] 分桶，每桶统计计数。
      * - 桶 key = 桶起始时间戳（毫秒），value = 该桶内媒体数量。
      * - 默认按月分桶（[BUCKET_MONTH_MS]），全量时间范围。
-     * - 最多 [maxBuckets] 个桶（防返回数据过大）；超限时保留**最近** N 桶
-     *   （2026-11-09 修复：原为升序取最早 N 桶——老相册 2020 年后数据被整体砍没，
-     *   月度趋势卡「60 个月合计 896」对全库 8152 的严重低估即此缺陷）。
+     * - 最多 [maxBuckets] 个桶（防返回数据过大）；超限时必须保留**最近** N 桶——
+     *   若取最早 N 桶，老相册近年数据会被整体砍没，月度趋势卡会严重低估全库。
      */
     suspend fun timeline(
         fromMs: Long? = null,

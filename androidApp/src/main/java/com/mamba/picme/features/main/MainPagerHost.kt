@@ -54,10 +54,10 @@ const val MAIN_PAGE_COUNT = 5
  *
  * - 拖动跟手：横滑实时跟随手指，松手物理吸附；相册页左滑即达整理+扫描合并页（页 1）
  * - 页面常驻：beyondViewportPageCount = 4，5 页全部常驻组合，相册滚动/搜索状态滑走不丢
- * - 相机不在 Pager：2026-08-26 起相机改为 NavHost 全屏路由（Screen.Camera），
+ * - 相机不在 Pager：相机走 NavHost 全屏路由（Screen.Camera），
  *   仅头像拍摄与 Agent 指令进入，相机会话按路由生命周期门控
  * - 横滑使能：相册（详情/多选）与聊天（全屏预览）通过回调上报，局部禁用外层滑动
- * - 整理+扫描合并页（2026-09-06）：页 1 为 OrganizeHomeRoute 双 Tab 容器（整理/扫描），
+ * - 整理+扫描合并页：页 1 为 OrganizeHomeRoute 双 Tab 容器（整理/扫描），
  *   页内 Tab 选择由本宿主持有（rememberSaveable）；外部入口（设置页等 NavHost 路由）
  *   经 [organizeTabRequest] 一次性请求驱动，消费后清零
  */
@@ -82,15 +82,15 @@ fun MainPagerHost(
     galleryViewRequest: GalleryViewRequest? = null,
     onGalleryViewRequestConsumed: () -> Unit = {},
     onRequestGalleryView: (GalleryViewRequest) -> Unit = {},
-    /** 整理中心 hub「滑动整理」(Swipe to tidy)（F2 已点亮：swipe_review 路由）。 */
+    /** 整理中心 hub「滑动整理」(Swipe to tidy)（swipe_review 路由）。 */
     onQuickTidy: () -> Unit = {},
-    /** 整理中心 hub「按月回顾」入口（P0-3：带月份起点进 swipe_review 按月建队）。 */
+    /** 整理中心 hub「按月回顾」入口（带月份起点进 swipe_review 按月建队）。 */
     onOpenMonthReview: (Long) -> Unit = {},
     /** 整理中心 hub 类目卡点击（organize_category/{category} 路由）。 */
     onOpenCategory: (OrganizeCategory) -> Unit = {},
-    /** 整理中心 hub 来源账行点击（Agent 清理 M1 Task 7.5：organize_source/{source} 路由）。 */
+    /** 整理中心 hub 来源账行点击（organize_source/{source} 路由）。 */
     onOpenSource: (AppSource) -> Unit = {},
-    /** hub「空间去哪了」卡「立即分析」手动入口（Agent 清理 M1，透传 OrganizeHomeRoute）。 */
+    /** hub「空间去哪了」卡「立即分析」手动入口（透传 OrganizeHomeRoute）。 */
     onAnalyzeNow: () -> Unit = {},
     /** Memory 页大卡点击 → 回忆详情页（memory_detail/{memoryId} 路由）。 */
     onNavigateToMemoryDetail: (String) -> Unit = {},
@@ -104,14 +104,14 @@ fun MainPagerHost(
     onTaskAnchorConsumed: () -> Unit = {},
     /** 后台用户任务活跃数（用户任务协议 §7）：透传 ChatScreen 合并顶栏角标 */
     activeUserTaskCount: Int = 0,
-    /** AI 清理入口开启 / 正在打开方案（Agent 清理 M2，透传 OrganizeHomeRoute → DedupHomeRoute）。 */
+    /** AI 清理入口开启 / 正在打开方案（透传 OrganizeHomeRoute → DedupHomeRoute）。 */
     aiCleanupEnabled: Boolean = false,
     aiCleanupOpening: Boolean = false,
     /** 整理首页 Hero 主按钮「让 AI 整理」与「方案详情 ›」出口（MainActivity 打开 cleanup_plan 路由）。 */
     onStartAiCleanup: () -> Unit = {},
     /** 方案出口：类目 null =「方案详情 ›」的整份方案；非 null = 点建议行进只含这一类的方案。 */
     onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
-    /** AI 清理方案卡的数据源（透传 ChatScreen；Agent 清理 M2 对话路径）：planId → 方案实时流。 */
+    /** AI 清理方案卡的数据源（透传 ChatScreen）：planId → 方案实时流。 */
     cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) },
 ) {
     var gallerySwipeEnabled by remember { mutableStateOf(true) }
@@ -125,7 +125,7 @@ fun MainPagerHost(
         }
     }
 
-    // 底 bar 页切换（2026-09-06 导航统一；2026-09-30 入口优化）：目标为整理页时不再
+    // 底 bar 页切换（导航统一；入口优化）：目标为整理页时不再
     // 强制重置 tab——organizeTab 为 rememberSaveable，自然记住上次选择；扫描进行中
     // （isScanning，暂停不算）智能落 SCAN tab——此刻点整理的高频意图是查进度。
     // 深链仍走 organizeTabRequest
@@ -192,7 +192,7 @@ fun MainPagerHost(
                 isActivePage = pagerState.currentPage == MAIN_PAGE_GALLERY,
             )
 
-            // 整理+扫描合并页（2026-09-06）：双 Tab 容器承载去重 2.0（四态不变）与 TAG 扫描控制；
+            // 整理+扫描合并页：双 Tab 容器承载去重 2.0（四态不变）与 TAG 扫描控制；
             // 返回（顶栏/系统返回键由外层 BackHandler 兜底）切回相册页，不弹栈
             MAIN_PAGE_DEDUP -> OrganizeHomeRoute(
                 dedupViewModel = dedupViewModel,
@@ -244,7 +244,7 @@ fun MainPagerHost(
                 onNavigateToTaskCenter = {
                     navController.navigate(Screen.TaskCenter.route, navOptions { launchSingleTop = true })
                 },
-                // OpenUI 卡 @Navigate 出口（2026-11-01 动作三通道）：闭集目的地 →
+                // OpenUI 卡 @Navigate 出口（动作三通道）：闭集目的地 →
                 // Pager 切页 / gallerySearchRequest / organizeTab / NavHost 路由四通道先例
                 onOpenUiNavigate = { target, param ->
                     when (target) {
@@ -275,7 +275,7 @@ fun MainPagerHost(
                 onHorizontalSwipeEnabledChange = { enabled -> chatSwipeEnabled = enabled },
                 isActivePage = pagerState.currentPage == MAIN_PAGE_CHAT,
                 activeUserTaskCount = activeUserTaskCount,
-                // AI 清理回联战报卡「查看方案」（Agent 清理 M2）：进方案详情页，同整理首页入口的路由与选项
+                // AI 清理回联战报卡「查看方案」：进方案详情页，同整理首页入口的路由与选项
                 onOpenCleanupPlan = { planId ->
                     navController.navigate(Screen.CleanupPlan.createRoute(planId), navOptions { launchSingleTop = true })
                 },

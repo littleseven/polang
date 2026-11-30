@@ -15,7 +15,7 @@ import com.mamba.picme.domain.organize.SignalCoverage
 
 /**
  * 清理建议行点击 → 出口回调（每一行只展示并操作自己这一类；AI 清理入口开关不影响行去向——
- * 用户 2026-11-29 真机反馈：入口开启后行点击被改成整份方案页，点「完全重复」却看到全部类目）。
+ * 行点击不得被改成整份方案页，否则点「完全重复」却看到全部类目）。
  * 整份 AI 清理方案只从 Hero 主按钮与区块头「方案详情 ›」进。聊天转存行 = 展开来源列表并滚到空间卡来源列表块
  * （[expandSources]，由调用方组合实现）。
  */
@@ -33,7 +33,7 @@ internal fun suggestionTargetOpener(
 
 /**
  * 清理建议行的点击分流：AI 清理入口开启时，点哪一行就进**只含这一类**的方案页（[onOpenPlan] 带上行类目；
- * 批准也只清理这一类——用户 2026-11-29 真机反馈）；入口关闭时走 [onOpenTarget] 的逐类旧去向。
+ * 批准也只清理这一类）；入口关闭时走 [onOpenTarget] 的逐类去向。
  * 整份方案（类目 = null）只从 Hero 主按钮与区块头「方案详情 ›」进，不经这里。
  */
 internal fun suggestionRowOpener(

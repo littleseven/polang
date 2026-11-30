@@ -222,7 +222,7 @@ private fun AiChatScreenContent(
 ) {
     var isExpanded by remember { mutableStateOf(true) }
 
-    // ADR-016 M4（spec §8 收口）：面板为相机/相册上的恒黑浮层，浅色 scheme 下派生色
+    // ADR-016：面板为相机/相册上的恒黑浮层，浅色 scheme 下派生色
     // 在黑底上不可见——强制深色 scheme 对齐视觉场景（对齐相机页先例）；气泡原硬编码
     // Color.White/DarkGray 同步收口为 colorScheme 语义色。面板底色保持纯黑不动
     //（spec 只点名气泡；改 background 会引起相机页浮层视觉回归）
@@ -668,7 +668,7 @@ private fun ChatInputBar(
     val scope = rememberCoroutineScope()
     val settingsRepository = remember { UserPreferencesRepository(context) }
     val savedInputMode by settingsRepository.chatInputModeFlow.collectAsState(initial = "text")
-    // 语音为默认关闭的实验能力（2026-08-19）：语音模式 ≠ DISABLED 时才显示语音入口
+    // 语音为默认关闭的实验能力：语音模式 ≠ DISABLED 时才显示语音入口
     val voiceCommandMode by settingsRepository.voiceCommandModeFlow.collectAsState(
         initial = VoiceCommandMode.DISABLED
     )
@@ -783,11 +783,11 @@ private fun TextInputMode(
     isProcessing: Boolean,
     onSend: () -> Unit,
     onSwitchToVoice: () -> Unit,
-    /** 语音入口是否可用（2026-08-19：语音模式 ≠ DISABLED 才为 true，默认关闭） */
+    /** 语音入口是否可用（语音模式 ≠ DISABLED 才为 true，默认关闭） */
     voiceEnabled: Boolean,
     voiceCoordinator: VoiceCommandCoordinator? = null
 ) {
-    // 语音关闭时不注册耳机广播监听（2026-08-19：rememberInputAudioDevice 仅在 voiceEnabled 分支内调用）
+    // 语音关闭时不注册耳机广播监听（rememberInputAudioDevice 仅在 voiceEnabled 分支内调用）
     val hasContent = text.isNotBlank()
 
     // 单行布局：语音按钮 + 输入框 + 发送按钮，全部在同一行
@@ -800,7 +800,7 @@ private fun TextInputMode(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        // 左侧：语音切换按钮（2026-08-19：语音默认关闭，仅语音模式 ≠ DISABLED 时显示）
+        // 左侧：语音切换按钮（语音默认关闭，仅语音模式 ≠ DISABLED 时显示）
         if (voiceEnabled) {
             // 仅语音开启时才注册耳机广播监听
             val inputDevice = rememberInputAudioDevice(voiceCoordinator)

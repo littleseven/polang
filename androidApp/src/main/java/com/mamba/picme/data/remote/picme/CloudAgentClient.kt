@@ -17,7 +17,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-/** 云端 Agent SSE 帧（spec §3：M1 event/done/error + M2 新增 tool_request）。 */
+/** 云端 Agent SSE 帧（event/done/error + tool_request）。 */
 sealed interface CloudFrame {
     /** M1 事件帧：event 为 agent_event 行 JSON（id/type/source/role/payload/created_at）。 */
     data class Event(val event: JSONObject) : CloudFrame
@@ -33,13 +33,13 @@ sealed interface CloudFrame {
     /** OpenUI program 流式预览帧（openui P2；瞬态传输信号，不落事件流，同 tool_request 口径）。 */
     data class OpenUiDelta(val program: String) : CloudFrame
 
-    /** done 帧（2026-11-01 起带回合性能数据；旧服务端无这些字段 = null 容错）。 */
+    /** done 帧（带回合性能数据；服务端未下发这些字段 = null 容错）。 */
     data class Done(
         val sessionStatus: String,
         val promptTokens: Long? = null,
         val completionTokens: Long? = null,
         val elapsedMs: Long? = null,
-        /** OpenUI 语言协议版本（2026-11-11 版本协商）：旧服务端无此字段 = null 不提示。 */
+        /** OpenUI 语言协议版本（版本协商用）：服务端无此字段 = null 不提示。 */
         val langVersion: Int? = null,
     ) : CloudFrame
 
@@ -99,13 +99,13 @@ interface CloudAgentApi {
         sessionId: String,
         content: String,
         byokApiKey: String?,
-        /** App 界面语言（shared `ReplyLanguage.name`，2026-11-22 OpenUI 多语言批次）：经 X-App-Language 头上报。 */
+        /** App 界面语言（shared `ReplyLanguage.name`）：经 X-App-Language 头上报。 */
         replyLanguage: String? = null,
         onFrame: (CloudFrame) -> Unit,
     ): Result<Unit>
 
     /**
-     * AG-UI v2 回合（spec《AG-UI 迁移》M2）：`POST /agent/v2/sessions/{id}/messages`，
+     * AG-UI v2 回合：`POST /agent/v2/sessions/{id}/messages`，
      * SSE 帧经 shared `AgUiSseParser` 解析。老服务端无 v2 路由时返回 404/406（响应体
      * 无服务端 JSON error 体），调用方据此回落 [postMessage]。
      */
@@ -127,7 +127,7 @@ interface CloudAgentApi {
     suspend fun postToolResult(token: String, sessionId: String, requestId: String, ok: Boolean, result: String): Result<Unit>
 
     /**
-     * 显式终止当前用户在跑的云端轮（M2.8）：`POST /agent/round/cancel`，per-user（与服务端跑轮闸同粒度）。
+     * 显式终止当前用户在跑的云端轮：`POST /agent/round/cancel`，per-user（与服务端跑轮闸同粒度）。
      * 服务端取消在跑轮并等待租约释放后返回；无在跑轮返回 cancelled=false。
      * 用途：① 停止/离页时本地断流 ≠ 服务端停轮，须显式通知；② 409 round_in_flight 时抢占旧轮后重发。
      * 缺省实现供单测 fake 零样板；老服务端无此路由（404）→ Result.failure，调用方按不支持显式取消降级。
@@ -136,7 +136,7 @@ interface CloudAgentApi {
 }
 
 /**
- * 云端 Agent 客户端（ADR-018 决策 3/4，M2）。OkHttp + X-App-Token + org.json（ClaudeChatClient 同款）。
+ * 云端 Agent 客户端（ADR-018 决策 3/4）。OkHttp + X-App-Token + org.json（ClaudeChatClient 同款）。
  * BYOK 零留存锚点：[byokApiKey] 只在 [postMessage] 的 X-User-Api-Key 头出现——
  * 不进 URL、不进 body、不进日志；其余方法连参数都没有。
  *

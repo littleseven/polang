@@ -42,16 +42,15 @@ import com.mamba.picme.features.main.MAIN_PAGE_PEOPLE
 import com.mamba.picme.features.main.MainFloatingBottomBar
 
 /**
- * 整理 + 扫描合并页（2026-09-06，主页面 Pager 页 1）：顶部居中胶囊分段开关切换
- * 「整理」（[DedupHomeRoute]，去重 2.0 四态 hub）与「扫描」（[TagGenerationControlScreen]，
- * TAG 3-Pass 控制）。原 `tag_control` NavHost 路由已并入本页；外部入口（设置页等）经
- * organizeTabRequest 预选 Tab。2026-09-06 导航统一：升根页挂悬浮底 bar（整理项高亮，
- * 五项与 Pager 页序 1:1）。
+ * 整理 + 扫描合并页（主页面 Pager 页 1）：顶部居中胶囊分段开关切换
+ * 「整理」（[DedupHomeRoute]，去重四态 hub）与「扫描」（[TagGenerationControlScreen]，
+ * TAG 3-Pass 控制）。外部入口（设置页等）经
+ * organizeTabRequest 预选 Tab。根页挂悬浮底 bar（整理项高亮，五项与 Pager 页序 1:1）。
  *
  * - 单根 Box：HorizontalPager 会把 page 多根节点沿主轴平铺到屏外（Pager 页单根铁律）
  * - 子页 embedded 模式：两子页保留各自顶栏（标题/取消扫描/保留规则等 actions 零丢失），
  *   仅关闭内置状态栏避让，由本页胶囊条统一避让；根页无返回箭头（DedupTopBar/TagGen
- *   顶栏 navigationIcon 已移除）
+ *   顶栏无 navigationIcon）
  * - bar 可见性门控：Dedup 子页 Scanning/Results/Cleaned 态自带底部 CTA，此时隐藏悬浮
  *   bar 防遮挡（对齐相册页详情态隐藏先例）；hub（Config）态与 SCAN tab 显示
  * - 子页条件组合：SCAN tab 的进页副作用（启动前台 Service + 刷新统计）只在切到该 tab
@@ -69,15 +68,15 @@ fun OrganizeHomeRoute(
     onQuickTidy: () -> Unit,
     onOpenMonthReview: (Long) -> Unit,
     onOpenCategory: (OrganizeCategory) -> Unit,
-    /** hub 来源账行点击（Agent 清理 M1 Task 7.5，透传 DedupHomeRoute → organize_source 路由）。 */
+    /** hub 来源账行点击（透传 DedupHomeRoute → organize_source 路由）。 */
     onOpenSource: (AppSource) -> Unit = {},
-    /** hub「空间去哪了」卡「立即分析」手动入口（Agent 清理 M1，透传 DedupHomeRoute）。 */
+    /** hub「空间去哪了」卡「立即分析」手动入口（透传 DedupHomeRoute）。 */
     onAnalyzeNow: () -> Unit = {},
     /** 整理首页「全部类目 / 更多类目」出口（organize_categories 路由，透传 DedupHomeRoute）。 */
     onOpenAllCategories: () -> Unit = {},
     /** 整理首页「最近」区块出口（task_center 路由，透传 DedupHomeRoute）。 */
     onOpenTaskCenter: () -> Unit = {},
-    /** AI 清理入口开启 / 正在打开方案（Agent 清理 M2，透传 DedupHomeRoute）。 */
+    /** AI 清理入口开启 / 正在打开方案（透传 DedupHomeRoute）。 */
     aiCleanupEnabled: Boolean = false,
     aiCleanupOpening: Boolean = false,
     /** 整理首页 Hero 主按钮「让 AI 整理」与「方案详情 ›」出口（cleanup_plan/{planId} 路由，透传 DedupHomeRoute）。 */

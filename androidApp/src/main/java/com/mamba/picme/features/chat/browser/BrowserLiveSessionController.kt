@@ -45,7 +45,7 @@ private const val BROWSER_SETTLE_GRACE_MS = 90_000L
 private const val TAG = "ChatViewModel"
 
 /**
- * 浏览器直播卡会话控制器 —— ChatViewModel 拆分第一接缝（架构健康审计 P1-3b，browser-vnc spec §4/§6）。
+ * 浏览器直播卡会话控制器 —— ChatViewModel 拆分第一接缝。
  *
  * 自 ChatViewModel 整体迁出（纯移动重构，行为等价）：云端浏览器会话的 live 态管理、
  * WS 推流/HTTP 轮询双通道、takeover 动作串行通道、turn 结束宽限兜底 close（M2.7 竞态修复）、
@@ -135,7 +135,7 @@ class BrowserLiveSessionController(
         browserWebSocketClient?.disconnectAll()
     }
 
-    // ── BrowserSessionDelegate：云端浏览器直播卡 live 态（browser-vnc spec §4）─────────
+    // ── BrowserSessionDelegate：云端浏览器直播卡 live 态 ─────────
 
     override fun onBrowserSessionStarted(sessionId: String, url: String, title: String, frameJpegBase64: String?) {
         val entry = MessagePart.BrowserLive(
@@ -157,7 +157,15 @@ class BrowserLiveSessionController(
         }
     }
 
-    override fun onBrowserSessionAction(sessionId: String, action: String, selector: String?, text: String?, url: String, title: String, frameJpegBase64: String?) {
+    override fun onBrowserSessionAction(
+        sessionId: String,
+        action: String,
+        selector: String?,
+        text: String?,
+        url: String,
+        title: String,
+        frameJpegBase64: String?,
+    ) {
         // delegate 回调来自能力执行线程，与 pollBrowserFrame(IO) 并发：RMW 必须走 update 原子 CAS，
         // 否则旧快照回退会丢更新（最严重：帧回退终态写入 → settle 误判非终态重复 close/落卡）
         _liveSessions.update { sessions ->
@@ -202,7 +210,7 @@ class BrowserLiveSessionController(
             val current = sessions[sessionId] ?: return@update sessions
             // 步数口径统一：bridge actionCount 只计 navigate/click/type/extract/screenshot（不含 open/close），
             // 本地 current.actionCount 从 open=1 起累计。定格取 max(本地累计, bridge + open 1 步)，
-            // 防「流水 2 行却显示共 1 步」「纯 open 会话显示共 0 步」的口径漂移（Task 20 验收观察项 1/2）。
+            // 防「流水 2 行却显示共 1 步」「纯 open 会话显示共 0 步」的口径漂移。
             val displayCount = maxOf(current.actionCount, actionCount + 1)
             val part = current.copy(
                 state = if (current.state == ToolPartState.OUTPUT_ERROR) ToolPartState.OUTPUT_ERROR else ToolPartState.OUTPUT_AVAILABLE,
@@ -217,7 +225,7 @@ class BrowserLiveSessionController(
             finalPart = part
             sessions + (sessionId to part)
         }
-        // 定格后保留在 map：overlay 持续把流式占位覆写为终态，Task 13 双显跳过依赖该状态；
+        // 定格后保留在 map：overlay 持续把流式占位覆写为终态，双显跳过依赖该状态；
         // 清理统一在 turn 结束兜底（settleBrowserSessionsAtTurnEnd）
         val persisted = finalPart ?: return
         scope.launch { emitBrowserCardMessage(persisted) }
@@ -240,8 +248,8 @@ class BrowserLiveSessionController(
     }
 
     /**
-     * 启动 WS 推流 watch（M2）：连接 bridge WebSocket，帧经 [BrowserWebSocketClient.frameEvents]
-     * 推送到 [_liveSessions]。WS 不可用时回退 HTTP 轮询（spec §6 降级）。
+     * 启动 WS 推流 watch：连接 bridge WebSocket，帧经 [BrowserWebSocketClient.frameEvents]
+     * 推送到 [_liveSessions]。WS 不可用时回退 HTTP 轮询。
      */
     fun watchBrowserSession(sessionId: String) {
         watchedSessions += sessionId
@@ -258,7 +266,7 @@ class BrowserLiveSessionController(
     /**
      * 停止 WS 推流 watch（卡片离开组合/会话终态/暂停时调用）。
      * 观看页退出且无回合在跑、未被接管：会话留着只会等 bridge idle reap 徒占并发席位——
-     * 立即 close 定格（turn 仍在跑则保留，用户可从卡片重进，M2.7）。
+     * 立即 close 定格（turn 仍在跑则保留，用户可从卡片重进）。
      */
     fun unwatchBrowserSession(sessionId: String) {
         watchedSessions -= sessionId
@@ -269,7 +277,7 @@ class BrowserLiveSessionController(
     }
 
     /**
-     * 发送 takeover 动作到云端浏览器（HTTP 原文透传，M2.7 起不再走 WS）。
+     * 发送 takeover 动作到云端浏览器（HTTP 原文透传，不走 WS）。
      * action 为 bridge 动作名（clickAt / typeText / scroll / drag / key），params 为动作参数 JSON。
      *
      * 为什么不走 WS：推帧洪泛时 WS 下行被二进制帧占满，动作回执排队在帧后（真机实测 >13s 不到，
@@ -329,7 +337,7 @@ class BrowserLiveSessionController(
 
     /**
      * Muse「停止任务」：显式 close 会话，按 [onBrowserSessionClosed] 同路径定格落库。
-     * close 失败静默：服务端 2 分钟空闲回收兜底（spec §6）。
+     * close 失败静默：服务端 2 分钟空闲回收兜底。
      */
     fun stopBrowserSession(sessionId: String) {
         userControlledSessions -= sessionId
@@ -360,12 +368,12 @@ class BrowserLiveSessionController(
                         onBrowserSessionFrame(sessionId, r.currentUrl ?: "", r.pageTitle ?: "", frame)
                     }
                 }
-            // 失败静默：轮询下个节拍自愈（spec §6 不穿透）
+            // 失败静默：轮询下个节拍自愈（不穿透）
         }
     }
 
     /**
-     * turn 结束兜底（spec §6）：仍为非终态的会话调度宽限期 close（LLM 忘调 browser_close 时防服务器
+     * turn 结束兜底：仍为非终态的会话调度宽限期 close（LLM 忘调 browser_close 时防服务器
      * 会话泄漏 + 卡片有终态）。M2.7 竞态修复：turn 结束立即 close 与「用户事后进直播卡接管」存在
      * 固有竞态——close HTTP 在途的 1-3s 窗口内卡片仍显示 running，用户进卡接管后全部动作
      * session_expired（真机实测）。改为宽限期调度：[BROWSER_SETTLE_GRACE_MS] 后仍非终态且未被
@@ -402,7 +410,7 @@ class BrowserLiveSessionController(
     /**
      * 宽限期满/观看页退出/新回合 flush 的统一 close 判定：仍非终态且未被接管/观看才 close，
      * 按 [onBrowserSessionClosed] 同路径定格落库并从 live 态移除。close 失败静默：
-     * 服务端 2 分钟空闲回收兜底（spec §6）。
+     * 服务端 2 分钟空闲回收兜底。
      */
     private suspend fun closeBrowserSessionIfIdle(sessionId: String) {
         val part = _liveSessions.value[sessionId] ?: return

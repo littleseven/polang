@@ -11,7 +11,7 @@ interface NamedOrSelfPersonUris {
 }
 
 /**
- * 清理方案面保护信号（[CleanupProtections]）的数据源（Agent 清理 spec §15 D4）：
+ * 清理方案面保护信号（[CleanupProtections]）的数据源：
  * SwipeReview 的 KEEP 抑制历史 + 已命名 / 「我」人物聚类。
  * 整理首页 hub 的清理建议与 AI 清理方案生成都从同一个源取值——同一处计算，账天然一致；
  * 任何路径都不得绕过它自算保护集。

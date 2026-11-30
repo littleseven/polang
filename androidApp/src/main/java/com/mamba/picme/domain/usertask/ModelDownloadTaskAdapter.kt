@@ -23,7 +23,7 @@ interface ModelDownloadControl {
 }
 
 /**
- * 模型下载适配器（spec §6）：每个 modelId = 1 个 UserTask（并发多任务）。
+ * 模型下载适配器：每个 modelId = 1 个 UserTask（并发多任务）。
  * 附带收益：状态迁移落注册表 + 启动对账，下载体系首次获得进程重启可见性。
  */
 class ModelDownloadTaskAdapter(
@@ -37,7 +37,7 @@ class ModelDownloadTaskAdapter(
     // 上一轮 sync 见过的活动任务 id——仅在 sync 内读写（单 collect 协程串行，无线程问题）
     private var lastActiveIds: Set<String> = emptySet()
 
-    // 模型展示名缓存（spec §4 卡片标题用展示名不用机器 ID）；null 结果不缓存——模型清单可能后至，下次再查
+    // 模型展示名缓存（卡片标题用展示名不用机器 ID）；null 结果不缓存——模型清单可能后至，下次再查
     private val displayNameCache = mutableMapOf<String, String>()
 
     private suspend fun displayNameOf(modelId: String): String =
@@ -54,7 +54,7 @@ class ModelDownloadTaskAdapter(
     }
 
     /**
-     * 启动对账（spec §5）：Room 活动态行但无活体下载 → FAILED(PROCESS_TERMINATED)，可 RETRY。
+     * 启动对账：Room 活动态行但无活体下载 → FAILED(PROCESS_TERMINATED)，可 RETRY。
      * 两个不变量：
      * 1) 正确性依赖 manager 不丢 id（除 deleteModel 用户删除）——活体 id 若被 manager 丢失会被误判进程死亡；
      * 2) 尾部 sync 重读活体状态自愈——即使对账误判，活体下载的下一帧 collect 也会覆盖回正确状态。

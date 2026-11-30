@@ -7,26 +7,22 @@ import com.mamba.picme.agent.core.model.context.openUiWrappedSummaryLabel
 import com.mamba.picme.agent.core.platform.logging.Logger
 
 /**
- * OpenUI 回合原生契约（turn-native，spec《2026-11-01-openui-turn-native-design》；
- * U1-2 自 server OpenUiTurnNative 上提为端云单一事实源）：系统提示词契约 +
- * 终结消息兜底变换。
+ * OpenUI 回合原生契约（turn-native，端云单一事实源）：系统提示词契约 + 终结消息兜底变换。
  *
  * [buildSystemPrompt]：响应即程序契约——DSL 规则与 [OpenUiPromptAssets.DSL_RULES]
  * 同源复用（零漂移），工具语境改写为响应语境（无工具可回调、// summary 首行、
- * 渲染顺序约定 §3.4、纯文本也必须是程序）。契约后紧跟「回复形态先定位」
- * （2026-11-01 回复活感批次：对话类回复 = 裸 Markdown 程序、禁表单卡包装；数据卡
- * 首子级 Markdown 导语——真机实证模型被卡片示例带偏，一切回复皆表单，活人感尽失；
- * 2026-11-29 卡精致化 v14 起导语限定给叙事类卡，统计/概览类卡直入标题行/StatRow，
- * 见 [DATA_CARD_GUIDE]）。
+ * 渲染顺序约定、纯文本也必须是程序）。契约后紧跟「回复形态先定位」：对话类回复 =
+ * 裸 Markdown 程序、禁表单卡包装（模型易被卡片示例带偏，一切回复皆表单，活人感尽失）；
+ * 数据卡中 Markdown 导语限定给叙事类卡，统计/概览类卡直入标题行/StatRow，
+ * 见 [DATA_CARD_GUIDE]。
  * 尾部附组件全量清单（引用 [RenderOpenUiValidator.ALLOWED_COMPONENTS] 生成而非手抄
  * ——清单文本与计数（size 插值）都随白名单自动同步，与 shared
  * `OpenUiLibrary.components` 同源字面量副本）——白名单违规文案「组件全量清单见系统
  * 提示词」由此兑现。
  *
- * 三变体槽（U1 参数化两槽 + 2026-11-26 第三槽，端云差异最小面；server 缺省参数
- * 组装输出与现网 SYSTEM_PROMPT 逐字节一致（槽位零扰动；契约外共享资产如
- * DSL_RULES 的演进对端云同批生效），server OpenUiTurnNativeTest 与本包
- * OpenUiTurnNativeContractTest 双钉）：
+ * 三变体槽（端云差异最小面；server 缺省参数组装输出与现网 SYSTEM_PROMPT 逐字节一致
+ * （槽位零扰动；契约外共享资产如 DSL_RULES 的演进对端云同批生效），server
+ * OpenUiTurnNativeTest 与本包 OpenUiTurnNativeContractTest 双钉）：
  * - [identityLine]：身份行——server 缺省「你是 PoLang 云端 Agent。」，端侧传端侧措辞；
  * - [toolNote]：结构约定段工具句——server 缺省「需要服务器时间时调用 server_time
  *   工具；」（端侧 registry 无 server_time 时传空串剔除该句）；
@@ -43,11 +39,10 @@ object OpenUiTurnNativeContract {
     private const val LOG_TAG = "picme-agent"
 
     /**
-     * 对话形态黄金示例（2026-11-01 回复活感批次）：问答/闲聊类回复的正确形态是裸
-     * Markdown 程序——自然语气、多段落（\n 转义写法即教学）、诚实交代能力边界
-     * （查不到的就直说再给替代）。反例（真机实证）：把「明天穿什么」也包成
-     * Card + 标题 + Callout + Timeline 表单卡。内嵌进 [buildSystemPrompt]（测试同源
-     * 钉住），自身须过结构校验 + 布局门禁。
+     * 对话形态黄金示例：问答/闲聊类回复的正确形态是裸 Markdown 程序——自然语气、
+     * 多段落（\n 转义写法即教学）、诚实交代能力边界（查不到的就直说再给替代）。
+     * 反例：把「明天穿什么」也包成 Card + 标题 + Callout + Timeline 表单卡。内嵌进
+     * [buildSystemPrompt]（测试同源钉住），自身须过结构校验 + 布局门禁。
      */
     const val GOLDEN_CHAT_PROGRAM =
         "// summary: 明天故宫穿搭建议\n" +
@@ -84,10 +79,9 @@ object OpenUiTurnNativeContract {
 """
 
     /**
-     * 数据卡形态段（对话黄金示例后、程序结构约定前）。2026-11-29 卡精致化 v14（spec
-     * 《2026-11-29-openui-card-refinement-design》§7）：Markdown 导语限定给叙事类卡，
+     * 数据卡形态段（对话黄金示例后、程序结构约定前）：Markdown 导语限定给叙事类卡，
      * 统计/概览类卡首子级直入标题行/StatRow（导语可省，数字只在组件里出现、只说一遍）——
-     * 真机实证统计卡被「首子级导语 + 收尾讲解 + 卡内追问条」教成文字报告；追问条一律
+     * 否则统计卡易被「首子级导语 + 收尾讲解 + 卡内追问条」教成文字报告；追问条一律
      * 放 Card 外（与 DSL 规则 8 后续选项段同教）。
      */
     private val DATA_CARD_GUIDE: String =
@@ -131,10 +125,10 @@ Query 取数语句）：
      * 数据卡形态段 + 结构约定段 + 工具句 + 取数收尾 + 模式覆盖槽 + DSL 规则 +
      * 组件全量清单）。server 侧缺省参数输出与现网 SYSTEM_PROMPT 逐字节一致。
      *
-     * [toolModeOverride]：模式覆盖槽（2026-11-26 本地回合统一批次新增）——端侧
-     * turn-native 模式下基础规则段（ChatPromptRules 收敛规则）与工具描述里的
-     * render_html 图集卡指引与「响应即程序」冲突（真机实证模型服从前者），端侧
-     * 经本槽注入覆盖声明；server 缺省空串（云端 prompt 无此冲突，逐字节不变）。
+     * [toolModeOverride]：模式覆盖槽——端侧 turn-native 模式下基础规则段
+     * （ChatPromptRules 收敛规则）与工具描述里的 render_html 图集卡指引与「响应即程序」
+     * 冲突（模型服从前者），端侧经本槽注入覆盖声明；server 缺省空串（云端 prompt
+     * 无此冲突，逐字节不变）。
      */
     fun buildSystemPrompt(
         identityLine: String = DEFAULT_IDENTITY_LINE,
@@ -147,13 +141,13 @@ Query 取数语句）：
             COMPONENT_LIST_INTRO + RenderOpenUiValidator.ALLOWED_COMPONENTS.joinToString(", ")
 
     /**
-     * 终结消息兜底变换（AgentRunner 终结落流前无条件内联调用，spec§3.2 双保险）：
+     * 终结消息兜底变换（AgentRunner 终结落流前无条件内联调用，双保险）：
      * 合法 → normalize 后原样放行；非法（ProgramGuard 纠正用尽）→ 兜底包成
      * Markdown 程序，端上永远收到合法树。
      *
-     * [language]：兜底文案语言（2026-11-22 OpenUI 多语言批次）——Markdown 包装 summary
-     * 标签与硬降级错误卡随用户界面语言五语化（shared `ReplyLanguage.kt` SSOT），
-     * 缺省简中兼容管理后台 skill 调试等无语言头路径。
+     * [language]：兜底文案语言——Markdown 包装 summary 标签与硬降级错误卡随用户界面
+     * 语言五语化（shared `ReplyLanguage.kt` SSOT），缺省简中兼容管理后台 skill 调试等
+     * 无语言头路径。
      */
     fun ensureValidProgram(text: String, language: ReplyLanguage = ReplyLanguage.SIMPLIFIED_CHINESE): String {
         val normalized = OpenUiLayoutNormalizer.normalize(text)
@@ -166,7 +160,7 @@ Query 取数语句）：
             "root = Markdown(\"${escapeOpenUiString(text)}\")"
         // 防御分支：兜底包装自身复验（整程序扫描的违规——媒体路径/非法 handle/quoted
         // action 等——在字符串包装后仍存活时命中），仍失败则硬编码保底。
-        // 2026-11-08 真机事故：该分支曾静默吞掉 ECharts 卡回复，无从定位——
+        // 真机事故：该分支曾静默吞掉 ECharts 卡回复，无从定位——
         // 必须留可观测性（违规清单 + 原文长度 + 预览，对齐 errorText 回显口径无隐私面）。
         val wrapError = RenderOpenUiValidator.validateProgramToError(wrapped)
         if (wrapError != null) {

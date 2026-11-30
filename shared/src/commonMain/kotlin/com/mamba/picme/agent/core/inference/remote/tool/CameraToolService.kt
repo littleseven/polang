@@ -33,13 +33,13 @@ import kotlinx.coroutines.withTimeout
  * + 方法级/参数级 `@LLMDescription`。组合根（Android/JVM 侧）经 Koog 反射
  *（`asToolsByClass()`，与 `reflect.ToolSet.asTools()` 同一扫描函数）展开 @Tool 方法拿到
  * 类型化参数——`reflect.ToolSet` 标记接口是 Koog 1.1.1 jvmCommonMain API，commonMain
- * 不可引用，故本类不实现它（KMP 抽取 Task 7）。各工具**直接构造 [AgentCommand]**——
+ * 不可引用，故本类不实现它。各工具**直接构造 [AgentCommand]**——
  * langchain4j 期「拼 argsJson → ToolExecutionRequest
  * → ToolCallCommandParser.parse」的往返已内联消除（滤镜/风格的中文别名解析随迁至本类私有函数）。
  * 仅 `adjust_beauty` 因支持 enabled 开关与「未提及参数保持当前值」语义，命令构建稍复杂
  *（当前美颜值经 [beautySettingsProvider] 由 app 注入，:shared 不依赖 app 的 CameraCapability）。
  *
- * **并发模型（KMP 抽取 Task 7 suspend 化）**：@Tool 方法为 suspend（Koog 1.1.1 支持 suspend
+ * **并发模型（suspend 化）**：@Tool 方法为 suspend（Koog 1.1.1 支持 suspend
  * 工具函数），dispatch 从 `future{}.get(5s)` 阻塞桥改写为 `withTimeout(5s)` 结构化等待，
  * 超时抛 `TimeoutCancellationException`（语义对齐旧 `java.util.concurrent.TimeoutException` 分支）。
  *

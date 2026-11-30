@@ -67,7 +67,7 @@ class SettingsViewModel(
 
     /**
      * Tier 1：相册扫描/创建 TAG 必须的模型（最高优先）。
-     * 单一事实来源：[ModelConfig.requiredModelIds]（语言条件化，2026-11-22）——
+     * 单一事实来源：[ModelConfig.requiredModelIds]（语言条件化）——
      * 非中文用户（系统语言非中文 且 应用语言非中文）免除 en→zh 汉化模型（423MB）。
      * 进入相册且自动扫描任务启动前必须全部已下载，否则弹出下载提醒。
      */
@@ -324,7 +324,7 @@ class SettingsViewModel(
             initialValue = true
         )
 
-    /** 整理首页「让 AI 整理」入口（Agent 清理 M2 回滚闸，默认开；关=首页不出主按钮与「方案详情」，行点击回旧去向） */
+    /** 整理首页「让 AI 整理」入口（回滚闸，默认开；关=首页不出主按钮与「方案详情」，行点击回旧去向） */
     val organizeAiCleanupEnabled: StateFlow<Boolean> = repository.organizeAiCleanupEnabledFlow
         .stateIn(
             scope = viewModelScope,

@@ -15,8 +15,8 @@ import kotlin.concurrent.atomics.incrementAndFetch
  * - `sse` 的逐帧原始 data 行 → [onSseDataLine]（包在 Koog 自己的 decode lambda 前同步调用，
  *   不包装 Flow、不引入协程/取消路径变化）。
  *
- * 用途（chat 可观测性缺口清偿，2026-11-12）：
- * - DEBUG 录制请求体（`LlmCallRecord.requestJson`，此前恒 `""`——Koog EventHandler 不暴露原始请求）；
+ * 用途：
+ * - DEBUG 录制请求体（`LlmCallRecord.requestJson`；Koog EventHandler 不暴露原始请求，故经此通道捕获）；
  * - 生产采集 SSE usage 帧的 `cached_tokens`（纯指标，对标 server 侧 `llm_call_log.cached_tokens`；
  *   Koog 1.3.0 `createMetaInfo` 丢弃该字段）。OpenAI 兼容流式下 usage 只在部分供应商/配置的
  *   尾帧出现（DeepSeek/Moonshot 恒带，OpenAI 官方需 stream_options），未出现即 [latestCachedTokens]

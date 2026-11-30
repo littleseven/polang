@@ -53,7 +53,7 @@ class ChatViewModelDependencies(
      */
     val tagGenerationScheduler: TagGenerationScheduler? = null,
     /**
-     * 消息列表 decode 段调度器（M4 review 🟡2）：loadMessages 的全量
+     * 消息列表 decode 段调度器：loadMessages 的全量
      * `decodeParts`（kotlinx decode）在此调度器上执行，默认 Default。
      * 显式注入（Agent First 显式优于隐式）：单测传测试调度器保 runTest 确定性
      * （直接写死 Dispatchers.Default 会逃出 runTest 调度器，advanceUntilIdle 等不到）。
@@ -67,12 +67,12 @@ class ChatViewModelDependencies(
     val deviceToolExecutor: DeviceToolExecutor? = null
 ) {
     /**
-     * app_tool_request 采集执行器（spec §3.1）。null = 未接线（单测默认不注入则功能关闭）。
+     * app_tool_request 采集执行器。null = 未接线（单测默认不注入则功能关闭）。
      * var 而非构造参数：执行器工厂 [buildAppToolExecutor] 依赖本容器的其他字段，
      * 生产由 AppContainer 构造本容器后回填（在创建 ChatViewModel 之前完成）。
      */
     var appToolExecutor: AppToolExecutor? = null
 
-    /** claude-tunnel sid 持久化（Task 8）；生产由 AppContainer 回填 PrefsClaudeSidStore。 */
+    /** claude-tunnel sid 持久化；生产由 AppContainer 回填 PrefsClaudeSidStore。 */
     var claudeSidStore: ClaudeSidStore? = null
 }

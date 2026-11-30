@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 /**
  * 「人物」页：双列网格展示全部人脸聚类。
  * 支持行内改名、展开式 Bottom Sheet 编辑关系/「我」标记、底部 Sheet 选择封面。
- * 2026-09-06 升根页：去顶栏返回箭头、挂悬浮底 bar（人物项高亮），系统返回经
+ * 根页形态：无顶栏返回箭头、挂悬浮底 bar（人物项高亮），系统返回经
  * MainPagerHost BackHandler 回相册页。
  */
 @Composable
@@ -168,7 +168,7 @@ fun PersonScreen(
                 actions = {
                     // 显示全部 / 隐藏单张未命名单人分组
                     // 光学校正：FilterList/Off 三线字形密度重心比圆形字形高 ~1.8dp（设备 3x 实测 6px），
-                    // 下移 2dp 使三 action 视觉中轴对齐（2026-09-26 用户反馈）
+                    // 下移 2dp 使三 action 视觉中轴对齐（用户反馈）
                     AppTopBarAction(
                         icon = if (showAll) Icons.Outlined.FilterListOff else Icons.Outlined.FilterList,
                         contentDescription = stringResource(
@@ -256,7 +256,7 @@ fun PersonScreen(
         }
     }
 
-    // 悬浮底 bar：人物项 selected 高亮（2026-09-06 升根页，对齐相册/整理/回忆）
+    // 悬浮底 bar：人物项 selected 高亮（升根页，对齐相册/整理/回忆）
     MainFloatingBottomBar(
         selectedMainPage = MAIN_PAGE_PEOPLE,
         onSwitchPage = onSwitchMainPage,

@@ -1,19 +1,17 @@
 package com.mamba.picme.domain.chat.openui
 
 /**
- * 回合原生（turn-native，spec§3.4/§3.7）：响应程序的程序嗅探与 fallbackSummary 提取。
+ * 回合原生（turn-native）：响应程序的程序嗅探与 fallbackSummary 提取。
  *
  * 规则与 server `RenderOpenUiValidator` 结构校验是**字面量副本关系**（root 行首声明 /
  * Card 兜底 entry），改动须双向同步核对；本文件只做嗅探与提取，不做完整校验
  * （端上永远收到合法树由 server 双保险保证，这里是消息分派启发式）。
  *
- * 2026-11-04 SOE 修复：字符串字面量一律字符级扫描（与 server `OpenUiStringScan`
- * 同宗字面量副本）——旧 `"([^"\\]|\\.)*"` 交替-星号正则的 GroupCurly 对每个字符
- * 递归一层栈帧，512KB 栈实测 2288 字符字面量即 StackOverflowError；turn-native 线
- * `Html("…")` 内嵌整页 HTML（数千字符转义密集字面量）到达本嗅探必崩。
- *
- * 2026-11-12 自 androidApp `features/chat/openui` 迁入 commonMain（iOS 主聊天云端
- * 回合同源消费；纯 Kotlin 零平台依赖，迁移零改动）。
+ * 字符串字面量一律字符级扫描（与 server `OpenUiStringScan` 同宗字面量副本）——
+ * 勿换回 `"([^"\\]|\\.)*"` 交替-星号正则：其 GroupCurly 对每个字符递归一层栈帧，
+ * 512KB 栈实测 2288 字符字面量即 StackOverflowError；turn-native 线 `Html("…")`
+ * 内嵌整页 HTML（数千字符转义密集字面量）到达本嗅探必崩。纯 Kotlin 零平台依赖，
+ * iOS 主聊天云端回合同源消费。
  */
 object OpenUiProgramSummary {
 
@@ -37,7 +35,7 @@ object OpenUiProgramSummary {
     }
 
     /**
-     * 流式前缀嗅探（U2-1）：partial 文本是否「正在长成」一个程序——true 时上层把流式
+     * 流式前缀嗅探：partial 文本是否「正在长成」一个程序——true 时上层把流式
      * 预览切到程序通道。[looksLikeProgram] 的前缀版：首行 `// summary:` 注释开头 ‖
      * 任一非空行以 `root =`/`root=` 起首 ‖ [looksLikeProgram] 为 true；文本前 2 字符
      * 噪声（空白/BOM）容忍，空串 false。仍是消息分派启发式，不做完整校验。

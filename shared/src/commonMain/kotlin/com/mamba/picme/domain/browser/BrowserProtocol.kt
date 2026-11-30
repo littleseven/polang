@@ -4,12 +4,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * 云端浏览器协议（端云同源 SSOT，spec §2/§3）：
+ * 云端浏览器协议（端云同源 SSOT）：
  * App ↔ picme-server ↔ xuxing browser-agent-bridge 三段共用同一 JSON 形态，
  * 域名结果一律以 [BrowserActionResult.status] 承载（HTTP 仅表达传输/鉴权层失败）。
  */
 
-/** 结构化状态闭集（spec §6 错误分层）。 */
+/** 结构化状态闭集（错误分层）。 */
 object BrowserStatus {
     const val OK = "ok"
     const val ACTION_FAILED = "action_failed"
@@ -91,5 +91,5 @@ data class BrowserFrameResult(
     val reason: String? = null,
 )
 
-/** 传输层异常（网络失败/503）：能力层据此走 browser_unavailable 降级（spec §6）。 */
+/** 传输层异常（网络失败/503）：能力层据此走 browser_unavailable 降级。 */
 class BrowserUnavailableException(message: String, cause: Throwable? = null) : Exception(message, cause)

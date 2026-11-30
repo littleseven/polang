@@ -15,7 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 
 /**
- * 用户任务混合注册表（spec §5）：存储存身份（仅状态迁移落库）+ 内存走进度 + 合并流对 UI。
+ * 用户任务混合注册表：存储存身份（仅状态迁移落库）+ 内存走进度 + 合并流对 UI。
  * UI 只依赖本类的 tasks/activeCount，不感知背后体系（Agent First：显式优于隐式）。
  * 持久化经 [UserTaskStore] 平台接缝（Android Room / iOS Swift 实现）。
  */
@@ -52,7 +52,7 @@ class UserTaskRegistry(
     }
 
     /**
-     * 统一动词分发：按任务 kind 路由到对应适配器；未知任务/未知 kind/无适配器静默返回（spec §9-1）。
+     * 统一动词分发：按任务 kind 路由到对应适配器；未知任务/未知 kind/无适配器静默返回。
      * 全链路（存储读 + 适配器分发，如 FGS 启动）异常兜底为日志降级，不穿透调用方——
      * 组合根 CEH 语义延伸：viewModelScope 直 launch 调用安全（CancellationException 照常传播）。
      */
@@ -65,7 +65,7 @@ class UserTaskRegistry(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            // spec §9-1：动作失败不穿透调用方——记日志降级，状态以体系流为准
+            // 动作失败不穿透调用方——记日志降级，状态以体系流为准
             Logger.w(TAG, "perform failed, id=$taskId action=$action", exception)
         }
     }
@@ -80,7 +80,7 @@ class UserTaskRegistry(
         errorCode: UserTaskErrorCode? = null,
         errorDetail: String? = null,
     ) {
-        // 写库节流（spec §5 决策 #4「只在状态迁移时写入」）：与最近成功落库行一致则跳过
+        // 写库节流（「只在状态迁移时写入」）：与最近成功落库行一致则跳过
         // store.upsert——TAG 扫描每张一帧、下载 500ms 一帧的同态刷新不再击穿持久层。
         // updatedAt/completedAt 是每次刷新的派生字段，不入相等键（入键则节流失效）。
         val written = WrittenRow(kind, displayName, status, errorCode, errorDetail)
@@ -108,7 +108,7 @@ class UserTaskRegistry(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            // spec §9-5：写库失败记 warning 降级不致命——不传播，避免打断适配器的体系订阅协程
+            // 写库失败记 warning 降级不致命——不传播，避免打断适配器的体系订阅协程
             Logger.w(TAG, "upsertStatus failed, id=$id status=$status", exception)
             return
         }

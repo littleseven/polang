@@ -1,7 +1,7 @@
 package com.mamba.picme.domain.chat
 
 /**
- * 任务卡 live 状态挂载（ADR-016 M2，spec §5.2）：SSE/状态流更新走 TaskCard part
+ * 任务卡 live 状态挂载（ADR-016）：SSE/状态流更新走 TaskCard part
  * **同 id 原位覆写**，legacy 渲染字段 [ChatMessage.engineerTask] 自 part 投影
  * （M4 渲染切换前 UI 仍读它，二者同源防漂移）。
  *

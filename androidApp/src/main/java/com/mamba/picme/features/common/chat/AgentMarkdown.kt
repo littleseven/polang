@@ -73,17 +73,17 @@ import org.intellij.markdown.ast.getTextInNode
 /**
  * immediate（同步解析）内容长度门控上限（字符数）。
  *
- * 定案实测（2026-09-27，Redmi 24129PN74C 真机 instrument 打点，org.jetbrains.markdown GFM 全量 parse，
- * 临时用例取数后已删）：进程稳态（ART 预热后）700 字 2.1ms / 1500 字 4.1ms / 3000 字 7.8ms /
- * 5000 字 12.3ms（线性 ~2.4μs/字）；冷进程首次 parse ~20ms（一次性，可接受）。
- * 结论：≤1500 字同步解析稳态 ≤~4ms 远低于 16.6ms 帧预算，换首帧无空窗；
+ * 真机实测（Redmi 24129PN74C，org.jetbrains.markdown GFM 全量 parse）：进程稳态（ART 预热后）
+ * 700 字 2.1ms / 1500 字 4.1ms / 3000 字 7.8ms / 5000 字 12.3ms（线性 ~2.4μs/字）；
+ * 冷进程首次 parse ~20ms（一次性，可接受）。
+ * 据此：≤1500 字同步解析稳态 ≤~4ms 远低于 16.6ms 帧预算，换首帧无空窗；
  * >1500 字走异步（retainState 保旧帧 + 库内 conflate 防抖），规避流式期每 pacing tick
  * 一次主线程 parse 的累积卡顿（3000+ 字时单次即逼近帧预算一半）。
  */
 internal const val IMMEDIATE_PARSE_MAX_CHARS = 1500
 
 /**
- * Agent 正文 Markdown 渲染（ADR-016 M3，mikepenz multiplatform-markdown-renderer 0.41.0）。
+ * Agent 正文 Markdown 渲染（ADR-016，mikepenz multiplatform-markdown-renderer 0.41.0）。
  * 取代 jeziellago compose-markdown（Markwon 位图渲染，流式抖动根源），AST → 原生 Compose 组件。
  *
  * 与 MarkdownSegmenter 的边界：Chat 二级页经 segmentMarkdown 把 TABLE/CODE 段切给自研
@@ -125,7 +125,7 @@ fun AgentMarkdown(
 }
 
 /**
- * Markdown 网络图片渲染（web_search 图文并茂，2026-11-02）：经 mikepenz
+ * Markdown 网络图片渲染（web_search 图文并茂）：经 mikepenz
  * [LocalImageTransformer] 扩展点把 `![alt](url)` 交给 Coil 加载。
  * 仅 https（与 OpenUI Image src https 规则同口径）；http/本地路径一律不渲染（transform 返 null）。
  * 高度限 320dp 防超长图刷屏；加载失败走 Coil 默认（空白），不炸正文。
@@ -194,14 +194,14 @@ private fun agentMarkdownTypography(fontSize: TextUnit, lineHeight: TextUnit): M
 
 /**
  * 白名单内联 HTML annotator：拦截 HTML_TAG 节点，`<u>`/`<mark>`/`<sup>`/`<sub>` 开标签推
- * SpanStyle、闭标签弹栈；非白名单标签同样消费丢弃（正文禁嵌渲染级 HTML，与 two-tier spec §8 一致）。
+ * SpanStyle、闭标签弹栈；非白名单标签同样消费丢弃（正文禁嵌渲染级 HTML）。
  * mark 底色走 token（appColors.amber 降透明度，深浅主题下正文均可读）；sup/sub 字号用 em 相对值。
  *
  * 行为契约（已由 InlineHtmlAnnotatorTest 钉住）：仅匹配标签原文 trim 后的精确形式
  * （`<u>` 匹配、`<u >`/`<u class=...>` 不匹配——按非白名单消费丢弃）；
  * 未闭合开标签样式泄漏到段尾不崩，深度计数按 AnnotatedString.Builder 实例复位不污染下一次渲染。
  *
- * 🔴 流式竞态红线（2026-09-27 spike 真机闪退实证）：lambda 首个参数 content 才是 AST 所属文档，
+ * 🔴 流式竞态红线（真机闪退实证）：lambda 首个参数 content 才是 AST 所属文档，
  * 绝不能用闭包捕获的外部 content——retainState 下旧树配新 annotator，节点区间超出捕获文本直接
  * StringIndexOutOfBounds。
  */

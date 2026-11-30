@@ -101,7 +101,7 @@ fun TagGenerationControlScreen(
     onOpenGroup: () -> Unit = {},
     onOpenSelf: () -> Unit = {},
     onOpenCity: (String) -> Unit = {},
-    /** 嵌入整理+扫描合并页（OrganizeHomeRoute）时为 true：顶栏不再内置状态栏避让（外层胶囊条统一避让）；根页无返回箭头（2026-09-06 导航统一移除）。 */
+    /** 嵌入整理+扫描合并页（OrganizeHomeRoute）时为 true：顶栏不内置状态栏避让（外层胶囊条统一避让）；根页无返回箭头。 */
     embedded: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -144,7 +144,7 @@ fun TagGenerationControlScreen(
     var cityChoices by remember { mutableStateOf<List<com.mamba.picme.data.local.CityGroupCount>>(emptyList()) }
     var showCitySheet by remember { mutableStateOf(false) }
 
-    // 阶段操作底部弹层（v4：点按/长按阶段行弹出；2026-10-02 两选项点选即执行，全量二次确认移除）
+    // 阶段操作底部弹层（点按/长按阶段行弹出；两选项点选即执行）
     var stageSheetTarget by remember { mutableStateOf<TagStage?>(null) }
 
     // 刷新统计：统一通过 TagScanOrchestrator.getDbStats(db) 获取，
@@ -202,7 +202,7 @@ fun TagGenerationControlScreen(
     var pendingStart by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun startScanWithGuard(startAction: () -> Unit) {
-        // 先检查再提醒（2026-10-01）：只报未确认过的缺失项，全部确认过则静默直启
+        // 先检查再提醒：只报未确认过的缺失项，全部确认过则静默直启
         val issues = runCatching { BackgroundScanGuard.unacknowledgedIssues(context.applicationContext) }
             .getOrDefault(emptyList())
         if (issues.isNotEmpty()) {
@@ -272,7 +272,7 @@ fun TagGenerationControlScreen(
         )
     }
 
-    // 会话状态（v4 2026-10-02 用户重设计：progBar+top_bar 计数承载本轮，环=全库口径）
+    // 会话状态（progBar+top_bar 计数承载本轮，环=全库口径）
     val scanActive = isScanning
     val cardModel = sessionProgress?.let { value -> scanCardUiModel(value) }
     // 零失败终态回落空闲（同 v3 语义）；暂停态占位（isScanning 不含 PAUSED，须显式保留）
@@ -493,8 +493,8 @@ fun TagGenerationControlScreen(
 }
 
 /**
- * RingHeroCard（v4 2026-10-02 用户重设计 ringHero）：r16 sC 卡，200dp 仪表环（12dp 描边）
- * + 环心 48sp 大百分比 + 居中说明行。环=全库 AI 打标完成率（口径立法唯一百分比）；
+ * RingHeroCard：r16 sC 卡，200dp 仪表环（12dp 描边）
+ * + 环心 48sp 大百分比 + 居中说明行。环=全库 AI 打标完成率（全 app 唯一百分比）；
  * 运行=绿弧+彗星动画，暂停=琥珀弧，空闲=灰数字。整卡可点跳「已打标照片」。
  */
 @Suppress("LongParameterList") // 成果面板 6 格数据+出口聚合于锚点卡；拆分收益低于可读性损失
@@ -1002,7 +1002,7 @@ private fun BottomOutlineButton(
     }
 }
 
-/** 进程死亡复活卡（spec §5.3）：对账 FAILED 后出现，主按钮增量续扫（天然断点续跑）。 */
+/** 进程死亡复活卡：对账 FAILED 后出现，主按钮增量续扫（天然断点续跑）。 */
 @Composable
 private fun InterruptedScanCard(onResume: () -> Unit) {
     Card(
@@ -1164,7 +1164,7 @@ private fun StageActionSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
     ) {
         Column(
-            // navigationBarsPadding：弹层内容须避让虚拟键（2026-10-01 真机实测取消钮下半截
+            // navigationBarsPadding：弹层内容须避让虚拟键（真机实测取消钮下半截
             // 压进 y2517+ 导航区被手势条遮挡；同 DedupSheets 正典写法），之上再留 16dp 呼吸
             modifier = Modifier
                 .padding(start = 20.dp, end = 20.dp)
@@ -1263,7 +1263,7 @@ private fun StageActionOption(
                 if (recommended) {
                     // 自适配胶囊：行高 12sp + Center 对齐修正 CJK 行盒不对称——原定高 16dp 胶囊
                     // 下文字行盒(~17dp)更高且墨迹沉底，真机实测「推荐」比胶囊中心低 4dp 且贴边
-                    // 被裁（2026-10-01 像素测量 y1809-1835 vs 胶囊 y1785-1835）
+                    // 被裁（像素测量 y1809-1835 vs 胶囊 y1785-1835）
                     Text(
                         text = stringResource(R.string.tag_action_recommended),
                         fontSize = 10.sp,

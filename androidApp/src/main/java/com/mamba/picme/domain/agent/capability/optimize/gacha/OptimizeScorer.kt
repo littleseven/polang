@@ -56,7 +56,7 @@ class OptimizeScorer(private val scorer: AestheticScorer) {
      *
      * - 有效卡（未淘汰且有分）< [MIN_VALID_CARDS] → [GachaResult.Unavailable]
      * - 原图分可用且最优卡提升 ≤ [MIN_IMPROVEMENT] → [GachaResult.KeepOriginal]
-     * - 原图分不可用 → 跳过守卫直接选优（spec §9）
+     * - 原图分不可用 → 跳过守卫直接选优
      */
     fun select(all: List<ScoredCandidate>, originalScore: Float?): GachaResult {
         val valid = all.filter { !it.rejected && it.nimaScore != null }

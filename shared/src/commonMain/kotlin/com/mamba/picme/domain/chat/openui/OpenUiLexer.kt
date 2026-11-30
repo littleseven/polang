@@ -33,7 +33,7 @@ internal data class OpenUiToken(
  * - 单 `&`/`|` 即 `&&`/`||`；
  * - `.` 仅在后跟数字时属于数字（`1.` = `1` + 成员访问）；
  * - `e`/`E` 在数字后恒为指数标记，即使后无数字——该 token 不可用（值取 NaN；
- *   spec §1.6 声明悬空指数取值 implementation-defined，本实现对齐参考实现 `+"1e"` = NaN）；
+ *   悬空指数取值 implementation-defined，本实现对齐参考实现 `+"1e"` = NaN）；
  * - `-` 仅在前一 token 不是值（字面量/引用/`)`/`]`，但不含 `}`）且后跟数字时
  *   开启负数数字面量（故 `[1 -2]` 是一个元素 `1 - 2`）；
  * - 双引号字符串用 JSON 转义（含 \r \b \f \/ 与 \uXXXX）；单引号仅支持 \' \\ \n \t，
@@ -222,7 +222,7 @@ internal object OpenUiLexer {
         return out.toString() to n
     }
 
-    /** @return NUM token to 下一字符下标。`1e` 这类悬空指数值取 NaN（spec §1.6 未定义取值）。 */
+    /** @return NUM token to 下一字符下标。`1e` 这类悬空指数值取 NaN（未定义取值）。 */
     private fun readNumber(src: String, start: Int): Pair<OpenUiToken, Int> {
         var i = start
         val n = src.length

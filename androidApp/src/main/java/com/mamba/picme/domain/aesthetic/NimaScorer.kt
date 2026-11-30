@@ -16,8 +16,7 @@ import java.nio.FloatBuffer
  * 模型走模型中心 `nima-aesthetic-onnx`；未下载时 [initialize] 返回 false，调用方跳过。
  *
  * 权重来源：idealo `weights_mobilenet_aesthetic_0.07`（MobileNet V1 + Dropout + Dense(10, softmax)），
- * 经 parity 验证 HF `cromsc/nima-mobilenet-aesthetic` 与之逐位相同（见 docs/superpowers/specs/
- * 2026-08-02-nima-aesthetic-cover-design.md）。
+ * 经 parity 验证 HF `cromsc/nima-mobilenet-aesthetic` 与之逐位相同。
  *
  * I/O（实测）：输入 `input_1` NCHW→实为 **NHWC** `1x224x224x3`（逐像素交错 RGB，归一化 (x-127.5)/127.5）；
  * 输出 `dense_1` `1x10` softmax 分布。分数 = Σ p_i·(i+1)（i=0..9）∈ [1,10]，越高越美。

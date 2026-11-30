@@ -34,7 +34,7 @@ import com.mamba.picme.R
 import com.mamba.picme.domain.chat.OptimizeCandidateGroup
 
 /**
- * chat 对话内的 AI 优化候选卡条（spec §3.2）。
+ * chat 对话内的 AI 优化候选卡条。
  *
  * - 点卡 = 选中高亮 + 全屏预览（预览由调用方处理）
  * - 「就用这张」：有选中卡且该卡未被护栏淘汰时可用

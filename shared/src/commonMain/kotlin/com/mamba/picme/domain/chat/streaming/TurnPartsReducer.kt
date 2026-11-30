@@ -5,13 +5,13 @@ import com.mamba.picme.domain.chat.PartState
 import com.mamba.picme.domain.chat.ToolPartState
 
 /**
- * Turn parts 快照装配器（ADR-016 M2，spec §4）：把 [TurnStreamEvent] 事件流拼装为
+ * Turn parts 快照装配器（ADR-016）：把 [TurnStreamEvent] 事件流拼装为
  * 当前 turn 的有序 parts 快照。
  *
  * 语义要点：
  * - **同帧顺序 = 到达顺序**：「文本+tool_calls 同帧」按事件到达序落 part（沿用
  *   poLangSingleRunStrategy 修复后的事件序），reducer 只做 append / 同 id 原位覆写；
- * - **三分区排序立法（值域终态 spec §6.1/§6.2）**：reasoning 恒插主区（text/tool/
+ * - **三分区排序立法**：reasoning 恒插主区（text/tool/
  *   data）首 part 之前、source 恒在尾部 source 区——无论到达序如何，终态 parts
  *   恒为 `[reasoning…][主区…][source…]`（reasoning 折叠块在正文上方、chips 在正文
  *   下方）；主区内部保持到达序；
@@ -19,10 +19,10 @@ import com.mamba.picme.domain.chat.ToolPartState
  *   [TOOL_RENDER_HTML] 有类型化占位，其余工具不产卡片只占位登记），
  *   [TurnStreamEvent.ToolOutputAvailable] 原位填充（按 partId == toolCallId 锚定——
  *   三分区插入会使 Int 下标漂移，partId 锚不受位移影响），不挪动块序；
- * - **错误进文档**（spec §5.3）：[TurnStreamEvent.ToolOutputError] 把占位 part 标
+ * - **错误进文档**：[TurnStreamEvent.ToolOutputError] 把占位 part 标
  *   [ToolPartState.OUTPUT_ERROR]，errorText 入 [toolErrors]（瞬态；持久化错误以
  *   TaskCard.errorSummary 为准，经 M1 双写落 Room）；
- * - **DONE 不可变**（spec §3）：[PartState.DONE] 的 Text/Reasoning 块不再接受 Delta
+ * - **DONE 不可变**：[PartState.DONE] 的 Text/Reasoning 块不再接受 Delta
  *   （忽略并视为适配层 bug 信号）；占位 part 的原位覆写是 spec 显式豁免。
  *
  * 纯 Kotlin 状态机，**单线程契约**：全部 [apply]/[reset]/[oldestPendingToolCallId] 访问
@@ -68,7 +68,7 @@ class TurnPartsReducer {
     fun apply(event: TurnStreamEvent): List<MessagePart> {
         when (event) {
             // 轮边界不消费块状态：未闭合文本块的闭合已由 adapter 翻译为 TextEnd（M4 显式
-            // 信号，spec §10）；round 序号仅作事件流自描述/审计，reducer 无轮级语义
+            // 信号）；round 序号仅作事件流自描述/审计，reducer 无轮级语义
             is TurnStreamEvent.RoundStarted -> Unit
             is TurnStreamEvent.TextStart -> textStart(event.partId)
             is TurnStreamEvent.TextDelta -> textDelta(event.partId, event.delta)
@@ -98,7 +98,7 @@ class TurnPartsReducer {
     private fun textStart(partId: String) {
         if (parts.any { it.partId == partId }) return // 幂等：重复 Start 不复制块
         // 主区插入位（source 区恒尾部）：尾部 source run 之前——source 先到、text 后到的
-        // 异常序自愈为「正文在 chips 上方」（spec §6.2）；无 source（现行全部路径）= 尾部
+        // 异常序自愈为「正文在 chips 上方」；无 source（现行全部路径）= 尾部
         insertAt(mainZoneInsertIndex, MessagePart.Text(partId, markdown = "", state = PartState.STREAMING))
     }
 
@@ -122,7 +122,7 @@ class TurnPartsReducer {
         replaceAt(index, existing.copy(state = PartState.DONE))
     }
 
-    // ── 思考链块（值域终态 spec §6.1；状态机语义与文本块同构） ──
+    // ── 思考链块（状态机语义与文本块同构） ──
 
     private fun reasoningStart(partId: String) {
         if (parts.any { it.partId == partId }) return // 幂等
@@ -150,7 +150,7 @@ class TurnPartsReducer {
         replaceAt(index, existing.copy(state = PartState.DONE))
     }
 
-    // ── source 区（值域终态 spec §6.2：chips 恒在正文下方） ──
+    // ── source 区（chips 恒在正文下方） ──
 
     private fun sourcesAvailable(sources: List<MessagePart.SourceUrl>) {
         if (sources.isEmpty()) return

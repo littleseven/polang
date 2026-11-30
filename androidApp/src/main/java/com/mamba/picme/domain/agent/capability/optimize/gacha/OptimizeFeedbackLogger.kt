@@ -9,7 +9,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 
 /**
- * 抽卡反馈落库（spec §7）。
+ * 抽卡反馈落库。
  *
  * 自动选优（AiOptimizeUseCase）与用户手选/关闭（PhotoEditorViewModel）共用。
  * 落库失败只记日志，绝不影响主流程。
@@ -51,13 +51,13 @@ class OptimizeFeedbackLogger(private val dao: OptimizeFeedbackDao?) {
         }
     }
 
-    /** 图片 URI → SHA-256 前 16 位（不存原始路径，spec §7）。 */
+    /** 图片 URI → SHA-256 前 16 位（不存原始路径）。 */
     fun imageKey(uri: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(uri.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }.take(16)
     }
 
-    /** 候选卡组 → JSON（含参数、NIMA 分、护栏淘汰标记，供 Phase 2 个性化消费）。 */
+    /** 候选卡组 → JSON（含参数、NIMA 分、护栏淘汰标记，供个性化消费）。 */
     fun candidatesToJson(all: List<ScoredCandidate>): String {
         val arr = JSONArray()
         all.forEach { sc ->

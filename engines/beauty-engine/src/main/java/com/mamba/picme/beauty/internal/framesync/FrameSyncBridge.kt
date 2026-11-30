@@ -9,12 +9,12 @@ import java.util.concurrent.atomic.AtomicReference
  * 帧同步桥接器
  * 线程安全地共享渲染线程的最新 FrameId 给分析线程。
  *
- * 解决 CR-P0-1：FrameId 来源不一致问题。
+ * 解决 FrameId 来源不一致问题。
  * - 渲染线程（CameraPreviewRenderer）在每帧渲染时设置 latestFrameId
  * - 分析线程（CameraFrameAnalyzer）读取该 FrameId，将检测结果绑定到对应帧
  * - 确保检测-渲染链路使用同一套 FrameId 序列
  *
- * [CR-P0-3 修复] 新增 timestamp -> FrameId 映射，解决检测线程 FrameId 绑定错误。
+ * 新增 timestamp -> FrameId 映射，解决检测线程 FrameId 绑定错误。
  * CameraX ImageProxy 与 SurfaceTexture 共享同一时间基准（来自相机硬件）。
  * 通过时间戳精确关联检测输入帧与渲染帧，避免检测结果绑定到错误的 FrameId。
  */
@@ -23,7 +23,7 @@ object FrameSyncBridge {
     private val latestTimestampNsRef = AtomicLong(0L)
 
     /**
-     * [CR-P0-3] 时间戳到 FrameId 的映射表。
+     * 时间戳到 FrameId 的映射表。
      * 渲染线程每帧记录 SurfaceTexture.timestamp -> FrameId。
      * 检测线程根据 ImageProxy.imageInfo.timestamp 查询对应的 FrameId。
      * 由于两路流来自同一相机硬件，时间戳在同一基准上。
@@ -41,7 +41,7 @@ object FrameSyncBridge {
         latestFrameIdRef.set(frameId)
         latestTimestampNsRef.set(timestampNs)
 
-        // [CR-P0-3] 记录时间戳到 FrameId 的映射，供检测线程精确查询
+        // 记录时间戳到 FrameId 的映射，供检测线程精确查询
         if (timestampNs > 0) {
             timestampToFrameIdMap[timestampNs] = frameId
             trimTimestampMap()
@@ -59,7 +59,7 @@ object FrameSyncBridge {
     fun getLatestTimestampNs(): Long = latestTimestampNsRef.get()
 
     /**
-     * [CR-P0-3] 根据时间戳查询对应的 FrameId。
+     * 根据时间戳查询对应的 FrameId。
      * 由于 CameraX 两路流的时间戳可能有微小偏差，使用最近邻匹配。
      *
      * @param timestampNs ImageProxy.imageInfo.timestamp（纳秒）

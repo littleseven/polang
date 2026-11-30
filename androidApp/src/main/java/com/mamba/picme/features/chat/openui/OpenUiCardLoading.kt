@@ -11,9 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * 卡解析/装载中的占位指示（替代已退役 androidx material3-a2ui 的
- * A2uiSurfaceDefaults.LoadingIndicator，2026-11-05；指标对齐原件：
- * 16dp 边距居中 + 库默认尺寸 CircularProgressIndicator(primary)）。
+ * 卡解析/装载中的占位指示（16dp 边距居中 + 库默认尺寸 CircularProgressIndicator(primary)）。
  */
 @Composable
 internal fun OpenUiCardLoading(modifier: Modifier = Modifier) {

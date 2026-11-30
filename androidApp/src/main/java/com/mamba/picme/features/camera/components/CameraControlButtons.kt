@@ -88,10 +88,10 @@ fun CameraLeftControls(
 }
 
 /**
- * 左上角返回箭头（2026-08-18 Ardot 定稿；camera.yaml §3 back_button）：
+ * 左上角返回箭头（camera.yaml §3 back_button）：
  * 幽灵样式细 chevron（KeyboardArrowLeft，对应 SF chevron.left——无尾粗箭头），
  * 融入顶部工具栏行：icon 中心 x=28dp、距「美颜」胶囊 8dp、与胶囊行垂直居中。
- * （重置相机入口已迁至设置页「相机」分类。）
+ * （重置相机入口位于设置页「相机」分类。）
  */
 @Composable
 fun CameraBackButton(
@@ -117,7 +117,7 @@ fun CameraBackButton(
  * 顶部居中文字工具栏（iOS 系统相机风格；specs/screens/camera.yaml §4 top_tool_bar）。
  * 5 个文字胶囊入口：美颜 / 比例 / 辅助线 / 滤镜 / 专业。
  * 选中态 = cameraAccent(#0F766E 深青玉) 胶囊底 + cameraAccentOn 字，未选中 = 透明底 + 白字
- * （2026-08-18 Ardot 定稿：固定深青玉替代 colorScheme.primary，白字对比度保障）。
+ * （固定深青玉而非 colorScheme.primary，白字对比度保障）。
  */
 @Composable
 fun CameraTopToolBar(
@@ -167,9 +167,9 @@ private fun TopToolBarItem(label: String, isSelected: Boolean, onClick: () -> Un
 }
 
 /**
- * 顶部内联面板外壳（2026-08-18 Ardot 五修，camera.yaml §4 inline_panels）：
+ * 顶部内联面板外壳（camera.yaml §4 inline_panels）：
  * - filter/pro（fillWidth=true）：统一宽度 = 屏宽 − 2×panelSideMargin(28)，上限 panelMaxWidth(420)；
- * - ratio/grid（fillWidth=false）：hug 内容宽（紧凑精致，chip 行包裹即止，2026-08-18 用户决策）；
+ * - ratio/grid（fillWidth=false）：hug 内容宽（紧凑精致，chip 行包裹即止）；
  * 共同：圆角 panelCornerRadius(16)、#1C1A1F@72% 底、无描边、12dp 阴影。
  */
 @Composable
@@ -211,7 +211,7 @@ class SelectorChip(
 )
 
 /**
- * 顶部内联选项 chip 胶囊行（2026-08-18 Ardot：高 40 全圆胶囊、15sp Medium）：
+ * 顶部内联选项 chip 胶囊行（高 40 全圆胶囊、15sp Medium）：
  * 尺寸全走 token（camera.chipHeight/chipPaddingH/chipSpacing/chipFontSize）；
  * 选中 = cameraAccent(#0F766E) 底 + cameraAccentOn 字，未选中 = cameraAccentOn 15% 底。
  */

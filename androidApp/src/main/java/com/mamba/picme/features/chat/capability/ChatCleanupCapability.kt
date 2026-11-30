@@ -15,7 +15,7 @@ import com.mamba.picme.domain.cleanup.CleanupToolResult
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Chat 场景 AI 清理 Capability（Agent 清理 spec §10）：把三个工具命令交给 [ChatCleanupGateway]。
+ * Chat 场景 AI 清理 Capability：把三个工具命令交给 [ChatCleanupGateway]。
  * 构造注入（容器装配），直接持有执行面——它是应用级对象，不像 `ChatViewModel` delegate 那样
  * 绑着页面生命周期，所以不用 WeakReference。方案卡由执行面直接写进会话
  * （`context.memorySessionId` = 当轮聊天会话）。

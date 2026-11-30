@@ -1,7 +1,7 @@
 package com.mamba.picme.domain.chat.openui
 
 /**
- * OpenUI Lang 1.0 值模型（spec §3.1）。
+ * OpenUI Lang 1.0 值模型。
  *
  * 求值器内部另用 Kotlin null 作「dropped」哨兵（数组剔除/组件丢弃/未解析引用），
  * 与 [OpenUiValue.Null]（null 字面量，数组中保留）区分；该哨兵不泄漏到本模型。
@@ -25,7 +25,7 @@ sealed interface OpenUiValue {
     data class UnknownComponent(val type: String, val statementId: String) : OpenUiValue
 
     /**
-     * 前向引用骨架占位节点（流式瞬态，2026-11-12 前向引用骨架流式批次）：流式预览的
+     * 前向引用骨架占位节点（流式瞬态）：流式预览的
      * partial 前缀解析（[OpenUiSession] forwardRefSkeletons 模式）中「被引用但尚未
      * 流到的语句名」产出本节点（top-down reveal：root 骨架先立，子件逐帧补位），
      * 定义语句流入后下一帧重解析自然消失。与 [UnknownComponent] 占位形态对齐但语义

@@ -79,7 +79,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * 云端浏览器直播卡（spec §4，INLINE 形态）：
+ * 云端浏览器直播卡（INLINE 形态）：
  * 最新帧大图 + 页面标题/URL + 最近 3 步动作流水；定格/失败渲染终态。
  * 帧来源 = 动作级截图（改状态工具动作带 wantFrame，经 delegate 回灌 live 态），INLINE 卡不发起推流；
  * WS 推流只挂全屏接管页（[BrowserFramePreviewOverlay] 打开期间，由调用侧驱动 watch/unwatch）。
@@ -206,7 +206,7 @@ private const val PAGE_LOADING_WINDOW_MS = 20_000L
  * - **in_control**（点 CTA 进入）：进入即 [onTakeControl]（VM 登记受控豁免 + 停 agent ≈
  *   Muse「接管即暂停 agent」；无真暂停/续跑基建，交还不续跑——差异登记于 chat.yaml §18）；
  *   顶栏胶囊「你正在控制」（蓝点）+ 暂停推流；
- *   帧区手势统一（M2.8，无子模式切换）：点按→clickAt（缩放态经 [invertViewTransform]
+ *   帧区手势统一（无子模式切换）：点按→clickAt（缩放态经 [invertViewTransform]
  *   逆变换还原内容坐标，再由 [mapOffsetToPage] 映射 CSS 页面坐标）、1x 拖动→scroll
  *   （20px 节流）、捏合→就地缩放 1x~5x、缩放态单指拖动→平移视野、双击→复位；
  *   底栏 = 控制行（交还控制 | 停止任务）+ IME 附件行（⏎/Tab/Esc 仅键盘弹出可见）+ 输入行。

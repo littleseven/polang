@@ -4,7 +4,7 @@ package com.mamba.picme.domain.organize
 data class SourceLedger(val source: AppSource, val count: Int, val bytes: Long)
 
 /**
- * 存储空间叙事聚合（Agent 清理 M1）：媒体清单 + 整理看板 → hub「还剩多少空间」叙事的纯函数。
+ * 存储空间叙事聚合：媒体清单 + 整理看板 → hub「还剩多少空间」叙事的纯函数。
  *
  * - 字节口径全部来自 [OrganizeItem.sizeBytes]（未知 = 0，天然容错）；
  * - [reclaimBytes] 是 Agent 面口径：hero 建议字节剔除两类低质量（由 Agent 陪审另行处理，hub 不重复计入）。
@@ -20,7 +20,7 @@ data class StorageStory(
      * 空间卡三段互斥账目的唯一口径见 [photoPartBytes] / [videoPartBytes] / [screenshotPartBytes]。
      */
     val screenshotPhotoBytes: Long,
-    /** ≥ 365 天的截图张数（仅照片，录屏不算；剔除重要度保护档——建议行只推可删的，Task 7.6）。 */
+    /** ≥ 365 天的截图张数（仅照片，录屏不算；剔除重要度保护档——建议行只推可删的）。 */
     val staleScreenshotCount: Int,
     val staleScreenshotBytes: Long,
     /** 来源账目，bytes 降序（不过滤 CAMERA——「相机占多少」也是叙事；未识别来源并卷 OTHER）。 */
@@ -56,7 +56,7 @@ data class StorageStory(
             val screenshots = bySource[AppSource.SCREENSHOTS].orEmpty()
             val staleScreenshots = screenshots.filter { item ->
                 !item.isVideo && item.captureDate > 0 && now - item.captureDate >= STALE_SCREENSHOT_AGE_MS &&
-                    // 建议行只推可删的：重要度保护档（金融/医疗/政务）剔除（Task 7.6）
+                    // 建议行只推可删的：重要度保护档（金融/医疗/政务）剔除
                     !screenshotImportanceOf(item).isProtectedTier
             }
             val lowQualityBytes = board.categories

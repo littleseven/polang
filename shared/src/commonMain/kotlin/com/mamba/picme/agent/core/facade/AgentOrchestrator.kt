@@ -52,8 +52,7 @@ import kotlin.coroutines.suspendCoroutine
  * 各线程池完全隔离，无直接依赖关系。数据持久化为 fire-and-forget 异步操作，
  * 不阻塞推理与编排流程。
  *
- * **接口注入化（Phase 4 KMP 抽取）**：`getInstance(context)` 单例已改为
- * [initialize]（组合根注入 [AgentDependencies]）+ [getInstance]（无参取用）。
+ * **初始化**：组合根调用 [initialize] 注入 [AgentDependencies]，业务侧经 [getInstance]（无参）取用。
  * Android 组合根 = `androidApp` 的 `AndroidAgentComposition`，Application.onCreate 接线。
  */
 @OptIn(ExperimentalAtomicApi::class)
@@ -197,7 +196,7 @@ class AgentOrchestrator private constructor(
     }
 
     /**
-     * 注入 OpenUI 回合原生开关供给者（转发给内部 [AgentConfigurator]，U2-3/U2-8）。
+     * 注入 OpenUI 回合原生开关供给者（转发给内部 [AgentConfigurator]）。
      * app 组合根注入 DataStore 回滚闸的同步桥；null = 未注入（恒 off，非注入平台零行为）。
      * 开关值每轮采样（翻转触发 chat agent 重建）；供给者不得抛异常——engine 在守卫外调用。
      */
@@ -241,7 +240,7 @@ class AgentOrchestrator private constructor(
     }
 
     /**
-     * 仅更新远程运行时配置，**不触碰持久 mode/modelId**（P0-3 配置污染止血，ADR-010 step 1）。
+     * 仅更新远程运行时配置，**不触碰持久 mode/modelId**（配置污染止血，ADR-010）。
      * 详见 [AgentConfigurator.updateRemoteRuntimeConfig]。chat 发消息 / remoteConfig 同步等
      * 只想换远程配置的场景应调本方法，勿用 [configure] 回写 [getAgentMode]。
      */
@@ -301,11 +300,10 @@ class AgentOrchestrator private constructor(
     /**
      * 处理飞书远程控制输入（ReAct 循环）。
      *
-     * 使用 [KoogReActAgent]（Koog 驱动，Phase 5 起）执行多轮 Observe→Think→Act→Verify 循环，
+     * 使用 [KoogReActAgent]（Koog 驱动）执行多轮 Observe→Think→Act→Verify 循环，
      * 通过应用内 UI 自动化工具完成用户请求。
      *
-     * **WindowManager 参数已删除（Phase 4 KMP 抽取）**：飞书 RPA 工具集由组合根经
-     * [AgentDependencies.remoteImToolRegistryProvider] 注入（构建时自取 WindowManager）。
+     * 飞书 RPA 工具集由组合根经 [AgentDependencies.remoteImToolRegistryProvider] 注入（构建时自取 WindowManager）。
      *
      * @param input 用户自然语言输入
      * @param timeoutMs 超时时间（毫秒），默认 120 秒
@@ -622,10 +620,10 @@ class AgentOrchestrator private constructor(
     }
 
     /**
-     * 短期记忆冷启动重建（分层记忆 spec M4：Room 长期归档 = SSOT，Koog 记忆 = 可重建的
-     * 派生缓存）：`koog_memory_` 为空而平台长期归档有历史时（备份恢复/缓存被清/换机），
+     * 短期记忆冷启动重建（Room 长期归档 = SSOT，Koog 记忆 = 可重建的派生缓存）：
+     * `koog_memory_` 为空而平台长期归档有历史时（备份恢复/缓存被清/换机），
      * 经 [projector]（Android = Room partsJson → `toModelInput` 投影）重建热窗口；
-     * 短期轨非空时幂等跳过。调用方须 runCatching 兜底——重建失败不阻断对话（spec 决策 9）。
+     * 短期轨非空时幂等跳过。调用方须 runCatching 兜底——重建失败不阻断对话。
      */
     suspend fun rebuildChatMemoryIfEmpty(
         sessionId: String,

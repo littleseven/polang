@@ -19,19 +19,18 @@ import com.mamba.picme.core.designsystem.Spacing
 import com.mamba.picme.domain.chat.openui.OpenUiTextRole
 
 /**
- * OpenUI 卡内视觉 token（M4，spec《2026-10-25-openui-visual-m4-design》§1.1/§1.2）。
+ * OpenUI 卡内视觉 token。
  *
- * A2UI 线是对比实验对照组、样式冻结——本组 token 是 OpenUI 渲染器专属样式面，
+ * 本组 token 是 OpenUI 渲染器专属样式面，
  * 与 OpenUiStyleMapper/A2uiCardTokens 零样式共享（后者仅只读复用几何尺寸与枚举解析）。
  *
- * v14（2026-11-29，spec《openui-card-refinement-design》）：文末「v14 卡精致化」分节 + 文件级
- * [LocalOpenUiInCard] 上下文标记 + 卡内 CAPTION 规则三件（[isSecondaryCaption] 判定 / [captionTextStyle]
+ * 文件级 [LocalOpenUiInCard] 上下文标记 + 卡内 CAPTION 规则三件（[isSecondaryCaption] 判定 / [captionTextStyle]
  * 字阶合成 / [OpenUiSecondaryCaptionText] 唯一渲染入口）——卡内字阶 / 次级色 token，数值由
  * OpenUiCardTokensTest 钉住。
  */
 object OpenUiCardTokens {
 
-    // ── 字阶（spec §1.1：HEADLINE 20sp/Bold、SUBHEAD 15sp/SemiBold、BODY 14sp、CAPTION 12sp） ──
+    // ── 字阶（HEADLINE 20sp/Bold、SUBHEAD 15sp/SemiBold、BODY 14sp、CAPTION 12sp） ──
 
     /**
      * DISPLAY 大数字（设计规范 §2：stat tile 统计数值专用，32sp Bold + tnum 等宽数字
@@ -62,10 +61,10 @@ object OpenUiCardTokens {
         OpenUiTextRole.CAPTION -> MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 16.sp)
     }
 
-    // ── 间距阶梯（spec §1.1：组件间默认 sm(8)→md(12)；Section 前 md→lg(16)） ──
+    // ── 间距阶梯（组件间默认 sm(8)→md(12)；Section 前 md→lg(16)） ──
 
     /**
-     * 容器间距统一映射（2026-11-01 间距词汇统一批次）：官方 thesysdev/openui 七档
+     * 容器间距统一映射：官方 thesysdev/openui 七档
      * t-shirt scale → Spacing 阶梯（none/xs/s/m/l/xl/2xl → 0/4/8/12/16/24/32dp，8pt
      * 网格）；Row/Column/Card/Grid/List 的 spacing、Stack.gap、Spacer.size 共用本函数
      * 单一映射。legacy 别名（A2UI 词汇）COMPACT/STANDARD/COMFORTABLE → xs/m/l 保持
@@ -84,12 +83,12 @@ object OpenUiCardTokens {
     /** Section（SUBHEAD 标题/图表/表格）起头前间距。 */
     val sectionGap: Dp = Spacing.lg
 
-    // ── Divider（spec §1.1：厚度 0.5dp、onSurface alpha 0.08） ──
+    // ── Divider（厚度 0.5dp、onSurface alpha 0.08） ──
 
     val dividerThickness: Dp = 0.5.dp
     const val dividerAlpha: Float = 0.08f
 
-    // ── Image（spec §1.1：直角 → 12dp 圆角） ──
+    // ── Image（直角 → 12dp 圆角） ──
 
     val imageCornerRadius: Dp = 12.dp
 
@@ -107,17 +106,17 @@ object OpenUiCardTokens {
     /** PieChart 环形描边宽（donut，中心承载总值）。 */
     val pieRingWidth: Dp = 26.dp
 
-    // ── Tabs 胶囊分段控件（spec §1.3） ──
+    // ── Tabs 胶囊分段控件 ──
 
     val tabsContainerPadding: Dp = Spacing.xs
     val tabsItemPaddingH: Dp = Spacing.md
     val tabsItemPaddingV: Dp = 6.dp
 
     /**
-     * 图表 6 色相离散色板（spec §1.2：蓝/橙/绿/紫/红/青，Material 300 系 tone——
+     * 图表 6 色相离散色板（蓝/橙/绿/紫/红/青，Material 300 系 tone——
      * 深底可读、luminance 适中）。数据可视化分类色是静态数据色而非主题语义色，收口于此。
      * PieChart/LineChart 用全板轮转；板首色（蓝，[chartSingleSeries]）v14 起不再是单系列 BarChart 柱色
-     * （改 colorScheme.primary，spec《openui-card-refinement-design》§10 D1），色板与该取值保持不动。
+     * （改 colorScheme.primary），色板与该取值保持不动。
      */
     val chartPalette: List<Color> = listOf(
         Color(0xFF64B5F6), // 蓝 Blue 300
@@ -129,7 +128,7 @@ object OpenUiCardTokens {
     )
     val chartSingleSeries: Color get() = chartPalette.first()
 
-    // ── v14 卡精致化（2026-11-29，spec《openui-card-refinement-design》§3 字阶 / §4 皮肤表） ──
+    // ── 卡精致化（字阶 / 皮肤表） ──
 
     /** 卡内次级文字 alpha：onSurface × 0.62（[secondaryText]），取代写死的 onSurfaceVariant——卡底 surfaceContainer 上 Dark / Light 对比度均 ≥ 4.5:1。 */
     const val secondaryTextAlpha: Float = 0.62f

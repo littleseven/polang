@@ -9,13 +9,12 @@ data class ProtectVerdict(
 }
 
 /**
- * 价值保护（用户决策 2026-09-06：低质 ≠ 可删，老照片/稀缺照片有情感价值）：
+ * 价值保护（低质 ≠ 可删，老照片/稀缺照片有情感价值）：
  * - [OrganizeCategory.LOW_QUALITY_PHOTOS] / [OrganizeCategory.LOW_QUALITY_PORTRAITS]：
  *   老照片 / 稀缺人物 / 用户互动三规则；
  * - [OrganizeCategory.SCREEN_CONTENT]：截图重要度分级（[screenshotImportanceOf] 包名+OCR
  *   双信号）命中保护档（金融/医疗/政务）→ [ProtectReason.SENSITIVE_SCREENSHOT]
- *   （Task 7.6 裁定 2026-11-22：银行/医疗/政务截图不轻易删；低质三规则**不**扩大到截图，
- *   保护规则整体演进属 M2 CleanupPlan 面）。
+ *   （银行/医疗/政务截图不轻易删；低质三规则**不**扩大到截图）。
  * 命中任一保护信号 → protected（不默认勾选、不计入 Hero、排详情页保护区）。
  * 纯函数，[now] 注入保证测试确定性。
  *

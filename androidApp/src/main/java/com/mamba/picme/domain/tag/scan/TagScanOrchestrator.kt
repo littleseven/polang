@@ -228,7 +228,7 @@ class TagScanOrchestrator(
      */
     private val sessionPolicies = mutableMapOf<String, ScanQueuePolicy>()
 
-    // ── 任务域加权进度（2026-10-05 口径立法，公式见 shared ScanProgressCalculator）──
+    // ── 任务域加权进度（口径立法，公式见 shared ScanProgressCalculator）──
     // 自动 sweep 基线：sweep 启动时全库待办快照（照片口径，含未入队积压）。
     // 链式批次/阶段切换共享同一基线，分母不随 50 张一批的会话切分归零（消灭锯齿波）；
     // 扫描中途新增照片不进入本轮分母（当前剩余按基线钳制）。
@@ -720,7 +720,7 @@ class TagScanOrchestrator(
             activeSessionId = sessionId
             // fullRescanPasses 不在此清：schedulePass(FULL) 先写标记再 startSession，
             // 会话开始即清会把标记抹掉 → executeTask 永远读到 false →「全部重新处理」
-            // 静默降级为增量（2026-10-02 实锤 no-op）。改为会话收尾清（runSession finally）。
+            // 静默降级为增量（实锤 no-op）。改为会话收尾清（runSession finally）。
         }
 
         currentJob?.cancel()
@@ -947,14 +947,14 @@ class TagScanOrchestrator(
     }
 
     /**
-     * 任务域加权进度 + ETA（2026-10-05 口径立法，公式见 shared ScanProgressCalculator）。
+     * 任务域加权进度 + ETA（公式见 shared ScanProgressCalculator）。
      *
      * - 自动 sweep：媒体表口径——基线 = sweep 启动时全库待办快照（照片口径，含未入队积压），
      *   当前剩余 ≥1s 节流刷新并按基线钳制（扫描中途新增照片不进本轮分母），sweep 内单调钳制。
      * - 手动会话（regenerate / 单 Pass / 进程重启恢复）：任务表口径——基线 = 会话任务总数，
-     *   剩余 = PENDING/RUNNING/PAUSED/FAILED（FAILED 视为待重试，对齐旧 ETA 语义）。
+     *   剩余 = PENDING/RUNNING/PAUSED/FAILED（FAILED 视为待重试）。
      *
-     * ETA 与进度同源：etaMs = 当前剩余工作量，不再两套时间基准。
+     * ETA 与进度同源：etaMs = 当前剩余工作量，不另设时间基准。
      * DBSCAN 是全局任务不进 fraction；其耗时计入 ETA。MOBILE_CLIP 兼容任务同理只进 ETA。
      */
     private suspend fun computeTaskProgress(sessionId: String): ScanTaskProgress {

@@ -9,7 +9,7 @@ import com.mamba.picme.domain.chat.ModelInputRole
 
 /**
  * 长期记忆（Room partsJson 归档）→ 短期记忆（Koog ChatMemory 热窗口）的重建投影
- *（分层记忆 spec M4：Room = SSOT 长期轨，Koog 记忆 = 可丢弃可重建的派生缓存）。
+ *（Room = SSOT 长期轨，Koog 记忆 = 可丢弃可重建的派生缓存）。
  *
  * 输入 [ModelInputItem] 序列来自 commonMain `toModelInput` 显式转换（UIMessage→ModelMessage，
  * ADR-016 D1 双层分离），本函数只负责最后一步引擎组装（`ChatModelInput.kt` 的引擎无关约定：

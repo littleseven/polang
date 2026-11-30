@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+private const val TASK_TITLE_MAX_LENGTH = 50
+
 /**
  * 任务中心页 VM（spec US-12~16 + D7）：跨会话聚合 TASK_CARD 消息，分区输出。
  *
@@ -40,7 +42,7 @@ class TaskCenterViewModel(
                 val task = entity.taskCardStateOrNull() ?: return@mapNotNull null
                 TaskCenterItem(
                     sessionId = entity.sessionId,
-                    title = task.sourceText.take(50),
+                    title = task.sourceText.take(TASK_TITLE_MAX_LENGTH),
                     sessionTitle = sessionTitles[entity.sessionId],
                     task = task,
                 )
@@ -58,7 +60,7 @@ class TaskCenterViewModel(
     /** 用户任务活动计数（默认 Tab 落位与角标共用判据）。 */
     val activeUserTaskCount: StateFlow<Int> = userTaskRegistry.activeCount
 
-    /** 统一动词入口：失败不乐观更新，状态以体系流纠正（spec §9-1）。 */
+    /** 统一动词入口：失败不乐观更新，状态以体系流纠正。 */
     fun performUserTaskAction(taskId: String, action: UserTaskAction) {
         viewModelScope.launch { userTaskRegistry.perform(taskId, action) }
     }

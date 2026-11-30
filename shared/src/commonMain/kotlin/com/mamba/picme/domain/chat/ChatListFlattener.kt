@@ -1,7 +1,7 @@
 package com.mamba.picme.domain.chat
 
 /**
- * Chat 列表拍平器（ADR-016 M4，spec §7.2 段拍平与列表粒度 + §7.3 Turn 聚合元数据）。
+ * Chat 列表拍平器（ADR-016，段拍平与列表粒度 + Turn 聚合元数据）。
  *
  * 把消息列表拍平为 LazyColumn 独立 item 序列（每个 MessagePart = 一个 item），
  * 渲染源自 legacy 消息字段切换为 parts。纯函数，commonMain 可测。
@@ -11,13 +11,13 @@ package com.mamba.picme.domain.chat
  * - **USER 消息整颗单 item**（§5 图文同气泡不拆）；agent 消息按 part 拍平；
  * - **整消息 legacy 渲染**（part = null）：claude 气泡 / IMAGE / EDIT_RESULT
  *   （message 形渲染器）与 parts 为空的瞬态消息（流式占位「思考中」）；
- * - **source parts 聚合**（spec §6.2）：消息内**连续**的 SourceUrl/SourceDocument
+ * - **source parts 聚合**：消息内**连续**的 SourceUrl/SourceDocument
  *   parts 聚合为单条引用 chips item（key = `messageId:source_chips`，part 锚首个
  *   source part，渲染件自 message.parts 聚合取数）；
- * - **流式消息卡 part 三分流**（spec §4 占位契约 + M2 双轨口径）：已填充
+ * - **流式消息卡 part 三分流**（占位契约 + 双轨口径）：已填充
  *   （OUTPUT_AVAILABLE）的 Chart/HtmlCard 在其**产物行已在列表中**时跳过——
  *   产物落库为独立消息行渲染，双显禁止；产物行未达的窗口期（Room invalidation
- *   异步，M4 review 🟡3）占位 part 继续按 OUTPUT_AVAILABLE 负载原位渲染，防卡片
+ *   异步）占位 part 继续按 OUTPUT_AVAILABLE 负载原位渲染，防卡片
  *   闪失与位置跳变；未完成（INPUT_STREAMING/INPUT_AVAILABLE）渲染占位 item；
  *   失败（OUTPUT_ERROR，瞬态轨不落库）渲染失败 item；
  * - **流式开放文本块**（Text + STREAMING）：内容以消息 content（节奏器 paced 输出）为准
@@ -32,7 +32,7 @@ fun flattenChatItems(
     messages: List<ChatMessage>,
     pendingToolName: String? = null,
     /**
-     * 已落库 tool_browser 产物行的 sessionId 集合（browser 直播卡双显跳过锚，Task 13）：
+     * 已落库 tool_browser 产物行的 sessionId 集合（browser 直播卡双显跳过锚）：
      * 由调用方自消息列表提取（仿 chart/html payloads 的调用方口径），流式占位卡的
      * OUTPUT_AVAILABLE 定格态在产物行在场时跳过。
      */
@@ -120,7 +120,7 @@ private fun flattenMessage(
         return
     }
     // agent 消息按 part 拍平（跳过产物行已渲染的已填充卡 part）；连续 source parts
-    // 聚合为单条 chips item（spec §6.2 引用列表渲染粒度）
+    // 聚合为单条 chips item（引用列表渲染粒度）
     val visible = message.parts.filterNot { part ->
         part.isPersistedStreamingOutput(message, persistedChartPayloads, persistedHtmlPayloads, persistedBrowserSessionIds)
     }
@@ -131,7 +131,7 @@ private fun flattenMessage(
         if (part.isSourcePart()) {
             var runEnd = index + 1
             while (runEnd < visible.size && visible[runEnd].isSourcePart()) runEnd++
-            // 首段 run 用 messageId:source_chips（spec §6.2 指定锚）；多段 run 追加序号
+            // 首段 run 用 messageId:source_chips（指定锚）；多段 run 追加序号
             // 防 LazyColumn key 重复（web_search 产出恒单段尾随，多段为自由构造防御）
             val runSuffix = if (sourceRunOrdinal == 0) "" else "$sourceRunOrdinal"
             out += ChatListItem(
@@ -178,7 +178,7 @@ private fun wholeMessageKey(message: ChatMessage): String =
  * 流式消息中已填充落库、且**产物行已在列表中**的卡 part（双显禁止：独立
  * CHART/HTML_CARD 消息行在列表中渲染）。
  *
- * M4 review 🟡3：跳过必须以产物行在场为前提——`insertMessageWithParts` 的 Room
+ * 跳过必须以产物行在场为前提——`insertMessageWithParts` 的 Room
  * invalidation 是异步的，`feedToolOutput` 同步填满占位 part 后到产物行到达
  * `_messages` 之间有数十~数百 ms 窗口；仅按 OUTPUT_AVAILABLE 跳过会让卡片窗口期
  * 消失、随后又在列表尾部出现（闪失 + 位置跳变）。匹配按负载等值（emit 时 Room
@@ -235,9 +235,9 @@ private fun contentTypeOf(message: ChatMessage, part: MessagePart): String = whe
     is MessagePart.TaskCard -> ChatListItem.TYPE_TASK_CARD
     is MessagePart.OptimizeCandidates -> ChatListItem.TYPE_OPTIMIZE_CANDIDATES
     is MessagePart.OpenUiCard -> ChatListItem.TYPE_OPENUI_CARD
-    // AI 清理回联战报卡（data_cleanup_report，Agent 清理 M2）：原生卡片独立桶，不落正文
+    // AI 清理回联战报卡（data_cleanup_report）：原生卡片独立桶，不落正文
     is MessagePart.CleanupReport -> ChatListItem.TYPE_CLEANUP_REPORT
-    // AI 清理方案摘要卡（data_cleanup_plan，Agent 清理 M2 对话路径）：与战报卡分桶（渲染不同），不落正文
+    // AI 清理方案摘要卡（data_cleanup_plan）：与战报卡分桶（渲染不同），不落正文
     is MessagePart.CleanupPlan -> ChatListItem.TYPE_CLEANUP_PLAN
     // Image/EditResult 按消息类型已整消息路由，到不了这里；防御性落 legacy 整消息
     is MessagePart.Image, is MessagePart.EditResult -> ChatListItem.TYPE_LEGACY_MESSAGE
@@ -262,7 +262,7 @@ private fun cardContentType(state: ToolPartState, doneType: String): String = wh
  * 拍平后的列表 item（[contentType] 即 LazyColumn contentType 复用桶兼种类鉴别）。
  *
  * [part] = null 表示整消息 legacy 渲染（渲染器读 [message] 的 legacy 字段）；
- * 非 null 时渲染器以 part 负载为数据源（spec §7.4：卡片组件原样复用、仅换数据源）。
+ * 非 null 时渲染器以 part 负载为数据源（卡片组件原样复用、仅换数据源）。
  */
 data class ChatListItem(
     val key: String,
@@ -297,16 +297,16 @@ data class ChatListItem(
         /** OpenUI GenUI 卡（data_genui_program，openui P1）。 */
         const val TYPE_OPENUI_CARD = "openui_card"
 
-        /** AI 清理回联战报卡（data_cleanup_report，Agent 清理 M2 Task 10：方案执行完成后的原生战报卡）。 */
+        /** AI 清理回联战报卡（data_cleanup_report：方案执行完成后的原生战报卡）。 */
         const val TYPE_CLEANUP_REPORT = "cleanup_report"
 
-        /** AI 清理方案摘要卡（data_cleanup_plan，Agent 清理 M2 对话路径）。 */
+        /** AI 清理方案摘要卡（data_cleanup_plan）。 */
         const val TYPE_CLEANUP_PLAN = "cleanup_plan"
 
-        /** 卡片工具占位（INPUT_STREAMING/INPUT_AVAILABLE，spec §4 占位契约）。 */
+        /** 卡片工具占位（INPUT_STREAMING/INPUT_AVAILABLE，占位契约）。 */
         const val TYPE_TOOL_PLACEHOLDER = "tool_placeholder"
 
-        /** 卡片工具失败（OUTPUT_ERROR 瞬态轨，spec §5.3 错误进文档）。 */
+        /** 卡片工具失败（OUTPUT_ERROR 瞬态轨，错误进文档）。 */
         const val TYPE_TOOL_ERROR = "tool_error"
 
         /** 非卡片工具进行中的合成状态 item。 */
@@ -315,10 +315,10 @@ data class ChatListItem(
         /** 思考链折叠块（MessagePart.Reasoning，可折叠「思考过程」）。 */
         const val TYPE_REASONING = "reasoning"
 
-        /** 引用 chips 行（连续 SourceUrl/SourceDocument parts 聚合的单 item，spec §6.2）。 */
+        /** 引用 chips 行（连续 SourceUrl/SourceDocument parts 聚合的单 item）。 */
         const val TYPE_SOURCE_CHIPS = "source_chips"
 
-        /** 前向兼容/退役兜底卡（MessagePart.Tombstone：未知/损坏/退役 part 的占位渲染；2026-11-08 自 TYPE_UNSUPPORTED/"unsupported" 改名）。 */
+        /** 前向兼容/退役兜底卡（MessagePart.Tombstone：未知/损坏/退役 part 的占位渲染）。 */
         const val TYPE_TOMBSTONE = "tombstone"
     }
 }

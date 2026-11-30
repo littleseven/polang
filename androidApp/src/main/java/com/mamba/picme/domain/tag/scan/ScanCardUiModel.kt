@@ -9,13 +9,13 @@ enum class ScanStage { FACE, CLUSTER, CONTENT, SEMANTIC, PREPARING }
 enum class ScanCardAction { PAUSE, RESUME, RETRY_FAILED, NONE }
 
 /**
- * 叙述行结构化数据（spec §5.2）：任务级进度只允许以「第 x/y 张」自然语言形态出现，
+ * 叙述行结构化数据：任务级进度只允许以「第 x/y 张」自然语言形态出现，
  * 禁止渲染为百分比。UI 层 stringResource 参数化插值（西/法语语序占位符）。
  */
 data class ScanNarrative(val processed: Int, val total: Int, val etaMs: Long?)
 
 /**
- * 扫描态主状态卡 UI 模型（spec §7 边界态矩阵的纯映射产物）。
+ * 扫描态主状态卡 UI 模型（边界态矩阵的纯映射产物）。
  * 返回 null = 不渲染卡片（IDLE/CANCELLED/零失败 COMPLETED 由 ScanActionCard caption 承接）。
  */
 data class ScanCardUiModel(

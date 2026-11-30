@@ -1,7 +1,7 @@
 package com.mamba.picme.domain.tagscan
 
 /**
- * TAG 扫描总进度计算核心（双端 SSOT，2026-10-05 口径立法）。
+ * TAG 扫描总进度计算核心（双端 SSOT）。
  *
  * 总进度 = 已完成工作量 / 总工作量，工作量单位 = 各 Pass 预估耗时（毫秒），
  * 不按张数——Pass3（默认 ~7s/张，约占全程 87%）与 Pass1（~0.8s/张）同权

@@ -44,7 +44,7 @@ import com.mamba.picme.R
 import com.mamba.picme.features.gallery.dedup.formatBytes
 
 /**
- * 来源详情页（按 App 浏览媒体 + 回收站删除，Agent 清理 M1 Task 7.5）：与类目详情页同构，
+ * 来源详情页（按 App 浏览媒体 + 回收站删除）：与类目详情页同构，
  * 差异 = 无 AI 预选（selected 默认空集，全靠用户手选）+ 两段分组（全部媒体日期降序 /
  * 珍贵保护不可选）。删除走 TrashSessionController（系统确认 + undo）。
  */

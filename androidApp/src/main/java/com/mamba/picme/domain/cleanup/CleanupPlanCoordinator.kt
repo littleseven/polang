@@ -25,7 +25,7 @@ enum class CleanupRejectReason { NOT_FOUND, NOT_DRAFT, EXPIRED, NOTHING_SELECTED
  * AI 清理方案的用例层：生成草稿、批准、放弃、停止、续跑。批准是唯一闸门——
  * 这里之前的任何操作都不写媒体库；执行交给 [CleanupPlanExecutor]。
  *
- * D5 无快照冷启动（Agent 清理 spec §15）：生成 / 复用草稿前经 [dedupHook] 把过旧的去重分析跑起来，
+ * 无快照冷启动：生成 / 复用草稿前经 [dedupHook] 把过旧的去重分析跑起来，
  * 分析完成后 [rebuild] 把新结果并进**同一份**草稿（观察者 = `CleanupDedupRefresher`）。
  *
  * 对方案行的改动一律经 [edits] 串行（改勾选 / 原地重建的落笔 / 补保护信号 / 批准 / 续跑）：方案页与应用级观察者
@@ -76,14 +76,14 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
     }
 
     /**
-     * 按当前媒体库快照生成待审方案。每个范围各留一份草稿（用户 2026-11-29「各留一份」）：只作废**同范围**的其它草稿，
+     * 按当前媒体库快照生成待审方案。每个范围各留一份草稿：只作废**同范围**的其它草稿，
      * 别的范围（整份 / 别的类目）的草稿连同用户的勾选原样保留，各自 30 分钟后过期。
      * [userKeptUris] = 调用方额外给的去重结果页用户保留项，叠加在注入的读取口与数据源自带的保护信号之上
      * （三者都并进保护信号，永不默认勾选）。
      * [category] 非 null = 只含这一类的方案（整理首页点某条清理建议行进来；批准只清理这一类）。
      * [itemsSnapshot] = 整理首页 hub 保鲜期内刚算过的媒体清单：非 null 时不再读媒体库（hub 的 observeItems 与
      * loadItems 走同一条 mergeRows 管线，方案与首页 Hero 数字同源）；null = 自己加载（对话路径等无界面调用方）。
-     * 方案始终即时出（D5）：去重结果过旧时先起后台分析，不等它——完成后由观察者原地更新这份草稿。
+     * 方案始终即时出：去重结果过旧时先起后台分析，不等它——完成后由观察者原地更新这份草稿。
      */
     suspend fun prepareDraft(
         userKeptUris: Set<String> = emptySet(),

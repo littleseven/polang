@@ -13,11 +13,10 @@ import com.mamba.picme.core.common.Logger
 import com.mamba.picme.data.local.ChatMessageDao
 
 /**
- * 聊天历史召回 Capability（CHAT 场景，recall_chat_history 工具执行体，2026-11-12）。
+ * 聊天历史召回 Capability（CHAT 场景，recall_chat_history 工具执行体）。
  *
- * Room 长期轨（chat_messages）主动召回通路——此前长期轨消费者只有工程师隧道 + 冷启动
- * 重建，本能力补上「会话内按需召回任意段」。检索范围 = 当前会话（session 经
- * AgentContext.memorySessionId 下传，ChatToolService.chatSessionId 由引擎每轮同步）；
+ * Room 长期轨（chat_messages）主动召回通路——会话内按需召回任意段。检索范围 = 当前会话
+ * （session 经 AgentContext.memorySessionId 下传，ChatToolService.chatSessionId 由引擎每轮同步）；
  * 只读 `type='text'` 投影行，无 UI 卡产出。
  *
  * observation 组装收口 shared [ChatHistoryRecall]（纯函数，钳制/截断/格式与

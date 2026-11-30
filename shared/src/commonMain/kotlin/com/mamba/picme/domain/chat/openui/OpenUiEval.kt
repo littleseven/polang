@@ -124,7 +124,7 @@ internal fun openUiResolvePath(value: OpenUiValue, path: String): OpenUiValue {
  * 引用分别求值（树复制，state store 共享，Query 结果经 queryResults 共享）。
  */
 /**
- * 可绑定 prop 类型闭集（M2：BINDABLE_STRING/BOOLEAN/NUMBER）——字面量或 `$binding` 皆收，
+ * 可绑定 prop 类型闭集（BINDABLE_STRING/BOOLEAN/NUMBER）——字面量或 `$binding` 皆收，
  * `$var` 原文收为 [OpenUiValue.Binding]，渲染期从 state 快照解析。
  */
 private val BINDABLE_PROP_TYPES = setOf(
@@ -203,7 +203,7 @@ internal class OpenUiRuntime(
             store[expr.name]
         }
         is OpenUiExpr.Ref -> resolveStatement(expr.name, stack, statementId)
-        // M1 不做双向绑定（spec §4.5）：绑定赋值只求值不生效
+        // 不做双向绑定：绑定赋值只求值不生效
         is OpenUiExpr.Assign -> OpenUiValue.Null
         is OpenUiExpr.Arr -> OpenUiValue.Arr(
             expr.items.mapNotNull { element ->
@@ -387,12 +387,12 @@ internal class OpenUiRuntime(
             "Abs" -> OpenUiValue.Num(abs(openUiToNumber(arg(expr.args, 0, stack, statementId))))
             "Floor" -> OpenUiValue.Num(floor(openUiToNumber(arg(expr.args, 0, stack, statementId))))
             "Ceil" -> OpenUiValue.Num(ceil(openUiToNumber(arg(expr.args, 0, stack, statementId))))
-            // M1 不实施 @Each（spec §4.5）：求值为 null，不报错（它是合法内置）
+            // 不实施 @Each：求值为 null，不报错（它是合法内置）
             "Each" -> OpenUiValue.Null
             OpenUiContract.Actions.SET -> evalSetAction(expr, stack, statementId)
             OpenUiContract.Actions.RESET -> evalResetAction(expr)
             OpenUiContract.Actions.RUN -> {
-                // M1 不实施 @Run（spec §4.5）：仍产出具名 action，宿主显式识别并忽略（Logger.w）——
+                // 不实施 @Run：仍产出具名 action，宿主显式识别并忽略（Logger.w）——
                 // 若降级为 ActionVal(emptyList)（ACTION 槽位类型校验不看空满，照常通过），
                 // 按钮渲染可点但点击静默无任何可观测信号；具名 action 让宿主路由能告警留痕。
                 val ref = expr.args.getOrNull(0) as? OpenUiExpr.Ref
@@ -479,8 +479,8 @@ internal class OpenUiRuntime(
             val cmp = if (aNum != null && bNum != null) {
                 aNum.compareTo(bNum)
             } else {
-                // locale 序近似（commonMain 无 java.util.Locale，review 🟡5）：
-                // 大小写不敏感主比较 + 码点序 tiebreak，对齐 spec §3.4 示例（a 排在 B 前）
+                // locale 序近似（commonMain 无 java.util.Locale）：
+                // 大小写不敏感主比较 + 码点序 tiebreak（a 排在 B 前）
                 val aText = openUiToText(av)
                 val bText = openUiToText(bv)
                 aText.lowercase().compareTo(bText.lowercase())
@@ -577,7 +577,7 @@ internal class OpenUiRuntime(
             errors += OpenUiError("unknown-component", statementId, "未知组件 ${call.type}")
             return OpenUiValue.UnknownComponent(call.type, statementId ?: "")
         }
-        // 命名实参归位（2026-10-24 all_years 事故：LLM 写 name=value 被位置化误配整条卡降级）：
+        // 命名实参归位（all_years 事故：LLM 写 name=value 被位置化误配整条卡降级）：
         // Assign 节点按 prop 名绑定（后写覆盖，同语句重复名收口），位置参数按 spec 序填未占用槽位。
         val bound = HashMap<String, OpenUiExpr>()
         val positional = mutableListOf<OpenUiExpr>()
@@ -705,8 +705,8 @@ internal class OpenUiRuntime(
                 return PropOutcome.Store(OpenUiValue.Arr(items))
             }
             OpenUiPropType.PRIMITIVE_ARRAY -> {
-                // M3（spec §2）：元素限 Str/Num/Bool 或一层嵌套 Arr（表格行）；任一元素
-                // 不符（含两层嵌套）即整体 type-mismatch——必填丢组件不炸卡（§8.2 既有口径）
+                // 元素限 Str/Num/Bool 或一层嵌套 Arr（表格行）；任一元素
+                // 不符（含两层嵌套）即整体 type-mismatch——必填丢组件不炸卡
                 if (value !is OpenUiValue.Arr || !value.v.all { element ->
                         primitiveArrayElementOk(element)
                     }
@@ -744,7 +744,7 @@ internal class OpenUiRuntime(
             OpenUiPropType.NUMBER -> value is OpenUiValue.Num
             OpenUiPropType.BOOLEAN -> value is OpenUiValue.Bool
             OpenUiPropType.ENUM -> value is OpenUiValue.Str && value.v in field.enumValues
-            // Tabs.tabs.children（M2）：对象数组字段内的组件数组递归校验——
+            // Tabs.tabs.children：对象数组字段内的组件数组递归校验——
             // 元素只收组件（显式 null 字面量保留，与 COMPONENT_LIST 槽位同口径；
             // UnknownComponent 占位节点同组件口径放行，前向兼容）
             OpenUiPropType.COMPONENT_LIST ->
@@ -755,12 +755,12 @@ internal class OpenUiRuntime(
                             element is OpenUiValue.Skeleton ||
                             element is OpenUiValue.Null
                     }
-            // ListItem.action（2026-10-25 全量补全）：对象数组字段内的动作表达式，
+            // ListItem.action：对象数组字段内的动作表达式，
             // 与 ACTION 槽位同口径（裸动作或 ActionVal 数组）
             OpenUiPropType.ACTION ->
                 value is OpenUiValue.ActionVal ||
                     (value is OpenUiValue.Arr && value.v.all { element -> element is OpenUiValue.ActionVal })
-            // LineChart.series[].values（M3）：对象数组字段内的原始值数组递归校验，
+            // LineChart.series[].values：对象数组字段内的原始值数组递归校验，
             // 与 PRIMITIVE_ARRAY 槽位同口径（Tabs COMPONENT_LIST 递归同机制）
             OpenUiPropType.PRIMITIVE_ARRAY ->
                 value is OpenUiValue.Arr && value.v.all { element -> primitiveArrayElementOk(element) }

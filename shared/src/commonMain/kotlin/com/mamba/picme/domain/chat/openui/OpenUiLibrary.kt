@@ -52,29 +52,15 @@ data class OpenUiProp(
 data class OpenUiComponent(val name: String, val props: List<OpenUiProp>)
 
 /**
- * polang OpenUI 组件库（一百零一项注册 = 官方 81/82 + 本仓别名与既有 8 项 + 通用布局原语
- * 3 项 + 经典组合版式 3 项 + 相册组合 2 项 + 布局可控性 3 项 + Html 沙箱叶 1 项）。
- * M2（2026-10-24，spec《openui-component-library-m2-design》）七扩十四；M3（同日，
- * spec《openui-component-library-m3-design》）十四扩二十一；2026-10-25 全量补全
- * （spec《openui-full-library-design》）：对齐官方 openuiLibrary（thesysdev/openui）
- * 82 组件——补 81（Col 列式 Table 刻意不收，行式为唯一形态），官方同名异构组件
- * （Callout/Tabs/Accordion/Table/Image/Card/Button）保本仓签名向后兼容，别名
- * Stack/Separator/MarkDownRenderer 渲染复用既有实现，表单 name 键控 → @Set($name) 直写。
- * 2026-10-31 经典组合版式批次（spec《2026-10-31-openui-classic-layouts-design》）：
- * +StatRow/StatItem/Banner，ListItem 实渲染化扩展（photo/icon/trailing），
- * VisualCardBlock/VisualCardItem +bgPhoto。
- * 2026-10-30 通用布局原语批次：+Grid/Box/Spacer，Row +weights。
- * 2026-10-31 相册 APP 组合方式批次：+PhotoGrid/AvatarRow，CardHeader +actionLabel/action。
- * 2026-10-31 布局可控性批次（spec《2026-10-31-openui-layout-controllability》）：
- * +CompareRow/Timeline/ChartGrid。
- * 2026-11-01 turn-native T1（spec《2026-11-01-openui-turn-native-design》§3.6）：+Html
- * （L2 沙箱卡入树，html* / display?，INLINE 缺省 / FULLPAGE 全屏查看器）。
- * 2026-11-02 任务卡 OpenUI 化批次：+Progress；Tag +tone（实心档）、Icon +container、
- * Text +maxLines；Row weights 0=hug 语义（渲染层）。
- * 2026-11-28 追问选项重设计（spec《2026-11-28-followup-chips-redesign-design》§3.1）：
- * +FollowupBar（回复收尾的追问选项条，items=[Button...] 与 Buttons.buttons 同构；
- * ≤3 项 / 仅 @ToAssistant / 标签宽度 ≤12 汉字位的硬校验在 RenderOpenUiValidator，端侧
- * schema 不拦）。
+ * polang OpenUI 组件库（104 项注册）：对齐官方 openuiLibrary（thesysdev/openui）82 组件中的
+ * 81（Col 列式 Table 刻意不收，行式为唯一形态）+ 本仓别名与扩展件（通用布局原语 Grid/Box/Spacer、
+ * 经典组合版式、相册组合 PhotoGrid/AvatarRow、布局可控性 CompareRow/Timeline/ChartGrid、
+ * Html 沙箱叶）。官方同名异构组件（Callout/Tabs/Accordion/Table/Image/Card/Button）保本仓
+ * 签名向后兼容，别名 Stack/Separator/MarkDownRenderer 渲染复用既有实现，表单 name 键控 →
+ * @Set($name) 直写。组件级语义要点：Html = L2 沙箱卡入树（html* / display?，INLINE 缺省 /
+ * FULLPAGE 全屏查看器）；Row weights 0 = hug（渲染层语义）；FollowupBar = 回复收尾的追问选项条
+ * （items=[Button...] 与 Buttons.buttons 同构；≤3 项 / 仅 @ToAssistant / 标签宽度硬校验在
+ * RenderOpenUiValidator，端侧 schema 不拦）。
  * 数据声明式：组件名 → 位置参数列表；验证（[OpenUiRuntime]）与渲染（androidApp
  * OpenUiNodeRenderer）共用同一份。
  */
@@ -87,11 +73,10 @@ object OpenUiLibrary {
     private val colorRoles = listOf("PRIMARY", "SURFACE", "ERROR", "ON_SURFACE")
 
     /**
-     * 容器间距统一词汇（2026-11-01 间距词汇统一批次）：官方 thesysdev/openui Stack gap
-     * 七档 t-shirt scale（none|xs|s|m|l|xl|2xl → 0/4/8/12/16/24/32dp，8pt 网格），
-     * Row/Column/Card/Grid/List 的 spacing 与 Stack.gap/Spacer.size 自此同一刻度。
-     * 尾部三值是 legacy 别名（COMPACT→xs、STANDARD→m、COMFORTABLE→l）——A2UI 线
-     * 词汇的存量卡向后兼容（持久化 program 重放仍合法），新程序不再教学。
+     * 容器间距统一词汇：官方 thesysdev/openui Stack gap 七档 t-shirt scale
+     * （none|xs|s|m|l|xl|2xl → 0/4/8/12/16/24/32dp，8pt 网格），Row/Column/Card/Grid/List
+     * 的 spacing 与 Stack.gap/Spacer.size 同一刻度。尾部三值是 legacy 别名（COMPACT→xs、
+     * STANDARD→m、COMFORTABLE→l）——存量卡向后兼容（持久化 program 重放仍合法），新程序不再教学。
      */
     private val spacings = listOf(
         "none", "xs", "s", "m", "l", "xl", "2xl",
@@ -112,8 +97,7 @@ object OpenUiLibrary {
     /**
      * Icon.name 的 59 枚预定义图标名（A2UI catalog v1 同口径，禁 svgPath 自由形式）。
      * 唯一出处：server `RenderOpenUiValidator.ICON_NAMES` 与 `OpenUiPromptAssets`
-     * 描述内嵌清单纯真引用本清单（分层 runtime M1.5，原三处字面量副本与
-     * 「跨模块漂移各自全绿」残余风险（review 🟡5）一并消除）；内容钉住在
+     * 描述内嵌清单纯真引用本清单（不再有字面量副本，跨模块漂移风险一并消除）；内容钉住在
      * `OpenUiLibraryM2Test`。
      */
     val iconNames = listOf(
@@ -138,11 +122,9 @@ object OpenUiLibrary {
     const val CUSTOM_ACTION_NAVIGATE = "Navigate"
 
     /**
-     * polang 库自定义动作注册表（2026-11-01 动作三通道官方对齐批次）：
-     * M1 = `Navigate`（App 内页面跳转，destination 线名闭集收口 androidApp
-     * `OpenUiActionChannels.kt` `OpenUiNavigateTarget`）。server
-     * `RenderOpenUiValidator.QUOTED_ACTION` 词表真引用本注册表（分层 runtime M1.5，
-     * 原字面量副本已收口）。
+     * polang 库自定义动作注册表：`Navigate`（App 内页面跳转，destination 线名闭集收口
+     * androidApp `OpenUiActionChannels.kt` `OpenUiNavigateTarget`）。server
+     * `RenderOpenUiValidator.QUOTED_ACTION` 词表真引用本注册表。
      */
     val customActions: List<OpenUiCustomAction> = listOf(
         OpenUiCustomAction(CUSTOM_ACTION_NAVIGATE, listOf("destination", "param")),
@@ -153,8 +135,8 @@ object OpenUiLibrary {
 
     private val childrenProp = OpenUiProp("children", OpenUiPropType.COMPONENT_LIST, required = true)
     /**
-     * 容器间距 prop（词汇统一批次 2026-11-01）：默认 "m"（12dp，与旧默认 STANDARD
-     * 等价——存量 program 缺省重放视觉零变化，渲染层新旧词汇双映射）。
+     * 容器间距 prop：默认 "m"（12dp，与 legacy 别名 STANDARD 等价——存量 program 缺省
+     * 重放视觉零变化，渲染层新旧词汇双映射）。
      */
     private val spacingProp = OpenUiProp(
         "spacing",
@@ -177,12 +159,12 @@ object OpenUiLibrary {
                     default = OpenUiValue.Str("ON_SURFACE"),
                     enumValues = colorRoles,
                 ),
-                // 任务卡 OpenUI 化（2026-11-02）：可选行数上限（渲染期 Ellipsis）——
+                // 任务卡 OpenUI 化：可选行数上限（渲染期 Ellipsis）——
                 // 通用长文本截断能力；缺省不落 props，存量外观不变
                 OpenUiProp("maxLines", OpenUiPropType.NUMBER),
             ),
         ),
-        // 2026-10-30 align 结构治理：三容器补 align——词汇/语义/缺省严格对齐官方
+        // align 结构治理：三容器补 align——词汇/语义/缺省严格对齐官方
         // thesysdev/openui Stack（CSS align-items 语义）：start|center|end|stretch|baseline
         // 五值，缺省 stretch（官方缺省）= 子项铺满交叉轴（Row 子栏撑满行高、Column/Card
         // 内容撑满整宽），baseline = 子项首行基线对齐；stat tile 数字栏居中写
@@ -194,7 +176,7 @@ object OpenUiLibrary {
                 childrenProp,
                 spacingProp,
                 OpenUiProp("align", OpenUiPropType.ENUM, default = OpenUiValue.Str("stretch"), enumValues = aligns),
-                // 2026-10-30 通用布局原语批次：按比例分栏（CSS flex-grow 语义）——数字数组
+                // 通用布局原语批次：按比例分栏（CSS flex-grow 语义）——数字数组
                 // 与组件子项一一对应，缺省/个数不符渲染期回退全 1（现行等宽）；Divider/Spacer
                 // 分隔件不占槽位。左图右文 = Row([图, 文栏], weights = [1, 2])
                 OpenUiProp("weights", OpenUiPropType.PRIMITIVE_ARRAY),
@@ -208,7 +190,7 @@ object OpenUiLibrary {
                 OpenUiProp("align", OpenUiPropType.ENUM, default = OpenUiValue.Str("stretch"), enumValues = aligns),
             ),
         ),
-        // Card：2026-10-25 全量补全增可选 title（官方 fixtures 形态；有则渲染头部标题区）
+        // Card：全量补全增可选 title（官方 fixtures 形态；有则渲染头部标题区）
         OpenUiComponent(
             "Card",
             listOf(
@@ -218,7 +200,7 @@ object OpenUiLibrary {
                 OpenUiProp("align", OpenUiPropType.ENUM, default = OpenUiValue.Str("stretch"), enumValues = aligns),
             ),
         ),
-        // ── 通用布局原语批次（2026-10-30，spec《2026-10-30-openui-layout-primitives-design》）：
+        // ── 通用布局原语批次：
         // 官方 Stack 之外的三个经典版式原语（本仓刻意扩展，词汇/缺省严格对齐官方/CSS/Compose）
         // Grid：通用 N 列网格（四宫格 = columns 2）；columns 渲染期 clamp [1,4]
         OpenUiComponent(
@@ -255,7 +237,7 @@ object OpenUiLibrary {
             listOf(
                 OpenUiProp("label", OpenUiPropType.STRING, required = true),
                 OpenUiProp("action", OpenUiPropType.ACTION),
-                // 2026-10-25 官方对齐：variant→Filled/Tonal/Text 映射；size 收而不用（卡内统一触控尺寸）
+                // 官方对齐：variant→Filled/Tonal/Text 映射；size 收而不用（卡内统一触控尺寸）
                 OpenUiProp(
                     "variant",
                     OpenUiPropType.ENUM,
@@ -274,7 +256,7 @@ object OpenUiLibrary {
             "BarChart",
             listOf(
                 OpenUiProp("title", OpenUiPropType.STRING),
-                // 2026-10-25 全量补全：buckets 降可选——官方 labels+series 形态为另一合法数据面
+                // 全量补全：buckets 降可选——官方 labels+series 形态为另一合法数据面
                 // （buckets / labels+series 二缺一，渲染层防御：皆无 → 占位不炸卡）
                 OpenUiProp(
                     "buckets",
@@ -302,10 +284,10 @@ object OpenUiLibrary {
                 ),
             ),
         ),
-        // 图文混排（spec《openui-image-component-design》D3）：photo = #photos 投影元素的 id
+        // 图文混排：photo = #photos 投影元素的 id
         // （求值为 Num，渲染期端侧 id→uri，uri 不进 program/payload）；aspect 宽高比
         // 无 schema 默认字面量，渲染期缺省按真实比例。
-        // 2026-10-25 官方对齐：photo 降可选，增 src（https 公网图，[PRIVACY] validator 正则
+        // 官方对齐：photo 降可选，增 src（https 公网图，[PRIVACY] validator 正则
         // 硬校验，A2UI Image.url 同口径）+ alt；photo/src 二缺一，皆无渲染层丢占位
         OpenUiComponent(
             "Image",
@@ -316,7 +298,7 @@ object OpenUiLibrary {
                 OpenUiProp("alt", OpenUiPropType.STRING),
             ),
         ),
-        // Video（2026-11-04）：本地视频播放组件，签名对齐 Image——photo = #videos 投影
+        // Video：本地视频播放组件，签名对齐 Image——photo = #videos 投影
         // 元素的 id（求值为 Num，渲染期端侧 id→uri，uri 不进 program/payload，[PRIVACY]
         // 同 Image）；src = https 公网视频；photo/src 二缺一；aspect 宽高比（宽/高），
         // 缺省 16:9。卡片语境不自动播放，点击播放，离组即释放播放器。
@@ -328,7 +310,7 @@ object OpenUiLibrary {
                 OpenUiProp("src", OpenUiPropType.STRING),
             ),
         ),
-        // ── M2 六组件（spec《openui-component-library-m2-design》§2） ──────────
+        // ── 六组件 ──────────
         // Icon.name 59 枚举（iconNames 字面量副本，三方同步见 iconNames KDoc）；
         // colorRole 复用色板（SURFACE 在文字语义上是弱化色，图标同理可用）
         OpenUiComponent(
@@ -341,7 +323,7 @@ object OpenUiLibrary {
                     default = OpenUiValue.Str("ON_SURFACE"),
                     enumValues = colorRoles,
                 ),
-                // 任务卡 OpenUI 化（2026-11-02）：tonal = 图标嵌 surfaceContainerHigh
+                // 任务卡 OpenUI 化：tonal = 图标嵌 surfaceContainerHigh
                 // 圆角容器块（28dp r7，通用「图标块」形态）；缺省 none = 裸图标
                 OpenUiProp(
                     "container",
@@ -362,7 +344,7 @@ object OpenUiLibrary {
                 ),
             ),
         ),
-        // 任务卡 OpenUI 化（2026-11-02）：通用进度条——6dp 圆角轨道（v14 卡精致化起，原 4dp）+ primary 填充，
+        // 任务卡 OpenUI 化：通用进度条——6dp 圆角轨道（原 4dp）+ primary 填充，
         // value 0-100（渲染期 clamp）；LLM 卡与端侧合成卡共用
         OpenUiComponent(
             "Progress",
@@ -438,10 +420,10 @@ object OpenUiLibrary {
                 OpenUiProp("max", OpenUiPropType.NUMBER, default = OpenUiValue.Num(100.0)),
             ),
         ),
-        // ── M3 七组件（spec《openui-component-library-m3-design》§3） ──────────
+        // ── 七组件 ──────────
         // Table：行式表格。columns = [{label}]；rows = [[cell,...],...]（一层嵌套
         // PRIMITIVE_ARRAY，cell=string/number/bool；缺 cell 渲染期补空串，行式嵌套
-        // 数组是 LLM 书写实测最稳形态，spec §3 取舍）
+        // 数组是 LLM 书写实测最稳形态）
         OpenUiComponent(
             "Table",
             listOf(
@@ -457,8 +439,8 @@ object OpenUiLibrary {
             ),
         ),
         // PieChart：slices = [{label, value}]（字段名 value 与 BarChart buckets 的 count
-        // 刻意不同——各自语义自描述，schema 层各自独立无共享，spec §3 取舍）
-        // 2026-10-25 官方对齐：variant donut（默认，M4 环形）/ pie（实心扇形）
+        // 刻意不同——各自语义自描述，schema 层各自独立无共享）
+        // 官方对齐：variant donut（默认，环形）/ pie（实心扇形）
         OpenUiComponent(
             "PieChart",
             listOf(
@@ -497,7 +479,7 @@ object OpenUiLibrary {
                         OpenUiProp("values", OpenUiPropType.PRIMITIVE_ARRAY, required = true),
                     ),
                 ),
-                // 2026-10-25 官方对齐：折线插值形态（渲染 linear/step；natural≈linear 简化）
+                // 官方对齐：折线插值形态（渲染 linear/step；natural≈linear 简化）
                 OpenUiProp(
                     "variant",
                     OpenUiPropType.ENUM,
@@ -506,7 +488,7 @@ object OpenUiLibrary {
                 ),
             ),
         ),
-        // Callout：结论/告警高亮块；tone 默认 INFO（2026-10-25 增 NEUTRAL 对齐官方五档）
+        // Callout：结论/告警高亮块；tone 默认 INFO（增 NEUTRAL 对齐官方五档）
         OpenUiComponent(
             "Callout",
             listOf(
@@ -550,7 +532,7 @@ object OpenUiLibrary {
                 OpenUiProp("checked", OpenUiPropType.BINDABLE_BOOLEAN, required = true),
             ),
         ),
-        // ── 官方全量补全（2026-10-25，spec《openui-full-library-design》）────────────────
+        // ── 官方全量补全 ────────────────
         // 官方 openuiLibrary（thesysdev/openui）82 组件补 81（Col 列式 Table 刻意不收——
         // 行式 Table 为唯一形态，防双形态精神分裂）。表单组件 name 键控 → 渲染期交互即
         // @Set($<name>, 值) 直写 state（Slider/CheckBox 既有口径），他处经 $name 绑定读。
@@ -580,7 +562,7 @@ object OpenUiLibrary {
                     "align",
                     OpenUiPropType.ENUM,
                     // 官方缺省 = stretch（官方 schema optional 无显式缺省，CSS align-items
-                    // 默认 stretch；2026-10-30 由 start 修正对齐官方语义）
+                    // 默认 stretch；由 start 修正对齐官方语义）
                     default = OpenUiValue.Str("stretch"),
                     enumValues = aligns,
                 ),
@@ -636,7 +618,7 @@ object OpenUiLibrary {
             listOf(
                 OpenUiProp("title", OpenUiPropType.STRING, required = true),
                 OpenUiProp("subtitle", OpenUiPropType.STRING),
-                // 2026-10-31 相册 APP 组合方式批次：分组标题尾部动作（相册 APP 日期分组头
+                // 相册 APP 组合方式批次：分组标题尾部动作（相册 APP 日期分组头
                 // 「查看全部 >」签名形态）；actionLabel 缺省不渲染尾部，action 缺省仅展示文案
                 OpenUiProp("actionLabel", OpenUiPropType.STRING),
                 OpenUiProp("action", OpenUiPropType.ACTION),
@@ -724,7 +706,7 @@ object OpenUiLibrary {
                     default = OpenUiValue.Str("neutral"),
                     enumValues = listOf("neutral", "info", "success", "warning", "danger"),
                 ),
-                // 任务卡 OpenUI 化（2026-11-02）：实心档（状态 chip 语义）——primary/error/
+                // 任务卡 OpenUI 化：实心档（状态 chip 语义）——primary/error/
                 // neutral 实心底 + 对应前景；缺省不带 tone = 存量 variant 外观不变（正交）
                 OpenUiProp(
                     "tone",
@@ -770,7 +752,7 @@ object OpenUiLibrary {
                 ),
             ),
         ),
-        // 2026-10-30 图文组合固化：ImageText/ImageTextLarge 增 photo（#photos 投影元素 id，
+        // 图文组合固化：ImageText/ImageTextLarge 增 photo（#photos 投影元素 id，
         // 与 Image.photo 完全同口径，求值为 Num、渲染期端侧 id→uri）——相册场景不再被迫
         // Row/Column 裸拼撞等宽分栏；photo/src 二选一，皆无同形占位
         OpenUiComponent(
@@ -813,7 +795,7 @@ object OpenUiLibrary {
             ),
         ),
         // ListBlock：带序号/缩略图列表；item.action 经宿主动作通道（OpenUiEval
-        // objectFieldOk ACTION 分支，2026-10-25 增）
+        // objectFieldOk ACTION 分支）
         OpenUiComponent(
             "ListBlock",
             listOf(
@@ -837,7 +819,7 @@ object OpenUiLibrary {
                 ),
             ),
         ),
-        // 2026-10-31 经典组合版式批次：ListItem 实渲染化（经典 ListTile 行，不再是纯元素
+        // 经典组合版式批次：ListItem 实渲染化（经典 ListTile 行，不再是纯元素
         // 形状）——前件三选一（photo 相册投影 48dp 图 / image https 图 / icon 圆形徽章），
         // trailing 尾部弱色小字；List([ListItem(...)]) 即经典列表。既有 prop 全保留向后兼容
         OpenUiComponent(
@@ -1446,7 +1428,7 @@ object OpenUiLibrary {
                 OpenUiProp("footer", OpenUiPropType.COMPONENT_LIST),
             ),
         ),
-        // 2026-10-31 经典组合版式批次：items 增 bgPhoto（相册投影 id，与 bgImageSrc
+        // 经典组合版式批次：items 增 bgPhoto（相册投影 id，与 bgImageSrc
         // 二选一、bgPhoto 优先）——题图卡可用相册照片（本 app 核心场景）
         OpenUiComponent(
             "VisualCardBlock",
@@ -1481,7 +1463,7 @@ object OpenUiLibrary {
             ),
         ),
 
-        // ── 经典组合版式批次（2026-10-31，spec《2026-10-31-openui-classic-layouts-design》）：
+        // ── 经典组合版式批次：
         // 原语之上的固化经典构图——LLM 一行调用即得正确版式，不再依赖原语拼装纪律 ──
         // StatRow：经典统计行（stat tile 黄金构图组件化）——2~4 项等分，每项 28sp 粗体等宽数字
         // + 格间细分隔线 + 13sp 次级色标签居中（v14 卡精致化起，原 DISPLAY 32sp 大数字 + CAPTION 弱色标签）；
@@ -1521,7 +1503,7 @@ object OpenUiLibrary {
                 OpenUiProp("aspect", OpenUiPropType.NUMBER),
             ),
         ),
-        // ── 相册 APP 组合方式批次（2026-10-31）：主流相册 APP（Google Photos/Apple 照片/
+        // ── 相册 APP 组合方式批次：主流相册 APP（Google Photos/Apple 照片/
         // 小米相册）签名组合形态的固化件，照片网格/人物条不再 Grid+Image / Row 拼装 ──
         // PhotoGrid：方形照片网格固化件（三家主视图签名形态）——cell 恒 1:1 Crop + 人脸
         // 聚焦 + 2dp 密缝，整网格 12dp 圆角；photos 为相册投影 id 数组（photos[0].id 元素，
@@ -1550,7 +1532,7 @@ object OpenUiLibrary {
             ),
         ),
 
-        // Html：L2 沙箱卡入树（turn-native，spec《2026-11-01-openui-turn-native-design》§3.6）——
+        // Html：L2 沙箱卡入树（turn-native）——
         // 完整自包含 HTML 字符串，端侧 WebView 沙箱渲染（网络默认关死、dispatch 白名单）；
         // display=INLINE（缺省；渲染期钉死 INLINE 形态，跟随内容测高全展开、无限高语义——
         // 防混合分流把长 HTML 打成 FULLPAGE 0.5 屏预览而死 CTA）/ FULLPAGE（枚举已注册，
@@ -1568,7 +1550,7 @@ object OpenUiLibrary {
             ),
         ),
 
-        // ── 布局可控性批次（2026-10-31，spec《2026-10-31-openui-layout-controllability》）──
+        // ── 布局可控性批次 ──
         // CompareRow：前后对比固化件——左右等宽双图统一帧（显式 aspect > 图真实比例 > 4:3，
         // 双侧同帧：异比例各自成帧会高低错位破坏对比语义）+ 等比缩放 Crop + 人脸聚焦 +
         // 图下标签；photo 相册投影优先 / src https 兜底（Banner 双源同款约定）
@@ -1613,7 +1595,7 @@ object OpenUiLibrary {
     /**
      * 组件名闭集（自 [components] 派生，非平行清单）——server 校验器白名单
      * （`RenderOpenUiValidator.ALLOWED_COMPONENTS`）与 prompt 组件清单生成
-     * （`OpenUiTurnNative.SYSTEM_PROMPT`）自此真引用（分层 runtime M1.5），
+     * （`OpenUiTurnNative.SYSTEM_PROMPT`）均为真引用，
      * 不再持字面量副本。
      */
     val componentNames: Set<String> = components.keys

@@ -364,7 +364,7 @@ class MediaRepositoryImpl(
      * @param rows 已从 MediaStore 查询的系统媒体行（由调用方传入避免重复查询）
      */
     private suspend fun syncSystemMediaToDb(rows: List<SystemMediaRow>) {
-        // 轻量投影（id+uri）：全列 SELECT * 在万级媒体库直接 OOM（2026-11-19 真机 8148 行实证）
+        // 轻量投影（id+uri）：全列 SELECT * 在万级媒体库直接 OOM（真机 8148 行实证）
         val dbMedia = mediaDao.getAllMediaIdUris()
         val dbUriSet = dbMedia.map { it.uri }.toSet()
         val systemUriSet = rows.map { row -> row.asset.uri }.toHashSet()
@@ -761,7 +761,7 @@ class MediaRepositoryImpl(
 /**
  * MediaStore 查询行载体：领域 [MediaAsset] + 同步插入需要落库的元数据列。
  * 不把两列塞进 shared MediaAsset——shared 模型是 iOS/端云共用契约面，纯 Android
- * 持久化字段止步于 data 层（Room v29，Agent 清理 M1）。
+ * 持久化字段止步于 data 层（Room v29）。
  */
 private data class SystemMediaRow(
     val asset: MediaAsset,

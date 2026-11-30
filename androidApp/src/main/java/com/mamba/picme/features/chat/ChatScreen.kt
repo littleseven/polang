@@ -267,11 +267,11 @@ fun ChatScreen(
     onNavigateToSettings: () -> Unit,
     mediaViewModel: MediaViewModel,
     onNavigateToPhotoEditor: (uri: String, autoOptimize: Boolean) -> Unit = { _, _ -> },
-    /** 证件照导航（2026-11-27 预览统一 MediaPager 后底栏证件照入口；仅图库媒体可路由） */
+    /** 证件照导航（预览统一 MediaPager 后的底栏证件照入口；仅图库媒体可路由） */
     onNavigateToIDPhoto: (uri: String) -> Unit = {},
     /** 任务中心入口（US-12 顶栏任务图标） */
     onNavigateToTaskCenter: () -> Unit = {},
-    /** OpenUI 卡 @Navigate 出口（2026-11-01 动作三通道）：目的地闭集 + 可选参数，业务映射在外层 */
+    /** OpenUI 卡 @Navigate 出口：目的地闭集 + 可选参数，业务映射在外层 */
     onOpenUiNavigate: (target: OpenUiNavigateTarget, param: String?) -> Unit = { _, _ -> },
     /** 任务中心回锚请求（US-15）；非 null 时切会话并滚动锚定对应任务卡 */
     taskAnchor: ChatTaskAnchor? = null,
@@ -282,7 +282,7 @@ fun ChatScreen(
     isActivePage: Boolean = true,
     /** 后台用户任务活跃数（用户任务协议 §7）：与工程师活跃数合并进顶栏任务中心角标 */
     activeUserTaskCount: Int = 0,
-    /** AI 清理回联战报卡「查看方案」出口（Agent 清理 M2 Task 10）：参数 = CleanupPlan.id */
+    /** AI 清理回联战报卡「查看方案」出口：参数 = CleanupPlan.id */
     onOpenCleanupPlan: (String) -> Unit = {},
     /** AI 清理方案卡的数据源：planId → 方案实时流（null = 方案不存在）。默认空流仅供预览 / 测试。 */
     cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) }
@@ -308,17 +308,17 @@ fun ChatScreen(
     val liveBrowserSessions by viewModel.throttledBrowserLiveSessions.collectAsStateWithLifecycle(emptyMap())
     // WS 推流连接态：接管页「重连中」判定的 socket 依据（CDP 静态页面不推帧≠断流）
     val browserStreamConnected by viewModel.browserStreamConnected.collectAsStateWithLifecycle()
-    // ADR-016 M4（spec §7.2）：渲染源切到 parts——拍平为 LazyColumn 独立 item，
+    // ADR-016：渲染源切到 parts——拍平为 LazyColumn 独立 item，
     // key="${messageId}:${partId}" + contentType 复用桶（修「有 key 无 contentType」
     // 的复用错配）；USER 消息整颗单 item（§5 图文同气泡不拆）。
-    // 上移到滚动 effect 之前：自动滚底/回锚以 flatItems 粒度计 index（spec §8 收口）
+    // 上移到滚动 effect 之前：自动滚底/回锚以 flatItems 粒度计 index
     val flatItems = remember(messages, pendingNonCardTool) {
         flattenChatItems(
             messages,
             pendingNonCardTool,
-            // browser 直播卡双显跳过的产物行锚（Task 13 新签名）：持久化 tool_browser
+            // browser 直播卡双显跳过的产物行锚：持久化 tool_browser
             // 产物行的 sessionId 集合。读侧 decodeParts 自 M4 起对全部行恢复
-            // parts，故自非流式消息的 parts 提取即可；Task 16 Step 3 落
+            // parts，故自非流式消息的 parts 提取即可
             // emitBrowserCardMessage 前无 tool_browser 行写入方，集合恒空（行为等价
             // 传空集合），emit 接线后本提取式自动生效，flattener 契约不变。
             persistedBrowserSessionIds = messages.asSequence()
@@ -330,7 +330,7 @@ fun ChatScreen(
         )
     }
     // 会话内存在任务卡 ⇒ 气泡上的 claude 审批按钮整体抑制（US-2 审批唯一入口）；
-    // remember 派生，避免流式重组期每次全量扫描（spec §8）
+    // remember 派生，避免流式重组期每次全量扫描
     val hasTaskCards = remember(messages) { messages.any { msg -> msg.type == ChatMessageType.TASK_CARD } }
     // 抽卡条确认/换一组失败 toast 文案（闭包回调内无法取 stringResource，提前取）
     val gachaRerollUnavailableText = stringResource(R.string.chat_gacha_reroll_unavailable)
@@ -346,7 +346,7 @@ fun ChatScreen(
     val openUiPhotoResolver = remember {
         (context.applicationContext as PoLangApplication).container.openUiPhotoResolver
     }
-    // 动作三通道之访问 API（2026-11-01 官方对齐）：Mutation 写工具白名单——program 写
+    // 动作三通道之访问 API（官方对齐）：Mutation 写工具白名单——program 写
     // `fav = Mutation("favorite_media", { id: ... })` + @Run(fav)，engine 经本 resolver 执行，
     // 结果 {status,data,error} 可绑定 UI（失败中断动作链 + 宿主 toast 兜底）；
     // 低风险媒体写直落 ChatViewModel（favorite 为 chat 会话级口径，同 ChatMediaWriteCapability）；
@@ -394,7 +394,7 @@ fun ChatScreen(
     var imagePreview by remember { mutableStateOf<ChatImagePreviewState?>(null) }
 
     // 预览底栏（分享/删除）uri→MediaAsset 反查：按需查询当前预览页 uri，不做全表常驻
-    // （全表 8k+ 行推高 Java Heap 基线，2026-11-20 聊天页 OOM 实证；DAO 层纪律即
+    // （全表 8k+ 行推高 Java Heap 基线，聊天页 OOM 实证；DAO 层纪律即
     // 「避免加载全表」）；回收成功后本地行移除、flow 重发射，底栏动作面随流自动收缩
     val previewPageUris = imagePreview?.pages?.map { it.rawUri }?.distinct()
     val previewAssetsByUri by remember(previewPageUris) {
@@ -409,9 +409,9 @@ fun ChatScreen(
     }.collectAsStateWithLifecycle(emptyMap())
 
     /**
-     * Html 卡本地媒体缩略图点击 → 原生横滑预览（2026-11-15）：集合语义对齐
+     * Html 卡本地媒体缩略图点击 → 原生横滑预览：集合语义对齐
      * OpenUI PhotoGrid（onPhotoClick）——卡内全部 media 引用为翻页集，点击项为初始页
-     * （OpenUI 侧 2026-11-28 起为全量集自然下标；本 HTML 路径仍点击项首位）。
+     * （OpenUI 侧为全量集自然下标；本 HTML 路径仍点击项首位）。
      * id→uri 解析走 [LocalMediaWebViewAssets.mediaUriResolver]（组合根注入的真源），
      * Room 主键查询下放 IO 线程（resolver 允许阻塞，主线程禁查）。
      */
@@ -460,7 +460,7 @@ fun ChatScreen(
         previewChartSvg != null || browserFramePreview != null || expandedTable != null ||
         previewLinkUrl != null || fullpageHtmlCard != null
 
-    // HTML 交互卡手势期锁（2026-10-10）：卡内按下即禁外层 Pager 横滑，抬手恢复——
+    // HTML 交互卡手势期锁：卡内按下即禁外层 Pager 横滑，抬手恢复——
     // 确定性消除卡内横滑组件与页面切换的手势竞争（consume 竞态方案已废弃）
     var htmlCardGestureActive by remember { mutableStateOf(false) }
 
@@ -580,7 +580,7 @@ fun ChatScreen(
     }
 
     // chat 系 Capability 已在 PoLangApplication 注册到全局 CapabilityRegistry（唯一注册表），
-    // 本页只负责 delegate 绑定/解绑（2026-07-29 单轨收敛，Compose CapabilityHost 已退役）
+    // 本页只负责 delegate 绑定/解绑（单轨收敛，Compose CapabilityHost 已退役）
 
     // 绑定 ChatSearchCapability Delegate（chat 场景相册搜索执行器）
     DisposableEffect(Unit) {
@@ -643,7 +643,7 @@ fun ChatScreen(
 
     // 自动滚动到底部：列表条数变化或最后一条内容变化时触发（支持流式打字效果）；
     // 回锚 pending/hold 期间跳过（plain read 在 effect 重跑时取最新值，抑制态不入 key 防自身触发滚动）。
-    // M4：列表粒度已从消息切到 flatItems（spec §7.2），滚动 target/hold 计数同步改用 item 数
+    // 列表粒度已从消息切到 flatItems，滚动 target/hold 计数同步改用 item 数
     LaunchedEffect(flatItems.size, messages.lastOrNull()?.content) {
         anchorHold?.let { hold -> if (flatItems.size > hold.second) anchorHold = null }
         if (pendingTaskAnchor == null && anchorHold == null && flatItems.isNotEmpty()) {
@@ -739,7 +739,7 @@ fun ChatScreen(
                             .fillMaxWidth(),
                     )
                 } else {
-                    // 滑动态读取上移到列表层一次（spec §8），传入 item 防逐 item 快照订阅
+                    // 滑动态读取上移到列表层一次，传入 item 防逐 item 快照订阅
                     val isListScrolling = listState.isScrollInProgress
                     LazyColumn(
                         state = listState,
@@ -771,7 +771,7 @@ fun ChatScreen(
                                 }
                                 ChatListItem.TYPE_HTML_CARD -> {
                                     val part = item.part as MessagePart.HtmlCard
-                                    // 双形态（spec §3/§4）：inline 卡完全撑开直接交互；fullpage 预览卡固定高，
+                                    // 双形态：inline 卡完全撑开直接交互；fullpage 预览卡固定高，
                                     // 点击进全屏查看器；端侧测高超 1.0 屏强制转预览；终判持久化到消息 metadata；
                                     // M4：测高 LruCache key 由消息 id 改 partId（item.key = messageId:partId）；
                                     // isListScrolling 用于滑动途中冻结卡片高度更新（防列表抖动）
@@ -800,7 +800,7 @@ fun ChatScreen(
                                     )
                                 }
                                 ChatListItem.TYPE_BROWSER_LIVE -> {
-                                    // 浏览器直播卡（spec §4）：槽位间距与 HtmlCard 分支一致
+                                    // 浏览器直播卡：槽位间距与 HtmlCard 分支一致
                                     // （LazyColumn 层 horizontal padding，卡内不再加）
                                     val browserPart = item.part as? MessagePart.BrowserLive ?: return@itemsIndexed
                                     BrowserLiveCard(
@@ -823,11 +823,11 @@ fun ChatScreen(
                                     )
                                 }
                                 ChatListItem.TYPE_TASK_CARD -> {
-                                    // M4（spec §7.4）：状态源 = TaskCard part（live 态经 parts 同 id
+                                    // 状态源 = TaskCard part（live 态经 parts 同 id
                                     // 原位覆写，500ms 节流在 displayMessages 管线）
                                     val task = (item.part as MessagePart.TaskCard).task
                                     var taskExpanded by rememberSaveable(item.key) { mutableStateOf(false) }
-                                    // H3 OpenUI 化（2026-11-02）：信息区默认 OpenUI 程序原生渲染
+                                    // 信息区默认 OpenUI 程序原生渲染
                                     //（USE_OPENUI_TASKCARD_RENDER 回滚闸可回退 H2 WebView）+ 原生动作条；
                                     // viewportHeightDp 用 IME 稳定值（对齐 HTML_CARD 分支，防键盘态误升格 FULLPAGE）
                                     EngineerTaskCard(
@@ -946,7 +946,7 @@ fun ChatScreen(
                                                         viewModel.persistOpenUiViewStateAsync(item.message.id, viewState)
                                                     },
                                                     // Image 点击看大图：chat 内预览浮层（不跳 PhotoEditor 编辑页）
-                                                    // 2026-11-28：翻页集 = handle 全量命中集（宿主已解析），
+                                                    // 翻页集 = handle 全量命中集（宿主已解析），
                                                     // initialIndex = 点击项在全量有序集中的自然下标（双向翻页）
                                                     onPhotoClick = { uris, initialIndex ->
                                                         imagePreview = ChatImagePreviewState(
@@ -974,7 +974,7 @@ fun ChatScreen(
                                                                 null
                                                             }
                                                         when {
-                                                            // 浏览卡「查看全部」（2026-11-27）：就地拦截——handle
+                                                            // 浏览卡「查看全部」：就地拦截——handle
                                                             // 全量命中集端侧解析进 chat 内全屏翻页预览（同
                                                             // OPEN_PHOTO 集合语义），不上行跳页不消耗对话回合
                                                             navigate?.first == OpenUiNavigateTarget.SCAN_PHOTOS -> {
@@ -1035,7 +1035,7 @@ fun ChatScreen(
                                                     writeTools = openUiWriteTools,
                                                 )
                                             }
-                                            // 性能指标行（2026-11-01 云端 done 帧回补，同 Text part 口径）；
+                                            // 性能指标行（云端 done 帧回补，同 Text part 口径）；
                                             // 流式预览合成消息无 performance，null 检查天然放行边界
                                             if (item.isLastPartOfMessage) {
                                                 item.message.performance?.let { perf ->
@@ -1217,7 +1217,7 @@ fun ChatScreen(
 
             // 图片全屏预览（横滑翻页）——组合序在 HTML 卡全屏查看器之后（z 序置顶：
             // 查看器内 media:// 缩略图点击进原生预览时叠在查看器之上，dismiss 回查看器）
-            // 2026-11-27 统一：直接复用相册 MediaPager 组件（ChatMediaPagerOverlay 桥接），
+            // 直接复用相册 MediaPager 组件（ChatMediaPagerOverlay 桥接），
             // 与相册页预览同一页面（缩放/上滑删除/信息面板/OCR/证件照全量继承）；
             // 依赖 Room 行的回调按 asset.id 守卫（0 = 未入册 chat 私有图，见占位常量）
             ChatMediaPagerOverlay(
@@ -1514,7 +1514,7 @@ private fun ExpiredImagePlaceholder(height: androidx.compose.ui.unit.Dp = 180.dp
 private const val CODE_COLLAPSE_LINES = 12
 
 /**
- * agent 气泡代码块（spec §3.2）：默认折叠前 [CODE_COLLAPSE_LINES] 行 + 「展开/收起」，
+ * agent 气泡代码块：默认折叠前 [CODE_COLLAPSE_LINES] 行 + 「展开/收起」，
  * 横向滚动（长行不换行撑屏），可复制全文。代码体由 [extractCodeBody] 从围栏段提取。
  */
 @Composable
@@ -1810,7 +1810,7 @@ private fun TableCell(text: String, modifier: Modifier, bold: Boolean) {
 }
 
 /**
- * claude agent 气泡的步骤列表（spec §6：tool_use↔tool_result 配对 + file_change 徽标）。
+ * claude agent 气泡的步骤列表（tool_use↔tool_result 配对 + file_change 徽标）。
  * 每步 = 状态字形（⏳/✓/✗）+ 工具标签（file_change 本地化为「改文件」）+ detail（命令/路径/摘要）。
  */
 @Composable
@@ -1915,7 +1915,7 @@ private fun ChatMessageItem(
     suppressClaudeActions: Boolean = false,
     onTableClick: (MarkdownTable) -> Unit = {},
 ) {
-    // 🔵7（M4 review）+ spec §2：user 角色判定直接读消息级 `role` 字段
+    // user 角色判定直接读消息级 `role` 字段
     // （Room 行经 roleOf 解析，内存构造显式给值），不再枚举 user 类型——与 turn 边界/回灌角色同口径
     val isUser = message.role == ModelInputRole.USER
     val isImage = message.type == ChatMessageType.IMAGE
@@ -1932,7 +1932,7 @@ private fun ChatMessageItem(
         contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart
     ) {
         if (isAgentText) {
-            // 豆包范式（设计稿 chat/conversation，2026-08-18 修订去头像）：AI 文本消息 = 通栏纯文本流
+            // 豆包范式（设计稿 chat/conversation）：AI 文本消息 = 通栏纯文本流
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2101,8 +2101,8 @@ private fun ChatMessageItem(
 }
 
 /**
- * M4（spec §7.2）：agent Text part 的通栏 markdown 渲染（去气泡纯文本流范式沿用 §5）。
- * 流式开放块以 paced 内容 + 打字光标渲染（节奏器节拍保留，M3 管线不变）；
+ * agent Text part 的通栏 markdown 渲染（去气泡纯文本流范式）。
+ * 流式开放块以 paced 内容 + 打字光标渲染（节奏器节拍保留）；
  * 消息级尾件（性能行）挂在消息最后一个可见 part。
  */
 @Composable
@@ -2145,7 +2145,7 @@ private fun ChatAgentTextPart(
     }
 }
 
-/** M4（spec §4 占位契约 / §5.3）：工具进行中 / 失败的轻量状态行（骨架占位，全宽独立 item）。 */
+/** 工具进行中 / 失败的轻量状态行（骨架占位，全宽独立 item）。 */
 @Composable
 private fun ToolStatusChip(text: String, isError: Boolean) {
     val tint = if (isError) {
@@ -2188,7 +2188,7 @@ private fun AgentMessageExtras(
     }
     // 任务卡时代（US-2 审批唯一入口）：会话内存在 TASK_CARD 时，气泡上的截断继续/交付按钮整体抑制
     if (!suppressClaudeActions) {
-        // 截断标识 + 继续（spec §3.4）：truncatedReason 粘滞，置位后只设不清。
+        // 截断标识 + 继续：truncatedReason 粘滞，置位后只设不清。
         message.claudeAgent?.truncatedReason?.let { reason ->
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2204,7 +2204,7 @@ private fun AgentMessageExtras(
                 }
             }
         }
-        // claude 交付按钮：file_change 后出现，pending 时可选 push/pr/auto（spec §8）
+        // claude 交付按钮：file_change 后出现，pending 时可选 push/pr/auto
         // 仅白名单账号展示写链路入口；非白名单只读诊断，不能改代码。
         message.claudeDeliver?.let { cd ->
             if (cd.pending && canDeliverClaude) {
@@ -2369,7 +2369,7 @@ private fun ChatInputArea(
     // AI 工程师模式（claude-tunnel）：状态在 ViewModel（进入时新建独立会话）
     val claudeMode by viewModel.claudeMode.collectAsStateWithLifecycle()
 
-    // 语音为默认关闭的实验能力（2026-08-19）：语音模式 ≠ DISABLED 时才显示语音入口
+    // 语音为默认关闭的实验能力：语音模式 ≠ DISABLED 时才显示语音入口
     val voiceCommandMode by settingsRepository.voiceCommandModeFlow.collectAsStateWithLifecycle(
         initialValue = VoiceCommandMode.DISABLED
     )
@@ -2581,7 +2581,7 @@ private fun ChatTextInputMode(
     onSend: () -> Unit,
     /** 流式生成中显示「停止生成」按钮时的取消回调 */
     onStop: () -> Unit,
-    /** 语音入口是否可用（2026-08-19：语音模式 ≠ DISABLED 才为 true，默认关闭） */
+    /** 语音入口是否可用（语音模式 ≠ DISABLED 才为 true，默认关闭） */
     voiceEnabled: Boolean,
     /** 语音依赖的 ASR 模型是否已下载就绪；未就绪时不显示语音入口 */
     voiceModelReady: Boolean,
@@ -2676,7 +2676,7 @@ private fun ChatTextInputMode(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // 模型切换胶囊已于 2026-08-22 移除（用户定稿：输入区只保留功能胶囊 + 语音/发送）
+                // 模型切换胶囊已移除（用户定稿：输入区只保留功能胶囊 + 语音/发送）
 
                 // 图片选择胶囊按钮（claude 模式禁用：媒体不上传远程，ADR-008/§11）
                 if (!claudeMode) {
@@ -2704,7 +2704,7 @@ private fun ChatTextInputMode(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // 语音切换按钮：surfaceContainerHigh 实底圆钮（豆包式）
-                // 2026-08-19：语音默认关闭，仅语音模式 ≠ DISABLED 且 ASR 模型已下载就绪时显示
+                // 语音默认关闭，仅语音模式 ≠ DISABLED 且 ASR 模型已下载就绪时显示
                 val showVoiceEntry = voiceEnabled && voiceModelReady
                 if (showVoiceEntry) {
                     CircularIconButton(

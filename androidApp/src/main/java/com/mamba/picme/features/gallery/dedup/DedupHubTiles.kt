@@ -126,7 +126,7 @@ private fun TileCover(tile: OrganizeTile) {
                 OrganizeCoverImage(uri = tile.card.previewUris.firstOrNull(), modifier = coverModifier)
             }
         }
-        // 「更多类目」是泛指，不用某一具体类目（如文档）的图标，改用中性类目字形（spec §5.5）。
+        // 「更多类目」是泛指，不用某一具体类目（如文档）的图标，改用中性类目字形。
         OrganizeTile.More -> TileIconCover(icon = Icons.Rounded.Category, modifier = coverModifier)
     }
 }

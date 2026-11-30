@@ -14,12 +14,12 @@ fun interface TagScanControl {
 }
 
 /**
- * TAG 扫描适配器（spec §6）：整个扫描会话 = 1 个 UserTask（id 固定 tagscan:main）。
+ * TAG 扫描适配器：整个扫描会话 = 1 个 UserTask（id 固定 tagscan:main）。
  * 订阅 Service 静态进度流；动词经 [TagScanControl] 转发。引擎零侵入。
  *
- * 口径立法（2026-10-05 修订）：`progress` 喂**任务域加权进度**
+ * `progress` 喂**任务域加权进度**
  * （[TagScanSessionProgress.weightedFraction]，公式见 shared ScanProgressCalculator）——
- * 自动 sweep 跨链式批次连续、中途新增照片不回退；不再混拼库域完成度
+ * 自动 sweep 跨链式批次连续、中途新增照片不回退；不混拼库域完成度
  * （库域 = LibraryCompletion，只服务圆环/统计，两个作用域各自独立）。
  * 任务级 processed/total 仅以 progressText「128/500」数字中性形态辅助呈现。
  */
@@ -94,7 +94,7 @@ class TagScanTaskAdapter(
             UserTaskAction.PAUSE -> control("pause")
             UserTaskAction.RESUME -> control("resume")
             UserTaskAction.CANCEL -> control("cancel")
-            // RETRY → start：进程死亡对账（FAILED）唯一出口，「点重试重新开始」链（spec §9-2）
+            // RETRY → start：进程死亡对账（FAILED）唯一出口，「点重试重新开始」链
             UserTaskAction.RETRY -> control("start")
         }
     }

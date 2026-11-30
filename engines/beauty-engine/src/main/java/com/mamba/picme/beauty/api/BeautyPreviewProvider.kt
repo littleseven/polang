@@ -11,8 +11,6 @@ import android.view.Surface
  * 3. 开闭原则：对扩展开放（新增实现类），对修改关闭（不改动调用方）
  *
  * 注意：参数使用本模块专用 [BeautyParams]，避免对 app domain 层的反向依赖。
- *
- * @since Phase 3（库化）
  */
 interface BeautyPreviewProvider {
 

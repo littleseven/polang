@@ -1,15 +1,13 @@
 package com.mamba.picme.agent.core.intent
 
 /**
- * 确定性路由策略层（spec §3.3）：意图 → 路由决策的**查表执行**，纯函数、可单测。
+ * 确定性路由策略层：意图 → 路由决策的**查表执行**，纯函数、可单测。
  *
  * 与 LLM 的分工（决策 D2）：[IntentRouter] 输出意图与槽位（语义理解），本层把意图
- * 映射为确定性决策（策略执行）——模型不再在互斥规则里自由选工具。
+ * 映射为确定性决策（策略执行）——模型不在互斥规则里自由选工具。
  *
- * 2026-11-08 原生横滑相册卡退役（spec《media-results-carousel-retirement》）：
- * VIEW_PHOTOS/REFINE_RESULTS 直执路径（DirectSearch/DirectRefine）整体删除——
- * 看照片交付物改为 LLM 回合内 search_media 取数 + render_html 出图集卡，
- * 全意图一律回落 [RouteDecision.FullAgentLoop] 携带契约工具子集（M3 分支化裁剪）。
+ * 无直执路径：看照片交付物由 LLM 回合内 search_media 取数 + render_html 出图集卡，
+ * 全意图一律回落 [RouteDecision.FullAgentLoop] 携带契约工具子集（引擎层裁剪）。
  * 路由器永不拦截能力，混合长尾天然落回兜底。
  */
 object ChatRoutingPolicy {
@@ -19,9 +17,9 @@ object ChatRoutingPolicy {
         /**
          * 回落完整 agent loop（[reason] 进路由审计，供降级率/放行率统计）。
          *
-         * [toolNames] = 意图级工具子集（M3 分支化落地，2026-10-17）：契约表 allowedTools +
-         * 通用工具（finish/delay），引擎层据此裁剪 tool schema 与 prompt 清单段（每轮
-         * 请求不再全量携带 43 个 schema，成本治理）；null = 完整工具面（OPEN_QA / 降级路径 /
+         * [toolNames] = 意图级工具子集：契约表 allowedTools +
+         * 通用工具（finish/delay），引擎层据此裁剪 tool schema 与 prompt 清单段（避免
+         * 每轮全量携带 43 个 schema，成本治理）；null = 完整工具面（OPEN_QA / 降级路径 /
          * secondary 双产出物等判定不可靠场景一律保守全量，路由器永不拦截能力）。
          */
         data class FullAgentLoop(val reason: String, val toolNames: Set<String>? = null) : RouteDecision

@@ -32,7 +32,7 @@ interface BrowserSessionDelegate {
 }
 
 /**
- * 云端浏览器能力（spec §2/§3/§6）。
+ * 云端浏览器能力。
  *
  * 帧策略（端侧决策，LLM 无感）：open/navigate/click/type/screenshot 带 wantFrame，
  * extract/close 不带；连续帧走 [BrowserTransport.frame]（watch 模式轮询）。
@@ -42,7 +42,7 @@ interface BrowserSessionDelegate {
  * 保护结构化并发/CommandExecutor 超时取消）。
  */
 class BrowserSessionCapability(
-    /** 传输层只读暴露：UI 侧 watch 轮询（frame）与 turn 结束兜底（close）直接取用（Task 16）。 */
+    /** 传输层只读暴露：UI 侧 watch 轮询（frame）与 turn 结束兜底（close）直接取用。 */
     val transport: BrowserTransport,
 ) : BaseCapability() {
 

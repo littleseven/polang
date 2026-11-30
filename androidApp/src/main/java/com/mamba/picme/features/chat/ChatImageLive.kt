@@ -24,7 +24,7 @@ fun chatImageIsLive(uri: String?): Boolean {
 }
 
 /**
- * [chatImageIsLive] 的组合安全版本（ADR-016 M4 spec §8）：File.exists 是磁盘 IO，
+ * [chatImageIsLive] 的组合安全版本（ADR-016）：File.exists 是磁盘 IO，
  * 不允许在组合期同步调用（流式重组会反复触发）。produceState 挂 IO 调度器异步判定，
  * 乐观初值 true（判定期先按存活渲染，过期图随后换占位——结果图 LRU 清理是低频事件，
  * 短暂误显优于每次重组阻塞主线程）。

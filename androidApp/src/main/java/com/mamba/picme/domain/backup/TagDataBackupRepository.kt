@@ -166,7 +166,7 @@ class TagDataBackupRepository(
 
         val mediaIdToUri = mediaDao.getAllMediaIdUris().associate { it.id to it.uri }
 
-        // 分页读取 + 逐块转换：全量 MediaEntity 一次性驻留会 OOM（2026-11-19 真机 8148 行实证），
+        // 分页读取 + 逐块转换：全量 MediaEntity 一次性驻留会 OOM（真机 8148 行实证），
         // 转换后只保留备份模型，实体对象逐块释放
         val metadataList = mutableListOf<BackupMediaTagMetadata>()
         var pageOffset = 0
@@ -719,7 +719,7 @@ class TagDataBackupRepository(
             }
             var restoredChatMessageCount = 0
             if (backup.chatMessages.isNotEmpty()) {
-                // 版本门禁分流（备份 v6，spec《chat-value-domain-ideal》§4 第 3 条）：
+                // 版本门禁分流（备份 v6）：
                 // v6+ 包 partsJson 直通（Room parts-first 列原值，缺失/损坏行降级兜底）；
                 // v5 及以下旧包经备份模块内一次性粗映射表自标量列物化（终态值直通 /
                 // legacy 映射 / 退役卡 Tombstone / 不可识别跳过行）——粗映射只活在

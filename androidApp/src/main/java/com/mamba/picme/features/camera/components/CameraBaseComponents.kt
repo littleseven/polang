@@ -111,8 +111,8 @@ private fun ExpandableSection(
 }
 
 /**
- * 美颜滑杆（2026-08-18 三修：结构回老版——icon+标签行点击重置、数值默认 "--"；
- * 色系换 cameraAccent 深青玉；滑杆轨道走 [AppSliderStyle.CameraOverlay]）。
+ * 美颜滑杆（icon+标签行点击重置、数值默认 "--"；
+ * 色系 cameraAccent 深青玉；滑杆轨道走 [AppSliderStyle.CameraOverlay]）。
  */
 @Composable
 fun BeautySlider(

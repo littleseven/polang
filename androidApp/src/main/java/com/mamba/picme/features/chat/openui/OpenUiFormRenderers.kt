@@ -78,7 +78,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * OpenUI 官方组件库全量补全 · 表单批次（M4b，2026-10-25，spec《openui-full-library-design》§3.3）。
+ * OpenUI 官方组件库 · 表单批次。
  *
  * 12 个表单组件的渲染分支，由 [OpenUiNodeRenderer] 主 dispatch 按 [openUiFormComponentNames]
  * 接线转入。写入约定：官方 name 键控 form state → 本仓 state 变量 `"$" + name`（含 $ 前缀），
@@ -89,14 +89,14 @@ import java.util.TimeZone
  * - OptionCard 元素只有 value/title/subtitle（无 icon/image 字段）；
  * - EditableTable columns 无 options（schema 不支持 OBJECT_ARRAY 嵌套 OBJECT_ARRAY，select 列
  *   按 text 单元格渲染）；data[].values 是按列序对齐的 PRIMITIVE_ARRAY（非 key 键控对象）；
- * - Input/TextArea 的 rules 收下不用（spec §7：官方校验对象只收不执行）；
+ * - Input/TextArea 的 rules 收下不用（官方校验对象只收不执行）；
  * - SwitchGroup.variant（clear/card/sunk）收下不用，统一纵向列渲染。
  *
  * 半信任输入防御：prop 缺失/形态不符丢组件或空 Box 占位，绝不抛异常；数组护栏
  * [MAX_FORM_ITEMS] / [MAX_EDITABLE_TABLE_ROWS] / [MAX_EDITABLE_TABLE_COLS]。
  *
  * DatePickerDialog 确认/取消按钮用系统框架串 android.R.string.ok/cancel（框架自带本地化，
- * 本批不新增 values/strings.xml 条目；[I18N] 合规由系统翻译兜底）。
+ * 不新增 values/strings.xml 条目；[I18N] 合规由系统翻译兜底）。
  */
 
 /** 主 dispatch 接线用的表单组件名集合（本文件负责的 12 个）。 */
@@ -123,7 +123,7 @@ private const val MAX_EDITABLE_TABLE_COLS = 8
 /** EditableTable 定宽横滑模式下的单元格宽（主文件 TABLE_CELL_MIN_WIDTH 88dp 先例）。 */
 private val EDIT_CELL_MIN_WIDTH = 96.dp
 
-/** Chips/OptionCards 多选 state 值的分隔符（逗号串编码，spec §3.3）。 */
+/** Chips/OptionCards 多选 state 值的分隔符（逗号串编码）。 */
 private const val MULTI_VALUE_SEPARATOR = ","
 
 /** 表单批分发：未知名 → 空 Box 占位（半信任输入防御，不炸整卡）。 */
@@ -256,7 +256,7 @@ private fun OpenUiFormControl(
  * 外部 state 值变化且与本地不同时回写本地（相等不赋值，防光标跳动）。提交制（review 🟡9，
  * 每键击 @Set 会整程序重求值+整卡重组）：失焦/IME Done 才 @Set($name, 文本)，与 EditableTable
  * 同口径。Input.type → KeyboardType（password 加掩码）；TextArea 多行 minLines=rows（默认 3）。
- * rules 收下不用（spec §7）。
+ * rules 收下不用。
  */
 @Composable
 private fun OpenUiInputField(
@@ -819,7 +819,7 @@ private fun buildEditableTableJson(
  * 单元格 BasicTextField 内联编辑：本地 cell 态 map（key = rowId|colKey）为编辑期真相，IME
  * Done/失焦提交 → 重拼全表 JSON 数组串 → @Set($name, json)。number 列 → KeyboardType.Number；
  * select 列 schema 无 options（不支持嵌套 OBJECT_ARRAY），按 text 单元格渲染。
- * 官方 Save 提交制简化为即写（spec §3.3 口径）。
+ * 官方 Save 提交制简化为即写。
  */
 @Composable
 private fun OpenUiEditableTable(

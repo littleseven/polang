@@ -8,11 +8,11 @@ import com.mamba.picme.domain.chat.AgentStepUi
 
 /**
  * 云端 Agent 回合的步骤时间线纯 reducer：
- * 消费 Task 1 的 StepStarted/StepFinished 事件，折叠为有序步骤列表供 UI 快照。
+ * 消费 StepStarted/StepFinished 事件，折叠为有序步骤列表供 UI 快照。
  *
  * 单线程契约：调用方（ChatViewModel / CloudAgentChatViewModel）漏斗主线程消费，内部不做同步。
  * 内部按 stepId 记录 startedAtMs，finish 时计算耗时回填 [AgentStepUi.durationMs]
- * （spec §5.5 结构化日志的耗时来源）。
+ * （结构化日志的耗时来源）。
  */
 class AgentStepTimeline {
 
