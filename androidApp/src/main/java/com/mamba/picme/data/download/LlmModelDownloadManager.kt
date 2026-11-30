@@ -126,15 +126,6 @@ class LlmModelDownloadManager(
         )
 
         /**
-         * TTS 模型固定文件列表
-         */
-        private val TTS_MODEL_FILES = listOf(
-            "config.json",
-            "tts.mnn",
-            "vocab.txt"
-        )
-
-        /**
          * 人脸检测 ROI MNN 模型文件列表
          */
         private val FACE_DETECTION_ROI_MNN_FILES = listOf("det_10g.mnn")
