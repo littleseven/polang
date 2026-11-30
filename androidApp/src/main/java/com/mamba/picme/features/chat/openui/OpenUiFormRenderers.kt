@@ -845,9 +845,10 @@ internal fun parseEditableTableEdits(
         val values = rowObject.optJSONObject("values") ?: return@forEachIndexed
         columns.forEach { column ->
             val raw = values.opt(column.key) ?: return@forEach
-            edits[row.id + "|" + column.key] = when (raw) {
-                is Number -> if (raw.toDouble() % 1.0 == 0.0) raw.toLong().toString() else raw.toString()
-                else -> raw.toString()
+            edits[row.id + "|" + column.key] = if (raw is Number) {
+                if (raw.toDouble() % 1.0 == 0.0) raw.toLong().toString() else raw.toString()
+            } else {
+                raw.toString()
             }
         }
     }

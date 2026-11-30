@@ -155,11 +155,9 @@ fun PoLangTheme(
                     colorScheme.surfaceContainerLowest
                 else -> if (darkTheme) CellDark else CellLight
             },
-            LocalSurfaceHighColor provides when {
-                dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                    colorScheme.surfaceContainerHighest
-                else -> if (darkTheme) SurfaceHighDark else SurfaceHighLight
-            },
+            LocalSurfaceHighColor provides if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                colorScheme.surfaceContainerHighest
+            } else if (darkTheme) SurfaceHighDark else SurfaceHighLight,
             content = content
         )
     }

@@ -426,8 +426,12 @@ def gen_swift(tokens):
 KT_PACKAGE = "package com.mamba.picme.core.designsystem"
 
 
+# 生成物：字面量 token 与长 KDoc 行是刻意的，不参与 lint
+KT_SUPPRESS = '@file:Suppress("MayBeConst", "MaxLineLength", "MagicNumber")'
+
+
 def kt_header(comment):
-    return f"{KT_PACKAGE}\n\n// {GENERATED_BANNER}\n// SSOT: shared/src/commonMain/resources/design-tokens.json\n\n{comment}"
+    return f"{KT_SUPPRESS}\n\n{KT_PACKAGE}\n\n// {GENERATED_BANNER}\n// SSOT: shared/src/commonMain/resources/design-tokens.json\n\n{comment}"
 
 
 def gen_kotlin_spacing(tokens):
