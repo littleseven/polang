@@ -19,15 +19,13 @@ struct OpenUiBarChartComponent: View {
         let labels = ouItems(props.raw("labels")).compactMap { ouText($0) }
         let series = ouItems(props.raw("series")).map { ouObject($0) }
         let isBucketForm = !buckets.isEmpty
+        let summaryLabels = isBucketForm ? buckets.map { ouText($0["label"]) ?? "" } : labels
+        let summaryValues: [Double?] = isBucketForm
+            ? buckets.map { ouNumber($0["count"]) }
+            : (series.first.map { ouItems($0["values"]).map { ouNumber($0) } } ?? [])
         return VStack(alignment: .leading, spacing: 8) {
             if let title {
-                if isBucketForm {
-                    OpenUiSecondaryCaptionText(text: title) // §3.1：单系列标题 = 卡内 CAPTION 规则（卡外弱色）
-                } else {
-                    Text(title)
-                        .font(OpenUiTokens.font(role: "SUBHEAD"))
-                        .foregroundColor(Color(.label))
-                }
+                OpenUiChartHeading(text: title) // v16 §3.1：图表标题统一入口（卡内 SUBHEAD / ChartGrid 内 MICRO / 卡外 CAPTION）
             }
             if isBucketForm {
                 bucketBars(buckets: buckets, props: props)
@@ -39,6 +37,8 @@ struct OpenUiBarChartComponent: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ouChartSummary(title: title, labels: summaryLabels, values: summaryValues))
     }
 
     /// 单系列桶形（v14 §3.1）：primary 竖柱、无柱道、绘图区 72 + 轴标签带 20 = 定高 92；
@@ -89,7 +89,7 @@ struct OpenUiBarChartComponent: View {
             Group {
                 if showsLabel {
                     Text(label)
-                        .font(.system(size: 12))
+                        .font(OpenUiTokens.font(size: OpenUiTokens.microScale.size)) // v16：轴标签 MICRO 11
                         .foregroundColor(axisColor)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -119,7 +119,7 @@ struct OpenUiBarChartComponent: View {
             ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
                 HStack(spacing: 8) {
                     Text(label)
-                        .font(OpenUiTokens.font(role: "CAPTION"))
+                        .font(OpenUiTokens.font(size: OpenUiTokens.microScale.size))
                         .foregroundColor(Color(.secondaryLabel))
                         .frame(width: 44, alignment: .leading)
                         .lineLimit(1)
@@ -172,9 +172,7 @@ struct OpenUiPieChartComponent: View {
         }
         return VStack(alignment: .leading, spacing: 8) {
             if let title = ouText(props.raw("title")) {
-                Text(title)
-                    .font(OpenUiTokens.font(role: "SUBHEAD"))
-                    .foregroundColor(Color(.label))
+                OpenUiChartHeading(text: title)
             }
             if entries.isEmpty {
                 chartPlaceholder()
@@ -190,8 +188,9 @@ struct OpenUiPieChartComponent: View {
                                 .fill(Color(.secondarySystemBackground))
                                 .frame(width: 120 - OpenUiTokens.pieRingWidth * 2,
                                        height: 120 - OpenUiTokens.pieRingWidth * 2)
+                            // v16 对帧：环心总值 Caption 12（正典帧 donutCenter = Caption 12 样式）
                             Text("\(Int(total))")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(OpenUiTokens.font(size: OpenUiCardTokens.captionFontSize))
                                 .foregroundColor(Color(.label))
                                 .monospacedDigit()
                         }
@@ -202,6 +201,9 @@ struct OpenUiPieChartComponent: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ouChartSummary(
+            title: ouText(props.raw("title")), labels: entries.map(\.0), values: entries.map(\.1)))
     }
 }
 
@@ -253,18 +255,16 @@ struct OpenUiLineChartComponent: View {
         let step = ouText(props.raw("variant")) == "step"
         return VStack(alignment: .leading, spacing: 8) {
             if let title = ouText(props.raw("title")) {
-                Text(title)
-                    .font(OpenUiTokens.font(role: "SUBHEAD"))
-                    .foregroundColor(Color(.label))
+                OpenUiChartHeading(text: title)
             }
             if labels.isEmpty || series.isEmpty {
                 chartPlaceholder()
             } else {
-                let datasets = series.map { obj -> (name: String, values: [Double]) in
+                let datasets = series.map { obj -> (name: String, values: [Double?]) in
                     (ouText(obj["name"]) ?? "",
-                     ouItems(obj["values"]).map { ouNumber($0) ?? 0 })
+                     ouItems(obj["values"]).map { ouNumber($0) })
                 }
-                let maxValue = datasets.flatMap(\.values).max() ?? 1
+                let maxValue = datasets.flatMap { $0.values.compactMap { $0 } }.max() ?? 1
                 VStack(alignment: .leading, spacing: 4) {
                     ChartPlotView(labels: labels, datasets: datasets, maxValue: maxValue, area: area, step: step)
                         .frame(height: 120)
@@ -273,13 +273,37 @@ struct OpenUiLineChartComponent: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ouChartSummary(
+            title: ouText(props.raw("title")), labels: labels,
+            values: series.first.map { ouItems($0["values"]).map { ouNumber($0) } } ?? []))
     }
 }
 
-/// 折线/面积绘制（labels 均分 x 轴；null 断点跳过——values 长度不足补 0）。
+struct OpenUiLinePoint {
+    let index: Int
+    let value: Double
+}
+
+func ouLineSegments(_ values: [Double?]) -> [[OpenUiLinePoint]] {
+    var result: [[OpenUiLinePoint]] = []
+    var current: [OpenUiLinePoint] = []
+    for (index, value) in values.enumerated() {
+        if let value {
+            current.append(OpenUiLinePoint(index: index, value: value))
+        } else {
+            if !current.isEmpty { result.append(current) }
+            current = []
+        }
+    }
+    if !current.isEmpty { result.append(current) }
+    return result
+}
+
+/// 折线/面积绘制（labels 均分 x 轴；null 为断点，不补 0、不跨段连线）。
 struct ChartPlotView: View {
     let labels: [String]
-    let datasets: [(name: String, values: [Double])]
+    let datasets: [(name: String, values: [Double?])]
     let maxValue: Double
     var area: Bool
     var step: Bool
@@ -310,7 +334,7 @@ struct ChartPlotView: View {
             HStack(spacing: 0) {
                 ForEach(Array(labels.enumerated()), id: \.offset) { _, label in
                     Text(label)
-                        .font(OpenUiTokens.font(role: "CAPTION"))
+                        .font(OpenUiTokens.font(size: OpenUiTokens.microScale.size))
                         .foregroundColor(Color(.tertiaryLabel))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -325,33 +349,46 @@ struct ChartPlotView: View {
                 y: height - height * CGFloat(min(value / max(maxValue, 1), 1)))
     }
 
-    private func linePath(_ values: [Double], stepX: CGFloat, height: CGFloat) -> Path {
+    private func linePath(_ values: [Double?], stepX: CGFloat, height: CGFloat) -> Path {
         var path = Path()
-        guard !values.isEmpty else { return path }
-        var previous: CGPoint? = nil
-        for (index, value) in values.enumerated() {
-            let current = point(index, value, stepX: stepX, height: height)
-            if let previous {
-                if step {
-                    path.addLine(to: CGPoint(x: current.x, y: previous.y))
+        for segment in ouLineSegments(values) {
+            var previous: CGPoint? = nil
+            for item in segment {
+                let current = point(item.index, item.value, stepX: stepX, height: height)
+                if let previous {
+                    if step {
+                        path.addLine(to: CGPoint(x: current.x, y: previous.y))
+                    }
+                    path.addLine(to: current)
+                } else {
+                    path.move(to: current)
                 }
-                path.addLine(to: current)
-            } else {
-                path.move(to: current)
+                previous = current
             }
-            previous = current
         }
         return path
     }
 
-    private func areaPath(_ values: [Double], stepX: CGFloat, height: CGFloat) -> Path {
-        var path = linePath(values, stepX: stepX, height: height)
-        guard !values.isEmpty else { return path }
-        let last = point(values.count - 1, values[values.count - 1], stepX: stepX, height: height)
-        let first = point(0, values[0], stepX: stepX, height: height)
-        path.addLine(to: CGPoint(x: last.x, y: height))
-        path.addLine(to: CGPoint(x: first.x, y: height))
-        path.closeSubpath()
+    private func areaPath(_ values: [Double?], stepX: CGFloat, height: CGFloat) -> Path {
+        var path = Path()
+        for segment in ouLineSegments(values) {
+            guard let firstItem = segment.first, let lastItem = segment.last else { continue }
+            let first = point(firstItem.index, firstItem.value, stepX: stepX, height: height)
+            let last = point(lastItem.index, lastItem.value, stepX: stepX, height: height)
+            path.move(to: first)
+            var previous = first
+            for item in segment.dropFirst() {
+                let current = point(item.index, item.value, stepX: stepX, height: height)
+                if step {
+                    path.addLine(to: CGPoint(x: current.x, y: previous.y))
+                }
+                path.addLine(to: current)
+                previous = current
+            }
+            path.addLine(to: CGPoint(x: last.x, y: height))
+            path.addLine(to: CGPoint(x: first.x, y: height))
+            path.closeSubpath()
+        }
         return path
     }
 }
@@ -368,9 +405,7 @@ struct OpenUiHorizontalBarChartComponent: View {
         let stacked = ouText(props.raw("variant")) == "stacked"
         return VStack(alignment: .leading, spacing: 8) {
             if let title = ouText(props.raw("title")) {
-                Text(title)
-                    .font(OpenUiTokens.font(role: "SUBHEAD"))
-                    .foregroundColor(Color(.label))
+                OpenUiChartHeading(text: title)
             }
             if labels.isEmpty || series.isEmpty {
                 chartPlaceholder()
@@ -399,7 +434,7 @@ struct OpenUiHorizontalBarChartComponent: View {
                                   maxValue: Double) -> some View {
         HStack(spacing: 8) {
             Text(labels[index])
-                .font(OpenUiTokens.font(role: "CAPTION"))
+                .font(OpenUiTokens.font(size: OpenUiTokens.microScale.size))
                 .foregroundColor(Color(.secondaryLabel))
                 .frame(width: 56, alignment: .leading)
                 .lineLimit(1)
@@ -429,9 +464,7 @@ struct OpenUiRadarChartComponent: View {
         let series = ouItems(props.raw("series")).map { ouObject($0) }
         return VStack(alignment: .leading, spacing: 8) {
             if let title = ouText(props.raw("title")) {
-                Text(title)
-                    .font(OpenUiTokens.font(role: "SUBHEAD"))
-                    .foregroundColor(Color(.label))
+                OpenUiChartHeading(text: title)
             }
             if labels.count < 3 || series.isEmpty {
                 chartPlaceholder()
@@ -523,9 +556,7 @@ struct OpenUiRadialChartComponent: View {
         }
         return VStack(alignment: .leading, spacing: 8) {
             if let title = ouText(props.raw("title")) {
-                Text(title)
-                    .font(OpenUiTokens.font(role: "SUBHEAD"))
-                    .foregroundColor(Color(.label))
+                OpenUiChartHeading(text: title)
             }
             if entries.isEmpty {
                 chartPlaceholder()
@@ -566,9 +597,7 @@ struct OpenUiSingleStackedBarComponent: View {
         }
         return VStack(alignment: .leading, spacing: 8) {
             if let title = ouText(props.raw("title")) {
-                Text(title)
-                    .font(OpenUiTokens.font(role: "SUBHEAD"))
-                    .foregroundColor(Color(.label))
+                OpenUiChartHeading(text: title)
             }
             if entries.isEmpty {
                 chartPlaceholder()
@@ -611,9 +640,7 @@ struct OpenUiScatterChartComponent: View {
         }
         return VStack(alignment: .leading, spacing: 8) {
             if let title = ouText(props.raw("title")) {
-                Text(title)
-                    .font(OpenUiTokens.font(role: "SUBHEAD"))
-                    .foregroundColor(Color(.label))
+                OpenUiChartHeading(text: title)
             }
             if points.allSatisfy({ $0.1.isEmpty }) {
                 chartPlaceholder()
@@ -665,6 +692,7 @@ struct OpenUiChartGridComponent: View {
                 }
             }
         }
+        .environment(\.openUiChartCompact, true) // v16 §3.1：格内图表标题降 MICRO 11
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -674,10 +702,10 @@ struct OpenUiChartGridComponent: View {
 @ViewBuilder func chartPlaceholder() -> some View {
     HStack {
         Image(systemName: "chart.bar")
-            .font(.system(size: 14))
+            .font(OpenUiTokens.font(size: 14))
             .foregroundColor(Color(.tertiaryLabel))
         Text(String(localized: "openui.chart_placeholder"))
-            .font(.system(size: 12))
+            .font(OpenUiTokens.font(size: 12))
             .foregroundColor(Color(.tertiaryLabel))
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -692,10 +720,7 @@ struct OpenUiChartGridComponent: View {
                     Circle()
                         .fill(OpenUiTokens.chartPalette[index % OpenUiTokens.chartPalette.count])
                         .frame(width: 6, height: 6)
-                    Text(name)
-                        .font(OpenUiTokens.font(role: "CAPTION"))
-                        .foregroundColor(Color(.secondaryLabel))
-                        .lineLimit(1)
+                    OpenUiSecondaryCaptionText(text: name, maxLines: 1, micro: true) // v16：图例 MICRO 11 次级色
                 }
             }
         }

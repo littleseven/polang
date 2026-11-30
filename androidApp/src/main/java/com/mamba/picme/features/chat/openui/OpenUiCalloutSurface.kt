@@ -27,17 +27,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import com.mamba.picme.core.designsystem.IconSize
 import com.mamba.picme.core.designsystem.Spacing
 import com.mamba.picme.domain.chat.openui.OpenUiTextRole
 
-/** Callout 内容列内边距：上 / 下 / 末 12dp，start 自导轨右缘起算（[OpenUiCardTokens.calloutRailWidth] + 12dp）。 */
+/** Callout 内容列内边距（v16 对帧 pattern-album-stats：横 14 / 纵 12），start 自导轨右缘起算（[OpenUiCardTokens.calloutRailWidth] + 横内边距）。 */
 private val calloutContentPadding: PaddingValues = PaddingValues(
-    start = OpenUiCardTokens.calloutRailWidth + Spacing.md,
-    top = Spacing.md,
-    end = Spacing.md,
-    bottom = Spacing.md,
+    start = OpenUiCardTokens.calloutRailWidth + OpenUiCardTokens.calloutContentPaddingH,
+    top = OpenUiCardTokens.calloutContentPaddingV,
+    end = OpenUiCardTokens.calloutContentPaddingH,
+    bottom = OpenUiCardTokens.calloutContentPaddingV,
 )
 
 /**
@@ -48,9 +47,10 @@ private val calloutContentPadding: PaddingValues = PaddingValues(
  * [OpenUiCardTokens.calloutRailWidth] 语义色竖条通高（上下留 0，随圆角裁切）；内容列四边 12dp 内边距
  * （start 自导轨右缘起算）。语义色 → 颜色 / 图标的映射由调用方决定（OpenUiNodeRenderer 的 OpenUiCallout
  * 按 tone、OpenUiContentRenderers 的 OpenUiContentTextCallout 按 variant），本表面只负责画。
- * - 有标题（[OpenUiCalloutTitleRow]）：标题行 = 18dp 语义色图标 + 14sp SemiBold `onSurface`（间距
- *   [OpenUiCardTokens.calloutIconTitleGap]），其下 4dp 接正文 14sp `onSurface × [OpenUiCardTokens.calloutBodyAlpha]`
- *   通栏（不随图标缩进）；
+ * - 有标题（[OpenUiCalloutTitleRow]）：标题行 = 18dp 语义色图标 + SUBHEAD 14 SemiBold `onSurface`（间距
+ *   [OpenUiCardTokens.calloutIconTitleGap]），其下 [OpenUiCardTokens.calloutBodyGap] 接正文 Caption 12 次级色
+ *   通栏（不随图标缩进；v16 七级归一，原 14sp onSurface × 0.8）——左缘导轨随表面圆角裁切（v16 对帧：导轨左侧圆角 12）；
+ * - v16（2026-11-30，「克制的深色」§5 Callout）：内容内边距 14 / 12、S2 底不加描边（正典帧 strokes = null）；
  * - 无标题（[OpenUiCalloutBodyRow]）：图标与正文同行、顶对齐（间距 [Spacing.sm]）；
  * - 正文空白 / 缺省 → 不渲染正文；
  * - [actionLabel] 与 [onAction] 同时在场 → 正文下方右对齐一行 13sp SemiBold primary 文字按钮
@@ -98,7 +98,7 @@ internal fun OpenUiCalloutSurface(
     }
 }
 
-/** 标题行（18dp 语义色图标 + 14sp SemiBold onSurface）+ 其下 4dp 接通栏正文；无图标时标题顶到导轨右缘。 */
+/** 标题行（18dp 语义色图标 + SUBHEAD 14 SemiBold onSurface）+ 其下 6dp 接通栏正文；无图标时标题顶到导轨右缘。 */
 @Composable
 private fun OpenUiCalloutTitleRow(toneColor: Color, icon: ImageVector?, title: String, body: String?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -108,12 +108,12 @@ private fun OpenUiCalloutTitleRow(toneColor: Color, icon: ImageVector?, title: S
         }
         Text(
             text = title,
-            style = OpenUiCardTokens.textStyle(OpenUiTextRole.BODY).copy(fontWeight = FontWeight.SemiBold),
+            style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD),
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
     body?.let { content ->
-        Spacer(modifier = Modifier.height(Spacing.xs))
+        Spacer(modifier = Modifier.height(OpenUiCardTokens.calloutBodyGap))
         OpenUiCalloutBody(text = content)
     }
 }
@@ -143,18 +143,18 @@ private fun OpenUiCalloutLeadingIcon(image: ImageVector, toneColor: Color) {
     )
 }
 
-/** 正文：14sp（BODY 字阶）`onSurface × [OpenUiCardTokens.calloutBodyAlpha]`，占满所在行剩余宽度（通栏）。 */
+/** 正文：Caption 12/18 次级色 [OpenUiCardTokens.secondaryText]（v16），占满所在行剩余宽度（通栏）。 */
 @Composable
 private fun OpenUiCalloutBody(text: String) {
     Text(
         text = text,
-        style = OpenUiCardTokens.textStyle(OpenUiTextRole.BODY),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = OpenUiCardTokens.calloutBodyAlpha),
+        style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
+        color = OpenUiCardTokens.secondaryText(),
     )
 }
 
 /**
- * Callout 动作行文字按钮：13sp SemiBold primary（[OpenUiCardTokens.calloutActionStyle]）。触控区向四周外扩
+ * Callout 动作行文字按钮：Caption 12 SemiBold primary（[OpenUiCardTokens.calloutActionStyle]）。触控区向四周外扩
  * [Spacing.sm] 并裁成胶囊（M3 文字按钮同形；M3 TextButton 有 58×40 最小尺寸，短文案会被居中、末缘与正文
  * 不齐，故自绘）。只在 [OpenUiCalloutSurface] 同时拿到 actionLabel 与回调时渲染，故 [onAction] 非空。
  * 上外扩即正文与按钮的间距。

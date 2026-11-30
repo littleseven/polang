@@ -15,4 +15,7 @@ enum class OpenUiTextRole {
 
     /** 辅助说明/脚注 */
     CAPTION,
+
+    /** 独立统计大数字 */
+    DISPLAY,
 }

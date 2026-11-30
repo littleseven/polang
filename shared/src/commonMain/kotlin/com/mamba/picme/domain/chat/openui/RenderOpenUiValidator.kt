@@ -279,6 +279,19 @@ object RenderOpenUiValidator {
      *  则不移除区间、FollowupBar 内 Button 照常计入——偏误报方向的软警告，不拒卡。
      *  节点 span 是**传入文本**上的半开区间 [spanStart, spanEnd)——原文与剥离字面量后的
      *  文本长度不同，调用方须在取区间用的同一份文本上解析。 */
+    private fun compareRowNodes(text: String): List<OpenUiCallTree.CallNode> {
+        val roots = OpenUiCallTree.parse(text) ?: return emptyList()
+        val nodes = mutableListOf<OpenUiCallTree.CallNode>()
+        fun walk(list: List<OpenUiCallTree.CallNode>) {
+            list.forEach { node ->
+                if (node.name == "CompareRow") nodes += node
+                walk(node.children)
+            }
+        }
+        walk(roots)
+        return nodes
+    }
+
     private fun followupBarNodes(text: String): List<OpenUiCallTree.CallNode> {
         val roots = OpenUiCallTree.parse(text) ?: return emptyList()
         val nodes = mutableListOf<OpenUiCallTree.CallNode>()
@@ -545,6 +558,21 @@ object RenderOpenUiValidator {
                         violations += "FollowupBar 选项标签 \"$label\" 显示宽度 $width 超上限（最多 12 个汉字位 = $MAX_FOLLOWUP_LABEL_WIDTH 宽度单位，CJK/全角/Emoji 每字计 2、拉丁字母数字计 1；全宽列表单行显示，超宽会被拒；缩短标签，完整语境写进 @ToAssistant 的选项全文）"
                     }
                 }
+            }
+        }
+
+        // 2c. CompareRow 双源：photo 投影对或 https src 对必须完整提供一组。
+        compareRowNodes(program).forEach { node ->
+            val args = program.substring(node.argsStart, node.argsEnd)
+            val tokenized = OpenUiStringScan.stripLiterals(args, STR_PLACEHOLDER)
+            val positional = tokenized.split(',').map { part -> part.trim() }
+                .filter { part -> part.isNotEmpty() && !NAMED_ARG.containsMatchIn(part) }
+            val photoPair = (args.contains("beforePhoto") && args.contains("afterPhoto")) ||
+                (positional.size >= 2 && positional[0] != STR_PLACEHOLDER && positional[1] != STR_PLACEHOLDER)
+            val srcPair = (args.contains("beforeSrc") && args.contains("afterSrc")) ||
+                (positional.getOrNull(4) == STR_PLACEHOLDER && positional.getOrNull(5) == STR_PLACEHOLDER)
+            if (!photoPair && !srcPair) {
+                violations += "CompareRow 缺完整对比来源：beforePhoto/afterPhoto（相册投影 id 对）与 beforeSrc/afterSrc（https 图片对）必须完整提供一组"
             }
         }
 

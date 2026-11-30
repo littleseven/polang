@@ -23,14 +23,7 @@ class OpenUiDispatchCoverageTest {
         "PieChart", "LineChart", "Callout", "Markdown", "Accordion", "Switch",
     )
 
-    /** 元素形状组件（仅作父组件数组元素，独立出现按设计空占位，无渲染分支）。 */
-    private val elementShapeNames = setOf(
-        "TabItem", "AccordionItem", "StepsItem", "SelectItem",
-        "CheckBoxItem", "RadioItem", "SwitchItem", "ChipItem", "OptionCard",
-        "Series", "Slice", "ScatterSeries", "Point",
-        "SnippetCardItem", "OverviewCardItem", "ContextCardItem",
-        "CompositeCardItem", "VisualCardItem",
-    )
+    private val elementShapeNames = OpenUiLibrary.elementShapeNames
 
     private val renderedNames: Set<String>
         get() = mainBranchNames + openUiContentComponentNames +

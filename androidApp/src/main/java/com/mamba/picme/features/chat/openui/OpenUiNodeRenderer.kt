@@ -1,7 +1,9 @@
 package com.mamba.picme.features.chat.openui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -35,11 +37,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -83,6 +85,7 @@ import com.mamba.picme.core.designsystem.AppShapes
 import com.mamba.picme.core.designsystem.AppSliderTokens
 import com.mamba.picme.core.designsystem.Spacing
 import com.mamba.picme.core.designsystem.StatusColor
+import com.mamba.picme.core.designsystem.surfaceHigh
 import com.mamba.picme.core.designsystem.components.AppSlider
 import com.mamba.picme.core.image.faceAwareVerticalAlignment
 import com.mamba.picme.domain.chat.HtmlCardDisplayMode
@@ -161,12 +164,16 @@ import com.mamba.picme.features.common.chat.AgentMarkdown
  * [frameAspectOf] 兜底比例参数化，[intrinsicAspectOf] 为 coil intrinsic 采集入口
  * （内容批组件接线见 OpenUiContentRenderers）。
  *
- * 卡精致化（协议不变）：Card 容器色 surfaceContainer；卡内（[LocalOpenUiInCard]）CAPTION
- * 13/17 次级色、Markdown 正文 15/22——卡外与显式 colorRole 一律维持原样（判定见
- * [OpenUiCardTokens.isSecondaryCaption]）；Callout 画 [OpenUiCalloutSurface] 左导轨表面
- * （与 TextCallout 同源，NEUTRAL 语义色为 secondaryText）；单系列 BarChart：柱色 primary、
- * 去柱道、绘图区 [OpenUiCardTokens.barPlotHeight] 72dp、标题 / 轴标签卡内次级色
- * （多系列 / Pie / Line 不受影响）。
+ * 卡精致化（协议不变）：Card 容器色
+ * surfaceContainer；卡内（[LocalOpenUiInCard]）CAPTION 次级色、Markdown 正文降一档——
+ * 卡外与显式 colorRole 一律维持现状（判定见 [OpenUiCardTokens.isSecondaryCaption]）；Callout 改画
+ * [OpenUiCalloutSurface] 左导轨表面（与 TextCallout 同源，NEUTRAL 语义色改 secondaryText）；
+ * 单系列 BarChart：柱色 primary、去柱道、标题 / 轴标签卡内次级色。
+ *
+ * 「克制的深色」风格模板（协议不变）：字阶七级归一（HEADLINE 17 SemiBold、轴标签 /
+ * 图例 MICRO 11，卡内 CAPTION 不再升档）；Button secondary = S2 + hairline、控件圆角 8；Tabs 选中块
+ * S3 `surfaceHigh` 提亮不用 primary；Divider 1dp `outlineVariant` hairline；图表标题统一走
+ * [OpenUiChartHeading]；单系列柱图未选中透明度 0.30、绘图区 84dp。
  */
 @Composable
 fun OpenUiNodeRenderer(
@@ -188,7 +195,7 @@ fun OpenUiNodeRenderer(
         ) {
             // 卡内上下文标记——子级据此切卡内字阶 / 次级色（LocalOpenUiInCard）；
             // Card 自身在外，卡外恒 false。解包根 Card 直渲 children 的宿主（EngineerTaskOpenUiCard）
-            // 须同样包 [OpenUiInCardScope]（v14 评审修复 A）
+            // 须同样包 [OpenUiInCardScope]
             OpenUiInCardScope {
                 // align 治理（官方语义）：内容列恒 fillMaxWidth 使 align 相对卡宽
                 // 生效；缺省 stretch（官方 CSS 缺省）= 子组件撑满整宽
@@ -197,7 +204,7 @@ fun OpenUiNodeRenderer(
                     modifier = Modifier.padding(Spacing.lg).fillMaxWidth(),
                     horizontalAlignment = openUiColumnAlign(alignRaw),
                 ) {
-                    // M5：可选 title（官方 fixtures 形态）→ 头部 SUBHEAD 标题行
+                    // 可选 title（官方 fixtures 形态）→ 头部 SUBHEAD 标题行
                     (node.props["title"] as? OpenUiValue.Str)?.v?.let { cardTitle ->
                         Text(
                             text = cardTitle,
@@ -223,7 +230,7 @@ fun OpenUiNodeRenderer(
                         (component.props["axis"] as? OpenUiValue.Str)?.v == "VERTICAL"
                 } == true
             }
-            // M4.2：无界宽上下文（HORIZONTAL List 横滑行内）weight 分栏失效（无限宽约束
+            // 无界宽上下文（HORIZONTAL List 横滑行内）weight 分栏失效（无限宽约束
             // 下子项拿不到宽度），子项改按内容自尺寸——Image 等由自身 BoxWithConstraints
             // 兜底固定条目宽；有界上下文保持等宽分栏（复杂图文排版事故修复口径）
             BoxWithConstraints(
@@ -386,9 +393,9 @@ fun OpenUiNodeRenderer(
             Spacer(modifier = modifier.size(openUiSpacerSize(node.props["size"])))
         }
         "Text" -> {
-            // M2：text 升 BINDABLE_STRING——Binding 从 state 快照读；Str 直取，Num/Bool
+            // text 为 BINDABLE_STRING——Binding 从 state 快照读；Str 直取，Num/Bool
             // 回退文本形态（Text($level) 绑 Slider 数字变量是 LLM 自然写法）；
-            // 解析不出丢该 Text 不炸卡；M4：空绑定兜底（冒号尾前缀）同口径丢组件
+            // 解析不出丢该 Text 不炸卡；空绑定兜底（冒号尾前缀）同口径丢组件
             val textProp = node.props["text"]
             val text = when (textProp) {
                 is OpenUiValue.Str -> textProp.v
@@ -416,8 +423,8 @@ fun OpenUiNodeRenderer(
             val role = OpenUiStyleMapper.parseTextRole(roleStr)
             if (role == OpenUiTextRole.CAPTION) {
                 // 卡内 CAPTION 且未显式声明 colorRole → 13/17 次级色（卡内读不清，
-                // onSurfaceVariant 在 surfaceContainer 卡底仅 3.49:1）；卡外与显式 colorRole 维持 M4 现状——
-                // 整条规则只在 OpenUiSecondaryCaptionText 一处（v14 评审修复 C）
+                // onSurfaceVariant 在 surfaceContainer 卡底仅 3.49:1）；卡外与显式 colorRole 维持现状——
+                // 整条规则只在 OpenUiSecondaryCaptionText 一处
                 OpenUiSecondaryCaptionText(
                     text = text,
                     modifier = modifier,
@@ -439,17 +446,39 @@ fun OpenUiNodeRenderer(
         "Button" -> {
             val label = (node.props["label"] as? OpenUiValue.Str)?.v ?: return
             val actions = openUiActionsOf(node.props["action"])
-            // M5 官方对齐：variant → Filled/Tonal/Text 三态（size 收而不用，卡内统一触控尺寸）
+            // 无 action 的按钮禁用，不制造死按钮
+            val enabled = actions.isNotEmpty()
+            val controlShape = RoundedCornerShape(OpenUiCardTokens.controlCornerRadius)
+            // §5 Button：primary = 填充主按钮（一屏只放一个，整行宽）；secondary = S2 底 + hairline
+            // 描边 + onSurface 文字（原 FilledTonalButton 退役）；tertiary = 文字按钮
             when ((node.props["variant"] as? OpenUiValue.Str)?.v) {
-                "secondary" -> FilledTonalButton(onClick = { onAction(actions) }, modifier = modifier) {
-                    Text(text = label)
+                "secondary" -> Surface(
+                    onClick = { onAction(actions) },
+                    enabled = enabled,
+                    shape = controlShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(OpenUiCardTokens.dividerThickness, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = modifier,
+                ) {
+                    Text(
+                        text = label,
+                        style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD),
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                    )
                 }
-                "tertiary" -> TextButton(onClick = { onAction(actions) }, modifier = modifier) {
+                "tertiary" -> TextButton(
+                    onClick = { onAction(actions) }, enabled = enabled, modifier = modifier,
+                    shape = controlShape,
+                ) {
                     Text(text = label)
                 }
                 // align 治理：主按钮 full-width（卡底主 CTA 独占一行，
                 // Row weight 栏内填满所在栏）；secondary/tertiary 保持内容宽
-                else -> Button(onClick = { onAction(actions) }, modifier = modifier.fillMaxWidth()) {
+                else -> Button(
+                    onClick = { onAction(actions) }, enabled = enabled, modifier = modifier.fillMaxWidth(),
+                    shape = controlShape,
+                ) {
                     Text(text = label)
                 }
             }
@@ -467,8 +496,7 @@ fun OpenUiNodeRenderer(
         // INLINE 分支永不重分流——meta=null 是「待测高」而非 inline，长 HTML（>1.0×屏高）
         // 会被混合分流打成 FULLPAGE 0.5 屏预览，而 onOpenFullpage 未接 → 死 CTA 内容不可达。
         // 纯组合期内存值，不写 metadata，不触碰「不落 displayMode 持久化」约束。
-        // TODO(turn-native 后续期)：display prop（ENUM INLINE/FULLPAGE）——
-        // FULLPAGE 语义（点击弹全屏查看器）需宿主接 onOpenFullpage 回调，本期未接。
+        // Html 公开签名只保留 Inline；历史 display prop 由 unknown-prop 容错，不改变现有形态。
         "Html" -> run {
             val rawHtml = (node.props["html"] as? OpenUiValue.Str)?.v.orEmpty()
             if (rawHtml.isBlank()) {
@@ -578,7 +606,7 @@ internal fun OpenUiSkeletonPlaceholder(refName: String, modifier: Modifier = Mod
 }
 
 /**
- * Card/Column 内容排布（M4 §1.1 间距阶梯）：组件间默认 [spacingDp]（md），Section 起头
+ * Card/Column 内容排布（间距阶梯）：组件间默认 [spacingDp]（md），Section 起头
  * （SUBHEAD 标题/图表/表格）前升为 [OpenUiCardTokens.sectionGap]（lg）。null 字面量渲染
  * 零尺寸空占位但不贡献间距；Text/Markdown 的确定性丢弃形态（绑定解析不出/空绑定冒号尾，
  * §1.4）布局前预过滤不占隙（被丢组件前后各贡献一个 Spacer 会形成双倍空隙）。
@@ -687,7 +715,7 @@ private fun OpenUiPhotoImage(
     val propAspect = (node.props["aspect"] as? OpenUiValue.Num)?.v
     val frameBackground = MaterialTheme.colorScheme.surfaceVariant
     BoxWithConstraints(modifier = modifier) {
-        // M4.2：无界宽上下文（HORIZONTAL List 横滑行内 fillMaxWidth 失效、aspectRatio
+        // 无界宽上下文（HORIZONTAL List 横滑行内 fillMaxWidth 失效、aspectRatio
         // 双维无界塌成 0×0）落固定条目宽；有界上下文保持铺满
         fun frameFor(aspect: Double) = (
             if (maxWidth != Dp.Infinity) {
@@ -697,10 +725,10 @@ private fun OpenUiPhotoImage(
             }
             )
             .aspectRatio(aspect.toFloat())
-            .clip(RoundedCornerShape(OpenUiCardTokens.imageCornerRadius)) // M4 §1.1：直角 → 12dp
+            .clip(RoundedCornerShape(OpenUiCardTokens.imageCornerRadius)) // 直角 → 12dp
             .background(frameBackground)
         if (photoId == null) {
-            // M5：photo 降可选后增 src（https 公网图，[PRIVACY] server 正则硬校验 + 端侧前缀
+            // photo 降可选后增 src（https 公网图，[PRIVACY] server 正则硬校验 + 端侧前缀
             // 防御双闸）通道；photo/src 皆无 → 同形占位，不炸整卡
             val src = (node.props["src"] as? OpenUiValue.Str)?.v?.takeIf { it.startsWith("https://") }
             if (src == null) {
@@ -927,10 +955,10 @@ private fun OpenUiIcon(node: OpenUiValue.ComponentVal, modifier: Modifier = Modi
     )
 }
 
-/** Divider：axis=HORIZONTAL（默认）横线 / VERTICAL 竖线；M4 §1.1：0.5dp 弱色线。 */
+/** Divider：axis=HORIZONTAL（默认）横线 / VERTICAL 竖线；§1.2：1dp `outlineVariant` hairline。 */
 @Composable
 private fun OpenUiDivider(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
-    val dividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = OpenUiCardTokens.dividerAlpha)
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant
     if ((node.props["axis"] as? OpenUiValue.Str)?.v == "VERTICAL") {
         VerticalDivider(
             modifier = modifier,
@@ -982,7 +1010,7 @@ private data class OpenUiTab(val title: String, val children: List<OpenUiValue>)
 
 /**
  * Tabs：选中页签是渲染期 remember 本地态，不进 OpenUI state（纯 UI 导航，无 LLM 语义）。
- * M4 §1.3：弃 M3 TabRow/ScrollableTabRow（亮绿指示条刺眼），改自绘胶囊分段控件。
+ * 自绘胶囊分段控件（不用 M3 TabRow/ScrollableTabRow——亮绿指示条刺眼）。
  */
 @Composable
 private fun OpenUiTabs(
@@ -1018,9 +1046,9 @@ private fun OpenUiTabs(
 }
 
 /**
- * Tabs 胶囊分段控件（M4 §1.3）：圆角容器（surfaceVariant 底）+ 选中胶囊（primary 底
- * onPrimary 字）+ 未选中（onSurfaceVariant 字）；≤4 页签等分宽，>4 页签横滑
- * （weight 在无限宽约束下崩，Table 同口径）。
+ * Tabs 分段控件（§5，对帧 `style-template-samples`）：S2 `surfaceVariant` 容器 + hairline 描边 + 圆角 10 +
+ * 内边距 3；**选中块 S3 `surfaceHigh` 提亮 + `onSurface` 字，不用 primary**；未选中 `onSurfaceVariant` 字；
+ * ≤4 页签等分宽，>4 页签横滑（weight 在无限宽约束下崩，Table 同口径）。
  */
 @Composable
 private fun OpenUiTabsCapsuleRow(
@@ -1029,23 +1057,27 @@ private fun OpenUiTabsCapsuleRow(
     onSelect: (Int) -> Unit,
 ) {
     val scrollable = titles.size > 4
+    val containerShape = RoundedCornerShape(OpenUiCardTokens.tabsCornerRadius)
+    val itemShape = RoundedCornerShape(OpenUiCardTokens.controlCornerRadius)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
+            .clip(containerShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(OpenUiCardTokens.dividerThickness, MaterialTheme.colorScheme.outlineVariant, containerShape)
             .padding(OpenUiCardTokens.tabsContainerPadding)
             .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(OpenUiCardTokens.tabsItemGap),
     ) {
         titles.forEachIndexed { index, title ->
             val selected = index == selectedIndex
             Box(
                 modifier = (if (scrollable) Modifier else Modifier.weight(1f))
-                    // review 🔵3：自绘胶囊补齐 M3 Tab 内建的触达高度与选中语义（TalkBack 可读「已选中」）
+                    // 自绘胶囊补齐 M3 Tab 内建的触达高度与选中语义（TalkBack 可读「已选中」）
                     .defaultMinSize(minHeight = 40.dp)
-                    .clip(CircleShape)
+                    .clip(itemShape)
                     .background(
-                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                        if (selected) MaterialTheme.colorScheme.surfaceHigh else Color.Transparent
                     )
                     .selectable(selected = selected, role = Role.Tab) { onSelect(index) }
                     .padding(
@@ -1056,9 +1088,9 @@ private fun OpenUiTabsCapsuleRow(
             ) {
                 Text(
                     text = title,
-                    style = OpenUiCardTokens.textStyle(OpenUiTextRole.BODY),
+                    style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
                     color = if (selected) {
-                        MaterialTheme.colorScheme.onPrimary
+                        MaterialTheme.colorScheme.onSurface
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -1102,7 +1134,7 @@ private fun OpenUiCheckBox(
             )
         }
     }
-    // 整行 toggleable（label 也可点，扩大热区 + 无障碍，review 🔵3）；Checkbox 本体挂 null 防双击
+    // 整行 toggleable（label 也可点，扩大热区 + 无障碍）；Checkbox 本体挂 null 防双击
     Row(
         modifier = modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = toggle),
         verticalAlignment = Alignment.CenterVertically,
@@ -1144,7 +1176,7 @@ private fun OpenUiChoicePicker(
     }
     Column(modifier = modifier.fillMaxWidth()) {
         label?.let { text ->
-            Text(text = text, style = MaterialTheme.typography.labelSmall)
+            OpenUiSecondaryCaptionText(text = text, micro = true)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             options.forEach { (optionLabel, optionValue) ->
@@ -1198,7 +1230,7 @@ private fun OpenUiSlider(
     LaunchedEffect(resolved) { dragValue = resolved.toFloat().coerceIn(min, max) }
     Column(modifier = modifier.fillMaxWidth()) {
         label?.let { text ->
-            Text(text = text, style = MaterialTheme.typography.labelSmall)
+            OpenUiSecondaryCaptionText(text = text, micro = true)
         }
         AppSlider(
             value = dragValue,
@@ -1253,7 +1285,7 @@ private fun OpenUiBarChart(
     }
     // selected 是 BINDABLE_STRING：Binding → 从 state 快照读；Str 字面量 → 直接用（LLM 意图预选）
     val selectedProp = node.props["selected"]
-    // M4.2：点桶回写目标跟随 selected 的绑定变量（LLM 会自定义变量名，如 $month——
+    // 点桶回写目标跟随 selected 的绑定变量（LLM 会自定义变量名，如 $month——
     // 真机事故：硬写 $selected 而卡读 $month → 点了没反应）；未绑定回落 $selected
     val selectedTarget = (selectedProp as? OpenUiValue.Binding)?.name ?: OpenUiContract.STATE_SELECTED
     val selected = when (selectedProp) {
@@ -1262,31 +1294,38 @@ private fun OpenUiBarChart(
         else -> null
     }
     val maxCount = buckets.maxOf { bucket -> bucket.count }.coerceAtLeast(1)
-    // v14 D1：单系列柱色 = primary（与整理首页同源，M4 色板首色蓝退役）；有选中态时未选中柱压暗
+    // 单系列柱色 = primary（与整理首页同源）；有选中态时未选中柱压暗
     val barColor = MaterialTheme.colorScheme.primary
-    // v14 评审修复 B：selected 命中任一桶才算有选中态——失配（state 残留 / 预选写错）时原 `!= null` 会把整图所有柱压暗
+    // selected 命中任一桶才算有选中态——失配（state 残留 / 预选写错）时原 `!= null` 会把整图所有柱压暗
     val hasSelection = hasBarChartSelection(selected = selected, labels = buckets.map { bucket -> bucket.label })
-    // v14：标题 / 轴标签卡内走次级色（onSurfaceVariant 在 surfaceContainer 卡底仅 3.49:1）；卡外维持现状
+    // 轴标签 / 抽稀标签 = MICRO 11，卡内次级色 / 卡外 onSurfaceVariant（普通 / 抽稀同一字阶同一颜色——
+    // 抽稀标签曾回落 labelSmall 10sp，与同图普通标签两种字阶并排）
     val secondaryCaption = OpenUiCardTokens.isSecondaryCaption(
         inCard = LocalOpenUiInCard.current,
         role = OpenUiTextRole.CAPTION,
         colorRole = null,
     )
     val labelColor = if (secondaryCaption) OpenUiCardTokens.secondaryText() else MaterialTheme.colorScheme.onSurfaceVariant
-    // 轴标签字阶（对帧校准：CAPTION 12sp）：普通 / 抽稀标签同一字阶同一颜色——抽稀标签曾回落
-    // labelSmall（10sp Medium），与同图普通标签两种字阶并排（v14 评审修复）
-    val labelStyle = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION)
-    // 多桶抽稀：barChartLabelInterval（all_years ~80 桶全量标签会叠成数字串）
+    val labelStyle = OpenUiCardTokens.microStyle()
+    // 多桶抽稀：与 PolangBarChartComponent 同一 barChartLabelInterval（all_years ~80 桶
+    // 全量标签叠成数字串的事故在 A2UI 侧已修，此处保持逐项对齐）
     val labelInterval = barChartLabelInterval(buckets.size)
     // 超多桶横滑模式（桶数过阈 weight 列归零，柱体隐身）
     val scrollMode = buckets.size > BAR_CHART_SCROLL_THRESHOLD
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier.fillMaxWidth().semantics {
+            contentDescription = openUiChartSummary(
+                title = title,
+                labels = buckets.map { bucket -> bucket.label },
+                values = buckets.map { bucket -> bucket.count.toDouble() },
+            )
+        },
+    ) {
         title?.let { text ->
-            // 对帧校准（OpenUILayouts）：图表标题 CAPTION 弱色；卡内走 13/17 次级色——
-            // 与 Text 组件 CAPTION 路径同一入口（OpenUiSecondaryCaptionText，评审修复 C）
-            OpenUiSecondaryCaptionText(text = text)
+            // §3.1：图表标题统一入口（卡内 SUBHEAD 14 / ChartGrid 内 MICRO 11 / 卡外 CAPTION 12）
+            OpenUiChartHeading(text)
         }
-        // v14：Row 高 = 轴标签带（barLabelHeight）+ 柱区（barPlotHeight）= 92dp（原 A2uiCardTokens.barAreaHeight 120dp）
+        // Row 高 = 轴标签带（barLabelHeight）+ 柱区（barPlotHeight 84dp）= 104dp
         Row(
             modifier = (
                 if (scrollMode) {
@@ -1308,7 +1347,7 @@ private fun OpenUiBarChart(
                         Modifier.weight(1f)
                     },
                 ) {
-                    // v14：去掉满高柱道（M4 §3.1 的 onSurface × barTrackAlpha 轨道退役）；柱顶圆角 barCornerRadius、
+                    // 单系列无柱道；柱顶圆角 barCornerRadius、
                     // 柱底直角；柱底对齐靠 Row 的 Bottom 对齐（柱 + 标签 ≤ Row 高）
                     Box(
                         modifier = Modifier
@@ -1322,7 +1361,7 @@ private fun OpenUiBarChart(
                             )
                             .background(
                                 if (isBarChartBarDimmed(isSelected = isSelected, hasSelection = hasSelection)) {
-                                    barColor.copy(alpha = A2uiCardTokens.barUnselectedAlpha)
+                                    barColor.copy(alpha = OpenUiCardTokens.barUnselectedAlpha)
                                 } else {
                                     barColor
                                 }
@@ -1356,7 +1395,7 @@ private fun OpenUiBarChart(
                             )
                         } else {
                             // 对帧校准（OpenUILayouts）：轴标签 CAPTION 12sp；卡内次级色（字号不变）；
-                            // 单行不折行（v14 评审修复 D）：长标签折行会撑破「轴标签带 20dp + 柱区 72dp」的定高行；
+                            // 单行不折行：长标签折行会撑破「轴标签带 20dp + 柱区 72dp」的定高行；
                             // 超宽省略号 + 居中（与抽稀分支同形；maxLines = 1 下 Text 缺省 Clip 会把 2025-01 硬切成 202）
                             Text(
                                 text = bucket.label,
@@ -1413,6 +1452,14 @@ private fun OpenUiSeriesBarChart(node: OpenUiValue.ComponentVal, modifier: Modif
     val labelInterval = barChartLabelInterval(labels.size)
     val scrollMode = labels.size > BAR_CHART_SCROLL_THRESHOLD
     val plotHeight = A2uiCardTokens.barAreaHeight - A2uiCardTokens.barLabelHeight
+    // 轴标签 MICRO 11，卡内次级色 / 卡外 onSurfaceVariant（单系列柱图同径）
+    val secondaryCaption = OpenUiCardTokens.isSecondaryCaption(
+        inCard = LocalOpenUiInCard.current,
+        role = OpenUiTextRole.CAPTION,
+        colorRole = null,
+    )
+    val labelColor = if (secondaryCaption) OpenUiCardTokens.secondaryText() else MaterialTheme.colorScheme.onSurfaceVariant
+    val labelStyle = OpenUiCardTokens.microStyle()
     val globalMax = series.flatMap { serie -> serie.values.filterNotNull() }.max().coerceAtLeast(1.0)
     val maxGroupTotal = labels.indices
         .maxOf { index -> series.sumOf { serie -> serie.values[index] ?: 0.0 } }
@@ -1422,14 +1469,7 @@ private fun OpenUiSeriesBarChart(node: OpenUiValue.ComponentVal, modifier: Modif
         topEnd = OpenUiCardTokens.barCornerRadius,
     )
     Column(modifier = modifier.fillMaxWidth()) {
-        title?.let { text ->
-            // 对帧校准（OpenUILayouts）：图表标题 CAPTION 12 弱色（帧 SSOT）
-            Text(
-                text = text,
-                style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        title?.let { text -> OpenUiChartHeading(text) }
         Row(
             modifier = (
                 if (scrollMode) {
@@ -1520,9 +1560,9 @@ private fun OpenUiSeriesBarChart(node: OpenUiValue.ComponentVal, modifier: Modif
                     // 抽稀位也占满标签高：柱底对齐依赖「柱+标签」恒高（barChartBarHeight KDoc）
                     if (index % labelInterval == 0) {
                         if (labelInterval > 1) {
-                            BarChartBucketLabel(label)
+                            BarChartBucketLabel(label, color = labelColor, style = labelStyle)
                         } else {
-                            Text(text = label, style = MaterialTheme.typography.labelSmall)
+                            OpenUiSecondaryCaptionText(text = label, micro = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     } else {
                         Box(modifier = Modifier.height(A2uiCardTokens.barLabelHeight))
@@ -1546,7 +1586,7 @@ private fun OpenUiSeriesBarChart(node: OpenUiValue.ComponentVal, modifier: Modif
                                 .clip(CircleShape)
                                 .background(palette[index % palette.size]),
                         )
-                        Text(text = serie.name, style = MaterialTheme.typography.labelSmall)
+                        OpenUiSecondaryCaptionText(text = serie.name, micro = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1651,21 +1691,22 @@ private fun OpenUiPieChart(node: OpenUiValue.ComponentVal, modifier: Modifier = 
         return
     }
     val palette = OpenUiCardTokens.chartPalette
-    Column(modifier = modifier.fillMaxWidth()) {
-        title?.let { text ->
-            // 对帧校准（OpenUILayouts）：图表标题 CAPTION 12 弱色（帧 SSOT）
-            Text(
-                text = text,
-                style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Column(
+        modifier = modifier.fillMaxWidth().semantics {
+            contentDescription = openUiChartSummary(
+                title = title,
+                labels = slices.map { slice -> slice.label },
+                values = slices.map { slice -> slice.value },
             )
-        }
+        },
+    ) {
+        title?.let { text -> OpenUiChartHeading(text) }
         Row(
             modifier = Modifier.padding(top = Spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 设计规范 §3.2 + M5 variant：donut 环形 + 中心总值（数据文本无文案，[I18N]）；pie 实心扇形
+            // 设计规范 §3.2 + variant：donut 环形 + 中心总值（数据文本无文案，[I18N]）；pie 实心扇形
             Box(
                 modifier = Modifier.size(PIE_CHART_SIZE),
                 contentAlignment = Alignment.Center,
@@ -1711,9 +1752,10 @@ private fun OpenUiPieChart(node: OpenUiValue.ComponentVal, modifier: Modifier = 
                     }
                 }
                 if (!solidPie) {
+                    // 对帧：环心总值 Caption 12（正典帧 donutCenter = Caption 12 样式）
                     Text(
                         text = openUiPrimitiveText(OpenUiValue.Num(total)) ?: "",
-                        style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD),
+                        style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
                     )
@@ -1731,11 +1773,11 @@ private fun OpenUiPieChart(node: OpenUiValue.ComponentVal, modifier: Modifier = 
                                 .clip(CircleShape)
                                 .background(palette[index % palette.size]),
                         )
-                        Text(text = slice.label, style = MaterialTheme.typography.bodySmall)
-                        Text(
+                        // 图例 MICRO 11 次级色
+                        OpenUiSecondaryCaptionText(text = slice.label, micro = true)
+                        OpenUiSecondaryCaptionText(
                             text = openUiPrimitiveText(OpenUiValue.Num(slice.value)) ?: "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            micro = true,
                         )
                     }
                 }
@@ -1785,10 +1827,16 @@ private fun OpenUiLineChart(node: OpenUiValue.ComponentVal, modifier: Modifier =
     val maxValue = allValues.max()
     val range = if (maxValue > minValue) maxValue - minValue else 1.0
     val labelInterval = barChartLabelInterval(labels.size)
-    Column(modifier = modifier.fillMaxWidth()) {
-        title?.let { text ->
-            Text(text = text, style = OpenUiCardTokens.textStyle(OpenUiTextRole.SUBHEAD))
-        }
+    Column(
+        modifier = modifier.fillMaxWidth().semantics {
+            contentDescription = openUiChartSummary(
+                title = title,
+                labels = labels,
+                values = series.first().values,
+            )
+        },
+    ) {
+        title?.let { text -> OpenUiChartHeading(text) }
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1830,7 +1878,7 @@ private fun OpenUiLineChart(node: OpenUiValue.ComponentVal, modifier: Modifier =
             labels.forEachIndexed { index, label ->
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     if (index % labelInterval == 0) {
-                        Text(text = label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        OpenUiSecondaryCaptionText(text = label, micro = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1848,7 +1896,7 @@ private fun OpenUiLineChart(node: OpenUiValue.ComponentVal, modifier: Modifier =
                                 .clip(CircleShape)
                                 .background(palette[index % palette.size]),
                         )
-                        Text(text = serie.name, style = MaterialTheme.typography.labelSmall)
+                        OpenUiSecondaryCaptionText(text = serie.name, micro = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1868,14 +1916,14 @@ private fun OpenUiLineChart(node: OpenUiValue.ComponentVal, modifier: Modifier =
 private fun OpenUiCallout(node: OpenUiValue.ComponentVal, modifier: Modifier = Modifier) {
     val text = (node.props["text"] as? OpenUiValue.Str)?.v ?: return
     val title = (node.props["title"] as? OpenUiValue.Str)?.v
-    // 无标题且正文空白 → 整件不渲染（v14 评审修复 D：原仍画出导轨 + 图标 + 内边距的空壳）
+    // 无标题且正文空白 → 整件不渲染
     if (text.isBlank() && title == null) return
     val tone = (node.props["tone"] as? OpenUiValue.Str)?.v ?: "INFO"
     val toneColor = when (tone) {
         "SUCCESS" -> StatusColor.success
         "WARNING" -> StatusColor.warning
         "ERROR" -> StatusColor.error
-        // M5：NEUTRAL（官方五档对齐）→ 弱色，与 TextCallout(variant=neutral) 同口径
+        // NEUTRAL（官方五档对齐）→ 弱色，与 TextCallout(variant=neutral) 同口径
         "NEUTRAL" -> OpenUiCardTokens.secondaryText()
         else -> StatusColor.info
     }

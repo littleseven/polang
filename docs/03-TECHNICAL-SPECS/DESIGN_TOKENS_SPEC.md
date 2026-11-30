@@ -3,13 +3,14 @@
 > **工作流（2026-08-15 起，codegen 版；2026-08-19 起双向）**：`design-tokens.json` 是唯一 SSOT；双端镜像**全部由 `scripts/gen-design-tokens.py` 生成，禁止手改**。改 token = 改 JSON → 重跑生成器 → CI（`ai-gate.sh`）跑 `--check` 门禁（生成物与 JSON 不一致即 fail）。Ardot 画布为「token 活体预览 + 辅助精修面」：生成器输出 `build/design-tokens/ardot-variables.json`，由 `scripts/sync-ardot-variables.py` 与画布**双向同步**（`--push`/`--pull`/`--check` 语义见 §9；300+ 变量勿经 agent 手抄内联 `apply_variables`，易错）。
 >
 > 配套文件：
-> - SSOT：`shared/src/commonMain/resources/design-tokens.json`（v2.2.3，_updated 2026-09-13）
+> - SSOT：`shared/src/commonMain/resources/design-tokens.json`（v3.2.0，_updated 2026-11-30）
 > - 生成器：`scripts/gen-design-tokens.py`（含 `--check` 校验模式）
 > - Ardot 双向同步：`scripts/sync-ardot-variables.py`（用法/故障排查见 `.kimi-code/ARDOT_MCP.md` §Token 同步工作流；三向语义见 §9）
 > - Ardot 快照入库：`scripts/export-ardot-snapshot.py` → `docs/08-UI-SPECS/screens/refs/ardot/`（云端文档导不出可编辑源文件，结构 JSON + PNG 快照是本地 git 管理形态；改画布后重跑、diff 审查）
-> - Android 生成物：`androidApp/.../core/designsystem/`（`Spacing` / `AppShapes` / `Color` / `Typography` / `DesignTokens.kt` 组件级 token）
-> - Android 手写保留：`Theme.kt`（主题装配逻辑；引用 Color.kt 生成值，色值随 SSOT 自动同步）
-> - iOS 生成物：`iosApp/PoLang/DesignSystem/DesignTokens.swift`
+> - Android 生成物：`androidApp/.../core/designsystem/`（`Spacing` / `AppShapes` / `Color` / `Typography` / `DesignTokens.kt` 组件级 token，含 OpenUI `OpenUiCardTokens`）
+> - Android 手写保留：`Theme.kt`（主题装配逻辑；引用 Color.kt 生成值，色值随 SSOT 自动同步）；OpenUI `features/chat/openui/OpenUiCardTokens.kt` 只做语义角色到 Compose 的映射
+> - iOS 生成物：`iosApp/PoLang/DesignSystem/DesignTokens.swift`（含 OpenUI `OpenUiCardTokens`）；`Features/Chat/OpenUI/OpenUiTokens.swift` 只做语义角色到 SwiftUI 的映射
+> - OpenUI 专属组：`openUiCard`（字阶 / 几何 / alpha / 静态图表色），与品牌语义色 `colorScheme`、状态色 `statusColor`、全局 `spacing` 分层消费，不再双端手抄
 > - 规范约束：`androidApp/.../core/designsystem/AGENTS.md`（[TOKENS] / [TOKENS-SOURCE] / [SHAPE] / [EASING]）
 
 ## 1. 目的
@@ -74,6 +75,11 @@
 ---
 
 ## 4. 🔴 Token 消费漂移（Android 代码大量绕过自己的 token）
+
+> **OpenUI 收口（2026-11-29）**：OpenUI 曾以「专属样式面」为由在 Android/iOS 各自手写 token，导致 `SURFACE` 文本色、PRIMARY/ERROR、Tag tone 漂移。现 `openUiCard` 已纳入本 JSON/codegen，字阶支持 Android `sp`、尺寸 `dp`、iOS `CGFloat`；`--check` 覆盖生成物。平台文件仅保留语义映射，不能再新增「OpenUI 不进生成物」的例外。
+>
+> **v3.2.0（2026-11-30，OpenUI 设计语言 v16「克制的深色」）**：`openUiCard` 字阶改七级（新增 `micro*` / `bannerTitle*`，删 `inCardCaption*` / `inCardMarkdown*`）、图表色板主色优先（新增 `chartPrimary` / `chartAmber` / `chartGray`，删 `chartOrange` / `chartGreen` / `chartRed`）、`barUnselectedAlpha` 自 a2uiCard 收编（0.30）、`dividerAlpha` / `progressTrackAlpha` / `calloutBodyAlpha` 退役（改走语义色）、新增 Tabs / 控件圆角 / 列表行 / Tag 几何 token；`colorScheme` 新增 `surfaceHigh`（dark `#38383C` / light `#E6E6EA`，S3 胶囊档，非 M3 标准槽——Android 经 `Theme.kt` `LocalSurfaceHighColor` / `ColorScheme.surfaceHigh` 扩展，iOS 经 `SchemeColors.surfaceHigh`）。
+
 
 抽取发现：Android 代码**普遍未引用** `Spacing` / `AppShapes` / SSOT，而是在各页面内联硬编码。这是还原度的最大隐患——**iOS 必须以 SSOT + 本规范为准，而不是照抄 Android 内联值**（内联值之间偶有 1dp 不一致）。
 
@@ -195,4 +201,4 @@ photo-info tag chip `primary@0.2`/corner6/12sp/White/8h-4v；section header 14sp
 
 ---
 
-_提取日期：2026-08-09 · SSOT v2.2.3（_updated 2026-09-13）· 10 页全量抽取_
+_提取日期：2026-08-09 · SSOT v3.2.0（_updated 2026-11-30）· 10 页全量抽取_

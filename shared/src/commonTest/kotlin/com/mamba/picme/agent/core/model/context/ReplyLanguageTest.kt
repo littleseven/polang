@@ -7,6 +7,8 @@ import kotlin.test.assertTrue
 
 class ReplyLanguageTest {
 
+    private val NARRATION_MARKERS = listOf("outside the program", "过渡说明", "過渡說明", "fuera del programa", "en dehors du programme")
+
     @Test
     fun `explicit app languages map directly`() {
         assertEquals(ReplyLanguage.ENGLISH, AppLanguage.ENGLISH.toReplyLanguage("zh-CN"))
@@ -105,6 +107,11 @@ class ReplyLanguageTest {
         }
         assertTrue(openUiReplyLanguageRuleSegment(ReplyLanguage.ENGLISH).contains("must always be written in English"))
         assertTrue(openUiReplyLanguageRuleSegment(ReplyLanguage.SIMPLIFIED_CHINESE).contains("简体中文"))
+        // 程序之外的过渡叙述（工具调用前的一句话）同样受语言规则约束（2026-11-30 真机：叙述英文、卡片中文）
+        ReplyLanguage.entries.forEach { language ->
+            val segment = openUiReplyLanguageRuleSegment(language)
+            assertTrue(NARRATION_MARKERS.any { it in segment }, "narration rule missing for $language")
+        }
         assertTrue(openUiReplyLanguageRuleSegment(ReplyLanguage.TRADITIONAL_CHINESE).contains("繁體中文"))
         assertTrue(openUiReplyLanguageRuleSegment(ReplyLanguage.SPANISH).contains("español"))
         assertTrue(openUiReplyLanguageRuleSegment(ReplyLanguage.FRENCH).contains("français"))

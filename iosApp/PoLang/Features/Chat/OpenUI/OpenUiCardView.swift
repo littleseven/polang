@@ -217,7 +217,7 @@ struct OpenUiCardDegradedView: View {
         OpenUiInCardScope {
             VStack(alignment: .leading, spacing: 6) {
                 Text(String(localized: "openui.card_unavailable"))
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(OpenUiTokens.font(size: 15, weight: .semibold))
                     .foregroundColor(Color(.label))
                 OpenUiSecondaryCaptionText(text: degradedBody)
             }
@@ -271,9 +271,9 @@ struct OpenUiPerformanceRow: View {
     private func perfMetric(icon: String, value: String) -> some View {
         HStack(spacing: 3) {
             Image(systemName: icon)
-                .font(.system(size: 10))
+                .font(OpenUiTokens.font(size: 10))
             Text(value)
-                .font(.system(size: 11))
+                .font(OpenUiTokens.font(size: 11))
                 .monospacedDigit()
         }
         .foregroundColor(Color(.secondaryLabel).opacity(0.8))

@@ -15,8 +15,9 @@ struct OpenUiProgressComponent: View {
         let scheme = appScheme(colorScheme)
         GeometryReader { geo in
             ZStack(alignment: .leading) {
+                // v16 §5：轨道 S3 surfaceHigh，4pt
                 Capsule()
-                    .fill(scheme.onSurface.opacity(OpenUiTokens.progressTrackAlpha))
+                    .fill(scheme.surfaceHigh)
                 if value > 0 {
                     Capsule()
                         .fill(scheme.primary)
@@ -33,40 +34,44 @@ struct OpenUiProgressComponent: View {
 
 struct OpenUiTagComponent: View {
     let node: IosOpenUiNodeMirror
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        // v16（§5 Tag / 样板「状态与标签」）：内边距 10/6、文字 MICRO 11（lg 14）；状态色一律 soft 底，不做实心
         let props = OpenUiPropsBag(node: node)
         let colors = tagColors(props)
         let size = ouText(props.raw("size")) ?? "md"
-        let fontSize: CGFloat = size == "sm" ? 11 : (size == "lg" ? 14 : 12)
-        let padH: CGFloat = size == "sm" ? 8 : (size == "lg" ? 14 : 10)
-        let padV: CGFloat = size == "sm" ? 3 : (size == "lg" ? 7 : 4)
+        let fontSize = OpenUiCardTokens.microFontSize
+        let weight: Font.Weight = size == "lg" ? .semibold : .regular
+        let lgFont: CGFloat = 14
         HStack(spacing: 4) {
             if let iconName = ouText(props.raw("icon")) {
                 Image(systemName: OpenUiTokens.systemImage(named: iconName))
-                    .font(.system(size: fontSize - 1))
+                    .font(OpenUiTokens.font(size: fontSize))
             }
             Text(ouText(props.raw("text")) ?? "")
-                .font(.system(size: fontSize))
+                .font(OpenUiTokens.font(size: size == "lg" ? lgFont : fontSize, weight: weight))
                 .lineLimit(1)
         }
         .foregroundColor(colors.fg)
-        .padding(.horizontal, padH)
-        .padding(.vertical, padV)
+        .padding(.horizontal, OpenUiTokens.tagPaddingH)
+        .padding(.vertical, OpenUiTokens.tagPaddingV)
         .background(colors.bg)
         .clipShape(Capsule())
     }
 
-    /// tone 实心档优先（状态 chip 语义）；缺省走 variant 容器档。
+    /// tone 档（状态 chip）v16 起 soft 底：primary / error → 状态色 × tagSoftAlpha + 同色文字，neutral → S3 surfaceHigh + onSurfaceVariant；
+    /// 缺省走 variant 容器档（同 soft 口径）。
     private func tagColors(_ props: OpenUiPropsBag) -> (fg: Color, bg: Color) {
+        let scheme = appScheme(colorScheme)
         if let tone = ouText(props.raw("tone")) {
             switch tone {
-            case "primary": return (.white, .accentColor)
-            case "error": return (.white, .red)
-            default: return (Color(.label), Color(.secondarySystemBackground))
+            case "primary": return (scheme.primary, scheme.primary.opacity(OpenUiTokens.tagSoftAlpha))
+            case "error": return (scheme.error, scheme.error.opacity(OpenUiTokens.tagSoftAlpha))
+            default: return (scheme.onSurfaceVariant, scheme.surfaceHigh)
             }
         }
-        let toneColors = OpenUiTokens.tone(ouText(props.raw("variant")))
+        let toneColors = OpenUiTokens.tone(ouText(props.raw("variant")), scheme: scheme)
         return (toneColors.fg, toneColors.bg)
     }
 }
@@ -79,7 +84,7 @@ struct OpenUiTagBlockComponent: View {
         FlowLayout(horizontal: 6, vertical: 6) {
             ForEach(Array(tags.enumerated()), id: \.offset) { _, tag in
                 Text(tag)
-                    .font(.system(size: 12))
+                    .font(OpenUiTokens.font(size: 12))
                     .foregroundColor(Color(.label).opacity(0.8))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
@@ -110,8 +115,10 @@ struct OpenUiListBlockComponent: View {
                     photoId: nil,
                     remoteImage: numberVariant ? nil : ouText(obj["image"]),
                     iconName: nil,
-                    trailing: ouText(obj["actionLabel"]),
-                    trailingAction: ouActions(obj["action"]),
+                    trailing: ouText(obj["trailing"]),
+                    actionLabel: ouText(obj["actionLabel"]),
+                    trailingAction: ouLabeledActionsOrDefault(
+                        ouActions(obj["action"]), label: ouText(obj["actionLabel"]) ?? "", title: ouText(obj["title"]) ?? ""),
                     ordinal: numberVariant ? index + 1 : nil,
                     ctx: ctx)
             }
@@ -132,9 +139,12 @@ struct OpenUiListItemComponent: View {
             photoId: ouNumber(props.raw("photo")).map(Int64.init),
             remoteImage: ouText(props.raw("image")),
             iconName: ouText(props.raw("icon")),
-            trailing: ouText(props.raw("trailing")) ?? ouText(props.raw("actionLabel")),
-            trailingAction: ouActions(props.raw("action")),
+            trailing: ouText(props.raw("trailing")),
+            actionLabel: ouText(props.raw("actionLabel")),
+            trailingAction: ouLabeledActionsOrDefault(
+                ouActions(props.raw("action")), label: ouText(props.raw("actionLabel")) ?? "", title: ouText(props.raw("title")) ?? ""),
             ordinal: nil,
+            drawsRowSurface: true,
             ctx: ctx)
     }
 }
@@ -147,58 +157,79 @@ struct OpenUiRowEntry: View {
     var remoteImage: String?
     var iconName: String?
     var trailing: String?
+    var actionLabel: String? = nil
     var trailingAction: [OpenUiAction]
     var ordinal: Int?
+    /// v16 §5 ListItem：S2 底 + hairline + 圆角 12 + 内边距 12（ListBlock 序号行不画容器，保持原样）。
+    var drawsRowSurface: Bool = false
     let ctx: OpenUiRenderContext
 
     @State private var localId: String? = nil
     @State private var resolved = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
+        // v16 对帧（style-template-samples 列表行）：标题 BODY onSurface / 副题与尾部 Caption 次级色；
+        // 有 action 且无 actionLabel 胶囊时尾部 16pt chevron
+        let scheme = appScheme(colorScheme)
+        let content = HStack(alignment: .center, spacing: 10) {
             leadingView
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14))
+                    .font(OpenUiTokens.font(size: 14))
                     .foregroundColor(Color(.label))
-                    .lineLimit(1)
+                    .lineLimit(2)
                 if let subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(.secondaryLabel))
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    OpenUiSecondaryCaptionText(text: subtitle, maxLines: 1)
                 }
             }
             Spacer(minLength: 8)
             if let trailing, !trailing.isEmpty {
-                if trailingAction.isEmpty {
-                    Text(trailing)
-                        .font(.system(size: 12))
-                        .foregroundColor(Color(.tertiaryLabel))
-                        .lineLimit(1)
-                } else {
-                    Button {
-                        ctx.onAction(trailingAction)
-                    } label: {
-                        HStack(spacing: 2) {
-                            Text(trailing)
-                                .font(.system(size: 12))
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .semibold))
-                        }
-                        .foregroundColor(.accentColor)
-                    }
-                    .buttonStyle(.plain)
+                OpenUiSecondaryCaptionText(text: trailing, maxLines: 1)
+            }
+            if let actionLabel, !actionLabel.isEmpty {
+                Button {
+                    ctx.onAction(trailingAction)
+                } label: {
+                    // soft 胶囊：primary × tagSoftAlpha 底 + primary 文字（Android OpenUiSoftPill 同径）
+                    Text(actionLabel)
+                        .font(OpenUiTokens.font(size: OpenUiCardTokens.captionFontSize))
+                        .foregroundColor(scheme.primary)
+                        .padding(.horizontal, OpenUiTokens.tagPaddingH)
+                        .padding(.vertical, OpenUiTokens.tagPaddingV - 3)
+                        .background(scheme.primary.opacity(OpenUiTokens.tagSoftAlpha))
+                        .clipShape(Capsule())
                 }
+                .buttonStyle(.plain)
+            } else if !trailingAction.isEmpty {
+                Image(systemName: "chevron.forward")
+                    .font(OpenUiTokens.font(size: 16))
+                    .foregroundColor(scheme.onSurfaceVariant)
+                    .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, 8)
         .task(id: photoId) {
             if let photoId {
                 localId = await OpenUiMediaSources.resolveViaSeam(photoId)
             }
             resolved = true
+        }
+        if drawsRowSurface {
+            let shape = RoundedRectangle(cornerRadius: OpenUiTokens.listRowCornerRadius, style: .continuous)
+            let row = content
+                .padding(OpenUiTokens.listRowPadding)
+                .background(scheme.surfaceVariant)
+                .overlay(shape.strokeBorder(scheme.outlineVariant, lineWidth: OpenUiTokens.dividerThickness))
+                .clipShape(shape)
+                .contentShape(Rectangle())
+            // 整行可点（action 存在且尾部不是独立胶囊时；胶囊自身可点）
+            if !trailingAction.isEmpty, (actionLabel ?? "").isEmpty {
+                row.onTapGesture { ctx.onAction(trailingAction) }
+            } else {
+                row
+            }
+        } else {
+            content.padding(.vertical, 8)
         }
     }
 
@@ -212,7 +243,7 @@ struct OpenUiRowEntry: View {
             Color(.tertiarySystemBackground)
                 .frame(width: OpenUiTokens.listLeadingImageSize, height: OpenUiTokens.listLeadingImageSize)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
-        } else if let remoteImage, let url = URL(string: remoteImage) {
+        } else if let remoteImage, let url = ouSecureRemoteUrl(remoteImage) {
             AsyncImage(url: url) { phase in
                 if case .success(let image) = phase {
                     image.resizable().scaledToFill()
@@ -224,14 +255,14 @@ struct OpenUiRowEntry: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
         } else if let iconName {
             Image(systemName: OpenUiTokens.systemImage(named: iconName))
-                .font(.system(size: 16))
+                .font(OpenUiTokens.font(size: 16))
                 .foregroundColor(Color(.secondaryLabel))
                 .frame(width: OpenUiTokens.listLeadingImageSize, height: OpenUiTokens.listLeadingImageSize)
                 .background(Color(.secondarySystemBackground))
                 .clipShape(Circle())
         } else if let ordinal {
             Text("\(ordinal)")
-                .font(.system(size: 13, weight: .semibold))
+                .font(OpenUiTokens.font(size: 13, weight: .semibold))
                 .foregroundColor(Color(.secondaryLabel))
                 .frame(width: 24, alignment: .leading)
         }
@@ -250,10 +281,13 @@ struct OpenUiCarouselComponent: View {
         let sunk = ouText(props.raw("variant")) == "sunk"
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 10) {
-                OpenUiChildren(children, ctx: ctx)
-                    .padding(10)
-                    .background(sunk ? Color(.tertiarySystemBackground) : Color(.secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                ForEach(Array(children.enumerated()), id: \.offset) { _, item in
+                    OpenUiChildItem(item: item, ctx: ctx)
+                        .frame(width: 200)
+                        .padding(10)
+                        .background(sunk ? Color(.tertiarySystemBackground) : Color(.secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -280,14 +314,32 @@ struct OpenUiCardBlockComponent: View {
         return Group {
             if isCarousel {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 10) { ForEach(Array(itemViews.enumerated()), id: \.offset) { _, v in v } }
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(Array(itemViews.enumerated()), id: \.offset) { _, view in
+                            view.onTapGesture { if !blockAction.isEmpty { ctx.onAction(blockAction) } }
+                        }
+                    }
                 }
             } else {
-                VStack(alignment: .leading, spacing: 10) { ForEach(Array(itemViews.enumerated()), id: \.offset) { _, v in v } }
+                let rows = stride(from: 0, to: itemViews.count, by: 2).map {
+                    Array(itemViews[$0..<min($0 + 2, itemViews.count)])
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        HStack(alignment: .top, spacing: 10) {
+                            ForEach(0..<2, id: \.self) { column in
+                                if column < row.count {
+                                    row[column]
+                                        .frame(maxWidth: .infinity)
+                                        .onTapGesture { if !blockAction.isEmpty { ctx.onAction(blockAction) } }
+                                } else {
+                                    Color.clear.frame(maxWidth: .infinity)
+                                }
+                            }
+                        }
+                    }
+                }
             }
-        }
-        .onTapGesture {
-            if !blockAction.isEmpty { ctx.onAction(blockAction) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -333,11 +385,11 @@ struct OpenUiCardBlockItemView: View {
             case .context:
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ouText(obj["title"]) ?? "")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(OpenUiTokens.font(size: 14, weight: .medium))
                         .foregroundColor(Color(.label))
                     if let body = ouText(obj["body"]) {
                         Text(body)
-                            .font(.system(size: 13))
+                            .font(OpenUiTokens.font(size: 13))
                             .foregroundColor(Color(.secondaryLabel))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -392,7 +444,7 @@ private struct OpenUiVisualCardItem: View {
                         localId = try? await seam.resolveUri(id: bgPhoto)
                     }
                 }
-            } else if let src = ouText(obj["bgImageSrc"]), let url = URL(string: src) {
+            } else if let src = ouText(obj["bgImageSrc"]), let url = ouSecureRemoteUrl(src) {
                 AsyncImage(url: url) { phase in
                     if case .success(let image) = phase {
                         image.resizable().scaledToFill()
@@ -407,7 +459,7 @@ private struct OpenUiVisualCardItem: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let tag = ouText(obj["tag"]) {
                     Text(tag)
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(OpenUiTokens.font(size: 10, weight: .semibold))
                         .foregroundColor(.white)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -415,7 +467,7 @@ private struct OpenUiVisualCardItem: View {
                         .clipShape(Capsule())
                 }
                 Text(ouText(obj["body"]) ?? "")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(OpenUiTokens.font(size: 14, weight: .medium))
                     .foregroundColor(.white)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -433,10 +485,17 @@ struct OpenUiHtmlComponent: View {
     let node: IosOpenUiNodeMirror
 
     var body: some View {
-        let html = ouText(OpenUiPropsBag(node: node).raw("html")) ?? ""
-        OpenUiHtmlLeaf(html: html)
-            .frame(minHeight: 80)
-            .frame(maxWidth: .infinity)
+        let rawHtml = ouText(OpenUiPropsBag(node: node).raw("html")) ?? ""
+        if let html = ouSanitizedOpenUiHtml(rawHtml) {
+            OpenUiHtmlLeaf(html: html)
+                .frame(minHeight: 80)
+                .frame(maxWidth: .infinity)
+        } else {
+            Text(String(localized: "openui.card_unavailable"))
+                .font(OpenUiTokens.font(role: "CAPTION"))
+                .foregroundColor(Color(.secondaryLabel))
+                .frame(minHeight: 80, alignment: .center)
+        }
     }
 }
 

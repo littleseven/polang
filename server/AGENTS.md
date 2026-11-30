@@ -284,6 +284,8 @@ App → 后续请求带 X-App-Token: <picme_at_*>
 
 ---
 
+> **OpenUI v15（2026-11-29，在途）**：shared validator 增加 CompareRow 完整双源校验（photo 对或 src 对）；公开 prompt 清理无行为可选 prop、补 `DatePicker.placeholder`，`LANG_VERSION` 保持 2。`server/skills/html-card/SKILL.md` 的 OpenUI 示例由不存在的 `Card(content=)` 修正为 `children=`，避免模型照写后整卡被丢。部署仍遵循 App 发包 + server 部署双交付铁律。
+
 ## 6. 构建与部署
 
 ```bash

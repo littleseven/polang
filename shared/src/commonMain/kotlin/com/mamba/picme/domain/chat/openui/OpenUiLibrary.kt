@@ -26,9 +26,9 @@ enum class OpenUiPropType {
     BINDABLE_NUMBER,
 
     /**
-     * 原始值数组（M3；Table.rows / LineChart.labels/series[].values）：元素限 Str/Num/Bool
+     * 原始值数组（Table.rows / LineChart.labels/series[].values）：元素限 Str/Num/Bool
      * 或**一层嵌套 Arr**（表格行 `[[cell,...],...]`），两层嵌套拒。不收 Binding
-     * （数组整体绑定无交互语义，M3 不需要）。
+     * （数组整体绑定无交互语义，不需要）。
      */
     PRIMITIVE_ARRAY,
 }
@@ -48,19 +48,40 @@ data class OpenUiProp(
     val objectFields: List<OpenUiProp> = emptyList(),
 )
 
-/** 组件 schema：位置参数按声明序映射为命名属性。 */
-data class OpenUiComponent(val name: String, val props: List<OpenUiProp>)
+enum class OpenUiComponentKind {
+    CONTAINER,
+    LEAF,
+    ELEMENT_SHAPE,
+}
+
+/** 组件 schema：位置参数按声明序映射为命名属性；类别与父槽位由 library 统一声明。 */
+data class OpenUiComponent(val name: String, val props: List<OpenUiProp>) {
+    val kind: OpenUiComponentKind
+        get() = when {
+            name in OpenUiLibrary.elementShapeNames -> OpenUiComponentKind.ELEMENT_SHAPE
+            props.any { prop -> prop.name == "children" && prop.type == OpenUiPropType.COMPONENT_LIST } ->
+                OpenUiComponentKind.CONTAINER
+            else -> OpenUiComponentKind.LEAF
+        }
+
+    val allowedParents: Set<String>
+        get() = OpenUiLibrary.parentSlots[name].orEmpty()
+}
 
 /**
- * polang OpenUI 组件库（104 项注册）：对齐官方 openuiLibrary（thesysdev/openui）82 组件中的
- * 81（Col 列式 Table 刻意不收，行式为唯一形态）+ 本仓别名与扩展件（通用布局原语 Grid/Box/Spacer、
- * 经典组合版式、相册组合 PhotoGrid/AvatarRow、布局可控性 CompareRow/Timeline/ChartGrid、
- * Html 沙箱叶）。官方同名异构组件（Callout/Tabs/Accordion/Table/Image/Card/Button）保本仓
- * 签名向后兼容，别名 Stack/Separator/MarkDownRenderer 渲染复用既有实现，表单 name 键控 →
- * @Set($name) 直写。组件级语义要点：Html = L2 沙箱卡入树（html* / display?，INLINE 缺省 /
- * FULLPAGE 全屏查看器）；Row weights 0 = hug（渲染层语义）；FollowupBar = 回复收尾的追问选项条
- * （items=[Button...] 与 Buttons.buttons 同构；≤3 项 / 仅 @ToAssistant / 标签宽度硬校验在
- * RenderOpenUiValidator，端侧 schema 不拦）。
+ * polang OpenUI 组件库（104 项注册 = 官方 81/82 + 本仓别名与既有 8 项 + 通用布局原语
+ * 3 项 + 经典组合版式 3 项 + 相册组合 2 项 + 布局可控性 3 项 + Html 沙箱叶 1 项）。
+ * 对齐官方 openuiLibrary（thesysdev/openui）82 组件——补 81（Col 列式 Table 刻意不收，行式为唯一
+ * 形态），官方同名异构组件（Callout/Tabs/Accordion/Table/Image/Card/Button）保本仓签名向后兼容，别名
+ * Stack/Separator/MarkDownRenderer 渲染复用既有实现，表单 name 键控 → @Set($name) 直写。
+ * 本仓扩展族：通用布局原语 Grid/Box/Spacer + Row weights；经典组合版式 StatRow/StatItem/Banner、
+ * ListItem 实渲染化扩展（photo/icon/trailing）、VisualCardBlock/VisualCardItem +bgPhoto；
+ * 相册 APP 组合方式 PhotoGrid/AvatarRow + CardHeader actionLabel/action；布局可控性
+ * CompareRow/Timeline/ChartGrid；turn-native Html（L2 沙箱卡入树，html* / display?，INLINE 缺省 /
+ * FULLPAGE 全屏查看器）；任务卡 OpenUI 化 Progress、Tag tone（实心档）、Icon container、
+ * Text maxLines、Row weights 0=hug 语义（渲染层）；追问选项 FollowupBar（回复收尾的追问选项条，
+ * items=[Button...] 与 Buttons.buttons 同构；≤3 项 / 仅 @ToAssistant / 标签宽度 ≤12 汉字位的硬校验
+ * 在 RenderOpenUiValidator，端侧 schema 不拦）。
  * 数据声明式：组件名 → 位置参数列表；验证（[OpenUiRuntime]）与渲染（androidApp
  * OpenUiNodeRenderer）共用同一份。
  */
@@ -145,11 +166,40 @@ object OpenUiLibrary {
         enumValues = spacings,
     )
 
+    val elementShapeNames: Set<String> = setOf(
+        "TabItem", "AccordionItem", "StepsItem", "SelectItem",
+        "CheckBoxItem", "RadioItem", "SwitchItem", "ChipItem", "OptionCard",
+        "Series", "Slice", "ScatterSeries", "Point",
+        "SnippetCardItem", "OverviewCardItem", "ContextCardItem",
+        "CompositeCardItem", "VisualCardItem",
+    )
+
+    val parentSlots: Map<String, Set<String>> = mapOf(
+        "TabItem" to setOf("Tabs"),
+        "AccordionItem" to setOf("Accordion"),
+        "StepsItem" to setOf("Steps"),
+        "SelectItem" to setOf("Select"),
+        "CheckBoxItem" to setOf("CheckBoxGroup"),
+        "RadioItem" to setOf("RadioGroup"),
+        "SwitchItem" to setOf("SwitchGroup"),
+        "ChipItem" to setOf("Chips"),
+        "OptionCard" to setOf("OptionCards"),
+        "Series" to setOf("BarChart", "LineChart", "AreaChart", "HorizontalBarChart", "SingleStackedBarChart"),
+        "Slice" to setOf("PieChart", "RadialChart"),
+        "ScatterSeries" to setOf("ScatterChart"),
+        "Point" to setOf("LineChart", "AreaChart", "ScatterChart"),
+        "SnippetCardItem" to setOf("SnippetCardBlock"),
+        "OverviewCardItem" to setOf("OverviewCardBlock"),
+        "ContextCardItem" to setOf("ContextCardBlock"),
+        "CompositeCardItem" to setOf("CompositeCardBlock"),
+        "VisualCardItem" to setOf("VisualCardBlock"),
+    )
+
     val components: Map<String, OpenUiComponent> = listOf(
         OpenUiComponent(
             "Text",
             listOf(
-                // M2：STRING → BINDABLE_STRING（字面量照收向后兼容；$binding 原样存 Binding，
+                // text 为 BINDABLE_STRING（字面量照收向后兼容；$binding 原样存 Binding，
                 // 渲染期从 state 快照读，解析不出丢该 Text 组件不炸卡）
                 OpenUiProp("text", OpenUiPropType.BINDABLE_STRING, required = true),
                 OpenUiProp("role", OpenUiPropType.ENUM, default = OpenUiValue.Str("BODY"), enumValues = textRoles),
@@ -237,18 +287,12 @@ object OpenUiLibrary {
             listOf(
                 OpenUiProp("label", OpenUiPropType.STRING, required = true),
                 OpenUiProp("action", OpenUiPropType.ACTION),
-                // 官方对齐：variant→Filled/Tonal/Text 映射；size 收而不用（卡内统一触控尺寸）
+                // 官方对齐：variant→Filled/Tonal/Text 映射
                 OpenUiProp(
                     "variant",
                     OpenUiPropType.ENUM,
                     default = OpenUiValue.Str("primary"),
                     enumValues = listOf("primary", "secondary", "tertiary"),
-                ),
-                OpenUiProp(
-                    "size",
-                    OpenUiPropType.ENUM,
-                    default = OpenUiValue.Str("medium"),
-                    enumValues = listOf("extra-small", "small", "medium", "large"),
                 ),
             ),
         ),
@@ -502,7 +546,7 @@ object OpenUiLibrary {
                 ),
             ),
         ),
-        // Markdown：富文本正文；text BINDABLE_STRING（同 M2 Text 口径，$绑定联动）
+        // Markdown：富文本正文；text BINDABLE_STRING（同 Text 口径，$绑定联动）
         OpenUiComponent(
             "Markdown",
             listOf(OpenUiProp("text", OpenUiPropType.BINDABLE_STRING, required = true)),
@@ -590,11 +634,10 @@ object OpenUiLibrary {
             "MarkDownRenderer",
             listOf(
                 OpenUiProp("textMarkdown", OpenUiPropType.BINDABLE_STRING, required = true),
-                OpenUiProp("variant", OpenUiPropType.STRING),
             ),
         ),
         // TabItem/AccordionItem：官方页签/折叠项组件形（本仓 Tabs/Accordion 收 {title,children}
-        // 对象形为 prompt 主形态；组件形注册保底，独立出现渲染 content 直排）
+        // 对象形为 prompt 主形态；组件形注册仅为线格式兼容，独立出现双端空占位）
         OpenUiComponent(
             "TabItem",
             listOf(
@@ -933,7 +976,6 @@ object OpenUiLibrary {
                     default = OpenUiValue.Str("text"),
                     enumValues = listOf("text", "email", "password", "number", "url"),
                 ),
-                OpenUiProp("rules", OpenUiPropType.PRIMITIVE_ARRAY),
             ),
         ),
         OpenUiComponent(
@@ -942,7 +984,6 @@ object OpenUiLibrary {
                 OpenUiProp("name", OpenUiPropType.STRING, required = true),
                 OpenUiProp("placeholder", OpenUiPropType.STRING),
                 OpenUiProp("rows", OpenUiPropType.NUMBER),
-                OpenUiProp("rules", OpenUiPropType.PRIMITIVE_ARRAY),
             ),
         ),
         OpenUiComponent(
@@ -973,6 +1014,7 @@ object OpenUiLibrary {
             listOf(
                 OpenUiProp("name", OpenUiPropType.STRING, required = true),
                 OpenUiProp("mode", OpenUiPropType.ENUM, required = true, enumValues = listOf("single", "range")),
+                OpenUiProp("placeholder", OpenUiPropType.STRING),
             ),
         ),
         OpenUiComponent(
@@ -1039,12 +1081,6 @@ object OpenUiLibrary {
                         OpenUiProp("name", OpenUiPropType.STRING, required = true),
                         OpenUiProp("defaultChecked", OpenUiPropType.BOOLEAN),
                     ),
-                ),
-                OpenUiProp(
-                    "variant",
-                    OpenUiPropType.ENUM,
-                    default = OpenUiValue.Str("clear"),
-                    enumValues = listOf("clear", "card", "sunk"),
                 ),
             ),
         ),
@@ -1466,7 +1502,7 @@ object OpenUiLibrary {
         // ── 经典组合版式批次：
         // 原语之上的固化经典构图——LLM 一行调用即得正确版式，不再依赖原语拼装纪律 ──
         // StatRow：经典统计行（stat tile 黄金构图组件化）——2~4 项等分，每项 28sp 粗体等宽数字
-        // + 格间细分隔线 + 13sp 次级色标签居中（v14 卡精致化起，原 DISPLAY 32sp 大数字 + CAPTION 弱色标签）；
+        // + 格间细分隔线 + 13sp 次级色标签居中；
         // 渲染期 take(渲染侧 MAX_CONTENT_ITEMS) 护栏
         OpenUiComponent(
             "StatRow",
@@ -1482,7 +1518,7 @@ object OpenUiLibrary {
                 ),
             ),
         ),
-        // StatItem：StatRow 元素形状（保底；独立出现按单项统计渲染）
+        // StatItem：独立单项统计组件，与 StatRow 共用单元皮肤，不属于元素形状
         OpenUiComponent(
             "StatItem",
             listOf(
@@ -1532,22 +1568,10 @@ object OpenUiLibrary {
             ),
         ),
 
-        // Html：L2 沙箱卡入树（turn-native）——
-        // 完整自包含 HTML 字符串，端侧 WebView 沙箱渲染（网络默认关死、dispatch 白名单）；
-        // display=INLINE（缺省；渲染期钉死 INLINE 形态，跟随内容测高全展开、无限高语义——
-        // 防混合分流把长 HTML 打成 FULLPAGE 0.5 屏预览而死 CTA）/ FULLPAGE（枚举已注册，
-        // 全屏查看器回调 M1 未接，渲染期同 INLINE 处理，后续期接 onOpenFullpage）
+        // Html：L2 沙箱卡入树——完整自包含 HTML 字符串，端侧清洗后 Inline 渲染。
         OpenUiComponent(
             "Html",
-            listOf(
-                OpenUiProp("html", OpenUiPropType.STRING, required = true),
-                OpenUiProp(
-                    "display",
-                    OpenUiPropType.ENUM,
-                    default = OpenUiValue.Str("INLINE"),
-                    enumValues = listOf("INLINE", "FULLPAGE"),
-                ),
-            ),
+            listOf(OpenUiProp("html", OpenUiPropType.STRING, required = true)),
         ),
 
         // ── 布局可控性批次 ──
@@ -1557,8 +1581,8 @@ object OpenUiLibrary {
         OpenUiComponent(
             "CompareRow",
             listOf(
-                OpenUiProp("beforePhoto", OpenUiPropType.NUMBER, required = true),
-                OpenUiProp("afterPhoto", OpenUiPropType.NUMBER, required = true),
+                OpenUiProp("beforePhoto", OpenUiPropType.NUMBER),
+                OpenUiProp("afterPhoto", OpenUiPropType.NUMBER),
                 OpenUiProp("beforeLabel", OpenUiPropType.STRING),
                 OpenUiProp("afterLabel", OpenUiPropType.STRING),
                 OpenUiProp("beforeSrc", OpenUiPropType.STRING),

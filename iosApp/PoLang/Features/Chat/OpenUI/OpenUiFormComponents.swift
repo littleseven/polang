@@ -21,10 +21,10 @@ struct OpenUiCheckBoxComponent: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: checked ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 18))
+                        .font(OpenUiTokens.font(size: 18))
                         .foregroundColor(checked ? .accentColor : Color(.secondaryLabel))
                     Text(label)
-                        .font(.system(size: 14))
+                        .font(OpenUiTokens.font(size: 14))
                         .foregroundColor(Color(.label))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -33,6 +33,7 @@ struct OpenUiCheckBoxComponent: View {
             }
             .buttonStyle(.plain)
             .disabled(bindingName == nil)
+            .accessibilityAddTraits(ouSelectionTraits(checked))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -54,7 +55,7 @@ struct OpenUiSwitchComponent: View {
                 }))
             .disabled(bindingName == nil)
             .tint(.accentColor)
-            .font(.system(size: 14))
+            .font(OpenUiTokens.font(size: 14))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -74,7 +75,7 @@ struct OpenUiChoicePickerComponent: View {
         return VStack(alignment: .leading, spacing: 6) {
             if let label = ouText(props.raw("label")) {
                 Text(label)
-                    .font(.system(size: 13))
+                    .font(OpenUiTokens.font(size: 13))
                     .foregroundColor(Color(.secondaryLabel))
             }
             FlowLayout(horizontal: 8, vertical: 6) {
@@ -86,7 +87,7 @@ struct OpenUiChoicePickerComponent: View {
                         ctx.onAction([ouSetAction(target: bindingName, string: value)])
                     } label: {
                         Text(optionLabel)
-                            .font(.system(size: 13))
+                            .font(OpenUiTokens.font(size: 13))
                             .foregroundColor(selected == value ? .white : Color(.label).opacity(0.8))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
@@ -95,6 +96,7 @@ struct OpenUiChoicePickerComponent: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(bindingName == nil)
+                    .accessibilityAddTraits(ouSelectionTraits(selected == value))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -121,17 +123,17 @@ struct OpenUiSliderComponent: View {
                 if let label = ouText(props.raw("label")) {
                     HStack {
                         Text(label)
-                            .font(.system(size: 13))
+                            .font(OpenUiTokens.font(size: 13))
                             .foregroundColor(Color(.secondaryLabel))
                         Spacer()
                         Text(String(format: "%.0f", current))
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(OpenUiTokens.font(size: 13, weight: .semibold))
                             .foregroundColor(Color(.label))
                             .monospacedDigit()
                     }
                 }
                 OpenUiCapsuleSlider(
-                    value: current, range: minValue...maxValue) { newValue in
+                    value: current, range: ouSafeSliderRange(min: minValue, max: maxValue)) { newValue in
                         dragValue = newValue
                     } onEnded: { finalValue in
                         dragValue = nil
@@ -225,7 +227,7 @@ struct OpenUiTableComponent: View {
         HStack(spacing: 0) {
             ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
                 Text(column)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(OpenUiTokens.font(size: 12, weight: .semibold))
                     .foregroundColor(Color(.secondaryLabel))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
@@ -240,7 +242,7 @@ struct OpenUiTableComponent: View {
             HStack(spacing: 0) {
                 ForEach(columns.indices, id: \.self) { columnIndex in
                     Text(cellText(row, columnIndex))
-                        .font(.system(size: 13))
+                        .font(OpenUiTokens.font(size: 13))
                         .foregroundColor(Color(.label))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 8)
@@ -273,6 +275,7 @@ struct OpenUiEditableTableComponent: View {
     let ctx: OpenUiRenderContext
 
     @State private var cells: [[String]] = []
+    @State private var didRestore = false
 
     var body: some View {
         let columns = Self.columnsOf(node)
@@ -288,7 +291,11 @@ struct OpenUiEditableTableComponent: View {
                 }
             }
         }
-        .onAppear { if cells.isEmpty { cells = Self.initialCells(node) } }
+        .onAppear {
+            guard !didRestore else { return }
+            cells = Self.initialCells(node, ctx: ctx)
+            didRestore = true
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -296,21 +303,54 @@ struct OpenUiEditableTableComponent: View {
         ouItems(OpenUiPropsBag(node: node).raw("columns")).map { ouObject($0) }
     }
 
-    private static func initialCells(_ node: IosOpenUiNodeMirror) -> [[String]] {
-        let data = ouItems(OpenUiPropsBag(node: node).raw("data")).map { ouObject($0) }
-        return data.map { obj in ouItems(obj["values"]).map { ouText($0) ?? "" } }
+    private static func initialCells(_ node: IosOpenUiNodeMirror, ctx: OpenUiRenderContext) -> [[String]] {
+        let props = OpenUiPropsBag(node: node)
+        let columns = columnsOf(node)
+        let data = ouItems(props.raw("data")).map { ouObject($0) }
+        var result = data.map { obj in ouItems(obj["values"]).map { ouText($0) ?? "" } }
+        let name = ouText(props.raw("name")) ?? ""
+        guard let raw = ouText(ctx.state[ouFormStateKey(name)]),
+              let payload = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [[String: Any]]
+        else { return result }
+        for (rowIndex, row) in payload.enumerated() where rowIndex < result.count {
+            guard let values = row["values"] as? [String: Any] else { continue }
+            for (columnIndex, column) in columns.enumerated() where columnIndex < result[rowIndex].count {
+                guard let key = ouText(column["key"]), let value = values[key] else { continue }
+                result[rowIndex][columnIndex] = String(describing: value)
+            }
+        }
+        return result
     }
 
-    /// 行提交：整表 JSON 行值数组写入 $name（对齐 Android「单元格即写」简化）。
+    /// 失焦/Done 提交整表：{id, values:{列key: 单元格值}}，number 列保留数值。
     private func commitRow(rowIndex: Int, values: [String]) {
         guard rowIndex < cells.count else { return }
         cells[rowIndex] = values
-        let name = ouText(OpenUiPropsBag(node: node).raw("name")) ?? ""
+        let props = OpenUiPropsBag(node: node)
+        let name = ouText(props.raw("name")) ?? ""
+        let columns = Self.columnsOf(node)
+        let data = ouItems(props.raw("data")).map { ouObject($0) }
+        var table: [[String: Any]] = []
+        for (index, row) in data.enumerated() {
+            var rowObject: [String: Any] = ["id": ouText(row["id"]) ?? ""]
+            var rowValues: [String: Any] = [:]
+            for (columnIndex, column) in columns.enumerated() {
+                guard let key = ouText(column["key"]) else { continue }
+                let raw = index < cells.count && columnIndex < cells[index].count ? cells[index][columnIndex] : ""
+                if ouText(column["type"]) == "number", let number = Double(raw) {
+                    rowValues[key] = number
+                } else {
+                    rowValues[key] = raw
+                }
+            }
+            rowObject["values"] = rowValues
+            table.append(rowObject)
+        }
         guard !name.isEmpty,
-              let data = try? JSONSerialization.data(withJSONObject: cells),
-              let json = String(data: data, encoding: .utf8)
+              let jsonData = try? JSONSerialization.data(withJSONObject: table),
+              let json = String(data: jsonData, encoding: .utf8)
         else { return }
-        ctx.onAction([ouSetAction(target: name, string: json)])
+        ctx.onAction([ouSetAction(target: ouFormStateKey(name), string: json)])
     }
 }
 
@@ -322,7 +362,7 @@ private struct OpenUiEditableTableHeader: View {
         HStack(spacing: 6) {
             ForEach(Array(columns.enumerated()), id: \.offset) { _, obj in
                 Text(ouText(obj["header"]) ?? "")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(OpenUiTokens.font(size: 12, weight: .semibold))
                     .foregroundColor(Color(.secondaryLabel))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 6)
@@ -339,22 +379,29 @@ private struct OpenUiEditableTableRow: View {
     let onCommit: ([String]) -> Void
 
     @State private var values: [String] = []
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
             ForEach(0..<columnCount, id: \.self) { column in
                 TextField("", text: cellBinding(column))
-                    .font(.system(size: 13))
+                    .font(OpenUiTokens.font(size: 13))
                     .textFieldStyle(.plain)
                     .padding(.vertical, 5)
                     .padding(.horizontal, 4)
                     .background(Color(.tertiarySystemBackground).opacity(0.5))
                     .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onSubmit { onCommit(values) }
             }
         }
         .padding(.vertical, 3)
         .onAppear {
             if values.isEmpty { values = row }
+        }
+        .onChange(of: focused) { isFocused in
+            if !isFocused { onCommit(values) }
         }
     }
 
@@ -364,7 +411,6 @@ private struct OpenUiEditableTableRow: View {
             set: { newValue in
                 guard column < values.count else { return }
                 values[column] = newValue
-                onCommit(values)
             })
     }
 }
@@ -379,7 +425,7 @@ struct OpenUiFormControlComponent: View {
         let props = OpenUiPropsBag(node: node)
         VStack(alignment: .leading, spacing: 4) {
             Text(ouText(props.raw("label")) ?? "")
-                .font(.system(size: 13))
+                .font(OpenUiTokens.font(size: 13))
                 .foregroundColor(Color(.secondaryLabel))
             OpenUiChildren(ouChildren(props), ctx: ctx)
             if let hint = ouText(props.raw("hint")) {
@@ -397,23 +443,30 @@ struct OpenUiInputComponent: View {
     let ctx: OpenUiRenderContext
 
     @State private var text = ""
+    @State private var didRestore = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
         let name = ouText(props.raw("name")) ?? ""
-        TextField(ouText(props.raw("placeholder")) ?? "", text: Binding(
-            get: { ouText(props.raw("text"), ctx.state) ?? text },
-            set: { newValue in
-                text = newValue
-            }))
-            .font(.system(size: 14))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+        // v16 §5：输入框 S2 surfaceVariant 填充 + hairline 描边 + 圆角 8
+        let scheme = appScheme(colorScheme)
+        TextField(ouText(props.raw("placeholder")) ?? "", text: $text)
+            .font(OpenUiTokens.font(size: 14))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(scheme.surfaceVariant)
+            .overlay(RoundedRectangle(cornerRadius: OpenUiTokens.controlCornerRadius, style: .continuous)
+                .strokeBorder(scheme.outlineVariant, lineWidth: OpenUiTokens.dividerThickness))
+            .clipShape(RoundedRectangle(cornerRadius: OpenUiTokens.controlCornerRadius, style: .continuous))
             .submitLabel(.done)
             .onSubmit {
-                if !name.isEmpty { ctx.onAction([ouSetAction(target: name, string: text)]) }
+                if !name.isEmpty { ctx.onAction([ouSetAction(target: ouFormStateKey(name), string: text)]) }
+            }
+            .onAppear {
+                guard !didRestore else { return }
+                text = ouText(ctx.state[ouFormStateKey(name)]) ?? ""
+                didRestore = true
             }
             .frame(maxWidth: .infinity)
     }
@@ -424,23 +477,34 @@ struct OpenUiTextAreaComponent: View {
     let ctx: OpenUiRenderContext
 
     @State private var text = ""
+    @State private var didRestore = false
     @FocusState private var focused: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
         let name = ouText(props.raw("name")) ?? ""
         let rows = Int(ouNumber(props.raw("rows")) ?? 3)
+        // v16 §5：输入框 S2 surfaceVariant 填充 + hairline 描边 + 圆角 8
+        let scheme = appScheme(colorScheme)
         TextField(ouText(props.raw("placeholder")) ?? "", text: $text, axis: .vertical)
-            .font(.system(size: 14))
+            .font(OpenUiTokens.font(size: 14))
             .lineLimit(1...max(1, rows))
             .padding(10)
-            .background(Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .background(scheme.surfaceVariant)
+            .overlay(RoundedRectangle(cornerRadius: OpenUiTokens.controlCornerRadius, style: .continuous)
+                .strokeBorder(scheme.outlineVariant, lineWidth: OpenUiTokens.dividerThickness))
+            .clipShape(RoundedRectangle(cornerRadius: OpenUiTokens.controlCornerRadius, style: .continuous))
             .focused($focused)
             .onChange(of: focused) { isFocused in
-                if !isFocused, !name.isEmpty, !text.isEmpty {
-                    ctx.onAction([ouSetAction(target: name, string: text)])
+                if !isFocused, !name.isEmpty {
+                    ctx.onAction([ouSetAction(target: ouFormStateKey(name), string: text)])
                 }
+            }
+            .onAppear {
+                guard !didRestore else { return }
+                text = ouText(ctx.state[ouFormStateKey(name)]) ?? ""
+                didRestore = true
             }
             .frame(maxWidth: .infinity)
     }
@@ -454,13 +518,13 @@ struct OpenUiSelectComponent: View {
         let props = OpenUiPropsBag(node: node)
         let name = ouText(props.raw("name")) ?? ""
         let items = ouItems(props.raw("items")).map { ouObject($0) }
-        let selected = ouText(ctx.state[name])
+        let selected = ouText(ctx.state[ouFormStateKey(name)])
         Menu {
             ForEach(Array(items.enumerated()), id: \.offset) { _, obj in
                 let value = ouText(obj["value"]) ?? ""
                 Button(ouText(obj["label"]) ?? value) {
                     if !name.isEmpty, !value.isEmpty {
-                        ctx.onAction([ouSetAction(target: name, string: value)])
+                        ctx.onAction([ouSetAction(target: ouFormStateKey(name), string: value)])
                     }
                 }
             }
@@ -469,11 +533,11 @@ struct OpenUiSelectComponent: View {
                 Text(selected.flatMap { value in
                     items.first { ouText($0["value"]) == value }.flatMap { ouText($0["label"]) }
                 } ?? ouText(props.raw("placeholder")) ?? String(localized: "openui.select_placeholder"))
-                    .font(.system(size: 14))
+                    .font(OpenUiTokens.font(size: 14))
                     .foregroundColor(selected == nil ? Color(.secondaryLabel) : Color(.label))
                 Spacer()
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 12))
+                    .font(OpenUiTokens.font(size: 12))
                     .foregroundColor(Color(.secondaryLabel))
             }
             .padding(.horizontal, 10)
@@ -522,9 +586,9 @@ struct OpenUiDatePickerComponent: View {
     private func commit(name: String, isRange: Bool) {
         guard !name.isEmpty else { return }
         let value = isRange
-            ? "\(formatter.string(from: date))~\(formatter.string(from: endDate))"
+            ? ouDateRangeValue(start: formatter.string(from: date), end: formatter.string(from: endDate))
             : formatter.string(from: date)
-        ctx.onAction([ouSetAction(target: name, string: value)])
+        ctx.onAction([ouSetAction(target: ouFormStateKey(name), string: value)])
     }
 }
 
@@ -542,10 +606,10 @@ struct OpenUiCheckBoxGroupComponent: View {
                 OpenUiCheckRow(
                     label: ouText(obj["label"]) ?? "",
                     description: ouText(obj["description"]),
-                    checked: ouBool(ctx.state[ouText(obj["name"]) ?? ""]) ?? (ouBool(obj["defaultChecked"]) ?? false),
+                    checked: ouBool(ctx.state[ouFormStateKey(ouText(obj["name"]) ?? "")]) ?? (ouBool(obj["defaultChecked"]) ?? false),
                     onToggle: { checked in
                         if let itemName = ouText(obj["name"]), !itemName.isEmpty {
-                            ctx.onAction([ouSetAction(target: itemName, bool: checked)])
+                            ctx.onAction([ouSetAction(target: ouFormStateKey(itemName), bool: checked)])
                         }
                     })
             }
@@ -564,9 +628,9 @@ struct OpenUiCheckBoxItemStandaloneComponent: View {
         OpenUiCheckRow(
             label: ouText(props.raw("label")) ?? "",
             description: ouText(props.raw("description")),
-            checked: ouBool(ctx.state[name]) ?? (ouBool(props.raw("defaultChecked")) ?? false),
+            checked: ouBool(ctx.state[ouFormStateKey(name)]) ?? (ouBool(props.raw("defaultChecked")) ?? false),
             onToggle: { checked in
-                if !name.isEmpty { ctx.onAction([ouSetAction(target: name, bool: checked)]) }
+                if !name.isEmpty { ctx.onAction([ouSetAction(target: ouFormStateKey(name), bool: checked)]) }
             })
     }
 }
@@ -583,17 +647,17 @@ private struct OpenUiCheckRow: View {
         } label: {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: checked ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 18))
+                    .font(OpenUiTokens.font(size: 18))
                     .foregroundColor(checked ? .accentColor : Color(.secondaryLabel))
                     .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label)
-                        .font(.system(size: 14))
+                        .font(OpenUiTokens.font(size: 14))
                         .foregroundColor(Color(.label))
                         .fixedSize(horizontal: false, vertical: true)
                     if let description {
                         Text(description)
-                            .font(.system(size: 12))
+                            .font(OpenUiTokens.font(size: 12))
                             .foregroundColor(Color(.secondaryLabel))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -603,6 +667,7 @@ private struct OpenUiCheckRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(ouSelectionTraits(checked))
     }
 }
 
@@ -614,26 +679,26 @@ struct OpenUiRadioGroupComponent: View {
         let props = OpenUiPropsBag(node: node)
         let name = ouText(props.raw("name")) ?? ""
         let items = ouItems(props.raw("items")).map { ouObject($0) }
-        let selected = ouText(ctx.state[name]) ?? ouText(props.raw("defaultValue")) ?? ""
+        let selected = ouText(ctx.state[ouFormStateKey(name)]) ?? ouText(props.raw("defaultValue")) ?? ""
         return VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, obj in
                 let value = ouText(obj["value"]) ?? ""
                 Button {
                     guard !name.isEmpty, !value.isEmpty else { return }
-                    ctx.onAction([ouSetAction(target: name, string: value)])
+                    ctx.onAction([ouSetAction(target: ouFormStateKey(name), string: value)])
                 } label: {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: selected == value ? "largecircle.fill.circle" : "circle")
-                            .font(.system(size: 18))
+                            .font(OpenUiTokens.font(size: 18))
                             .foregroundColor(selected == value ? .accentColor : Color(.secondaryLabel))
                             .padding(.top, 1)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ouText(obj["label"]) ?? "")
-                                .font(.system(size: 14))
+                                .font(OpenUiTokens.font(size: 14))
                                 .foregroundColor(Color(.label))
                             if let description = ouText(obj["description"]) {
                                 Text(description)
-                                    .font(.system(size: 12))
+                                    .font(OpenUiTokens.font(size: 12))
                                     .foregroundColor(Color(.secondaryLabel))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -643,6 +708,7 @@ struct OpenUiRadioGroupComponent: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(ouSelectionTraits(selected == value))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -661,10 +727,10 @@ struct OpenUiSwitchGroupComponent: View {
                 OpenUiSwitchRow(
                     label: ouText(obj["label"]) ?? "",
                     description: ouText(obj["description"]),
-                    checked: ouBool(ctx.state[ouText(obj["name"]) ?? ""]) ?? (ouBool(obj["defaultChecked"]) ?? false),
+                    checked: ouBool(ctx.state[ouFormStateKey(ouText(obj["name"]) ?? "")]) ?? (ouBool(obj["defaultChecked"]) ?? false),
                     onToggle: { checked in
                         if let itemName = ouText(obj["name"]), !itemName.isEmpty {
-                            ctx.onAction([ouSetAction(target: itemName, bool: checked)])
+                            ctx.onAction([ouSetAction(target: ouFormStateKey(itemName), bool: checked)])
                         }
                     })
             }
@@ -683,9 +749,9 @@ struct OpenUiSwitchItemStandaloneComponent: View {
         OpenUiSwitchRow(
             label: ouText(props.raw("label")) ?? "",
             description: ouText(props.raw("description")),
-            checked: ouBool(ctx.state[name]) ?? (ouBool(props.raw("defaultChecked")) ?? false),
+            checked: ouBool(ctx.state[ouFormStateKey(name)]) ?? (ouBool(props.raw("defaultChecked")) ?? false),
             onToggle: { checked in
-                if !name.isEmpty { ctx.onAction([ouSetAction(target: name, bool: checked)]) }
+                if !name.isEmpty { ctx.onAction([ouSetAction(target: ouFormStateKey(name), bool: checked)]) }
             })
     }
 }
@@ -700,11 +766,11 @@ private struct OpenUiSwitchRow: View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
-                    .font(.system(size: 14))
+                    .font(OpenUiTokens.font(size: 14))
                     .foregroundColor(Color(.label))
                 if let description {
                     Text(description)
-                        .font(.system(size: 12))
+                        .font(OpenUiTokens.font(size: 12))
                         .foregroundColor(Color(.secondaryLabel))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -729,7 +795,7 @@ struct OpenUiChipsComponent: View {
         let name = ouText(props.raw("name")) ?? ""
         let items = ouItems(props.raw("items")).map { ouObject($0) }
         let isSingle = ouText(props.raw("type")) == "single"
-        let selectedValues = Set((ouText(ctx.state[name]) ?? "").split(separator: ",").map(String.init))
+        let selectedValues = Set((ouText(ctx.state[ouFormStateKey(name)]) ?? "").split(separator: ",").map(String.init))
         return FlowLayout(horizontal: 8, vertical: 6) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, obj in
                 let value = ouText(obj["value"]) ?? ""
@@ -738,20 +804,20 @@ struct OpenUiChipsComponent: View {
                 Button {
                     guard !name.isEmpty, !value.isEmpty else { return }
                     if isSingle {
-                        ctx.onAction([ouSetAction(target: name, string: value)])
+                        ctx.onAction([ouSetAction(target: ouFormStateKey(name), string: value)])
                     } else {
                         var values = selectedValues
                         if isSelected { values.remove(value) } else { values.insert(value) }
-                        ctx.onAction([ouSetAction(target: name, string: values.sorted().joined(separator: ","))])
+                        ctx.onAction([ouSetAction(target: ouFormStateKey(name), string: ouToggleMultiValue(ouText(ctx.state[ouFormStateKey(name)]), member: value))])
                     }
                 } label: {
                     HStack(spacing: 4) {
                         if let iconName = ouText(obj["icon"]) {
                             Image(systemName: OpenUiTokens.systemImage(named: iconName))
-                                .font(.system(size: 12))
+                                .font(OpenUiTokens.font(size: 12))
                         }
                         Text(label)
-                            .font(.system(size: 13))
+                            .font(OpenUiTokens.font(size: 13))
                     }
                     .foregroundColor(isSelected ? .white : Color(.label).opacity(0.8))
                     .padding(.horizontal, 12)
@@ -760,6 +826,7 @@ struct OpenUiChipsComponent: View {
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(ouSelectionTraits(isSelected))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -775,7 +842,7 @@ struct OpenUiOptionCardsComponent: View {
         let name = ouText(props.raw("name")) ?? ""
         let items = ouItems(props.raw("items")).map { ouObject($0) }
         let isMultiple = ouText(props.raw("type")) == "multiple"
-        let selectedValues = Set((ouText(ctx.state[name]) ?? "").split(separator: ",").map(String.init))
+        let selectedValues = Set((ouText(ctx.state[ouFormStateKey(name)]) ?? "").split(separator: ",").map(String.init))
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, obj in
                 let value = ouText(obj["value"]) ?? ""
@@ -785,26 +852,26 @@ struct OpenUiOptionCardsComponent: View {
                     if isMultiple {
                         var values = selectedValues
                         if isSelected { values.remove(value) } else { values.insert(value) }
-                        ctx.onAction([ouSetAction(target: name, string: values.sorted().joined(separator: ","))])
+                        ctx.onAction([ouSetAction(target: ouFormStateKey(name), string: ouToggleMultiValue(ouText(ctx.state[ouFormStateKey(name)]), member: value))])
                     } else {
-                        ctx.onAction([ouSetAction(target: name, string: value)])
+                        ctx.onAction([ouSetAction(target: ouFormStateKey(name), string: value)])
                     }
                 } label: {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ouText(obj["title"]) ?? "")
-                                .font(.system(size: 14, weight: .medium))
+                                .font(OpenUiTokens.font(size: 14, weight: .medium))
                                 .foregroundColor(Color(.label))
                             if let subtitle = ouText(obj["subtitle"]) {
                                 Text(subtitle)
-                                    .font(.system(size: 12))
+                                    .font(OpenUiTokens.font(size: 12))
                                     .foregroundColor(Color(.secondaryLabel))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         Spacer(minLength: 8)
                         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 20))
+                            .font(OpenUiTokens.font(size: 20))
                             .foregroundColor(isSelected ? .accentColor : Color(.tertiaryLabel))
                     }
                     .padding(12)
@@ -817,6 +884,7 @@ struct OpenUiOptionCardsComponent: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(ouSelectionTraits(isSelected))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -828,40 +896,44 @@ struct OpenUiOptionCardsComponent: View {
 struct OpenUiButtonComponent: View {
     let node: IosOpenUiNodeMirror
     let ctx: OpenUiRenderContext
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
         let variant = ouText(props.raw("variant")) ?? "primary"
         let actions = ouActions(props.raw("action"))
+        let scheme = appScheme(colorScheme)
+        let shape = RoundedRectangle(cornerRadius: OpenUiTokens.controlCornerRadius, style: .continuous)
         Button {
             if !actions.isEmpty { ctx.onAction(actions) }
         } label: {
-            Text(ouText(props.raw("label")) ?? "")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(fgColor(variant))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(bg(variant))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+            // v16 §5 Button：primary = 填充（一屏一个）；secondary = S2 底 + hairline + onSurface；tertiary = 文字按钮
+            let label = Text(ouText(props.raw("label")) ?? "")
+                .font(OpenUiTokens.font(size: 14, weight: variant == "secondary" ? .semibold : .medium))
+                .foregroundColor(variant == "primary" ? scheme.onPrimary : (variant == "tertiary" ? scheme.primary : scheme.onSurface))
+            switch variant {
+            case "secondary":
+                label
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(scheme.surfaceVariant)
+                    .overlay(shape.strokeBorder(scheme.outlineVariant, lineWidth: OpenUiTokens.dividerThickness))
+                    .clipShape(shape)
+            case "tertiary":
+                label
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 12)
+                    .contentShape(Rectangle())
+            default:
+                label
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(scheme.primary)
+                    .clipShape(shape)
+            }
         }
         .buttonStyle(.plain)
         .disabled(actions.isEmpty)
-    }
-
-    private func fgColor(_ variant: String) -> Color {
-        switch variant {
-        case "secondary": return Color(.label)
-        case "tertiary": return .accentColor
-        default: return .white
-        }
-    }
-
-    private func bg(_ variant: String) -> Color {
-        switch variant {
-        case "secondary": return Color(.secondarySystemBackground)
-        case "tertiary": return .accentColor.opacity(0.1)
-        default: return .accentColor
-        }
     }
 }
 
@@ -904,7 +976,7 @@ struct OpenUiIconButtonComponent: View {
             if !actions.isEmpty { ctx.onAction(actions) }
         } label: {
             Image(systemName: OpenUiTokens.systemImage(named: ouText(props.raw("icon"))))
-                .font(.system(size: 18))
+                .font(OpenUiTokens.font(size: 18))
                 .foregroundColor(Color(.label))
                 .frame(width: 36, height: 36)
                 .background(Color(.secondarySystemBackground))
@@ -919,10 +991,11 @@ struct OpenUiIconButtonComponent: View {
 struct OpenUiModalComponent: View {
     let node: IosOpenUiNodeMirror
     let ctx: OpenUiRenderContext
+    @State private var dismissed = false
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
-        if let open = ouBool(props.raw("open"), ctx.state) {
+        if let open = ouBool(props.raw("open"), ctx.state), open, !dismissed {
             let bindingName = ouBindingName(props.raw("open"))
             // 弹窗是独立窗口表面：内容显式脱离卡内上下文（设计语言 v14 §2.1）
             OpenUiInCardScope(inCard: false) {
@@ -933,11 +1006,13 @@ struct OpenUiModalComponent: View {
                             .foregroundColor(Color(.label))
                         Spacer()
                         Button {
-                            guard let bindingName else { return }
-                            ctx.onAction([ouSetAction(target: bindingName, bool: false)])
+                            dismissed = true
+                            if let bindingName {
+                                ctx.onAction([ouSetAction(target: bindingName, bool: false)])
+                            }
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(OpenUiTokens.font(size: 14, weight: .semibold))
                                 .foregroundColor(Color(.secondaryLabel))
                                 .frame(width: 28, height: 28)
                                 .contentShape(Rectangle())
@@ -962,30 +1037,38 @@ struct OpenUiTabsComponent: View {
     let ctx: OpenUiRenderContext
 
     @State private var selected = 0
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let tabs = ouItems(OpenUiPropsBag(node: node).raw("tabs")).map { ouObject($0) }
+        // v16 §5 分段控件：S2 容器 + hairline + 圆角 10 + 内边距 3；选中块 S3 surfaceHigh 提亮 + onSurface 字，不用 primary
+        let scheme = appScheme(colorScheme)
+        let container = RoundedRectangle(cornerRadius: OpenUiTokens.tabsCornerRadius, style: .continuous)
+        let item = RoundedRectangle(cornerRadius: OpenUiTokens.controlCornerRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: 10) {
-            // 胶囊分段控件（页签切换纯 UI 本地态，不进 OpenUI state——Android 同口径）
-            HStack(spacing: 4) {
+            // 分段控件（页签切换纯 UI 本地态，不进 OpenUI state——Android 同口径）
+            HStack(spacing: OpenUiTokens.tabsItemGap) {
                 ForEach(Array(tabs.enumerated()), id: \.offset) { index, obj in
                     Button {
                         selected = index
                     } label: {
                         Text(ouText(obj["title"]) ?? "")
-                            .font(.system(size: 13, weight: selected == index ? .semibold : .regular))
-                            .foregroundColor(selected == index ? .white : Color(.label).opacity(0.75))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(selected == index ? Color.accentColor : .clear)
-                            .clipShape(Capsule())
+                            .font(OpenUiTokens.font(size: OpenUiCardTokens.captionFontSize))
+                            .foregroundColor(selected == index ? scheme.onSurface : scheme.onSurfaceVariant)
+                            .padding(.horizontal, OpenUiTokens.tabsItemPaddingH)
+                            .padding(.vertical, OpenUiTokens.tabsItemPaddingV)
+                            .frame(maxWidth: .infinity)
+                            .background(selected == index ? scheme.surfaceHigh : .clear)
+                            .clipShape(item)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(ouSelectionTraits(selected == index))
                 }
             }
-            .padding(4)
-            .background(Color(.secondarySystemBackground))
-            .clipShape(Capsule())
+            .padding(OpenUiTokens.tabsContainerPadding)
+            .background(scheme.surfaceVariant)
+            .overlay(container.strokeBorder(scheme.outlineVariant, lineWidth: OpenUiTokens.dividerThickness))
+            .clipShape(container)
             if tabs.indices.contains(selected) {
                 OpenUiChildren(
                     ouItems(tabs[selected]["children"]).filter { $0 is IosOpenUiValNodeVal || $0 is IosOpenUiValUnknownNodeVal || $0 is IosOpenUiValSkeletonNodeVal },
@@ -1012,11 +1095,11 @@ struct OpenUiAccordionComponent: View {
                     } label: {
                         HStack {
                             Text(ouText(obj["title"]) ?? "")
-                                .font(.system(size: 14, weight: .medium))
+                                .font(OpenUiTokens.font(size: 14, weight: .medium))
                                 .foregroundColor(Color(.label))
                             Spacer()
-                            Image(systemName: expanded.contains(index) ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
+                            Image(systemName: expanded.contains(index) ? "chevron.down" : "chevron.forward")
+                                .font(OpenUiTokens.font(size: 12, weight: .semibold))
                                 .foregroundColor(Color(.secondaryLabel))
                         }
                         .padding(.vertical, 10)

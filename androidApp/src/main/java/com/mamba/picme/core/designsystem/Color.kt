@@ -37,6 +37,7 @@ val SurfaceContainerLowLight = Color(0xFFF7F7F7)
 val SurfaceContainerLight = Color(0xFFF7F7F7)
 val SurfaceContainerHighLight = Color(0xFFEDEDED)
 val SurfaceContainerHighestLight = Color(0xFFE5E5E5)
+val SurfaceHighLight = Color(0xFFE6E6EA)
 val WarmGrayIconLight = Color(0xFF888888)
 val CellLight = Color.White
 
@@ -69,6 +70,7 @@ val SurfaceContainerLowDark = Color(0xFF141414)
 val SurfaceContainerDark = Color(0xFF1A1A1A)
 val SurfaceContainerHighDark = Color(0xFF222222)
 val SurfaceContainerHighestDark = Color(0xFF2C2C2C)
+val SurfaceHighDark = Color(0xFF38383C)
 val WarmGrayIconDark = Color(0xFF7F7F7F)
 val CellDark = Color(0xFF1A1A1A)
 

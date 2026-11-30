@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * 单系列柱图几何 / 柱态纯函数钉值（v14 Task 6，2026-11-29，spec《openui-card-refinement-design》§4
- * 「BarChart（单系列）」+ §10 D1）：满高柱 = [OpenUiCardTokens.barPlotHeight]（72dp，原 barAreaHeight −
+ * 「BarChart（单系列）」+ §10 D1）：满高柱 = [OpenUiCardTokens.barPlotHeight]（v16 84dp，原 barAreaHeight −
  * barLabelHeight = 100dp），轴标签带 [A2uiCardTokens.barLabelHeight] 不变（Row 高 = 轴标签带 + 柱区
  * 120 → 92dp，渲染侧取同一组 token）；抽稀规则 [barChartLabelInterval] 本批不动，一并钉住防回归；
  * 柱色统一 primary，选中态只压暗未选中柱（[isBarChartBarDimmed]）；抽稀标签首尾越界内收量
@@ -21,15 +21,15 @@ class OpenUiBarChartGeometryTest {
     @Test
     fun `tallest bar is barPlotHeight tall instead of barAreaHeight minus barLabelHeight`() {
         val plotHeight = OpenUiCardTokens.barPlotHeight
-        assertEquals(72.dp, plotHeight)
+        assertEquals(84.dp, plotHeight)
         assertEquals(plotHeight, barChartBarHeight(count = 1, maxCount = 1))
         assertEquals(plotHeight, barChartBarHeight(count = 10, maxCount = 10))
     }
 
     @Test
     fun `bar height scales with the plot height and keeps the existing clamps`() {
-        assertEquals(36.dp, barChartBarHeight(count = 5, maxCount = 10))
-        assertEquals(18.dp, barChartBarHeight(count = 1, maxCount = 4))
+        assertEquals(42.dp, barChartBarHeight(count = 5, maxCount = 10)) // 84dp × 1/2（v16）
+        assertEquals(21.dp, barChartBarHeight(count = 1, maxCount = 4)) // 84dp × 1/4
         assertEquals(0.dp, barChartBarHeight(count = 0, maxCount = 10))
         // 负计数钳制为 0（渲染侧已钳，这里钉公式自身的防御）
         assertEquals(0.dp, barChartBarHeight(count = -3, maxCount = 10))
@@ -54,7 +54,7 @@ class OpenUiBarChartGeometryTest {
     fun `bar corner radius label band and unselected alpha are pinned`() {
         assertEquals(4.dp, OpenUiCardTokens.barCornerRadius)
         assertEquals(20.dp, A2uiCardTokens.barLabelHeight)
-        assertEquals(0.45f, A2uiCardTokens.barUnselectedAlpha, 0f)
+        assertEquals(0.3f, OpenUiCardTokens.barUnselectedAlpha, 0f)
     }
 
     @Test

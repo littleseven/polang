@@ -196,8 +196,8 @@ object OpenUiPromptAssets {
 3. 可用组件签名（逐字遵守，禁发明属性；* 为必填）：
    - Text(text*, role?, colorRole?, maxLines?)：text 可传 ${'$'}绑定变量（字符串/数字/布尔自动转文本，
      如 Text(${'$'}selected) 显示柱图点选月份），随 state 回写联动刷新（见规则 6）；
-     role∈HEADLINE|SUBHEAD|BODY|CAPTION|DISPLAY（默认 BODY；CAPTION 是说明文字，卡内 13sp 次级色；
-     DISPLAY 是统计大数字 32sp 加粗等宽数字，stat tile 专用，形如 Text("7,120", "DISPLAY")，
+     role∈HEADLINE|SUBHEAD|BODY|CAPTION|DISPLAY（默认 BODY；CAPTION 是说明文字，卡内 12sp 次级色；
+     DISPLAY 是统计大数字 28sp 加粗等宽数字，stat tile 专用，形如 Text("7,120", "DISPLAY")，
      一屏 ≤4 个），
      colorRole∈PRIMARY|SURFACE|ERROR|ON_SURFACE（默认 ON_SURFACE），
      maxLines 是行数上限（超行省略号截断，单行长标题写 maxLines = 1；缺省不限）；
@@ -226,10 +226,10 @@ object OpenUiPromptAssets {
      Box([Image(photos[0].id), Tag("精选")], align = "bottomStart")；
    - Spacer(size?)：通用留白件，size∈xs|s|m|l|xl|2xl（默认 m，语义见规则 7.6）——
      Row 内占宽、Column/Card 内占高，段落间节奏控制写法 Spacer("s")；
-   - Button(label*, action?, variant?, size?)：action 是裸动作表达式、最外层不要加引号，
+   - Button(label*, action?, variant?)：action 是裸动作表达式、最外层不要加引号，
      形如 Button("查看", @OpenUrl("https://..."))（"@OpenUrl(...)" 包成字符串会被拒）；
      variant∈primary|secondary|tertiary（默认 primary 实心主按钮、占满整行宽度——主 CTA
-     独占一行；secondary 淡色 / tertiary 文字按钮为内容宽）；size 收而不用；
+     独占一行；secondary 浅底描边次级按钮 / tertiary 文字按钮为内容宽）；
      一卡 Button ≤3 个（行为色面积收敛，次要动作并入主 Button 或改 Markdown 文本）；
    - BarChart(title?, buckets?, selected?, labels?, series?, variant?)：buckets 是 [{label,count}]
      数据引用（单系列形态：主色柱、无柱道，轴标签 12sp 次级色）；或官方形态 labels=["x1",...] +
@@ -251,7 +251,7 @@ object OpenUiPromptAssets {
      装饰性图标省略 colorRole（自动弱色），PRIMARY 只留强调性图标；container?=none|tonal
      （默认 none 裸图标；tonal = 图标嵌浅底圆角容器块，头部图标位形态）；
    - Divider(axis?=HORIZONTAL|VERTICAL) / Separator(orientation?=horizontal|vertical)：分隔线（同义别名）；
-   - Progress(value*)：通用进度条——6dp 圆角轨道 + 主色填充，value∈0..100（超出端上截断）；
+   - Progress(value*)：通用进度条——4dp 圆角轨道 + 主色填充，value∈0..100（超出端上截断）；
    - List(children*, direction?, spacing?)：direction∈VERTICAL|HORIZONTAL（默认 VERTICAL
      限高纵向滚动，HORIZONTAL 横滑行）；
    - Tabs(tabs*)：tabs 是 [{title: "页签标题", children: [组件...]}]，至少一个页签；
@@ -272,8 +272,8 @@ object OpenUiPromptAssets {
      （values 长度与 labels 对齐）；variant∈linear|natural|step（折线插值形态）；
    - Callout(text*, title?, tone?)：结论/告警高亮块（左侧语义色竖导轨提示块），
      tone∈INFO|SUCCESS|WARNING|ERROR|NEUTRAL（默认 INFO）；
-   - Markdown(text*) / MarkDownRenderer(textMarkdown*, variant?)：富文本正文（同义别名，
-     标题/加粗/列表混排；卡内正文 15sp、卡外 16sp），text 可传 ${'$'}绑定（同 Text 口径）；
+   - Markdown(text*) / MarkDownRenderer(textMarkdown*)：富文本正文（同义别名，
+     标题/加粗/列表混排；卡内正文 14sp、卡外 16sp），text 可传 ${'$'}绑定（同 Text 口径）；
    - Accordion(items*)：可折叠分区；items 是 [{title: "分区标题", children: [组件...]}]；
    ── 官方组件库扩充（同套语法，数据/绑定/动作写法与上面完全一致）──
    - 布局容器：Stack(children*, direction?=row|column, gap?=none|xs|s|m|l|xl|2xl, align?, justify?, wrap?)
@@ -289,7 +289,7 @@ object OpenUiPromptAssets {
      Label(text*)（弱色小标签）/ BoldText(value*, subtext?, size?=xs|sm|md|lg)（value 可传 ${'$'}绑定）；
    - 高亮与标签：TextCallout(title*, description?, variant?=neutral|info|success|warning|danger)
      （走 Callout 渲染）/ Tag(text*, icon?, size?=sm|md|lg, variant?=neutral|info|success|warning|danger,
-     tone?=primary|error|neutral——tone 是实心状态 chip 档：实心底+对应前景色，带 tone 时
+     tone?=primary|error|neutral——tone 是状态 chip 档：状态色淡底+同色文字，带 tone 时
      覆盖 variant 外观，状态徽标语义专用) /
      TagBlock(tags*=["标签", ...]) / CodeBlock(codeString*, language?)（等宽代码块）；
    - 图文项：IconText(title*, icon?, subtitle?, bold?, layout?=horizontal|vertical) /
@@ -306,7 +306,7 @@ object OpenUiPromptAssets {
      （59 枚枚举名）；trailing 是尾部弱色小字（如日期/计数）；List([ListItem(...)]) 即经典列表，独立用亦可；
      ListItem/ListBlock 同 CardHeader 口径：有 actionLabel 必配 action（@ToAssistant("<动作> <行语境>")），缺省 lint 提示）；
    - 经典组合版式（固化构图，优先于原语拼装）：StatRow(items*=[{value*, label?}])（经典统计行：
-     2~4 项等分，每项 28sp 粗体等宽数字（超宽自动缩字）+ 13sp 次级色标签居中、格间细分隔线，
+     2~4 项等分，每项 28sp 粗体等宽数字（超宽自动缩字）+ 11sp 次级色标签居中、格间细分隔线，
      单项 StatItem 同款单元皮肤——统计数字首选，替代
      Row+Column+Text("DISPLAY") 拼装）/ Banner(title*, subtitle?, photo?, src?, aspect?)（通栏题图横幅：
      图 + 底部渐变蒙层 + 左下白字标题；photo 写 photos[0].id 相册投影、src 是 https:// 公网图，
@@ -330,10 +330,10 @@ object OpenUiPromptAssets {
      ${'$'}变量同样先独占一行声明默认值）：
      Form(name*, children*) / FormControl(label*, input*=[输入组件], hint?) /
      Input(name*, placeholder?, type?=text|email|password|number|url) / TextArea(name*, placeholder?, rows?) /
-     Select(name*, items*=[{value*, label*}], placeholder?) / DatePicker(name*, mode*=single|range) /
+     Select(name*, items*=[{value*, label*}], placeholder?) / DatePicker(name*, mode*=single|range, placeholder?) /
      CheckBoxGroup(name*, items*=[{label*, description?, name*, defaultChecked?}])（每项写 ${'$'}<item.name>）/
      RadioGroup(name*, items*=[{label*, description?, value*}], defaultValue?) /
-     SwitchGroup(items*=[{label*, description?, name*, defaultChecked?}], variant?=clear|card|sunk)（每项写 ${'$'}<item.name>）/
+     SwitchGroup(items*=[{label*, description?, name*, defaultChecked?}])（每项写 ${'$'}<item.name>）/
      Chips(name*, items*=[{value*, label*, icon?}], type?=single|multiple) /
      OptionCards(name*, items*=[{value*, title*, subtitle?}], type?=single|multiple)
      （type=single 写 ${'$'}name=值；multiple 写 ${'$'}name=逗号拼接串——选项 value 内禁止逗号）/
@@ -367,7 +367,7 @@ object OpenUiPromptAssets {
      StepsItem / SelectItem /
      CheckBoxItem / RadioItem / SwitchItem / ChipItem / OptionCard / Series / Slice /
      ScatterSeries / Point / SnippetCardItem / OverviewCardItem / ContextCardItem /
-     CompositeCardItem / VisualCardItem / StatItem；
+     CompositeCardItem / VisualCardItem（StatItem 是独立统计组件，不属于元素形状）；
 4. 数据禁令：相册数据一律经查询绑定，写法逐字为
    `buckets = Query("local_handle", { handle: "local://scan/<id>#histogram" }, [])`
    （第三个参数 [] 是数据缺失时的降级默认值），其中 handleId 只许来自

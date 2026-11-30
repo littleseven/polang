@@ -1149,7 +1149,7 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
   迁移更名，配色枚举 `OpenUiColorRole` 词表 SSOT 在 shared `OpenUiLibrary.colorRoles`），BarChart 视觉
   与 PolangBarChartComponent 逐项对齐（A2uiCardTokens + primary 色 + 选中 45% alpha 规则——
   `A2uiCardTokens` 为 token 生成物命名债，更名须走 token SSOT + codegen 管线；2026-11-29 v14 起
-  单系列 buckets 形态分道——柱色 primary、去柱道、绘图区 `OpenUiCardTokens.barPlotHeight` 72dp，
+  单系列 buckets 形态分道——柱色 primary、去柱道、绘图区 `OpenUiCardTokens.barPlotHeight` 84dp（v16，原 72dp），
   多系列 / 官方形态仍走 A2uiCardTokens 档，见下文 v14 批次）；
   Image（图文混排）渲染期经 AppContainer `openUiPhotoResolver` 端侧 id→uri 解析
   （[PRIVACY] uri 不出端），Coil AsyncImage + faceAwareVerticalAlignment(faceFocusY)，
@@ -1199,7 +1199,7 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
   原语之上固化经典构图（用户定调「布局丑问题依旧没有解决，应该做一些经典的布局
   组件」）——组件库 92→95 新增 StatRow(items*=[{value*, label?}])（经典统计行 =
   stat tile 组件化：等分 + DISPLAY 数字 + CAPTION 弱色标签居中，lint 第三条根治）/
-  StatItem（元素形状保底）/ Banner(title*, subtitle?, photo?, src?, aspect?)（通栏题图
+  StatItem（独立单项统计组件，与 StatRow 共用单元皮肤）/ Banner(title*, subtitle?, photo?, src?, aspect?)（通栏题图
   横幅：photo 相册投影优先 / src https，底部渐变蒙层 + 左下白字标题，aspect 缺省
   16:9 clamp [0.5, 2.5]，无图 surfaceVariant 纯色底）；ListItem 实渲染化（经典
   ListTile：前件 photo 48dp 图 > image https 图 > icon 徽章三选一 + 标题/副题 +
@@ -1428,6 +1428,14 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
   正典化、被取代的提案帧已删）。设计语言文档升 v14（§2.1 卡内上下文 / §3.1 / §4.8–4.10）。
   **P2（未实现，届时 `LANG_VERSION` 2→3）**：`ProgressRow` 组件 + Callout `actionLabel`/
   `action`。
+- **Design Token 与双端语义完整性 v15（2026-11-29，spec《2026-11-29-openui-semantic-token-parity-design》，在途）**：
+  `openUiCard` 纳入 `design-tokens.json` + codegen，OpenUI 字阶/几何/alpha/图表色不再双端手抄；
+  shared 增加组件类别与父槽位，18 个 Item 形组件独立出现双端空占位、StatItem 独立实渲染；
+  iOS 表单 `$name` 绑定/回读、Html sanitizer、媒体 HTTPS 闸、语义色、布局与 Dynamic Type/RTL/
+  图表摘要补齐；EditableTable 双端恢复编辑值；无行为可选 prop 兼容清理，`DatePicker.placeholder`
+  入 schema，CompareRow 接受完整 photo 对或 src 对。`LANG_VERSION` 保持 2，viewState 继续只持久化
+  String（Bool/Num 重建回声明默认值，不引入带类型新线格式）。详见设计语言 v15。
+- **「克制的深色」风格模板 v16（2026-11-30，无独立 spec，结论直落 `OPENUI_CARD_DESIGN_LANGUAGE.md` §1.2 / §1.3 / §2 / §5；Ardot OpenUILayouts 页 9→13 帧，快照 `docs/08-UI-SPECS/screens/refs/ardot/` 已刷新）**：零协议变更（组件集 104 项、`LANG_VERSION` 2）。双端同批落地：字阶七级归一（HEADLINE 17 SemiBold、SUBHEAD 14、CAPTION 12/18、MICRO 11 新增、卡内 CAPTION / Markdown 两个中间值退役、DISPLAY 28）、表面阶梯（`colorScheme.surfaceHigh` 新增 S3 档；Card 不加描边不用阴影；Divider 1dp `outlineVariant` hairline）、强调色收敛（图表色板主色优先 `chartPrimary` / `chartAmber` / `chartGray`；单系列柱未选中 0.30；Tabs 选中块 S3 提亮不用 primary；Tag `tone` 实心 chip 改 soft 底）、组件对帧（Progress 4dp S3 轨道、Callout 内边距 14/12 + 正文 Caption 12、CardHeader 尾部动作 primary Caption 12 + chevron、图表标题统一入口 `OpenUiChartHeading`（卡内 SUBHEAD / ChartGrid 内 MICRO）、轴标签与图例 MICRO、Button secondary = S2 + hairline、控件圆角 8、ListItem / FollowupBar / 输入框 S2 + hairline）。prompt 规则 3 皮肤描述同步（shared `OpenUiPromptAssets`）。帧内 P2 构件（马赛克 PhotoGrid / 人物胶囊 / Callout 动作行）未随 v16。Ardot 快照导出脚本 `scripts/export-ardot-snapshot.py` 修复：多帧 `export_nodes` 为异步任务（`status: pending` + `taskId`），原脚本静默丢图，现轮询到完成、等落盘、内联大帧读取、缺失统计覆盖全部页。
 - **端到端例子（turn-native 时序，2026-11-29 复核）**：「统计我今年的照片」→ 云端回合
   search_media 取数（无 display 形参）命中注册 handle → LLM 终结回复直接输出整颗
   BarChart 程序（buckets = Query("local_handle", {handle: "local://scan/<id>"})；ProgramGuard

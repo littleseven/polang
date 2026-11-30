@@ -136,17 +136,11 @@ private fun parseSliceData(node: OpenUiValue.ComponentVal): List<SliceData> =
 
 @Composable
 private fun OpenUiChartTitle(title: String?) {
-    title?.let { text ->
-        // 对帧校准（OpenUILayouts）：图表标题 CAPTION 12 弱色（帧 SSOT）
-        Text(
-            text = text,
-            style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    // §3.1：图表标题统一入口（卡内 SUBHEAD 14 / ChartGrid 内 MICRO 11 / 卡外 CAPTION 12）
+    title?.let { text -> OpenUiChartHeading(text) }
 }
 
-/** 图例行（PieChart 图例同径）：色点 + CAPTION 弱色 label。 */
+/** 图例行（PieChart 图例同径）：色点 + MICRO 11 次级色 label。 */
 @Composable
 private fun OpenUiChartLegend(
     entries: List<Pair<Color, String>>,
@@ -167,13 +161,7 @@ private fun OpenUiChartLegend(
                         .clip(CircleShape)
                         .background(entry.first),
                 )
-                Text(
-                    text = entry.second,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                OpenUiSecondaryCaptionText(text = entry.second, micro = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -268,7 +256,7 @@ private fun OpenUiAreaChart(node: OpenUiValue.ComponentVal, modifier: Modifier =
             labels.forEachIndexed { index, label ->
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     if (index % labelInterval == 0) {
-                        Text(text = label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        OpenUiSecondaryCaptionText(text = label, micro = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -318,7 +306,7 @@ private fun OpenUiHorizontalBarChart(node: OpenUiValue.ComponentVal, modifier: M
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = OpenUiCardTokens.microStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.End,
                     maxLines = 1,
@@ -529,10 +517,10 @@ private fun OpenUiRadialChart(node: OpenUiValue.ComponentVal, modifier: Modifier
                             .clip(CircleShape)
                             .background(palette[index % palette.size]),
                     )
-                    Text(text = slice.category, style = MaterialTheme.typography.labelSmall)
+                    OpenUiSecondaryCaptionText(text = slice.category, micro = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         text = chartPrimitiveText(OpenUiValue.Num(slice.value)) ?: "",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = OpenUiCardTokens.microStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -595,10 +583,10 @@ private fun OpenUiSingleStackedBarChart(node: OpenUiValue.ComponentVal, modifier
                             .clip(CircleShape)
                             .background(palette[index % palette.size]),
                     )
-                    Text(text = slice.category, style = MaterialTheme.typography.labelSmall)
+                    OpenUiSecondaryCaptionText(text = slice.category, micro = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         text = "${(slice.value / total * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = OpenUiCardTokens.microStyle(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -668,7 +656,7 @@ private fun OpenUiScatterChart(node: OpenUiValue.ComponentVal, modifier: Modifie
             yLabel?.let { text ->
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = OpenUiCardTokens.microStyle(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -718,7 +706,7 @@ private fun OpenUiScatterChart(node: OpenUiValue.ComponentVal, modifier: Modifie
         xLabel?.let { text ->
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelSmall,
+                style = OpenUiCardTokens.microStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 1,

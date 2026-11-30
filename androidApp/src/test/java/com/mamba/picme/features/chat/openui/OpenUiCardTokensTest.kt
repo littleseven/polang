@@ -1,10 +1,10 @@
 package com.mamba.picme.features.chat.openui
 
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mamba.picme.core.designsystem.OpenUiCardTokens as OpenUiTokenValues
 import com.mamba.picme.domain.chat.openui.OpenUiTextRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,32 +12,50 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v14 卡精致化 token 钉值（2026-11-29，spec《openui-card-refinement-design》§3 字阶 / §4 皮肤表）：
- * 卡内次级文字 alpha、StatRow 数字字阶与分隔线几何、Callout 导轨、Progress 轨道、柱图画布高，
- * 以及卡内 CAPTION 字阶合成 [OpenUiCardTokens.captionTextStyle]（纯函数：base 只叠字号 / 行高 13/17，
- * 字重 / 字距 / 字体族随 base）与 [OpenUiCardTokens.markdownTypography] 的卡内 / 卡外切换。
- * 皮肤接线已随 v14 落到渲染层：卡内 CAPTION 的「何时次级」归 [OpenUiCardTokens.isSecondaryCaption]、
- * 「怎么画」归 [OpenUiSecondaryCaptionText] 一处，这里只钉数值不钉渲染。
+ * OpenUI 卡内 token 钉值（v16「克制的深色」风格模板，设计语言 `OPENUI_CARD_DESIGN_LANGUAGE.md` §1.2 / §2 / §3 / §5）：
+ * 七级字阶纯值（StatRow 数字 = DISPLAY 28/36、Callout 动作 12/18）、表面阶梯几何（hairline 1dp、Progress 4dp、
+ * Tabs 容器 / 控件圆角、Tag 内边距）、图表皮肤（主色优先色板、未选中柱 0.30、绘图区 84dp）与 [OpenUiCardTokens.markdownTypography]
+ * 的卡内 / 卡外切换。组合期字阶（[OpenUiCardTokens.textStyle] / [OpenUiCardTokens.microStyle]）依赖主题，不在 JUnit 钉值面。
+ * 皮肤接线归渲染层：卡内 CAPTION 的「何时次级」归 [OpenUiCardTokens.isSecondaryCaption]、「怎么画」归 [OpenUiSecondaryCaptionText]。
  */
 class OpenUiCardTokensTest {
 
     @Test
-    fun `v14 alpha tokens are pinned`() {
+    fun `alpha tokens are pinned`() {
         assertEquals(0.62f, OpenUiCardTokens.secondaryTextAlpha, 0f)
-        assertEquals(0.8f, OpenUiCardTokens.calloutBodyAlpha, 0f)
-        assertEquals(0.12f, OpenUiCardTokens.progressTrackAlpha, 0f)
+        assertEquals(0.12f, OpenUiCardTokens.tagSoftAlpha, 0f)
+        assertEquals(0.3f, OpenUiCardTokens.barUnselectedAlpha, 0f)
     }
 
     @Test
-    fun `stat value style is 28sp bold tnum with 34sp line height`() {
+    fun `stat value style equals display scale 28sp bold tnum with 36sp line height`() {
         val style = OpenUiCardTokens.statValueStyle
         assertEquals(28.sp, style.fontSize)
-        assertEquals(34.sp, style.lineHeight)
+        assertEquals(36.sp, style.lineHeight)
+        assertEquals(OpenUiTokenValues.displayFontSize, style.fontSize)
+        assertEquals(OpenUiTokenValues.displayLineHeight, style.lineHeight)
         assertEquals("tnum", style.fontFeatureSettings)
-        // 与 displayStyle 同源：Bold / 字距 0 / 默认字体族 / tnum 等宽数字
         assertEquals(FontWeight.Bold, style.fontWeight)
         assertEquals(0.sp, style.letterSpacing)
         assertEquals(FontFamily.Default, style.fontFamily)
+    }
+
+    @Test
+    fun `seven level type scale raw values are pinned`() {
+        assertEquals(28.sp, OpenUiTokenValues.displayFontSize)
+        assertEquals(36.sp, OpenUiTokenValues.displayLineHeight)
+        assertEquals(17.sp, OpenUiTokenValues.headlineFontSize)
+        assertEquals(24.sp, OpenUiTokenValues.headlineLineHeight)
+        assertEquals(14.sp, OpenUiTokenValues.subheadFontSize)
+        assertEquals(20.sp, OpenUiTokenValues.subheadLineHeight)
+        assertEquals(14.sp, OpenUiTokenValues.bodyFontSize)
+        assertEquals(22.sp, OpenUiTokenValues.bodyLineHeight)
+        assertEquals(12.sp, OpenUiTokenValues.captionFontSize)
+        assertEquals(18.sp, OpenUiTokenValues.captionLineHeight)
+        assertEquals(11.sp, OpenUiTokenValues.microFontSize)
+        assertEquals(16.sp, OpenUiTokenValues.microLineHeight)
+        assertEquals(20.sp, OpenUiTokenValues.bannerTitleFontSize)
+        assertEquals(28.sp, OpenUiTokenValues.bannerTitleLineHeight)
     }
 
     @Test
@@ -47,16 +65,37 @@ class OpenUiCardTokensTest {
         assertEquals(36.dp, OpenUiCardTokens.statDividerHeight)
         assertEquals(8.dp, OpenUiCardTokens.statCellPadding)
         assertEquals(1.dp, OpenUiCardTokens.statDividerThickness)
-        // StatRow 整体上下呼吸（原渲染侧写死 padding(vertical = 2.dp)）
         assertEquals(2.dp, OpenUiCardTokens.statRowVerticalPadding)
+    }
+
+    @Test
+    fun `surface ladder geometry is pinned`() {
+        // hairline 分隔线 = 1dp（颜色由渲染侧取 outlineVariant）
+        assertEquals(1.dp, OpenUiCardTokens.dividerThickness)
+        // Tabs 分段控件：容器内边距 3 / 块间 2 / 圆角 10
+        assertEquals(3.dp, OpenUiCardTokens.tabsContainerPadding)
+        assertEquals(2.dp, OpenUiCardTokens.tabsItemGap)
+        assertEquals(10.dp, OpenUiCardTokens.tabsCornerRadius)
+        // 控件圆角 8 / 列表行圆角 12 + 内边距 12 / 追问行内边距 14 × 12
+        assertEquals(8.dp, OpenUiCardTokens.controlCornerRadius)
+        assertEquals(12.dp, OpenUiCardTokens.listRowCornerRadius)
+        assertEquals(12.dp, OpenUiCardTokens.listRowPadding)
+        assertEquals(14.dp, OpenUiCardTokens.followupRowPaddingH)
+        assertEquals(12.dp, OpenUiCardTokens.followupRowPaddingV)
+        // Tag 胶囊内边距 10 / 6
+        assertEquals(10.dp, OpenUiCardTokens.tagPaddingH)
+        assertEquals(6.dp, OpenUiCardTokens.tagPaddingV)
     }
 
     @Test
     fun `callout rail progress and bar plot sizes are pinned`() {
         assertEquals(3.dp, OpenUiCardTokens.calloutRailWidth)
-        assertEquals(6.dp, OpenUiCardTokens.progressHeight)
-        assertEquals(3.dp, OpenUiCardTokens.progressCornerRadius)
-        assertEquals(72.dp, OpenUiCardTokens.barPlotHeight)
+        assertEquals(14.dp, OpenUiCardTokens.calloutContentPaddingH)
+        assertEquals(12.dp, OpenUiCardTokens.calloutContentPaddingV)
+        assertEquals(6.dp, OpenUiCardTokens.calloutBodyGap)
+        assertEquals(4.dp, OpenUiCardTokens.progressHeight)
+        assertEquals(2.dp, OpenUiCardTokens.progressCornerRadius)
+        assertEquals(84.dp, OpenUiCardTokens.barPlotHeight)
     }
 
     @Test
@@ -64,76 +103,44 @@ class OpenUiCardTokensTest {
         assertEquals(12.dp, OpenUiCardTokens.calloutCornerRadius)
         assertEquals(6.dp, OpenUiCardTokens.calloutIconTitleGap)
         val style = OpenUiCardTokens.calloutActionStyle
-        assertEquals(13.sp, style.fontSize)
+        assertEquals(12.sp, style.fontSize)
         assertEquals(18.sp, style.lineHeight)
         assertEquals(FontWeight.SemiBold, style.fontWeight)
     }
 
     @Test
-    fun `in card caption style is 13sp with 17sp line height`() {
-        val style = OpenUiCardTokens.inCardCaptionStyle
-        assertEquals(13.sp, style.fontSize)
-        assertEquals(17.sp, style.lineHeight)
-    }
-
-    // v14 评审修复 C：captionStyle(inCard) / outOfCardCaptionStyle 无生产调用方、已删——卡外 CAPTION 12/16 只在
-    // textStyle(CAPTION) 定义一次；卡内 = base 叠 inCardCaptionStyle（captionTextStyle），base 的字重 / 字距 / 字体族保留
-    @Test
-    fun `caption text style bumps only size and line height to 13sp 17sp in card`() {
-        // base = 主题 labelSmall 的 JUnit 替身（12 / 16 / Medium / 0.5sp 字距 / SansSerif）
-        val base = TextStyle(
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.5.sp,
-            fontFamily = FontFamily.SansSerif,
-        )
-        val inCard = OpenUiCardTokens.captionTextStyle(base = base, inCard = true)
-        assertEquals(13.sp, inCard.fontSize)
-        assertEquals(17.sp, inCard.lineHeight)
-        // base 的字重 / 字距 / 字体族原样保留（merge 只写 [inCardCaptionStyle] 的字号 / 行高）
-        assertEquals(FontWeight.Medium, inCard.fontWeight)
-        assertEquals(0.5.sp, inCard.letterSpacing)
-        assertEquals(FontFamily.SansSerif, inCard.fontFamily)
-        // 叠进去的正是 inCardCaptionStyle 那份 13/17
-        assertEquals(OpenUiCardTokens.inCardCaptionStyle.fontSize, inCard.fontSize)
-        assertEquals(OpenUiCardTokens.inCardCaptionStyle.lineHeight, inCard.lineHeight)
+    fun `chart palette leads with primary then amber and gray`() {
+        val palette = OpenUiCardTokens.chartPalette
+        assertEquals(6, palette.size)
+        assertEquals(OpenUiTokenValues.chartPrimary, palette[0])
+        assertEquals(OpenUiTokenValues.chartAmber, palette[1])
+        assertEquals(OpenUiTokenValues.chartGray, palette[2])
+        assertEquals(palette.first(), OpenUiCardTokens.chartSingleSeries)
     }
 
     @Test
-    fun `caption text style returns the base unchanged out of card`() {
-        val base = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
-        assertEquals(base, OpenUiCardTokens.captionTextStyle(base = base, inCard = false))
-        // 卡外 CAPTION 字阶仍是 12/16（与 textStyle(CAPTION) 同值；不再有独立的 outOfCard 值）
-        assertEquals(12.sp, base.fontSize)
-        assertEquals(16.sp, base.lineHeight)
-    }
-
-    @Test
-    fun `markdown typography keeps 16sp 24sp out of card and switches to 15sp 22sp in card`() {
+    fun `markdown typography keeps 16sp 24sp out of card and equals body scale in card`() {
         val outOfCard = OpenUiCardTokens.markdownTypography(inCard = false)
         assertEquals(16.sp, outOfCard.fontSize)
         assertEquals(24.sp, outOfCard.lineHeight)
 
+        // 卡内 = BODY 14/22（v16 七级归一，原 15/22 中间值退役）
         val inCard = OpenUiCardTokens.markdownTypography(inCard = true)
-        assertEquals(15.sp, inCard.fontSize)
+        assertEquals(14.sp, inCard.fontSize)
         assertEquals(22.sp, inCard.lineHeight)
     }
 
     @Test
     fun `secondary caption applies only in card to CAPTION without explicit colorRole`() {
-        // 卡内 CAPTION 且未显式声明 colorRole → 卡内次级字阶 / 颜色
         assertTrue(OpenUiCardTokens.isSecondaryCaption(inCard = true, role = OpenUiTextRole.CAPTION, colorRole = null))
 
-        // 卡外：维持现状（12/16 + onSurfaceVariant）
         assertFalse(OpenUiCardTokens.isSecondaryCaption(inCard = false, role = OpenUiTextRole.CAPTION, colorRole = null))
 
-        // 显式 colorRole 一律胜出（含 SURFACE 这一弱色角色）：维持 12/16 + 映射色
+        // 显式 colorRole 一律胜出（含 SURFACE 这一弱色角色）
         OpenUiColorRole.entries.forEach { colorRole ->
             assertFalse(OpenUiCardTokens.isSecondaryCaption(inCard = true, role = OpenUiTextRole.CAPTION, colorRole = colorRole))
         }
 
-        // 非 CAPTION 角色与缺省角色（null → BODY）不受影响
         listOf(OpenUiTextRole.HEADLINE, OpenUiTextRole.SUBHEAD, OpenUiTextRole.BODY, null).forEach { role ->
             assertFalse(OpenUiCardTokens.isSecondaryCaption(inCard = true, role = role, colorRole = null))
         }

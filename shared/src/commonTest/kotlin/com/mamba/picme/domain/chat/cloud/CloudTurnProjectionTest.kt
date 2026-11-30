@@ -35,19 +35,29 @@ class CloudTurnProjectionTest {
     }
 
     @Test
-    fun persistedMessagesPreserveOrderAndAttachPerformanceOnlyOnce() {
+    fun persistedMessagesPreserveOrderAndAttachPerformanceToTheLastMessage() {
         val messages = completedTurn().state.persistedMessages(includeTrailingText = true)
         assertEquals(3, messages.size)
         assertTrue(messages[0].parts.single() is MessagePart.Text)
         assertTrue(messages[1].parts.single() is MessagePart.OpenUiCard)
         assertTrue(messages[2].parts.single() is MessagePart.Text)
-        assertNotNull(messages[0].performance)
+        // 性能行挂回合末条（渲染在全部内容之后），不夹在导语与卡片之间
+        assertNull(messages[0].performance)
         assertNull(messages[1].performance)
-        assertNull(messages[2].performance)
+        assertNotNull(messages[2].performance)
         assertEquals(2, (messages[1].parts.single() as MessagePart.OpenUiCard).langVersion)
         assertEquals("统计", messages[1].preview)
         assertEquals("cloud_agent", messages[1].modelUsed)
-        assertEquals(25f, messages[0].performance?.decodeSpeed)
+        assertEquals(25f, messages[2].performance?.decodeSpeed)
+    }
+
+    @Test
+    fun performanceLandsOnTheCardWhenTrailingTextIsDropped() {
+        val messages = completedTurn().state.persistedMessages(includeTrailingText = false)
+        assertEquals(2, messages.size)
+        assertNull(messages[0].performance)
+        assertNotNull(messages[1].performance)
+        assertTrue(messages[1].parts.single() is MessagePart.OpenUiCard)
     }
 
     @Test

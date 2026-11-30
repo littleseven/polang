@@ -2,6 +2,7 @@ package com.mamba.picme.domain.chat.openui
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -19,8 +20,8 @@ class OpenUiLibraryLayoutBatchTest {
             listOf("beforePhoto", "afterPhoto", "beforeLabel", "afterLabel", "beforeSrc", "afterSrc", "aspect"),
             compare.props.map { prop -> prop.name },
         )
-        assertTrue(compare.props.first { prop -> prop.name == "beforePhoto" }.required)
-        assertTrue(compare.props.first { prop -> prop.name == "afterPhoto" }.required)
+        assertFalse(compare.props.first { prop -> prop.name == "beforePhoto" }.required)
+        assertFalse(compare.props.first { prop -> prop.name == "afterPhoto" }.required)
 
         val timeline = registry.getValue("Timeline")
         val items = timeline.props.single()

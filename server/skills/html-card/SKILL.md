@@ -63,7 +63,7 @@ function vote(el, v) {
 在程序中的写法（单引号属性 + \n 分行）：
 
 ```
-root = Card(title = "投票", content = [
+root = Card(title = "投票", children = [
   Markdown("两张都修好了，投个票帮我决定封面～"),
   Html(html = "<div style='font-family:...'>\n  ...\n</div>\n<script>\nfunction vote(...)\n</script>")
 ])

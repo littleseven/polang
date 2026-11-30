@@ -53,7 +53,7 @@ struct OpenUiNodeRenderer: View {
         case "ListBlock": OpenUiListBlockComponent(node: node, ctx: ctx)
         case "ListItem": OpenUiListItemComponent(node: node, ctx: ctx)
         case "Steps": OpenUiStepsComponent(node: node)
-        case "StepsItem": OpenUiStepsItemComponent(node: node, index: 1, isLast: true)
+        case "StepsItem": EmptyView()
         case "Carousel": OpenUiCarouselComponent(node: node, ctx: ctx)
         case "Tag": OpenUiTagComponent(node: node)
         case "TagBlock": OpenUiTagBlockComponent(node: node)
@@ -63,15 +63,12 @@ struct OpenUiNodeRenderer: View {
         case "MetricIndicatorInline": OpenUiMetricInlineComponent(node: node)
         case "MetricIndicatorWithStrikethrough": OpenUiMetricStrikethroughComponent(node: node)
         case "SnippetCardBlock": OpenUiCardBlockComponent(node: node, ctx: ctx, kind: .snippet)
-        case "SnippetCardItem": OpenUiCardBlockItemComponent(node: node, ctx: ctx, kind: .snippet)
         case "OverviewCardBlock": OpenUiCardBlockComponent(node: node, ctx: ctx, kind: .overview)
-        case "OverviewCardItem": OpenUiCardBlockItemComponent(node: node, ctx: ctx, kind: .overview)
         case "ContextCardBlock": OpenUiCardBlockComponent(node: node, ctx: ctx, kind: .context)
-        case "ContextCardItem": OpenUiCardBlockItemComponent(node: node, ctx: ctx, kind: .context)
         case "CompositeCardBlock": OpenUiCardBlockComponent(node: node, ctx: ctx, kind: .composite)
-        case "CompositeCardItem": OpenUiCardBlockItemComponent(node: node, ctx: ctx, kind: .composite)
         case "VisualCardBlock": OpenUiCardBlockComponent(node: node, ctx: ctx, kind: .visual)
-        case "VisualCardItem": OpenUiCardBlockItemComponent(node: node, ctx: ctx, kind: .visual)
+        case "SnippetCardItem", "OverviewCardItem", "ContextCardItem", "CompositeCardItem", "VisualCardItem":
+            EmptyView()
 
         // ── 媒体族（OpenUiMediaComponents.swift） ──
         case "Image": OpenUiImageComponent(node: node, ctx: ctx)
@@ -112,11 +109,11 @@ struct OpenUiNodeRenderer: View {
         case "SelectItem": EmptyView() // 数据形状
         case "DatePicker": OpenUiDatePickerComponent(node: node, ctx: ctx)
         case "CheckBoxGroup": OpenUiCheckBoxGroupComponent(node: node, ctx: ctx)
-        case "CheckBoxItem": OpenUiCheckBoxItemStandaloneComponent(node: node, ctx: ctx)
+        case "CheckBoxItem": EmptyView()
         case "RadioGroup": OpenUiRadioGroupComponent(node: node, ctx: ctx)
         case "RadioItem": EmptyView() // 数据形状
         case "SwitchGroup": OpenUiSwitchGroupComponent(node: node, ctx: ctx)
-        case "SwitchItem": OpenUiSwitchItemStandaloneComponent(node: node, ctx: ctx)
+        case "SwitchItem": EmptyView()
         case "Chips": OpenUiChipsComponent(node: node, ctx: ctx)
         case "ChipItem": EmptyView() // 数据形状
         case "OptionCards": OpenUiOptionCardsComponent(node: node, ctx: ctx)
@@ -127,7 +124,7 @@ struct OpenUiNodeRenderer: View {
         case "Modal": OpenUiModalComponent(node: node, ctx: ctx)
         case "Tabs": OpenUiTabsComponent(node: node, ctx: ctx)
         case "Accordion": OpenUiAccordionComponent(node: node, ctx: ctx)
-        case "TabItem", "AccordionItem": OpenUiTabItemComponent(node: node, ctx: ctx)
+        case "TabItem", "AccordionItem": EmptyView()
         case "Html": OpenUiHtmlComponent(node: node)
 
         default:
@@ -144,14 +141,14 @@ struct OpenUiUnknownComponentPlaceholder: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "puzzlepiece.extension")
-                .font(.system(size: 14))
+                .font(OpenUiTokens.font(size: 14))
                 .foregroundColor(Color(.secondaryLabel))
             VStack(alignment: .leading, spacing: 2) {
                 Text(String(localized: "openui.unknown_component_hint"))
-                    .font(.system(size: 12))
+                    .font(OpenUiTokens.font(size: 12))
                     .foregroundColor(Color(.secondaryLabel))
                 Text(typeName)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(OpenUiTokens.font(size: 11, design: .monospaced))
                     .foregroundColor(Color(.tertiaryLabel))
             }
         }
@@ -242,6 +239,7 @@ func OpenUiStackedChildren(_ children: [IosOpenUiVal], ctx: OpenUiRenderContext,
 private struct OpenUiTextComponent: View {
     let node: IosOpenUiNodeMirror
     let ctx: OpenUiRenderContext
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
@@ -250,13 +248,13 @@ private struct OpenUiTextComponent: View {
             let colorRole = ouText(props.raw("colorRole"))
             let maxLines = ouNumber(props.raw("maxLines")).map(Int.init)
             if role == "CAPTION" {
-                // 卡内 13/17 次级色（显式 colorRole 胜出）——唯一执行点 OpenUiSecondaryCaptionText
+                // 卡内次级色（显式 colorRole 胜出；v16 字阶不升档）——唯一执行点 OpenUiSecondaryCaptionText
                 OpenUiSecondaryCaptionText(text: text, colorRole: colorRole, maxLines: maxLines)
             } else {
                 Text(text)
                     .font(OpenUiTokens.font(role: role))
                     .lineSpacing(OpenUiTokens.lineHeight(role: role) - fontSize(of: role))
-                    .foregroundColor(OpenUiTokens.colorRole(colorRole))
+                    .foregroundColor(OpenUiTokens.colorRole(colorRole, scheme: appScheme(colorScheme)))
                     .fixedSize(horizontal: false, vertical: true)
                     .lineLimit(maxLines)
             }
@@ -267,10 +265,11 @@ private struct OpenUiTextComponent: View {
 
     private func fontSize(of role: String) -> CGFloat {
         switch role {
-        case "HEADLINE": return 20
-        case "SUBHEAD": return 15
-        case "CAPTION": return 12
-        default: return 14
+        case "HEADLINE": return OpenUiCardTokens.headlineFontSize
+        case "SUBHEAD": return OpenUiCardTokens.subheadFontSize
+        case "CAPTION": return OpenUiCardTokens.captionFontSize
+        case "DISPLAY": return OpenUiCardTokens.displayFontSize
+        default: return OpenUiCardTokens.bodyFontSize
         }
     }
 }
@@ -388,7 +387,9 @@ private struct OpenUiRowLayout: Layout {
             case .bottom: y = bounds.maxY - size.height
             case .baseline, .stretch, .top: y = bounds.minY
             }
-            sub.place(at: CGPoint(x: x, y: y), proposal: subProposal)
+            let placementX = ouMirroredX(x - bounds.minX, width: subWidth, boundsWidth: bounds.width,
+                                         rightToLeft: subviews.layoutDirection == .rightToLeft)
+            sub.place(at: CGPoint(x: placementX, y: y), proposal: subProposal)
             x += subWidth + spacing
         }
     }
@@ -507,12 +508,18 @@ struct OpenUiGridComponent: View {
         let columns = max(1, min(4, Int(ouNumber(props.raw("columns")) ?? 2)))
         let spacing = OpenUiTokens.spacing(ouText(props.raw("spacing")))
         let rows = chunk(ouChildren(props), into: columns)
+        let align = OpenUiVAlign(ouText(props.raw("align")))
         return VStack(alignment: .leading, spacing: spacing) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(alignment: .top, spacing: spacing) {
-                    ForEach(Array(row.enumerated()), id: \.offset) { _, item in
-                        OpenUiChildItem(item: item, ctx: ctx)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: align.hStackAlignment, spacing: spacing) {
+                    ForEach(0..<columns, id: \.self) { column in
+                        if column < row.count {
+                            OpenUiChildItem(item: row[column], ctx: ctx)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            Color.clear
+                                .frame(maxWidth: .infinity)
+                        }
                     }
                 }
             }
@@ -553,6 +560,68 @@ struct OpenUiBoxComponent: View {
     }
 }
 
+/// Stack 非 wrap 主轴布局：基础 gap + CSS justify-content，交叉轴支持 stretch/baseline。
+private struct OpenUiJustifiedStackLayout: Layout {
+    let isRow: Bool
+    let gap: CGFloat
+    let justify: String?
+    let align: String?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let baseGap = gap * CGFloat(max(0, subviews.count - 1))
+        if isRow {
+            let contentWidth = sizes.reduce(0) { $0 + $1.width } + baseGap
+            let height = sizes.map(\.height).max() ?? 0
+            return CGSize(width: proposal.width ?? contentWidth, height: height)
+        }
+        let contentHeight = sizes.reduce(0) { $0 + $1.height } + baseGap
+        let width = sizes.map(\.width).max() ?? 0
+        return CGSize(width: width, height: proposal.height ?? contentHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let proposals = subviews.map { _ in ProposedViewSize(
+            width: isRow ? nil : (align == "stretch" ? bounds.width : nil),
+            height: isRow ? (align == "stretch" ? bounds.height : nil) : nil) }
+        let dimensions = subviews.enumerated().map { index, sub in sub.dimensions(in: proposals[index]) }
+        let sizes = dimensions.map { dimension in CGSize(width: dimension.width, height: dimension.height) }
+        let contentMain = sizes.reduce(0) { $0 + (isRow ? $1.width : $1.height) } +
+            gap * CGFloat(max(0, subviews.count - 1))
+        let boundsMain = isRow ? bounds.width : bounds.height
+        let spacing = ouAxisSpacing(justify, remaining: boundsMain - contentMain, count: subviews.count, base: gap)
+        var cursor = spacing.leading
+        let maxBaseline = dimensions.map { $0[VerticalAlignment.firstTextBaseline] }.max() ?? 0
+        for (index, sub) in subviews.enumerated() {
+            let size = sizes[index]
+            let point: CGPoint
+            if isRow {
+                let y: CGFloat
+                switch align {
+                case "center": y = bounds.midY - size.height / 2
+                case "end": y = bounds.maxY - size.height
+                case "baseline": y = bounds.minY + maxBaseline - dimensions[index][VerticalAlignment.firstTextBaseline]
+                default: y = bounds.minY
+                }
+                let x = ouMirroredX(cursor, width: size.width, boundsWidth: bounds.width,
+                                    rightToLeft: subviews.layoutDirection == .rightToLeft)
+                point = CGPoint(x: bounds.minX + x, y: y)
+                cursor += size.width + (index < subviews.count - 1 ? spacing.between : 0)
+            } else {
+                let x: CGFloat
+                switch align {
+                case "center": x = bounds.midX - size.width / 2
+                case "end": x = bounds.maxX - size.width
+                default: x = bounds.minX
+                }
+                point = CGPoint(x: x, y: bounds.minY + cursor)
+                cursor += size.height + (index < subviews.count - 1 ? spacing.between : 0)
+            }
+            sub.place(at: point, proposal: proposals[index])
+        }
+    }
+}
+
 struct OpenUiStackComponent: View {
     let node: IosOpenUiNodeMirror
     let ctx: OpenUiRenderContext
@@ -563,34 +632,20 @@ struct OpenUiStackComponent: View {
         let gap = OpenUiTokens.spacing(ouText(props.raw("gap")))
         let wrap = ouBool(props.raw("wrap")) ?? false
         let isRow = ouText(props.raw("direction")) == "row"
-        let align = OpenUiHAlign(ouText(props.raw("align")))
         return Group {
             if wrap {
                 FlowLayout(horizontal: isRow ? gap : OpenUiTokens.spacing(nil),
                            vertical: isRow ? OpenUiTokens.spacing(nil) : gap) {
                     OpenUiChildren(children, ctx: ctx)
                 }
-            } else if isRow {
-                HStack(alignment: OpenUiVAlign(ouText(props.raw("align")) == "stretch" ? "start" : ouText(props.raw("align"))).hStackAlignment,
-                       spacing: gap) {
+            } else {
+                OpenUiJustifiedStackLayout(
+                    isRow: isRow, gap: gap,
+                    justify: ouText(props.raw("justify")), align: ouText(props.raw("align"))) {
                     OpenUiChildren(children, ctx: ctx)
                 }
-                .frame(maxWidth: .infinity, alignment: justifyAlignment(props))
-            } else {
-                VStack(alignment: align.vStackAlignment, spacing: gap) {
-                    OpenUiStackedChildren(children, ctx: ctx, spacing: gap)
-                }
-                .frame(maxWidth: .infinity, alignment: align == .stretch ? .leading : align.frameAlignment())
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-        }
-    }
-
-    /// justify（主轴分布；Column 恒 wrap 高无意义，仅 Row 消费）。
-    private func justifyAlignment(_ props: OpenUiPropsBag) -> Alignment {
-        switch ouText(props.raw("justify")) {
-        case "center": return .center
-        case "end": return .trailing
-        default: return .leading
         }
     }
 }
@@ -623,27 +678,32 @@ struct OpenUiListComponent: View {
 
 struct OpenUiDividerComponent: View {
     let node: IosOpenUiNodeMirror
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        // v16 §1.2：1pt outlineVariant hairline
         let horizontal = (ouText(OpenUiPropsBag(node: node).raw("axis")) ?? "HORIZONTAL") == "HORIZONTAL"
+        let t = OpenUiTokens.dividerThickness
         Rectangle()
-            .fill(Color(.label).opacity(OpenUiTokens.dividerAlpha))
-            .frame(height: horizontal ? 0.5 : nil)
-            .frame(maxWidth: horizontal ? .infinity : 0.5)
-            .frame(maxHeight: horizontal ? 0.5 : .infinity)
+            .fill(appScheme(colorScheme).outlineVariant)
+            .frame(height: horizontal ? t : nil)
+            .frame(maxWidth: horizontal ? .infinity : t)
+            .frame(maxHeight: horizontal ? t : .infinity)
     }
 }
 
 struct OpenUiSeparatorComponent: View {
     let node: IosOpenUiNodeMirror
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let horizontal = (ouText(OpenUiPropsBag(node: node).raw("orientation")) ?? "horizontal") == "horizontal"
+        let t = OpenUiTokens.dividerThickness
         Rectangle()
-            .fill(Color(.label).opacity(OpenUiTokens.dividerAlpha))
-            .frame(height: horizontal ? 0.5 : nil)
-            .frame(maxWidth: horizontal ? .infinity : 0.5)
-            .frame(maxHeight: horizontal ? 0.5 : .infinity)
+            .fill(appScheme(colorScheme).outlineVariant)
+            .frame(height: horizontal ? t : nil)
+            .frame(maxWidth: horizontal ? .infinity : t)
+            .frame(maxHeight: horizontal ? t : .infinity)
     }
 }
 
@@ -679,19 +739,19 @@ struct OpenUiBoldTextComponent: View {
         let size = ouText(props.raw("size")) ?? "sm"
         let font: Font = {
             switch size {
-            case "xs": return .system(size: 13, weight: .bold)
-            case "md": return .system(size: 16, weight: .bold)
-            case "lg": return .system(size: 18, weight: .bold)
-            default: return .system(size: 14, weight: .bold) // sm
+            case "xs": return OpenUiTokens.font(size: 13, weight: .bold)
+            case "md": return OpenUiTokens.font(size: 16, weight: .bold)
+            case "lg": return OpenUiTokens.font(size: 18, weight: .bold)
+            default: return OpenUiTokens.font(size: 14, weight: .bold) // sm
             }
         }()
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 2) {
             Text(ouText(props.raw("value"), ctx.state) ?? "")
                 .font(font)
                 .foregroundColor(Color(.label))
             if let subtext = ouText(props.raw("subtext")) {
                 Text(subtext)
-                    .font(.system(size: 12))
+                    .font(OpenUiTokens.font(size: 12))
                     .foregroundColor(Color(.secondaryLabel))
             }
         }
@@ -714,7 +774,7 @@ struct OpenUiCodeBlockComponent: View {
         let props = OpenUiPropsBag(node: node)
         ScrollView(.horizontal, showsIndicators: false) {
             Text(ouText(props.raw("codeString")) ?? "")
-                .font(.system(size: 13, design: .monospaced))
+                .font(OpenUiTokens.font(size: 13, design: .monospaced))
                 .foregroundColor(Color(.label))
                 .textSelection(.enabled)
         }
@@ -782,34 +842,39 @@ struct OpenUiCalloutComponent: View {
 struct OpenUiCardHeaderComponent: View {
     let node: IosOpenUiNodeMirror
     let ctx: OpenUiRenderContext
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        // v16 对帧（pattern-album-groups cardHeader）：标题 HEADLINE 17 + 副题 CAPTION 12 同行左组，
+        // 尾部动作 = primary CAPTION 12 + 12pt chevron
         let props = OpenUiPropsBag(node: node)
-        return HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
+        let scheme = appScheme(colorScheme)
+        return HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(ouText(props.raw("title")) ?? "")
-                    .font(OpenUiTokens.font(role: "SUBHEAD"))
-                    .foregroundColor(Color(.label))
+                    .font(OpenUiTokens.font(role: "HEADLINE"))
+                    .lineSpacing(OpenUiCardTokens.headlineLineHeight - OpenUiCardTokens.headlineFontSize)
+                    .foregroundColor(scheme.onSurface)
                 if let subtitle = ouText(props.raw("subtitle")) {
-                    OpenUiSecondaryCaptionText(text: subtitle)
+                    OpenUiSecondaryCaptionText(text: subtitle, maxLines: 1)
                 }
             }
             Spacer(minLength: 8)
             if let actionLabel = ouText(props.raw("actionLabel")) {
-                let actions = ouActions(props.raw("action"))
+                let actions = ouLabeledActionsOrDefault(
+                    ouActions(props.raw("action")), label: actionLabel, title: ouText(props.raw("title")) ?? "")
                 Button {
-                    if !actions.isEmpty { ctx.onAction(actions) }
+                    ctx.onAction(actions)
                 } label: {
                     HStack(spacing: 2) {
                         Text(actionLabel)
-                            .font(.system(size: 13))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(OpenUiTokens.font(size: OpenUiCardTokens.captionFontSize))
+                        Image(systemName: "chevron.forward")
+                            .font(OpenUiTokens.font(size: 12, weight: .semibold))
                     }
-                    .foregroundColor(.accentColor)
+                    .foregroundColor(scheme.primary)
                 }
                 .buttonStyle(.plain)
-                .disabled(actions.isEmpty) // 无 action 仅展示文案
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -835,13 +900,14 @@ struct OpenUiInlineHeaderComponent: View {
 
 struct OpenUiIconComponent: View {
     let node: IosOpenUiNodeMirror
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let props = OpenUiPropsBag(node: node)
         let name = ouText(props.raw("name"))
-        let color = OpenUiTokens.colorRole(ouText(props.raw("colorRole")))
+        let color = OpenUiTokens.colorRole(ouText(props.raw("colorRole")), scheme: appScheme(colorScheme))
         let icon = Image(systemName: OpenUiTokens.systemImage(named: name))
-            .font(.system(size: 18))
+            .font(OpenUiTokens.font(size: 18))
             .foregroundColor(color)
         if ouText(props.raw("container")) == "tonal" {
             icon
@@ -862,12 +928,12 @@ struct OpenUiIconTextComponent: View {
         let title = ouText(props.raw("title")) ?? ""
         let bold = ouBool(props.raw("bold")) ?? false
         let titleView = Text(title)
-            .font(.system(size: 14, weight: bold ? .semibold : .regular))
+            .font(OpenUiTokens.font(size: 14, weight: bold ? .semibold : .regular))
             .foregroundColor(Color(.label))
         let subtitleView = Group {
             if let subtitle = ouText(props.raw("subtitle")) {
                 Text(subtitle)
-                    .font(.system(size: 12))
+                    .font(OpenUiTokens.font(size: 12))
                     .foregroundColor(Color(.secondaryLabel))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -934,7 +1000,7 @@ private struct OpenUiStepsRow: View {
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 0) {
                 Text("\(index)")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(OpenUiTokens.font(size: 12, weight: .semibold))
                     .foregroundColor(.accentColor)
                     .frame(width: 20, height: 20)
                     .background(Circle().fill(Color.accentColor.opacity(0.12)))
@@ -947,11 +1013,11 @@ private struct OpenUiStepsRow: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14))
+                    .font(OpenUiTokens.font(size: 14))
                     .foregroundColor(Color(.label))
                 if let details, !details.isEmpty {
                     Text(details)
-                        .font(.system(size: 12))
+                        .font(OpenUiTokens.font(size: 12))
                         .foregroundColor(Color(.secondaryLabel))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -990,12 +1056,12 @@ struct OpenUiEntityListComponent: View {
             if divider && !isHeader { Divider().opacity(0.5) }
             HStack {
                 Text(left)
-                    .font(.system(size: 13, weight: isHeader ? .semibold : .regular))
+                    .font(OpenUiTokens.font(size: 13, weight: isHeader ? .semibold : .regular))
                     .foregroundColor(isHeader ? Color(.label) : Color(.label).opacity(0.85))
                 Spacer(minLength: 8)
                 if let right {
                     Text(right)
-                        .font(.system(size: 13))
+                        .font(OpenUiTokens.font(size: 13))
                         .foregroundColor(Color(.secondaryLabel))
                 }
             }
@@ -1038,7 +1104,7 @@ struct OpenUiStatItemComponent: View {
     }
 }
 
-/// v14 统计单元：28 Bold tnum 数字（超宽自动缩到 20 仍单行）+ 13 次级色标签居中（间隙 2），格内左右 8、上下 2。
+/// 统计单元（v16）：DISPLAY 28 Bold tnum 数字（超宽自动缩到 20 仍单行）+ MICRO 11 次级色标签居中（间隙 2），格内左右 8、上下 2。
 struct OpenUiStatTile: View {
     let value: String
     let label: String?
@@ -1047,14 +1113,14 @@ struct OpenUiStatTile: View {
         let scale = OpenUiTokens.statValueScale()
         VStack(spacing: OpenUiTokens.statLabelGap) {
             Text(value)
-                .font(.system(size: scale.size, weight: .bold).monospacedDigit())
+                .font(OpenUiTokens.font(size: scale.size, weight: .bold).monospacedDigit())
                 .lineSpacing(scale.lineHeight - scale.size)
                 .foregroundColor(Color(.label))
                 .lineLimit(1)
                 .minimumScaleFactor(OpenUiTokens.statAutoSizeMin / scale.size)
                 .frame(maxWidth: .infinity)
             if let label, !label.isEmpty {
-                OpenUiSecondaryCaptionText(text: label, maxLines: 1)
+                OpenUiSecondaryCaptionText(text: label, maxLines: 1, micro: true)
             }
         }
         .padding(.horizontal, OpenUiTokens.statCellPaddingH)
@@ -1086,27 +1152,27 @@ struct OpenUiMetricStrikethroughComponent: View {
     HStack(spacing: 6) {
         if let strikethrough {
             Text(strikethrough)
-                .font(.system(size: 13))
+                .font(OpenUiTokens.font(size: 13))
                 .strikethrough()
                 .foregroundColor(Color(.tertiaryLabel))
         }
         Text(ouText(props.raw("value")) ?? "")
-            .font(.system(size: 16, weight: .semibold))
+            .font(OpenUiTokens.font(size: 16, weight: .semibold))
             .foregroundColor(Color(.label))
         if let direction {
             HStack(spacing: 2) {
                 Image(systemName: direction == "down" ? "arrow.down.right" : "arrow.up.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(OpenUiTokens.font(size: 11, weight: .semibold))
                 if let trend {
                     Text(formatTrend(trend))
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(OpenUiTokens.font(size: 11, weight: .semibold))
                 }
             }
-            .foregroundColor(direction == "down" ? .green : .red)
+            .foregroundColor(ouTrendIsSuccess(direction) ? StatusColor.success : StatusColor.error)
         }
         if let subtext = ouText(props.raw("subtext")) {
             Text(subtext)
-                .font(.system(size: 12))
+                .font(OpenUiTokens.font(size: 12))
                 .foregroundColor(Color(.secondaryLabel))
         }
         Spacer(minLength: 0)
@@ -1174,6 +1240,7 @@ struct OpenUiFollowupBarComponent: View {
 private struct OpenUiFollowupRow: View {
     let item: OpenUiFollowupBarItem
     let ctx: OpenUiRenderContext
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button {
@@ -1186,14 +1253,17 @@ private struct OpenUiFollowupRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 16))
+                Image(systemName: "chevron.forward")
+                    .font(OpenUiTokens.font(size: 16))
                     .foregroundColor(Color(.secondaryLabel))
                     .accessibilityHidden(true) // 装饰件：无障碍只读标签（Android contentDescription = null）
             }
-            .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
+            .padding(EdgeInsets(top: OpenUiTokens.followupRowPaddingV, leading: OpenUiTokens.followupRowPaddingH,
+                                bottom: OpenUiTokens.followupRowPaddingV, trailing: OpenUiTokens.followupRowPaddingH))
             .background(Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: OpenUiTokens.listRowCornerRadius, style: .continuous)
+                .strokeBorder(appScheme(colorScheme).outlineVariant, lineWidth: OpenUiTokens.dividerThickness))
+            .clipShape(RoundedRectangle(cornerRadius: OpenUiTokens.listRowCornerRadius, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

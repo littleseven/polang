@@ -36,8 +36,8 @@ internal fun barChartBarHeight(count: Int, maxCount: Int): Dp {
 
 /**
  * 单系列柱压暗判定（柱色统一 colorScheme.primary，选中态只靠未选中柱压暗区分，
- * 不整图压暗）：无选中态（[hasSelection] = false）全部实色；有选中态时仅未选中柱压到
- * `A2uiCardTokens.barUnselectedAlpha`。纯函数供单测钉住；颜色本身由渲染侧取主题 primary。
+ * 不再整图压暗）：无选中态（[hasSelection] = false）全部实色；有选中态时仅未选中柱压到
+ * `OpenUiCardTokens.barUnselectedAlpha`（0.30）。纯函数供单测钉住；颜色本身由渲染侧取主题 primary。
  */
 internal fun isBarChartBarDimmed(isSelected: Boolean, hasSelection: Boolean): Boolean = hasSelection && !isSelected
 
@@ -73,7 +73,7 @@ internal val BAR_CHART_SCROLL_BAR_WIDTH = 12.dp
 internal val BAR_CHART_LABEL_WIDTH = 68.dp
 
 /**
- * 抽稀轴标签的边界内收量（v14 评审修复，px 纯函数）：定宽 [BAR_CHART_LABEL_WIDTH] 的标签居中在
+ * 抽稀轴标签的边界内收量（px 纯函数）：定宽 [BAR_CHART_LABEL_WIDTH] 的标签居中在
  * [columnWidth] 宽的桶列上，列宽不足时左右各溢出 (labelWidth − columnWidth) / 2；第 [index] 列到图表
  * 左 / 右边界的距离分别是 index × (columnWidth + gap) / (bucketCount − 1 − index) × 同值，溢出超出该
  * 距离的部分即越界量。返回标签相对桶列中心的水平平移：正值右移（首侧标签起点收进左边界）、负值
@@ -119,7 +119,7 @@ internal fun Modifier.barChartEdgeLabelInset(index: Int, bucketCount: Int, gap: 
  * 抽稀后的桶标签：定宽、单行、不折行、居中（柱列中心对齐由调用侧 Column 保证），超宽省略号
  * （maxLines = 1 + softWrap = false 下 Text 缺省 Clip 会把超宽标签硬切，如 2025-01 → 202）。
  * [color] 缺省 [Color.Unspecified] = Text 缺省色、[style] 缺省主题 labelSmall（多系列 / 官方形态沿用现状）；
- * v14 单系列柱图传轴标签同一字阶（CAPTION 12sp）与颜色（卡内次级色），不再与普通轴标签两种字阶并排。
+ * 单系列柱图传轴标签同一字阶（CAPTION 12sp）与颜色（卡内次级色），不再与普通轴标签两种字阶并排。
  */
 @Composable
 internal fun BarChartBucketLabel(

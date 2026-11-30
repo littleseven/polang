@@ -6,6 +6,7 @@ package com.mamba.picme.core.designsystem
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * 组件级 token 镜像（与 iOS DesignTokens.swift 同源生成）。
@@ -456,4 +457,81 @@ object A2uiCardTokens {
     val listMaxHeight = 320.dp
     val debugBadgeRadius = 12.dp
     val debugMaxHeight = 420.dp
+}
+
+/** OpenUI 原生卡专属原始 token（v3.2.0 / 设计语言 v16「克制的深色」：七级字阶、表面阶梯、主色优先图表板）。语义色继续引用 colorScheme/statusColor（S3 胶囊档 = colorScheme.surfaceHigh），Spacing 继承引用全局间距；本组只承载 OpenUI 字阶、几何、alpha 与静态图表色，由 codegen 生成双端 OpenUiCardTokens。 */
+object OpenUiCardTokens {
+    val displayFontSize = 28.sp
+    val displayLineHeight = 36.sp
+    val headlineFontSize = 17.sp
+    val headlineLineHeight = 24.sp
+    val subheadFontSize = 14.sp
+    val subheadLineHeight = 20.sp
+    val bodyFontSize = 14.sp
+    val bodyLineHeight = 22.sp
+    val captionFontSize = 12.sp
+    val captionLineHeight = 18.sp
+    val microFontSize = 11.sp
+    val microLineHeight = 16.sp
+    val bannerTitleFontSize = 20.sp
+    val bannerTitleLineHeight = 28.sp
+    val markdownFontSize = 16.sp
+    val markdownLineHeight = 24.sp
+    val statValueFontSize = 28.sp
+    val statValueLineHeight = 36.sp
+    val statAutoSizeMin = 20.sp
+    val statAutoSizeStep = 2.sp
+    val calloutActionFontSize = 12.sp
+    val calloutActionLineHeight = 18.sp
+    val cardPadding = 16.dp
+    val dividerThickness = 1.dp
+    val imageCornerRadius = 12.dp
+    val horizontalImageWidth = 200.dp
+    val barCornerRadius = 4.dp
+    val barTrackAlpha = 0.06f
+    val barUnselectedAlpha = 0.3f
+    val pieRingWidth = 26.dp
+    val tabsContainerPadding = 3.dp
+    val tabsItemGap = 2.dp
+    val tabsItemPaddingV = 6.dp
+    val tabsCornerRadius = 10.dp
+    val secondaryTextAlpha = 0.62f
+    val statDividerHeight = 36.dp
+    val statDividerThickness = 1.dp
+    val statCellPadding = 8.dp
+    val statRowVerticalPadding = 2.dp
+    val statLabelGap = 2.dp
+    val calloutRailWidth = 3.dp
+    val calloutCornerRadius = 12.dp
+    val calloutIconTitleGap = 6.dp
+    val calloutIconSize = 18.dp
+    val calloutBodyGap = 6.dp
+    val calloutNoTitleGap = 8.dp
+    val calloutContentPaddingH = 14.dp
+    val calloutContentPaddingV = 12.dp
+    val progressHeight = 4.dp
+    val progressCornerRadius = 2.dp
+    val barPlotHeight = 84.dp
+    val barLabelWidth = 68.dp
+    val barLabelThinThreshold = 12
+    val barLabelTargetCount = 8
+    val photoGridGap = 2.dp
+    val photoGridCornerRadius = 12.dp
+    val avatarRowSize = 56.dp
+    val timelineThumbSize = 48.dp
+    val listLeadingImageSize = 48.dp
+    val controlCornerRadius = 8.dp
+    val listRowCornerRadius = 12.dp
+    val listRowPadding = 12.dp
+    val followupRowPaddingH = 14.dp
+    val followupRowPaddingV = 12.dp
+    val tagPaddingH = 10.dp
+    val tagPaddingV = 6.dp
+    val tagSoftAlpha = 0.12f
+    val chartPrimary = Color(0xFF07C160)
+    val chartAmber = Color(0xFFF2A93B)
+    val chartGray = Color(0xFF8A8A92)
+    val chartBlue = Color(0xFF64B5F6)
+    val chartPurple = Color(0xFFBA68C8)
+    val chartCyan = Color(0xFF4DD0E1)
 }
