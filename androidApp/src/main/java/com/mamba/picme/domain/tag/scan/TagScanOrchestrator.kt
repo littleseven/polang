@@ -819,7 +819,7 @@ class TagScanOrchestrator(
     }
 
     /**
-     * 批量执行前准备：加载 Qwen 模型
+     * 批量执行前准备：加载当前选定的打标模型（首选 Florence-2，未下载回退 Qwen3-VL，见 TaggerModelSelector）
      */
     suspend fun prepareTaggerModel(): Boolean {
         return scheduler.prepareTaggerModel()

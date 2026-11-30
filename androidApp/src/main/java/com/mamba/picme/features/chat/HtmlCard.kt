@@ -76,6 +76,41 @@ import com.mamba.picme.domain.chat.HtmlCardMeta
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** 卡片态最小高度。 */
+internal val CARD_MIN_HEIGHT = 120.dp
+
+/** 测高完成前的占位高度（接近常见卡片高度，减少跳动）。 */
+private val CARD_PLACEHOLDER_HEIGHT = 280.dp
+
+/** 建议单卡内容高度占屏高比例（inline 卡可读性建议值，组合根注入 prompt 用，非硬上限）。 */
+const val CARD_MAX_HEIGHT_FRACTION = 0.66f
+
+/**
+ * 卡片内容区水平 chrome（列表边距 + 卡片内边距 + 气泡余量，dp 近似值）；
+ * 组合根注入渲染环境时用 `屏宽 dp - 该值` 估算卡片内容区最大宽度。
+ */
+const val CARD_HORIZONTAL_CHROME_DP = 48
+
+/**
+ * 测高结果进程级缓存（key = 消息 id）：LazyColumn 划出视口的列表项会被回收，
+ * 滑回来时重组复位成占位高 → 重测高 → 高度动画，多张卡片在滑动途中边滚边变高即「上下抖动」。
+ * 缓存越出单个列表项的 remember 生命周期，卡片重回视口直接以最终高度出现，零高度动画。
+ * （曾以 html.hashCode() 为 key，32 位哈希存在碰撞面——不同卡片串高度互相污染，
+ * 2026-09-26 改为消息 id 字符串 key。）
+ */
+private val measuredHeightCache = LruCache<String, Int>(64)
+
+/**
+ * 形态终判进程级缓存（key 语义同 [measuredHeightCache]）：displayMode 的持久化（metadata）依赖宿主
+ * 回写，而任务卡按 spec §10 明示「HTML 是渲染期产物」不落库——列表回收后 displayMode 复位 null，
+ * 重回视口重走「待测高占位/inline 高 → 重判 FULLPAGE → 跳预览高」链，滑动中反复回收即高度来回跳变。
+ * 缓存终判结果（ FULLPAGE 含判定时的测高），回屏直接以终判形态出现，零重判零跳变。
+ */
+private val displayModeCache = LruCache<String, HtmlCardDisplayMode>(64)
+
+/** 高度更新最小幅度（CSS px ≈ dp）：低于此值的测高抖动（小数取整等）直接忽略，不触发动画。 */
+private const val HEIGHT_UPDATE_THRESHOLD_PX = 2
+
 /**
  * 聊天里的 HTML 组件卡片：WebView 渲染自包含 HTML（LLM `render_html` 产物，
  * 落库前已过 [HtmlCardSanitizer]）。
@@ -115,42 +150,6 @@ import kotlin.math.roundToInt
  * [onInlineCardTap] 非空时 INLINE 态叠透明触控层（同预览卡手法）——WebView 禁触摸/聚焦，
  * 整卡点击回调宿主（任务卡展开/收起），竖拖仍落回 LazyColumn；适用前提是卡内 HTML 无交互元素。
  */
-
-/** 卡片态最小高度。 */
-internal val CARD_MIN_HEIGHT = 120.dp
-
-/** 测高完成前的占位高度（接近常见卡片高度，减少跳动）。 */
-private val CARD_PLACEHOLDER_HEIGHT = 280.dp
-
-/** 建议单卡内容高度占屏高比例（inline 卡可读性建议值，组合根注入 prompt 用，非硬上限）。 */
-const val CARD_MAX_HEIGHT_FRACTION = 0.66f
-
-/**
- * 卡片内容区水平 chrome（列表边距 + 卡片内边距 + 气泡余量，dp 近似值）；
- * 组合根注入渲染环境时用 `屏宽 dp - 该值` 估算卡片内容区最大宽度。
- */
-const val CARD_HORIZONTAL_CHROME_DP = 48
-
-/**
- * 测高结果进程级缓存（key = 消息 id）：LazyColumn 划出视口的列表项会被回收，
- * 滑回来时重组复位成占位高 → 重测高 → 高度动画，多张卡片在滑动途中边滚边变高即「上下抖动」。
- * 缓存越出单个列表项的 remember 生命周期，卡片重回视口直接以最终高度出现，零高度动画。
- * （曾以 html.hashCode() 为 key，32 位哈希存在碰撞面——不同卡片串高度互相污染，
- * 2026-09-26 改为消息 id 字符串 key。）
- */
-private val measuredHeightCache = LruCache<String, Int>(64)
-
-/**
- * 形态终判进程级缓存（key 语义同 [measuredHeightCache]）：displayMode 的持久化（metadata）依赖宿主
- * 回写，而任务卡按 spec §10 明示「HTML 是渲染期产物」不落库——列表回收后 displayMode 复位 null，
- * 重回视口重走「待测高占位/inline 高 → 重判 FULLPAGE → 跳预览高」链，滑动中反复回收即高度来回跳变。
- * 缓存终判结果（ FULLPAGE 含判定时的测高），回屏直接以终判形态出现，零重判零跳变。
- */
-private val displayModeCache = LruCache<String, HtmlCardDisplayMode>(64)
-
-/** 高度更新最小幅度（CSS px ≈ dp）：低于此值的测高抖动（小数取整等）直接忽略，不触发动画。 */
-private const val HEIGHT_UPDATE_THRESHOLD_PX = 2
-
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod") // 双形态状态机单函数收口；待重构：拆 Inline/Fullpage 子 composable
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable

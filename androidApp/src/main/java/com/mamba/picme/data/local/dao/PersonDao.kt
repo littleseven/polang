@@ -264,7 +264,7 @@ interface PersonDao {
     // ── persons 表对齐（reconcile）──────────────────────────────────────
     // 媒体删除 / Pass1 重检测 / 增量聚类 都可能让 persons 表与 face_embeddings、
     // media_assets 失联：孤儿人物行、faceCount 失配、coverMediaId 悬空。
-    // 以下 4 步幂等，可重复执行；由 [reconcilePersons] 在单事务内完成。
+    // 以下各步幂等，可重复执行；由 [reconcilePersons] 在单事务内完成。
 
     /** 删除指向已不存在媒体的 embedding（媒体已被删但 embedding 残留） */
     @Query("DELETE FROM face_embeddings WHERE mediaId NOT IN (SELECT id FROM media_assets)")

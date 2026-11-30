@@ -703,15 +703,12 @@ sealed class AgentCommand {
 }
 
 /**
- * 将一轮 Agent 命令转换为写入对话记忆的自然语言摘要。
+ * 将一轮 Agent 命令转换为写入对话记忆的 assistant 历史文本。
  *
- * streamChat 回写 MemoryManager 时使用：媒体/反馈命令生成可读摘要，避免把原始 JSON
- * 当作 assistant 历史喂回端侧小模型——小模型从 `[{"method":"search_media",...}]` 里
- * 读不出"上一轮搜了/筛选了什么"，导致多轮找图无法收敛。
- *
- * - 含 [AgentCommand.TextReply] → 优先用其 message（保留既有行为）
- * - 否则含媒体/反馈命令 → 拼接各命令摘要
- * - 都不是（如纯导航/相机命令）→ 返回 null，由调用方兜底原始响应
+ * streamChat 回写 MemoryManager 时使用：
+ * - 含 [AgentCommand.TextReply] → 用其 message（多段用空格拼接）
+ * - 其余命令 → 返回 null，由调用方回退原始响应（标准 JSON，远程模型可直接读懂；
+ *   不生成「[method] X」式摘要的原因见函数体内说明）
  */
 fun summarizeCommandsForMemory(commands: List<AgentCommand>): String? {
     if (commands.isEmpty()) return null

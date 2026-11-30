@@ -209,8 +209,8 @@ class FeishuChannelHandler(
 
     /**
      * 回复文本消息
-     * @param content 文本内容
-     * @param messageId 要回复的消息 ID
+     * @param text 文本内容
+     * @param replyToken 要回复的消息 ID
      */
     override fun sendMessage(text: String, replyToken: String) {
         val client = apiClient
@@ -248,8 +248,8 @@ class FeishuChannelHandler(
 
     /**
      * 发送图片消息
-     * @param imageBytes 图片字节数组
-     * @param messageId 要回复的消息 ID
+     * @param bytes 图片字节数组
+     * @param replyToken 要回复的消息 ID
      */
     override fun sendImage(bytes: ByteArray, replyToken: String) {
         scope.launch {

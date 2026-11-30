@@ -33,10 +33,8 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * LLM 模型下载管理器
- *
- * 从 MNN 官方模型市场获取模型列表，支持从 ModelScope（魔搭）下载 MNN-LLM 模型。
- * 参考 MNN Chat 官方实现：使用 https://meta.alicdn.com/data/mnn/apis/model_market.json 获取模型配置。
+ * 端侧模型下载管理器：模型清单来自本地 llm_models.json，文件从 ModelScope（魔搭）下载
+ *（MNN-LLM / Florence-2 / MobileCLIP 等），带断点续传与下载后完整性校验（大小 + SHA256）。
  */
 class LlmModelDownloadManager(
     context: Context,
@@ -335,8 +333,8 @@ class LlmModelDownloadManager(
     /**
      * 加载可用模型配置
      *
-     * 从本地 llm_models.json 加载模型列表，仅展示用户需要的模型。
-     * 注意：此函数包含网络请求，必须在 IO 线程调用。
+     * 从本地 llm_models.json 加载模型列表，仅展示用户需要的模型。无网络请求；
+     * 内部已切到 IO 线程读文件。
      */
     suspend fun loadAvailableModels(): List<ModelConfig> = withContext(Dispatchers.IO) {
         loadLocalModels()
@@ -1329,12 +1327,6 @@ fun isModelDownloaded(modelId: String): Boolean {
     }
 
     /**
-     * 下载完成后的完整性校验：大小（如已知）+ SHA256（如仓库元数据提供）。
-     *
-     * 校验失败即删除损坏文件并抛 [IOException]，让本次下载标记为 FAILED，
-     * 避免「大小正确、内容损坏」的模型文件被静默当作完成（如 CDN 断流导致某段截断）。
-     */
-    /**
      * 下载完整性校验失败（大小/SHA256 不符）。
      *
      * 必须与普通 [IOException] 区分：catch 分支会按 pausedDownloads 残留把任何异常
@@ -1374,6 +1366,12 @@ fun isModelDownloaded(modelId: String): Boolean {
         else -> "unknown"
     }
 
+    /**
+     * 下载完成后的完整性校验：大小（如已知）+ SHA256（如仓库元数据提供）。
+     *
+     * 校验失败即删除损坏文件并抛 [IOException]，让本次下载标记为 FAILED，
+     * 避免「大小正确、内容损坏」的模型文件被静默当作完成（如 CDN 断流导致某段截断）。
+     */
     private fun verifyDownloadedFile(
         destFile: File,
         fileName: String,

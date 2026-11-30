@@ -18,7 +18,7 @@ import com.mamba.picme.beauty.render.StyleEffect
  * - blush       : 腮红强度 0.0~1.0
  * - blushColorFamily : 腮红色系 0=粉/1=橙/2=梅
  *
- * 专业调色参数（大美丽引擎路径专用，GPUPixel 路径忽略此字段）：
+ * 专业调色参数：
  * - exposure      : 曝光 -10.0~10.0，0 为原始
  * - contrast      : 对比度 0.0~4.0，1.0 为原始
  * - saturation    : 饱和度 0.0~2.0，1.0 为原始
@@ -29,13 +29,7 @@ import com.mamba.picme.beauty.render.StyleEffect
  * - greenAdjustment : 绿色通道 0.0~2.0，1.0 为原始
  * - blueAdjustment : 蓝色通道 0.0~2.0，1.0 为原始
  *
- * 专业调色参数（GPUPixel 路径专用，大美丽引擎忽略此字段）：
- * - gpuExposure      : 曝光 -10.0~10.0，0 为原始（对应 GPUPixel ExposureFilter exposure）
- * - gpuContrast      : 对比度 0.0~4.0，1.0 为原始（对应 GPUPixel ContrastFilter contrast）
- * - gpuSaturation    : 饱和度 0.0~2.0，1.0 为原始（对应 GPUPixel SaturationFilter saturation）
- * - gpuWhiteBalance  : 色温 2000~10000K，5000 为原始（对应 GPUPixel WhiteBalanceFilter temperature）
- *
- * 风格特效参数（大美丽引擎路径专用，GPUPixel 路径忽略此字段）：
+ * 风格特效参数：
  * - styleEffect : 风格特效类型，NONE 表示无特效
  * - styleIntensity : 风格特效强度 0.0~1.0
  * - toonThreshold : Toon 边缘阈值 0.0~1.0
@@ -46,12 +40,7 @@ import com.mamba.picme.beauty.render.StyleEffect
  * - crosshatchSpacing : Crosshatch 线条间距 0.001~0.5
  * - crosshatchLineWidth : Crosshatch 线条宽度 0.0001~0.1
  *
- * 风格特效参数（GPUPixel 路径专用，大美丽引擎忽略此字段）：
- * - styleFilterClassName : GPUPixel 风格滤镜类名，null 表示无特效（对应 StyleFilter 枚举）
- *                         合法值："ToonFilter" | "SketchFilter" |
- *                                "PosterizeFilter" | "EmbossFilter" | "CrosshatchFilter" | null
- *
- * 色调滤镜参数（大美丽引擎路径专用，GPUPixel 路径忽略此字段）：
+ * 色调滤镜参数：
  * - colorMatrix : 4x5 颜色矩阵（20个 float），用于预览时实时色调变换。
  *                 layout 与 Android ColorMatrix 一致（行主序，4行×5列，第5列为平移量，已归一化到 0~1）。
  *                 null 表示无色调滤镜（直通）。

@@ -182,9 +182,7 @@ class AgentConfigurator(
 
     /**
      * 弹出模式临时覆盖。
-     * 恢复栈为空时返回持久化模式。
-     *
-     * @throws NoSuchElementException 栈已空时调用
+     * 恢复栈为空时返回持久化模式；栈已空时调用不抛异常，仅记录一条警告日志。
      */
     fun popModeOverride() {
         val popped = modeOverrideStack.removeLastOrNull()

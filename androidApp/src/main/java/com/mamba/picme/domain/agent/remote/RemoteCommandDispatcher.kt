@@ -142,8 +142,7 @@ class RemoteCommandDispatcher(
                 // 实际拍照成功/失败由 observeFeishuPhotoCapture 通知
                 val isPhotoCommand = text.contains("拍照") || text.contains("拍张") || text.contains("拍照片")
                 val finalReply = if (isPhotoCommand) {
-                    // 如果 Agent 已经说了类似"拍好了"的话，保持不变
-                    // 否则替换为处理中提示
+                    // 回复像是在确认"拍好了/拍照成功/完成"时替换为处理中提示，其余保持原回复
                     if (reply.contains("拍") && (reply.contains("好") || reply.contains("成功") || reply.contains("完成"))) {
                         "📸 正在拍照，请稍候..."
                     } else {

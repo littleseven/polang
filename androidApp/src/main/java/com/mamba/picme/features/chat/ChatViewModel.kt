@@ -214,7 +214,7 @@ private const val CLOUD_MODEL_LABEL = "cloud"
  * - 管理会话列表和当前会话切换
  *
  * 🔴 膨胀冻结（2026-11-07，架构健康审计 P1，快照 `docs/reviews/2026-11-07-architecture-health-review.md`）：
- * 本类 4697 行 + 26 字段依赖容器已到达 God class 临界点，**冻结膨胀**——
+ * 本类 + 26 字段依赖容器已到达 God class 临界点，**冻结膨胀**——
  * 新增能力禁止在本类增加字段/依赖/方法，一律走独立 delegate（既有先例
  * `WriteConfirmationController`）；向 `ChatViewModelDependencies` 加字段视同破坏冻结。
  * 允许的修改仅两类：既有行为修复、向 delegate 迁出（browser 接缝已拆
@@ -1950,7 +1950,7 @@ class ChatViewModel(
                 //   （AGENT_TEXT 经 AgentMarkdown 渲染，天然支持增量 Markdown）。
                 // - ToolCallStarted：进入工具调用轮，气泡切换为"正在调用工具"状态文案；
                 //   新一轮首个 delta 到达时快照从空重新累计，自动覆盖状态文案。
-                // chat 推理前同步配置 remoteConfig：确保用当前 _remoteSource 对应的远程源，
+                // chat 推理前同步配置 remoteConfig：确保用当前选中模型（selectedModel）对应的远程源，
                 // 避免其他场景（AiAgentUseCase/PoLangApplication）注入的 userRemoteConfig 残留导致走错服务器。
                 orchestrator.updateRemoteRuntimeConfig(
                     remoteConfig = effectiveRemoteConfig(selectedModel),
@@ -2852,7 +2852,7 @@ class ChatViewModel(
         return withContext(Dispatchers.Default) {
             val rt = getOrCreateJsRuntime()
             jsEvalMutex.withLock {
-                // 含 capability.dispatch 的脚本会挂起等用户确认（最长 120s），放宽 eval 超时
+                // 含 capability.dispatch 的脚本会挂起等用户确认（最长 180s），放宽 eval 超时
                 val evalTimeoutMs =
                     if (code.contains("capability.dispatch")) WRITE_EVAL_TIMEOUT_MS else DEFAULT_EVAL_TIMEOUT_MS
                 // evalAsync 按「async 函数体」语义执行：顶层 return/await 合法；
@@ -3798,12 +3798,10 @@ class ChatViewModel(
                 is MessagePart.EditResult -> ChatMessageType.EDIT_RESULT
                 is MessagePart.OptimizeCandidates -> ChatMessageType.OPTIMIZE_CANDIDATES
                 is MessagePart.OpenUiCard -> ChatMessageType.OPENUI_CARD
-                // BrowserLive 直播卡 UI 映射属 browser-vnc 直播卡后续 Task；此前防御性落文本
-                //（此间管线未产此类 part，分支不可达）
+                // BrowserLive 直播卡不由此处主导消息 kind（由 BrowserLiveOverlay 原位覆写），判型防御性落文本
                 is MessagePart.BrowserLive -> ChatMessageType.TEXT
-                // 值域终态三新 part（reasoning/source，2026-11-08）：均不主导消息 kind
-                //（reasoning 折叠块 / source chips 由拍平 item 渲染），判型防御性落文本
-                //（同上先例；生产者接线前分支不可达）
+                // reasoning/source 均不主导消息 kind（reasoning 折叠块 / source chips 由拍平 item 渲染），
+                // 判型防御性落文本（两者均由 TurnPartsReducer 产出，分支可达）
                 is MessagePart.Reasoning,
                 is MessagePart.SourceUrl,
                 is MessagePart.SourceDocument,

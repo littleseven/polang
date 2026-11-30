@@ -639,6 +639,8 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         }
     }
 
+    private val deviceIdProvider = DeviceIdProvider(this)
+
     /**
      * 同步远程模型配置到 AgentOrchestrator
      *
@@ -651,8 +653,6 @@ class PoLangApplication : Application(), ImageLoaderFactory {
      * （"providerId:modelId"）。此处解析格式必须与写入端一致——历史上误用
      * ProviderConfigs.fromJson（找 `provider` 字段）导致 BYOK 配置解析为空、恒落服务端代理。
      */
-    private val deviceIdProvider = DeviceIdProvider(this)
-
     private fun syncRemoteModelConfigToOrchestrator() {
         applicationScope.launch {
             try {

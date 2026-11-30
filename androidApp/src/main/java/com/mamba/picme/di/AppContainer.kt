@@ -1165,14 +1165,10 @@ class AppContainerImpl(
     }
 
     /**
-     * KWS 唤醒词引擎（sherpa-onnx 版）
+     * KWS 唤醒词引擎（sherpa-onnx 版），用于低功耗的 always-on 唤醒词检测。
      *
-     * 用于低功耗的 always-on 唤醒词检测。
-     * 【重要】不允许自动降级，如果 KWS 初始化失败就直接抛异常！
-     *
-     * 【模型路径管理】
-     * 使用 ModelPathConfig 统一管理模型路径，避免硬编码。
-     * 支持灵活扩展新模型，只需在 ModelPathConfig 中添加配置。
+     * 初始化失败（模型文件缺失 / 为空 / native 构造不可用）时返回 null 安全降级：
+     * 唤醒词功能不可用但不崩溃。模型路径由 [ModelPathConfig] 统一管理。
      */
     override val kwsEngine: KeywordSpotterEngine? by lazy {
         val kwsModelDir = ModelPathConfig.getKwsModelDir(context)
