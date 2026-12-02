@@ -153,4 +153,30 @@ class KoogChatAgentOpenUiTurnNativeTest {
         guard.reset()
         assertNotNull(corrector.correctionGateError("复位后应恢复门控"), "guard.reset 应经同一 corrector 生效")
     }
+
+    // ── 逐回合契约开关（2026-12-02）：设置开 + 本轮不要契约 = 流式开、纠正器关 ──
+
+    @Test
+    fun `turn native on without contract streams but drops corrector`() {
+        val guard = OpenUiProgramGuard()
+        val loopGuard = ToolLoopGuard()
+        val config = chatReActStrategyConfig(
+            openUiTurnNative = true, openUiGuard = guard, toolLoopGuard = loopGuard, openUiContract = false,
+        )
+        assertTrue(config.streaming, "无契约回合仍走流式，保留打字机")
+        assertNull(config.finalOutputCorrector, "无契约回合不带程序守卫——非程序文本会白烧一次纠正轮")
+        assertNotNull(config.onStreamingFallback)
+        assertSame(loopGuard, config.toolLoopGuard)
+    }
+
+    @Test
+    fun `flag on without contract composes prompt without contract section`() {
+        val agent = agent(openUiTurnNative = true, skillSection = skillSection)
+        val prompt = agent.composeSystemPrompt("快照", "摘要", null, skillSection, openUiContract = false)
+        assertEquals(composeChatSystemPrompt("BASE", "快照", "摘要", skillSection), prompt)
+        assertFalse(prompt.contains("OpenUI Lang 1.0 程序"))
+        assertFalse(prompt.contains("模式覆盖"))
+        // 默认参数 = 契约开，既有行为零扰动
+        assertTrue(agent.composeSystemPrompt("快照", "摘要", null, skillSection).contains("OpenUI Lang 1.0 程序"))
+    }
 }
