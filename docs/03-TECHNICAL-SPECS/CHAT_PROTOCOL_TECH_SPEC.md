@@ -1,7 +1,7 @@
 # Chat 请求/回复协议技术规格（Chat Protocol Tech Spec）
 
 > **定位**：主聊天流「输入 → 本地/云端 Agent → 流式响应 → 渲染/落库 → 历史回灌」的当前实况 SSOT。ADR 管设计决策，本文管现在如何运行；逐卡入参、parts 与渲染实例归 `CHAT_CARD_CATALOG.md`。
-> **复核基线**：2026-11-29，main；Koog 1.3.0，AppDatabase v29（聊天表 parts-first 自 Room v28 起）。
+> **复核基线**：2026-12-02，main；Koog 1.3.0，AppDatabase v29（聊天表 parts-first 自 Room v28 起）。
 > **上游**：ADR-016（消息模型/渲染）、ADR-015（意图路由）、ADR-008（隐私）、ADR-017/018（云端 Agent）。
 > **维护规则**：请求组装、流式事件、落库或历史管线变化时同步本文。保留稳定章节编号；历史演进与事故经过查 git，不在本文堆编年史。
 
@@ -70,15 +70,16 @@ base
 + 【关于用户】（有内容时）
 + 【会话摘要】（有内容时）
 + 技能清单（有内容时）
-+ OpenUI turn-native 契约 + 回复语言规则（开关 on 时）
++ OpenUI turn-native 契约 + 回复语言规则（开关 on 且本回合契约开时）
 ```
 
 - **base**：角色、`ToolInventory` 工具清单、`ChatPromptRules` 11 个规则节，以及日期、RenderEnvironment、persona、回复语言等动态尾段。
 - **关于用户**：记忆快照预算 1500 字符，截断后提示可用 recall_memory。
 - **技能清单**：`SkillRepository` 按 TTL 同步，经 `skillPromptProvider` 注入；load_skill 是跨意图元能力。
 - **OpenUI 契约**：本地变体覆盖旧的 render_html 图集卡引导，数据工具结果改用句柄绑定 PhotoGrid；draw_chart 豁免。
+- **契约按意图注入（2026-12-02）**：契约段（DSL 规则 + 105 组件清单 + 黄金示例）≈12~14k token/次调用，是单次请求最大的固定开销（真机 `llm_call_log`：单次 25~26k，其中历史不足 5%），只给交付物是 OpenUI 程序的意图注入——`ChatIntentContract.IntentDef.turnNativeProgram`：VIEW_PHOTOS / REFINE_RESULTS / ANALYZE_STATS / DRAW_CHART / RENDER_RICH_HTML 开，其余关（ANALYZE_STATS 虽 TEXT_ONLY，turn-native 下出统计卡，故不可从 uiContract 派生）。OPEN_QA 按 `RoutePath` 定：门控直通（无相册信号的闲聊）关、超时/低置信等降级路径保守开（`ChatRoutingPolicy.decide`）。契约关的回合**流式保留**（打字机不变）、**终结程序守卫同关**（守卫对非程序文本会白烧一次纠正轮）、终稿按纯文本落库；程序形态文本仍过 `ensureValidProgram` 归一。effective = 设置开关 ∧ 本回合开关；IM/飞书等非 chat 调用方不传决策，行为不变。
 
-AIAgent 重建键覆盖远程配置、persona、回复语言、记忆快照、摘要文本、toolSetKey、技能清单和 OpenUI 开关/契约段。摘要比文本本体而非只比 version，避免跨会话串摘要。params 必须经 `polangSystemPrompt` 的 Koog DSL 烘焙。
+AIAgent 重建键覆盖远程配置、persona、回复语言、记忆快照、摘要文本、toolSetKey、技能清单、OpenUI 开关/契约段、本回合契约开关与轮数上限。摘要比文本本体而非只比 version，避免跨会话串摘要。params 必须经 `polangSystemPrompt` 的 Koog DSL 烘焙。
 
 ### 1.4 工具集与裁剪
 
@@ -103,6 +104,7 @@ Android `ChatToolService` 当前有 **44 个方法级 @Tool**（2026-11-29 起 4
 - 参数不用 Kotlin 默认值。除同步 `finish` 直接返回 summary 外，其余均为 suspend；`adjust_image` 走注入 handler，其余大多数经 `dispatchCommand(scene=CHAT)`。
 - dispatch 默认 **20s**；browser_* 25s；web_search、load_skill 15s；AI 清理三工具 24s（`CLEANUP_DISPATCH_TIMEOUT_MS`）。finish 不经 dispatch。
 - 可靠单意图路径使用「契约白名单 + finish/delay」，并并入平台可用的 load_skill。OPEN_QA、降级、secondary 双产出、未注入工具、空交集或缺失过半时保守使用全量。
+- **逐回合轮数上限（2026-12-02）**：`IntentDef.maxLlmRounds` 随工具子集一并下发（Koog maxIterations 语义，引擎 ×3 换算为节点步数）——看照片 / 富卡片 6、浏览器 8、导航 / 设置 4、其余 5、OPEN_QA 与非 LLM 判定路径缺省 10（`DEFAULT_MAX_LLM_ROUNDS`，镜像 `RemoteReActAgentConfig.maxIterations`）。每次 LLM 轮全额重发固定开销，上限直接决定最坏回合成本；取值 = 契约 ruleText 最短调用序列 + 1~2 轮余量。
 - Android 的 ToolRegistry 与 prompt 清单同自反射展开。iOS 使用 **10 件** `ChatToolManifest`（7 相册 + ai_optimize + render_html + load_skill），由一致性测试对齐 JVM 真源；skill 双桥缺失时执行降级。
 
 搜索边界：`mediaType` 仅是 `search_media` 形参；refine 继承上一轮基数与媒体类型；get_gallery_summary 无参并注册全库句柄。`recall_chat_history` 仅直查当前会话 `type='text'` 投影行，limit 1..50，不调用 `toModelInput`，iOS 未接入。
@@ -129,7 +131,7 @@ Android `ChatToolService` 当前有 **44 个方法级 @Tool**（2026-11-29 起 4
 终止/退出条件：
 
 1. 无工具调用的终结消息进入 nodeFinish；turn-native on 时先经程序校验/纠正。
-2. maxIterations=10，按每轮约 3 个 Koog 节点计为 30 步；撞顶映射 AgentLoopStuckException。
+2. maxIterations 按意图：LLM 轮数上限见 §1.4（兜底 10），按每轮约 3 个 Koog 节点计（兜底 30 步）；撞顶映射 AgentLoopStuckException。
 3. 本地外层 120s 超时。
 4. ToolLoopGuard 检测周期 ≤3 的重复工具签名或连续 6 轮全错后熔断。签名使用工具名 + 输出前 120 字符。
 

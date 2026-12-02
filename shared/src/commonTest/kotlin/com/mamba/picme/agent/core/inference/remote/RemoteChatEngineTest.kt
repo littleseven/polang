@@ -5,6 +5,7 @@ import ai.koog.prompt.message.Message
 import com.mamba.picme.agent.core.facade.AgentConfigurator
 import com.mamba.picme.agent.core.inference.local.ImageInferenceEngine
 import com.mamba.picme.agent.core.inference.remote.koog.SessionCompaction
+import com.mamba.picme.agent.core.intent.ChatRoutingPolicy
 import com.mamba.picme.agent.core.model.config.AssistantPersona
 import com.mamba.picme.agent.core.model.context.ReplyLanguage
 import com.mamba.picme.agent.core.platform.storage.ChatMemoryStore
@@ -12,6 +13,7 @@ import com.mamba.picme.agent.core.platform.thread.DispatcherProvider
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
@@ -125,6 +127,42 @@ class RemoteChatEngineTest {
     fun `wrapFinalOutput on respects reply language for wrapped label`() {
         val wrapped = RemoteChatEngine.wrapFinalOutput("hello", enabled = true, language = ReplyLanguage.ENGLISH)
         assertTrue(wrapped.startsWith("// summary: Text reply\n"), "包装标签应随回复语言五语化，实际：$wrapped")
+    }
+
+    // ── 逐回合契约开关（2026-12-02）：effective 口径 + 无契约回合程序形态仍归一 ──
+
+    @Test
+    fun `effective contract defaults to setting when no turn and ANDs with turn flag`() {
+        // IM/飞书等非 chat 调用方不传 turn：必须保持完整 turn-native 行为
+        assertTrue(RemoteChatEngine.effectiveOpenUiContract(settingOn = true, turn = null))
+        assertFalse(RemoteChatEngine.effectiveOpenUiContract(settingOn = false, turn = null))
+        assertFalse(
+            RemoteChatEngine.effectiveOpenUiContract(
+                settingOn = true,
+                turn = ChatRoutingPolicy.RouteDecision.FullAgentLoop("intent:BROWSE_WEB", openUiContract = false),
+            ),
+        )
+        assertTrue(
+            RemoteChatEngine.effectiveOpenUiContract(
+                settingOn = true,
+                turn = ChatRoutingPolicy.RouteDecision.FullAgentLoop("intent:VIEW_PHOTOS", openUiContract = true),
+            ),
+        )
+    }
+
+    @Test
+    fun `wrapFinalOutput off still normalizes program-shaped text but leaves plain text byte-identical`() {
+        // 无契约回合没有纠正器：模型若仍吐出程序形态文本，须过 ensureValidProgram 归一，
+        // 不能把未校验程序当文本落库；普通文本仍逐字节原样（既有 off 红线）。
+        val program = "// summary: 测试\nroot = Markdown(\"你好\")"
+        assertEquals(
+            program,
+            RemoteChatEngine.wrapFinalOutput(program, enabled = false, language = ReplyLanguage.SIMPLIFIED_CHINESE),
+        )
+        assertEquals(
+            "plain text",
+            RemoteChatEngine.wrapFinalOutput("plain text", enabled = false, language = ReplyLanguage.SIMPLIFIED_CHINESE),
+        )
     }
 
     // ── getChatAgent 缓存失效：开关现值入 configChanged 比对 ──
