@@ -256,6 +256,8 @@ data: [DONE]
 
 **并发与取消**：服务端 AgentRoundGate per-user 并发=1，占用返回 409 `round_in_flight`。`POST /agent/round/cancel` 显式取消并等待租约释放，不置会话 ERROR、不退配额。Android 主/调试页与 iOS 主/调试页在取消时 best-effort 调用；409 时端侧自动取消旧轮并重发一次。iOS 主聊天把 Task 取消与 URLError.cancelled 统一为 CancellationError，同时取消 consumer，并以本地 sessionId+generation 拒绝旧回合写入；本地回合同一入口调用 ChatAgentBridge.cancelCurrent。
 
+**循环熔断与步数硬顶（2026-12-02）**：云端 ReAct 挂 shared `ToolLoopGuard`（同签名重复 3 次 / 连续 6 轮全错即熔断）且 `maxIterations` 24 步（≈8 轮 LLM；此前 100 步 ≈ 20 轮，真机实锤单回合 19 次重复工具调用 → 20 万 prompt token）。熔断/撞顶均落 `Finish("error: <原因码>")` 并以 `AgentLoopStuckException` 结束回合——路由层置会话 ERROR、回退配额、发 RUN_ERROR（message = 原因码 `tool_loop_guard_tripped` / `max_iterations_reached`）；端侧经 shared `cloudTurnErrorKind()` 映射为与本地路径同一条 loop_stuck 五语文案，其它 RUN_ERROR 原样上屏。
+
 **落库与性能**：共享 CloudTurnProjection 输出有序 Text/OpenUiCard parts；Android 写 Room，iOS 写 envelope v6。v1 done usage 或 v2 RUN_FINISHED metadata 统一归一为 CloudTurnEvent.Done，用于性能元数据——性能行挂回合**末条**消息（渲染在全部内容之后；2026-11-30 修复：原挂首条，多消息回合「导语 → 卡片 → 尾文」时统计行夹在导语与卡片之间）。工具调用前的过渡叙述同样受 `openUiReplyLanguageRuleSegment` 语言规则约束（原只覆盖程序内文案，叙述曾出英文）。
 
 ### 2.10 本地 turn-native

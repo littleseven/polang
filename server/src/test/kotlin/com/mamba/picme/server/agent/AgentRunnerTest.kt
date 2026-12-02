@@ -1,5 +1,7 @@
 package com.mamba.picme.server.agent
 
+import com.mamba.picme.agent.core.inference.remote.koog.AgentLoopStuckException
+import com.mamba.picme.agent.core.inference.remote.koog.ToolLoopGuard
 import com.mamba.picme.server.llm.AuthStyle
 import com.mamba.picme.server.llm.ChannelConfig
 import com.mamba.picme.server.util.TestDb
@@ -62,6 +64,7 @@ class AgentRunnerTest {
 
     private fun runnerWith(
         vararg responses: Pair<HttpStatusCode, String>,
+        maxIterations: Int = 24,
     ): AgentRunner {
         val queue = ArrayDeque(responses.toList())
         val engine = MockEngine { request ->
@@ -73,6 +76,7 @@ class AgentRunnerTest {
         return AgentRunner(
             executorFactory = AgentExecutorFactory(KtorKoogHttpClient.Factory(HttpClient(engine))),
             dispatcher = ServerToolDispatcher.default(),
+            maxIterations = maxIterations,
         )
     }
 
@@ -256,6 +260,58 @@ class AgentRunnerTest {
         val last = events.last()
         assertEquals(AgentEventType.FINISH, last.type)
         assertTrue((last.payload as AgentEventPayload.Finish).reason.startsWith("error"))
+    }
+
+    // ── 工具循环熔断 + 步数硬顶（2026-12-02）──
+
+    /**
+     * 固定时钟让 server_time 三轮输出相同 → 同签名重复 3 次 → 守卫携哨兵直达终点：
+     * Finish("error: tool_loop_guard_tripped") 只落一次后抛 AgentLoopStuckException（路由层据此
+     * 置 ERROR / 回退配额 / RUN_ERROR 带原因码）；哨兵不入消息史。
+     */
+    @Test
+    fun `repeated identical tool rounds trip the loop guard and end with a single error finish`() = runBlocking {
+        val session = newSession()
+        val registry = ServerToolService.defaultRegistry(clock = { 1_700_000_000_000L })
+        try {
+            runnerWith(
+                HttpStatusCode.OK to toolCallResponse("c1", "server_time", "{}"),
+                HttpStatusCode.OK to toolCallResponse("c2", "server_time", "{}"),
+                HttpStatusCode.OK to toolCallResponse("c3", "server_time", "{}"),
+                HttpStatusCode.OK to toolCallResponse("c4", "server_time", "{}"),
+                HttpStatusCode.OK to programResponse("root = Markdown(\"不该到达\")"),
+            ).runTurn(session, "反复查时间", gatewayTarget, "sys", registry)
+            fail("loop guard should throw")
+        } catch (e: AgentLoopStuckException) {
+            assertEquals(ToolLoopGuard.TRIPPED_REASON, e.message)
+        }
+        val events = AgentEventRepository.listBySession(session.id)
+        assertEquals(AgentEventType.FINISH, events.last().type)
+        assertEquals("error: ${ToolLoopGuard.TRIPPED_REASON}", (events.last().payload as AgentEventPayload.Finish).reason)
+        assertEquals("Finish 只落一次", 1, events.count { it.type == AgentEventType.FINISH })
+        assertEquals("第 3 轮同签名即熔断", 3, events.count { it.type == AgentEventType.ACTION })
+        assertTrue(
+            "哨兵不得入库",
+            events.none { it.type == AgentEventType.MESSAGE && (it.payload as AgentEventPayload.Message).content.contains("tripped") },
+        )
+    }
+
+    @Test
+    fun `exceeding max iterations ends with max-iterations error finish`() = runBlocking {
+        val session = newSession()
+        try {
+            runnerWith(
+                HttpStatusCode.OK to toolCallResponse("c1", "server_time", "{}"),
+                HttpStatusCode.OK to toolCallResponse("c2", "server_time", "{}"),
+                maxIterations = 3, // 一轮工具调用的步数预算：第二次 LLM 请求即撞顶
+            ).runTurn(session, "查时间", gatewayTarget, "sys", ServerToolService.defaultRegistry())
+            fail("max iterations should throw")
+        } catch (e: AgentLoopStuckException) {
+            assertEquals(ToolLoopGuard.MAX_ITERATIONS_REASON, e.message)
+        }
+        val events = AgentEventRepository.listBySession(session.id)
+        assertEquals(AgentEventType.FINISH, events.last().type)
+        assertEquals("error: ${ToolLoopGuard.MAX_ITERATIONS_REASON}", (events.last().payload as AgentEventPayload.Finish).reason)
     }
 
     @Test

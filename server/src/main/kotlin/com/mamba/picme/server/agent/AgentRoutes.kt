@@ -45,7 +45,7 @@ const val APP_LANGUAGE_HEADER = "X-App-Language"
 /**
  * 单轮跑轮超时上限（M2.7 安全网）：15 分钟。
  *
- * 合法长轮上界 = 20 迭代 × (LLM 延迟 ~30s + 工具执行 ~15s) ≈ 15 分钟。
+ * 合法长轮上界 = 8 轮 LLM 迭代（maxIterations 24 步，2026-12-02 收紧）× (LLM 延迟 ~30s + 工具执行 ~15s) ≈ 6 分钟，15 分钟上限仍然宽裕。
  * Koog 1.3.0 EventHandler 同步钩子内 runBlocking 阻断协程取消传递，
  * 客户端断开后 loop 可能继续空转——此超时确保最坏情况下协程被取消、
  * finally 释放租约（2026-10-22 生产事故：368s 后轮租约仍占用，后续 409）。
@@ -392,7 +392,7 @@ private fun Route.agentTurnMessages(
                         // 协程取消传递——客户端断开后 loop 可能继续空转、finally 不执行，
                         // 导致租约永不释放（2026-10-22 生产事故）。withTimeoutOrNull 确保
                         // 最坏情况下协程被取消、finally 释放租约。15 分钟上限对合法长轮
-                        // （20 迭代 × ~45s）足够宽裕。
+                        // （8 轮 LLM 迭代 × ~45s）足够宽裕。
                         val finishEvent = withTimeoutOrNull(ROUND_TIMEOUT_MS) {
                             runner.runTurn(
                                 turnUsage = turnUsage,

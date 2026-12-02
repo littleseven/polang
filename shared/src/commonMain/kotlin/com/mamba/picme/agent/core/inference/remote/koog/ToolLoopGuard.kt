@@ -85,6 +85,12 @@ class ToolLoopGuard(
 
         /** 熔断命中时策略终点输出的哨兵：包装层识别后抛 [AgentLoopStuckException]，绝不直接上屏。 */
         const val TRIPPED_SENTINEL = "__polang_tool_loop_guard_tripped__"
+
+        /** 熔断原因码（server AgentRunner 抛出的 [AgentLoopStuckException].message）：端侧据此映射本地化文案，稳定契约禁止改值。 */
+        const val TRIPPED_REASON = "tool_loop_guard_tripped"
+
+        /** Koog 步数硬顶撞顶原因码（server AgentRunner，端侧同口径映射）。 */
+        const val MAX_ITERATIONS_REASON = "max_iterations_reached"
     }
 }
 
