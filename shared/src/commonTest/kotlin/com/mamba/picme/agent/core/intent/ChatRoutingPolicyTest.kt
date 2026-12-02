@@ -2,6 +2,7 @@ package com.mamba.picme.agent.core.intent
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -218,5 +219,47 @@ class ChatRoutingPolicyTest {
             result(routerOutput(IntentId.BROWSE_WEB), RoutePath.DEGRADED_TIMEOUT),
         )
         assertNull(assertIs<ChatRoutingPolicy.RouteDecision.FullAgentLoop>(degraded).toolNames)
+    }
+
+    // ── 逐回合 prompt 预算（2026-12-02）：契约开关与轮数上限随决策下发 ──
+
+    @Test
+    fun `llm path carries open ui contract and max llm rounds from intent`() {
+        val view = ChatRoutingPolicy.decide(result(routerOutput(IntentId.VIEW_PHOTOS)))
+        assertTrue(view.openUiContract, "看照片出 PhotoGrid 程序，须注入契约")
+        assertEquals(6, view.maxLlmRounds)
+        val browse = ChatRoutingPolicy.decide(result(routerOutput(IntentId.BROWSE_WEB)))
+        assertFalse(browse.openUiContract, "浏览器回合交付物是文字总结，不注入契约")
+        assertEquals(8, browse.maxLlmRounds)
+    }
+
+    @Test
+    fun `gated passthrough drops contract while degraded paths keep it`() {
+        // 门控直通 = 无相册信号的闲聊（最常见的一句话请求）：全量工具但不带契约段
+        val gated = ChatRoutingPolicy.decide(
+            result(routerOutput(IntentId.OPEN_QA), RoutePath.GATED_PASSTHROUGH),
+        )
+        assertNull(gated.toolNames)
+        assertFalse(gated.openUiContract)
+        assertEquals(ChatIntentContract.DEFAULT_MAX_LLM_ROUNDS, gated.maxLlmRounds)
+        // 降级路径判定不可靠（可能其实是看照片）：保守开契约
+        listOf(
+            RoutePath.DEGRADED_TIMEOUT, RoutePath.DEGRADED_SCHEMA, RoutePath.DEGRADED_NETWORK,
+            RoutePath.DEGRADED_LOW_CONFIDENCE, RoutePath.DEGRADED_NO_EXECUTOR,
+        ).forEach { path ->
+            val degraded = ChatRoutingPolicy.decide(result(routerOutput(IntentId.OPEN_QA), path))
+            assertNull(degraded.toolNames)
+            assertTrue(degraded.openUiContract, "path=$path 须保守开契约")
+        }
+    }
+
+    @Test
+    fun `secondary keeps full tools contract and default rounds`() {
+        val loop = ChatRoutingPolicy.decide(
+            result(routerOutput(IntentId.VIEW_PHOTOS, secondary = IntentId.DRAW_CHART)),
+        )
+        assertNull(loop.toolNames)
+        assertTrue(loop.openUiContract)
+        assertEquals(ChatIntentContract.DEFAULT_MAX_LLM_ROUNDS, loop.maxLlmRounds)
     }
 }
