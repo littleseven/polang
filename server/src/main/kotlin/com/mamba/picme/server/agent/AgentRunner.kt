@@ -1,9 +1,12 @@
 package com.mamba.picme.server.agent
 
 import ai.koog.agents.core.agent.AIAgent
+import ai.koog.agents.core.agent.exception.AIAgentMaxNumberOfIterationsReachedException
 import ai.koog.agents.core.tools.ToolRegistry
 import ai.koog.agents.features.eventHandler.feature.EventHandler
 import ai.koog.prompt.streaming.StreamFrame
+import com.mamba.picme.agent.core.inference.remote.koog.AgentLoopStuckException
+import com.mamba.picme.agent.core.inference.remote.koog.ToolLoopGuard
 import com.mamba.picme.agent.core.model.context.ReplyLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -17,6 +20,12 @@ private val logger = LoggerFactory.getLogger("picme-agent")
  * 一轮（runTurn）的流程：
  * 1. 历史投影在追加新消息**之前**计算（agent.run(input) 会把 input 作为新 user 消息
  *    追加进 prompt，投影含它会重复）；
+ * 1b. 滚动摘要（2026-12-02）：未覆盖对话超预算且保护区外有候选 → [AgentCondenser] 产出
+ *    Condensation 事件落流（AGENT/SYSTEM，不下行 SSE）；失败静默，投影预算兜底；
+ * 4b. 工具循环熔断 + 步数硬顶（2026-12-02）：[ToolLoopGuard]（与端侧同款）同签名重复 3 次 /
+ *    连续 6 轮全错即携哨兵直达终点；[maxIterations] 24 步 ≈ 8 轮 LLM。二者均落
+ *    `Finish("error: <原因码>")` 后抛 [AgentLoopStuckException]——路由层据此置会话 ERROR、
+ *    回退配额并发 RUN_ERROR，端侧映射 loop_stuck 五语文案；哨兵绝不入消息史。
  * 2. 用户消息落流（source=USER）；
  * 3. **pending action 不变式**：先重放上轮遗留的 pending Action（崩溃恢复语义）——
  *    执行服务端工具补 Observation；未知工具以 error Observation 闭环；
@@ -53,7 +62,14 @@ class AgentRunner(
     private val executorFactory: AgentExecutorFactory,
     private val dispatcher: ServerToolDispatcher,
     private val reversibleTools: Set<String> = ServerToolService.REVERSIBLE_TOOLS,
-    private val maxIterations: Int = 100,
+    /**
+     * Koog plan step 上限（一轮工具调用 ≈ 3 步）：24 ≈ 8 轮 LLM。合法流程（load_skill→search→
+     * script→render = 4 轮，带 refine 5 轮）留余量；此前缺省 100 步 ≈ 20 轮，真机实索单回合
+     * 13~19 次工具调用 × 14.6k 固定开销 = 20 万 prompt token。
+     */
+    private val maxIterations: Int = 24,
+    /** 滚动摘要开关（2026-12-02）：off 时只靠 AgentProjection 的确定性预算裁剪历史。 */
+    private val rollingSummary: Boolean = true,
 ) {
 
     /**
@@ -76,8 +92,30 @@ class AgentRunner(
         replyLanguage: ReplyLanguage = ReplyLanguage.SIMPLIFIED_CHINESE,
         onEvent: suspend (AgentEvent) -> Unit = {},
     ): AgentEvent {
-        // 1. 投影（先于本轮用户消息落流）
-        val history = AgentEventRepository.listBySession(session.id, limit = Int.MAX_VALUE)
+        // 执行器提前构建：滚动摘要与 Koog loop 共用同一网关/鉴权/模型
+        val built = executorFactory.create(target)
+
+        // 1. 历史装载（先于本轮用户消息落流）
+        var history = AgentEventRepository.listBySession(session.id, limit = Int.MAX_VALUE)
+        // 1b. 滚动摘要（2026-12-02）：未覆盖对话超预算且保护区外有候选 → 四槽位摘要落 Condensation
+        //     事件（AGENT/SYSTEM，不下行 SSE）；失败静默跳过，AgentProjection 的确定性预算兜底。
+        if (rollingSummary) {
+            val condensation = try {
+                AgentCondenser(SummaryGeneratorViaBuiltExecutor(built)).maybeCondense(history)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warn("rolling summary failed, skip: {}", e.message)
+                null
+            }
+            if (condensation != null) {
+                history = history + AgentEventRepository.append(
+                    session.id, AgentEventSource.AGENT, AgentEventRole.SYSTEM,
+                    payload = condensation,
+                )
+                logger.info("rolling summary session={} upTo={}", session.id, condensation.upToEventId)
+            }
+        }
         val projected = AgentProjection.project(history)
 
         // 2. 用户消息落流
@@ -92,18 +130,19 @@ class AgentRunner(
         // 3. pending 重放
         replayPending(session.id, onEvent)
 
-        // 4-5. Koog loop + 收尾
-        val built = executorFactory.create(target)
+        // 4-5. Koog loop + 收尾（executor 已在步骤 1 前构建，与滚动摘要共用）
         val actionIds = mutableMapOf<String, Long>()
         // 终结程序守卫（每轮新实例）：GenUI 唯一化后无条件启用——终结文本非合法
         // OpenUI 程序 → 策略层 correctInvalidProgram 节点携带错误清单回环纠正
         val programGuard = ProgramGuard()
+        // 工具循环熔断（每轮新实例，与端侧 KoogChatAgent 同款守卫）：同签名重复 3 次 / 连续 6 轮全错
+        val toolLoopGuard = ToolLoopGuard()
         // content 流跟踪器（每轮新实例）：TextDelta 无条件透传为 program 前缀预览
         val contentStreamTracker = OpenUiContentStreamTracker()
         val startedAt = System.currentTimeMillis()
         try {
             val agent = AIAgent.builder()
-                .graphStrategy(cloudAgentStrategy(programGuard))
+                .graphStrategy(cloudAgentStrategy(programGuard, toolLoopGuard))
                 .promptExecutor(built.executor)
                 .llmModel(built.model)
                 .toolRegistry(toolRegistry)
@@ -196,6 +235,19 @@ class AgentRunner(
                 }
                 .build()
             val result = agent.run(userMessage)
+            if (result == ToolLoopGuard.TRIPPED_SENTINEL) {
+                // 工具循环熔断：Finish 先落流再抛稳定原因码（路由层置 ERROR / 回退配额 / RUN_ERROR）；
+                // 哨兵绝不入消息史、不经 ensureValidProgram 包装
+                logger.warn("Tool loop guard tripped, session={}", session.id)
+                emit(
+                    onEvent,
+                    AgentEventRepository.append(
+                        session.id, AgentEventSource.AGENT, AgentEventRole.SYSTEM,
+                        payload = AgentEventPayload.Finish("error: ${ToolLoopGuard.TRIPPED_REASON}"),
+                    ),
+                )
+                throw AgentLoopStuckException(ToolLoopGuard.TRIPPED_REASON)
+            }
             emit(
                 onEvent,
                 AgentEventRepository.append(
@@ -220,6 +272,21 @@ class AgentRunner(
                 ),
             )
             throw e
+        } catch (e: AgentLoopStuckException) {
+            // 熔断：Finish 已在 try 内落流，只重抛（路由层据此置 ERROR / 回退配额 / RUN_ERROR 带原因码）
+            throw e
+        } catch (e: AIAgentMaxNumberOfIterationsReachedException) {
+            // Koog 步数硬顶（maxIterations 24 步 ≈ 8 轮 LLM）：探索式长流程在预算处停下，
+            // 与熔断同口径落流 + 抛稳定原因码
+            logger.warn("Agent hit max iterations ({}) session={}", maxIterations, session.id)
+            emit(
+                onEvent,
+                AgentEventRepository.append(
+                    session.id, AgentEventSource.AGENT, AgentEventRole.SYSTEM,
+                    payload = AgentEventPayload.Finish("error: ${ToolLoopGuard.MAX_ITERATIONS_REASON}"),
+                ),
+            )
+            throw AgentLoopStuckException(ToolLoopGuard.MAX_ITERATIONS_REASON)
         } catch (e: Throwable) {
             logger.warn("Agent turn failed, session={}: {}", session.id, e.message)
             emit(

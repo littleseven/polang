@@ -150,11 +150,8 @@ class KoogChatAgent(
      */
     private val openUiGuard = OpenUiProgramGuard()
 
-    /**
-     * 策略配置：flag 驱动选择——见 [chatReActStrategyConfig]（纯函数，
-     * commonTest 直测）。config 不可变故配置恒稳定，构建期一次求值。
-     */
-    private val strategyConfig = chatReActStrategyConfig(config.openUiTurnNative, openUiGuard, toolLoopGuard)
+    // 策略配置按回合求值（设置开关 ∧ 本轮契约开关 → [chatReActStrategyConfig] 三形态），
+    // 随 buildAgent 一并重建，不持有类级实例。
 
     /**
      * OpenUI 回合原生契约段（仅 flag on；空串 = flag off）：契约 prompt
@@ -173,19 +170,22 @@ class KoogChatAgent(
             ""
         }
 
-    // 记忆快照 + 摘要文本 + 工具子集 + 技能清单段 + OpenUI 契约段驱动的懒重建（五者任一变更才
-    // 重建 AIAgent；executor/store/provider 复用）。
+    // 记忆快照 + 摘要文本 + 工具子集 + 技能清单段 + OpenUI 契约段 + 本轮契约开关 + 轮数上限
+    // 驱动的懒重建（七者任一变更才重建 AIAgent；executor/store/provider 复用）。
     // 摘要每轮新鲜渲染，变化经文本比对反映（不再仅比 version，
     // 防跨会话同版本号串摘要，见 agent() 注释）——压缩后文本变 → 重建 → 新摘要烘焙。
     // 技能清单段：内容随 SkillRepository 同步变化，段文本比对入键——
     // 技能新增/删除/描述变更即重建烘焙新清单，正文更新（version 变、name/description 不变）
     // 不触发重建（清单段无变化，load_skill 拉的是最新缓存正文，无需重建）。
     // OpenUI 契约段：与技能清单段同槽文本比对入键；flag off 时空串入键零扰动。
+    // 本轮契约开关决定契约段是否追加与策略形态，轮数上限决定 Koog maxIterations。
     private var builtSnapshot: String? = null
     private var builtSummaryText: String? = null
     private var builtToolSetKey: String? = null
     private var builtSkillSection: String? = null
     private var builtOpenUiSection: String = ""
+    private var builtOpenUiContract: Boolean = true
+    private var builtMaxLlmRounds: Int = -1
     private var builtAgent: AIAgent<String, String>? = null
 
     fun setSessionId(sessionId: String) {
@@ -211,6 +211,9 @@ class KoogChatAgent(
      * 执行一次 chat ReAct（suspend）。返回 (summary, metrics)；异常向上抛（由 processChatReAct 的
      * withTimeout/catch 处理；取消经 withTimeout 级联）。
      * [toolSetOverride] 非空时本轮按意图子集裁剪工具面与 prompt 清单段（见 [ChatToolSetOverride]）。
+     * [openUiContract] 本轮是否注入 OpenUI 契约段并挂终结程序守卫（缺省 = 设置开关；契约与
+     * 守卫同开同关）；[maxLlmRounds] 本轮 LLM 轮数上限（缺省 = config.maxIterations）。
+     * 二者与工具子集同级进 AIAgent 重建键。
      */
     suspend fun runChat(
         input: String,
@@ -219,6 +222,8 @@ class KoogChatAgent(
         onToolCall: (toolName: String, args: String) -> Unit,
         onRoundStarted: () -> Unit = {},
         toolSetOverride: ChatToolSetOverride? = null,
+        openUiContract: Boolean = config.openUiTurnNative,
+        maxLlmRounds: Int = config.maxIterations,
         onReasoning: (snapshot: String) -> Unit = {},
     ): Pair<String, AgentExecutionMetrics> {
         running = true
@@ -244,7 +249,7 @@ class KoogChatAgent(
             openUiGuard.reset()
             usageAccumulator.reset()
             val summaryResult = try {
-                agent(summaryText, summary?.version ?: 0, toolSetOverride).run(input, currentSessionId)
+                agent(summaryText, summary?.version ?: 0, toolSetOverride, openUiContract, maxLlmRounds).run(input, currentSessionId)
             } catch (e: AIAgentMaxNumberOfIterationsReachedException) {
                 // Koog 步数硬顶（30 步）统一折叠为熔断语义：UI 按类型映射本地化文案，
                 // 不再把 Koog 英文开发者文案（"consider increasing maxAgentIterations"）原样上屏。
@@ -271,12 +276,20 @@ class KoogChatAgent(
     }
 
     /**
-     * 取或按「记忆快照 + 摘要文本 + 工具子集 + 技能清单段 + OpenUI 契约段」新鲜度重建
-     * AIAgent：摘要变更同样触发重建，使新压缩的摘要即时烘焙进 system prompt——
+     * 取或按「记忆快照 + 摘要文本 + 工具子集 + 技能清单段 + OpenUI 契约段 + 本轮契约开关 +
+     * 轮数上限」新鲜度重建 AIAgent：摘要变更同样触发重建，使新压缩的摘要即时烘焙进 system prompt——
      * 比对摘要文本本体而非版本号，防跨会话同版本号串摘要；意图子集切换同级触发，
      * 覆写 registry/prompt 即时生效；契约段文本变更同级触发——config 不可变故当前恒稳定，为动态化留位。
+     * 本轮契约开关决定契约段是否追加 + 策略形态（纠正器同开同关），轮数上限决定 Koog maxIterations；
+     * 二者变化同样重建（与子集切换同级，均为进程内重建，不另建 executor）。
      */
-    private fun agent(summaryText: String?, summaryVersion: Int, toolSet: ChatToolSetOverride?): AIAgent<String, String> {
+    private fun agent(
+        summaryText: String?,
+        summaryVersion: Int,
+        toolSet: ChatToolSetOverride?,
+        openUiContract: Boolean,
+        maxLlmRounds: Int,
+    ): AIAgent<String, String> {
         val snapshot = config.memoryContextProvider?.snapshot()?.trim()?.ifEmpty { null }
         val skillSection = config.skillPromptProvider?.invoke()?.trim()?.ifEmpty { null }
         val cached = builtAgent
@@ -286,13 +299,16 @@ class KoogChatAgent(
         // version 仍记录仅用于日志。文本比对 O(摘要长)，仅 runChat 入口一次，可忽略。
         if (cached != null && snapshot == builtSnapshot && summaryText == builtSummaryText &&
             toolSet?.key == builtToolSetKey && skillSection == builtSkillSection &&
-            openUiContractSection == builtOpenUiSection
+            openUiContractSection == builtOpenUiSection && openUiContract == builtOpenUiContract &&
+            maxLlmRounds == builtMaxLlmRounds
         ) {
             return cached
         }
         val agent = buildAgent(
-            systemPrompt = composeSystemPrompt(snapshot, summaryText, toolSet, skillSection),
+            systemPrompt = composeSystemPrompt(snapshot, summaryText, toolSet, skillSection, openUiContract),
             registry = toolSet?.registry ?: toolRegistry,
+            strategyConfig = chatReActStrategyConfig(config.openUiTurnNative, openUiGuard, toolLoopGuard, openUiContract),
+            maxLlmRounds = maxLlmRounds,
         )
         builtAgent = agent
         builtSnapshot = snapshot
@@ -300,23 +316,32 @@ class KoogChatAgent(
         builtToolSetKey = toolSet?.key
         builtSkillSection = skillSection
         builtOpenUiSection = openUiContractSection
+        builtOpenUiContract = openUiContract
+        builtMaxLlmRounds = maxLlmRounds
         Logger.i(
             tag,
             "Built Koog AIAgent: model=${config.modelName}, snapshotLen=${snapshot?.length ?: 0}, " +
-                "summaryV=$summaryVersion, toolSet=${toolSet?.key ?: "full"}, skills=${skillSection != null}",
+                "summaryV=$summaryVersion, toolSet=${toolSet?.key ?: "full"}, skills=${skillSection != null}, " +
+                "openUiContract=$openUiContract, maxRounds=$maxLlmRounds",
         )
         return agent
     }
 
-    private fun buildAgent(systemPrompt: String, registry: ToolRegistry): AIAgent<String, String> {
+    private fun buildAgent(
+        systemPrompt: String,
+        registry: ToolRegistry,
+        strategyConfig: PoLangReActStrategyConfig,
+        maxLlmRounds: Int,
+    ): AIAgent<String, String> {
         // Koog ChatMemory 历史非空即整表替换 prompt 消息（丢 system）——provider 携带
         // 当次成品 system prompt 在 load 时重新前置，详见 KoogSessionHistoryProvider KDoc。
         val historyProvider = KoogSessionHistoryProvider(memoryStoreRef, systemPrompt)
         // 自定义策略：修复 Koog 1.1.1 内建 singleRunStrategy 丢「文本+tool_calls 同帧」
         // 工具调用的缺陷（chat 多轮工具任务同样受影响），详见 poLangSingleRunStrategy KDoc。
         //（核实：1.3.0 仍未修，本策略继续必要。）
-        // 策略配置经 [strategyConfig] flag 驱动——off = 现行内建节点路径
-        // （streaming=false 无纠正），on = OpenUI turn-native（流式 + 终结程序守卫纠正）。
+        // 策略配置按回合经 [chatReActStrategyConfig] 求值——off = 现行内建节点路径
+        // （streaming=false 无纠正），on+契约 = OpenUI turn-native（流式 + 终结程序守卫纠正），
+        // on+无契约 = 流式无纠正器（契约段不注入，终稿纯文本）。
         return AIAgent.builder()
             // 直接传策略实例（命名 lambda 重载 graphStrategy(name){...} 是 Koog 1.1.1 JVM-only
             // 便捷 API；策略内部已命名 "polang_single_run"，语义等价）。挂工具循环熔断边。
@@ -330,8 +355,8 @@ class KoogChatAgent(
             // Koog maxIterations 数的是子图节点执行次数（一轮工具调用 ≈ 2-3 步），旧 AiServices
             // 数的是 LLM 轮次；×3 对齐旧语义上限（详见 KoogReActAgent 同款注释，飞书真机撞顶实测）。
             //（核实：1.3.0 仍按 plan step 计数——AIAgentPlanner 每 step ++iterations，
-            // 语义未变，换算仍必要。）
-            .maxIterations((config.maxIterations * KOOG_STEPS_PER_LLM_ROUND).coerceAtLeast(KOOG_STEPS_PER_LLM_ROUND))
+            // 语义未变，换算仍必要。）本轮上限来自路由契约（兜底 = config.maxIterations）。
+            .maxIterations((maxLlmRounds * KOOG_STEPS_PER_LLM_ROUND).coerceAtLeast(KOOG_STEPS_PER_LLM_ROUND))
             .install(ChatMemory.Feature) { cm ->
                 cm.chatHistoryProvider(historyProvider)
             }
@@ -433,17 +458,19 @@ class KoogChatAgent(
      * 技能清单段（[skillSection]）拼在摘要后（全量/子集 base 共用）——
      * 技能是跨意图的元能力，子集裁剪不裁技能披露面。
      * OpenUI 契约段（[openUiContractSection]）追加在技能清单段之后、语言规则段收尾——
-     * flag off 时空串零追加。
-     * internal（非 private）：commonTest 契约测试钉 flag on/off 组装行为。
+     * flag off 时空串零追加；[openUiContract] = false（逐回合契约关）时同样零追加，
+     * 与 flag off 的组装结果逐字节一致。
+     * internal（非 private）：commonTest 契约测试钉 flag on/off 与逐回合开关组装行为。
      */
     internal fun composeSystemPrompt(
         snapshot: String?,
         summaryText: String?,
         toolSet: ChatToolSetOverride?,
         skillSection: String?,
+        openUiContract: Boolean = true,
     ): String {
         val base = composeChatSystemPrompt(toolSet?.systemPrompt ?: config.systemPrompt, snapshot, summaryText, skillSection)
-        if (openUiContractSection.isEmpty()) return base
+        if (!openUiContract || openUiContractSection.isEmpty()) return base
         return base + "\n\n" + openUiContractSection
     }
 
@@ -534,30 +561,39 @@ internal fun recordStreamingLlmCall(
 /**
  * chat 链路策略配置选择（OpenUI turn-native）：flag 驱动——
  * - off：现行配置逐字节不变（只传 [toolLoopGuard]，策略走内建节点非流式路径）；
- * - on：流式节点 + 终结程序守卫纠正（[openUiGuard.asCorrector]）+ 流式失败告警出口
- *   （流式失败回退一次性请求由策略层内建，轮次可用性优先，与 server 同语义）。
- * 纯函数便于 commonTest 直测（KoogChatAgentOpenUiTurnNativeTest 钉 on/off 两形态）。
+ * - on + 契约：流式节点 + 终结程序守卫纠正（[openUiGuard.asCorrector]）+ 流式失败告警出口
+ *   （流式失败回退一次性请求由策略层内建，轮次可用性优先，与 server 同语义）；
+ * - on + 无契约（[openUiContract] = false，逐回合按意图关）：流式保留、纠正器关——契约段
+ *   不注入时模型不可能产出合法程序，守卫对非程序文本的那一次纠正回环纯烧钱，必须同关。
+ * 纯函数便于 commonTest 直测（KoogChatAgentOpenUiTurnNativeTest 钉三形态）。
  */
 internal fun chatReActStrategyConfig(
     openUiTurnNative: Boolean,
     openUiGuard: OpenUiProgramGuard,
     toolLoopGuard: ToolLoopGuard,
-): PoLangReActStrategyConfig =
-    if (openUiTurnNative) {
-        PoLangReActStrategyConfig(
+    openUiContract: Boolean = true,
+): PoLangReActStrategyConfig {
+    if (!openUiTurnNative) return PoLangReActStrategyConfig(toolLoopGuard = toolLoopGuard)
+    val onStreamingFallback: (Throwable) -> Unit = { error ->
+        Logger.w(
+            STRATEGY_LOG_TAG,
+            "OpenUI turn-native streaming request failed, fallback to one-shot: ${error.message}",
+        )
+    }
+    if (!openUiContract) {
+        return PoLangReActStrategyConfig(
             streaming = true,
-            finalOutputCorrector = openUiGuard.asCorrector(),
-            onStreamingFallback = { error ->
-                Logger.w(
-                    STRATEGY_LOG_TAG,
-                    "OpenUI turn-native streaming request failed, fallback to one-shot: ${error.message}",
-                )
-            },
+            onStreamingFallback = onStreamingFallback,
             toolLoopGuard = toolLoopGuard,
         )
-    } else {
-        PoLangReActStrategyConfig(toolLoopGuard = toolLoopGuard)
     }
+    return PoLangReActStrategyConfig(
+        streaming = true,
+        finalOutputCorrector = openUiGuard.asCorrector(),
+        onStreamingFallback = onStreamingFallback,
+        toolLoopGuard = toolLoopGuard,
+    )
+}
 
 private const val STRATEGY_LOG_TAG = "KoogChatAgent"
 

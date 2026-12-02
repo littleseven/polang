@@ -5,6 +5,7 @@ import ai.koog.prompt.Prompt
 import ai.koog.prompt.dsl.prompt
 import ai.koog.prompt.params.LLMParams
 import com.mamba.picme.agent.core.inference.remote.koog.PoLangReActStrategyConfig
+import com.mamba.picme.agent.core.inference.remote.koog.ToolLoopGuard
 import com.mamba.picme.agent.core.inference.remote.koog.poLangSingleRunStrategy
 import org.slf4j.LoggerFactory
 
@@ -19,10 +20,13 @@ private val strategyLogger = LoggerFactory.getLogger("picme-agent")
  * 流式失败回退一次性请求，重复计费可接受、轮次可用性优先）+ ProgramGuard 终结纠正
  * （turn-native，2026-11-06 GenUI 唯一化后无条件启用；上限 [ProgramGuard.MAX_CORRECTIONS]
  * 次，用尽放行落流，由 AgentRunner 终结落流的 [OpenUiTurnNative.ensureValidProgram]
- * 兜底包装——「端上永远收到合法树」双保险）。
+ * 兜底包装——「端上永远收到合法树」双保险）+ [toolLoopGuard] 工具循环熔断（2026-12-02：
+ * 与端侧同款守卫，同签名重复 3 次 / 连续 6 轮全错即携哨兵直达终点；此前 server 刻意不传，
+ * 真机实锤单回合 19 次重复 search_media 烧到 20 万 prompt token）。
  */
 internal fun cloudAgentStrategy(
     programGuard: ProgramGuard,
+    toolLoopGuard: ToolLoopGuard? = null,
 ): AIAgentGraphStrategy<String, String> =
     poLangSingleRunStrategy(
         PoLangReActStrategyConfig(
@@ -32,6 +36,7 @@ internal fun cloudAgentStrategy(
             onStreamingFallback = { e ->
                 strategyLogger.warn("LLM 流式请求失败，回退一次性请求", e)
             },
+            toolLoopGuard = toolLoopGuard,
         ),
     )
 

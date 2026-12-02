@@ -696,7 +696,12 @@ final class ChatViewModel: ObservableObject {
             appendAgentError(cloudErrorText(
                 (failure as? CloudAgentClientError)?.errorDescription ?? failure.localizedDescription))
         } else if let serverError = state.serverError {
-            appendAgentError(serverError)
+            // 工具循环熔断 / 步数硬顶（服务端稳定原因码，shared cloudTurnErrorKind 判定）→ 与 Android 同一条五语文案
+            if cloudTurnErrorKind(message: serverError) == CloudTurnErrorKind.loopStuck {
+                appendAgentError(String(localized: "chat.agent_loop_stuck"))
+            } else {
+                appendAgentError(serverError)
+            }
         }
         persist()
     }

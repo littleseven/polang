@@ -69,4 +69,43 @@ class ChatIntentContractTest {
         assertTrue("run_gallery_script" in def.forbiddenTools)
         assertEquals(UiArtifact.TEXT_ONLY, def.uiContract)
     }
+
+    // ── 逐回合 prompt 预算（2026-12-02）：契约开关与 LLM 轮数上限随意图声明 ──
+
+    @Test
+    fun `turn native program is declared only on card rendering intents`() {
+        // 契约段 ≈12~14k token/次调用，只有交付物是 OpenUI 程序的意图才注入。
+        // ANALYZE_STATS 虽 uiContract=TEXT_ONLY，turn-native 下产品要它出统计卡
+        //（v14 GOLDEN_ALBUM_STATS），故开关不可从 uiContract 派生，必须显式声明。
+        assertEquals(
+            setOf(
+                IntentId.VIEW_PHOTOS, IntentId.REFINE_RESULTS, IntentId.ANALYZE_STATS,
+                IntentId.DRAW_CHART, IntentId.RENDER_RICH_HTML,
+            ),
+            ChatIntentContract.intents.filter { it.turnNativeProgram }.map { it.id }.toSet(),
+        )
+    }
+
+    @Test
+    fun `max llm rounds stay within range and open qa keeps the default ceiling`() {
+        assertEquals(10, ChatIntentContract.DEFAULT_MAX_LLM_ROUNDS)
+        ChatIntentContract.intents.forEach { def ->
+            assertTrue(
+                def.maxLlmRounds in 1..ChatIntentContract.DEFAULT_MAX_LLM_ROUNDS,
+                "${def.id} maxLlmRounds=${def.maxLlmRounds} 越界",
+            )
+        }
+        // 兜底意图范围未知，不收紧
+        assertEquals(ChatIntentContract.DEFAULT_MAX_LLM_ROUNDS, ChatIntentContract.of(IntentId.OPEN_QA).maxLlmRounds)
+    }
+
+    @Test
+    fun `validate rejects out of range max llm rounds`() {
+        val bad = ChatIntentContract.intents.map { intent ->
+            if (intent.id == IntentId.MEMORY) intent.copy(maxLlmRounds = 0) else intent
+        }
+        val violations = ChatIntentContract.validate(bad)
+        assertEquals(1, violations.size)
+        assertTrue("MEMORY" in violations.single() && "maxLlmRounds" in violations.single())
+    }
 }

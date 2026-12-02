@@ -1,5 +1,6 @@
 package com.mamba.picme.features.chat.capability
 
+import com.mamba.picme.agent.core.inference.remote.tool.CloudAgentToolContract
 import com.mamba.picme.agent.core.model.command.AgentCommand
 import com.mamba.picme.agent.core.model.context.AgentAction
 import com.mamba.picme.agent.core.model.context.AgentContext
@@ -47,6 +48,36 @@ class ChatRunScriptCapabilityTest {
         ).getOrNull()
         assertTrue("expected TextReply, got $result", result is AgentAction.TextReply)
         assertEquals("RESULT:abc", (result as AgentAction.TextReply).message)
+    }
+
+    @Test
+    fun `oversized script result is truncated to the cloud contract ceiling`() = runBlocking {
+        // 一万张库 + 脚本 return 整库 id 数组的场景：observation 必须封顶，与云端同口径
+        val huge = "x".repeat(CloudAgentToolContract.MAX_RESULT_CHARS + 8_000)
+        capability.bindDelegate(object : ChatRunScriptCapability.Delegate {
+            override suspend fun onRunScript(code: String, traceId: String?): String = huge
+            override suspend fun onDrawChart(
+                type: String,
+                title: String,
+                labels: List<String>,
+                values: List<Double>,
+                unit: String?,
+                traceId: String?
+            ): String = ""
+            override suspend fun onRenderHtml(html: String, summary: String?, display: String?, traceId: String?): String = ""
+        })
+        val result = capability.execute(
+            AgentCommand.ExecuteScript(code = "dump"),
+            context,
+            null,
+        ).getOrNull()
+        val message = (result as AgentAction.TextReply).message
+        assertEquals(CloudAgentToolContract.MAX_RESULT_CHARS + CloudAgentToolContract.TRUNCATED_SUFFIX.length, message.length)
+        assertTrue(message.endsWith(CloudAgentToolContract.TRUNCATED_SUFFIX))
+        assertEquals(
+            huge.take(CloudAgentToolContract.MAX_RESULT_CHARS),
+            message.dropLast(CloudAgentToolContract.TRUNCATED_SUFFIX.length),
+        )
     }
 
     @Test

@@ -35671,6 +35671,41 @@
         }
       }
     },
+    "chat.agent_loop_stuck": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I got stuck in a tool loop and stopped automatically. Please rephrase your request or break it into smaller steps."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这次请求陷入了工具调用循环，已自动停止。请换个问法，或把任务拆小一点再试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這次請求陷入了工具呼叫迴圈，已自動停止。請換個問法，或把任務拆小一點再試。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La solicitud entró en un bucle de llamadas a herramientas y se detuvo automáticamente. Inténtalo con otra formulación o divide la tarea en pasos más pequeños."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La requête est entrée dans une boucle d'appels d'outils et a été arrêtée automatiquement. Reformulez votre demande ou découpez-la en étapes plus petites."
+          }
+        }
+      }
+    },
     "cloud.inference_error": {
       "extractionState": "manual",
       "localizations": {

@@ -107,9 +107,11 @@ import com.mamba.picme.domain.chat.streaming.TurnStreamEvent
 import com.mamba.picme.features.cloudagent.CloudAgentChannelChoice
 import com.mamba.picme.features.cloudagent.CloudAgentChannelResolver
 import com.mamba.picme.features.cloudagent.CloudAgentTurnRunner
+import com.mamba.picme.domain.chat.cloud.CloudTurnErrorKind
 import com.mamba.picme.domain.chat.cloud.CloudTurnEvent
 import com.mamba.picme.domain.chat.cloud.CloudTurnReducer
 import com.mamba.picme.domain.chat.cloud.CloudTurnState
+import com.mamba.picme.domain.chat.cloud.cloudTurnErrorKind
 import com.mamba.picme.domain.chat.cloud.persistedMessages
 import com.mamba.picme.domain.chat.updateOpenUiViewState
 import com.mamba.picme.features.cloudagent.agentStepLabelRes
@@ -2439,7 +2441,16 @@ class ChatViewModel(
                 ),
                 "error"
             )
-            serverError != null -> insertAgentMessage(sessionId, serverError, "error")
+            serverError != null -> insertAgentMessage(
+                sessionId,
+                // 工具循环熔断 / 步数硬顶（服务端稳定原因码）→ 与本地路径同一条五语文案；其它服务端错误原样
+                if (cloudTurnErrorKind(serverError) == CloudTurnErrorKind.LOOP_STUCK) {
+                    stringContext().getString(R.string.chat_agent_loop_stuck)
+                } else {
+                    serverError
+                },
+                "error",
+            )
         }
     }
 

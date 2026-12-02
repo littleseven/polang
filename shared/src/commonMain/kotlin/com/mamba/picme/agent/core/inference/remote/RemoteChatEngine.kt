@@ -10,6 +10,7 @@ import com.mamba.picme.agent.core.inference.remote.react.AgentExecutionMetrics
 import com.mamba.picme.agent.core.inference.remote.react.RemoteReActAgentConfig
 import com.mamba.picme.agent.core.inference.remote.tool.ChatToolService
 import com.mamba.picme.agent.core.inference.remote.tool.ToolInventory
+import com.mamba.picme.agent.core.intent.ChatIntentContract
 import com.mamba.picme.agent.core.intent.ChatRoutingPolicy
 import com.mamba.picme.agent.core.intent.CompactChatState
 import com.mamba.picme.agent.core.intent.IntentRouter
@@ -25,6 +26,7 @@ import com.mamba.picme.agent.core.platform.logging.Logger
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfig
 import com.mamba.picme.agent.core.skill.AgentSkillContract
 import com.mamba.picme.agent.core.skill.SkillRepository
+import com.mamba.picme.domain.chat.openui.OpenUiProgramSummary
 import com.mamba.picme.domain.chat.openui.OpenUiTurnNativeContract
 import kotlin.time.Clock
 import kotlinx.datetime.TimeZone
@@ -154,14 +156,26 @@ class RemoteChatEngine internal constructor(
         )
 
         /**
-         * OpenUI 回合原生终结输出兜底：开关 on 时 summary 经
+         * OpenUI 回合原生终结输出兜底：[enabled]（= 设置开关 ∧ 本回合契约开关）时 summary 经
          * [OpenUiTurnNativeContract.ensureValidProgram] 兜底——非程序文本包成
          * `root = Markdown("…")` 程序（IM/飞书等无 onEvent 消费方同拿到兜底文本，
-         * 与云端口径一致）；off 时原样返回（现行路径逐字节不变）。
+         * 与云端口径一致）。off 时原样返回（现行路径逐字节不变）——但无契约回合没有
+         * 纠正器，模型若仍吐出程序形态文本，同样过兜底归一，不把未校验程序当文本落库。
          * internal 纯函数供 commonTest 直测（processChatReAct 有 agent 依赖不可直跑）。
          */
         internal fun wrapFinalOutput(summary: String, enabled: Boolean, language: ReplyLanguage): String =
-            if (enabled) OpenUiTurnNativeContract.ensureValidProgram(summary, language) else summary
+            if (enabled || OpenUiProgramSummary.looksLikeProgram(summary)) {
+                OpenUiTurnNativeContract.ensureValidProgram(summary, language)
+            } else {
+                summary
+            }
+
+        /**
+         * 本回合 OpenUI 契约的 effective 口径 = 设置开关 ∧ 路由决策的逐回合开关。
+         * [turn] = null（IM/飞书等非 chat 调用方不路由）视为开关随设置，完整 turn-native 行为不变。
+         */
+        internal fun effectiveOpenUiContract(settingOn: Boolean, turn: ChatRoutingPolicy.RouteDecision.FullAgentLoop?): Boolean =
+            settingOn && (turn?.openUiContract ?: true)
     }
 
     // ── chat ReAct Agent（懒创建）────────────────────────────────────
@@ -206,28 +220,33 @@ class RemoteChatEngine internal constructor(
         Logger.d(tag, "streamChat: input='$input'")
         // 意图路由：LLM 管意图、代码管策略。
         // 直执路径已随原生横滑卡退役——全意图回落 chat 远程 ReAct
-        //（ADR-005 协议分离），路由产出契约工具子集供 M3 裁剪：引擎按子集裁剪
-        // tool schema 与 prompt 清单段（成本治理：不再每轮全量 41 个 schema）。
-        val toolNames = routeForToolSubset(input, agentContext)
-        Logger.i(tag, "streamChat routing to Chat ReAct (toolSet=${toolNames?.size ?: "full"})")
-        return streamChatReAct(input, agentContext, onEvent, toolNames)
+        //（ADR-005 协议分离），路由产出契约工具子集 + 逐回合 prompt 预算（契约开关 / 轮数上限）
+        // 供引擎裁剪：按子集裁 tool schema 与 prompt 清单段，按意图决定是否注入 OpenUI 契约段。
+        val turn = routeTurn(input, agentContext)
+        Logger.i(
+            tag,
+            "streamChat routing to Chat ReAct (toolSet=${turn.toolNames?.size ?: "full"}, " +
+                "openUiContract=${turn.openUiContract}, maxRounds=${turn.maxLlmRounds})",
+        )
+        return streamChatReAct(input, agentContext, onEvent, turn)
     }
 
     /**
-     * 意图路由入口：门控/pattern/LLM 闭集分类 → [ChatRoutingPolicy] 查表 → 契约工具子集。
+     * 意图路由入口：门控/pattern/LLM 闭集分类 → [ChatRoutingPolicy] 查表 → 本回合决策
+     * （契约工具子集 + OpenUI 契约开关 + LLM 轮数上限）。
      *
-     * 返回本轮工具子集（null = 全量工具面：降级路径、secondary 双产出物等判定不可靠
-     * 场景保守全量）。无直执路径——看照片/细化结果同样回落 agent loop，
-     * 由 LLM 回合内 search_media 取数 + render_html 出图集卡。
+     * 工具子集 null = 全量工具面：降级路径、secondary 双产出物等判定不可靠场景保守全量。
+     * 契约开关按意图 `turnNativeProgram`，门控直通关、降级开；轮数上限按意图，兜底缺省。
+     * 无直执路径——看照片/细化结果同样回落 agent loop，由 LLM 回合内 search_media 取数 + render_html 出图集卡。
      *
      * 路由器 executor 与 chat agent 同源（[getChatAgent] 缓存复用，含网关 header/协议分流）；
      * agent 构建失败（远程未配置等）时路由器内部降级为直通，不影响主链路。
      * 整体在 orchestratorDispatcher 执行（与 processChatReAct 同一线程上下文）。
      */
-    private suspend fun routeForToolSubset(
+    private suspend fun routeTurn(
         input: String,
         agentContext: AgentContext,
-    ): Set<String>? = withContext(configurator.dispatcherProvider.orchestratorDispatcher) {
+    ): ChatRoutingPolicy.RouteDecision.FullAgentLoop = withContext(configurator.dispatcherProvider.orchestratorDispatcher) {
         // 路由器实例无状态（审计口在 companion），按回合构造、provider 闭包捕获本轮配置
         val router = IntentRouter {
             getChatAgent(agentContext.persona, agentContext.replyLanguage)?.executorBundle
@@ -247,7 +266,7 @@ class RemoteChatEngine internal constructor(
         )
         val decision = ChatRoutingPolicy.decide(routing)
         Logger.d(tag, "router decision: ${decision.reason} (toolSet=${decision.toolNames?.size ?: "full"})")
-        decision.toolNames
+        decision
     }
 
     /** chat 远程 ReAct：调 [processChatReAct] 拿 summary，包成 TextReply 命令回 chat。 */
@@ -255,7 +274,7 @@ class RemoteChatEngine internal constructor(
         input: String,
         agentContext: AgentContext,
         onEvent: (ChatStreamEvent) -> Unit,
-        toolNames: Set<String>? = null,
+        turn: ChatRoutingPolicy.RouteDecision.FullAgentLoop,
     ): Result<StreamChatResult> {
         val startTime = Clock.System.now().toEpochMilliseconds()
         return try {
@@ -266,7 +285,7 @@ class RemoteChatEngine internal constructor(
                 persona = agentContext.persona,
                 replyLanguage = agentContext.replyLanguage,
                 onEvent = onEvent,
-                toolNames = toolNames,
+                turn = turn,
             ).fold(
                 onSuccess = { (summary, metrics) ->
                     val latencyMs = Clock.System.now().toEpochMilliseconds() - startTime
@@ -305,6 +324,9 @@ class RemoteChatEngine internal constructor(
      *
      * Koog `agent.run()` 本身 suspend，故直接 `withTimeout { runChat(...) }`，删除旧 langchain4j 期的
      * suspendCoroutine/CountDownLatch 回调桥。取消经 withTimeout 的协程 cancel 级联（Koog 1.1.1 已正确响应取消）。
+     *
+     * [turn] 路由决策（工具子集 + 逐回合契约开关 + LLM 轮数上限）；null = 全量工具 +
+     * 契约随设置 + 缺省轮数（IM/飞书等非 chat 调用方）。
      */
     internal suspend fun processChatReAct(
         input: String,
@@ -314,13 +336,20 @@ class RemoteChatEngine internal constructor(
         persona: AssistantPersona = AssistantPersona.DEFAULT,
         replyLanguage: ReplyLanguage = ReplyLanguage.SIMPLIFIED_CHINESE,
         onEvent: ((ChatStreamEvent) -> Unit)? = null,
-        toolNames: Set<String>? = null,
+        turn: ChatRoutingPolicy.RouteDecision.FullAgentLoop? = null,
     ): Result<Pair<String, AgentExecutionMetrics?>> = withContext(configurator.dispatcherProvider.orchestratorDispatcher) {
-        Logger.d(tag, "processChatReAct: input='$input', sessionId='$sessionId', timeout=${timeoutMs}ms")
+        val toolNames = turn?.toolNames
+        Logger.d(
+            tag,
+            "processChatReAct: input='$input', sessionId='$sessionId', timeout=${timeoutMs}ms, " +
+                "openUiContract=${turn?.openUiContract ?: true}, maxRounds=${turn?.maxLlmRounds ?: ChatIntentContract.DEFAULT_MAX_LLM_ROUNDS}",
+        )
 
         // 本轮开关单点采样——getChatAgent 与终结兜底用同一值，
         // 兜底口径与 agent 实际跑的契约段/守卫配置同源（跑轮中途翻转不分裂）。
         val openUiTurnNative = currentOpenUiTurnNative()
+        // 逐回合契约开关 = 设置 ∧ 路由决策（按意图）：契约段、终结程序守卫、终结兜底三者同源。
+        val openUiContract = effectiveOpenUiContract(openUiTurnNative, turn)
         val agent = getChatAgent(persona, replyLanguage, openUiTurnNative) ?: return@withContext Result.failure(
             IllegalStateException("Chat ReAct Agent 初始化失败")
         )
@@ -366,11 +395,14 @@ class RemoteChatEngine internal constructor(
                         onEvent?.invoke(ChatStreamEvent.ReasoningSnapshot(snapshot))
                     },
                     toolSetOverride = toolSetOverride,
+                    openUiContract = openUiContract,
+                    maxLlmRounds = turn?.maxLlmRounds ?: ChatIntentContract.DEFAULT_MAX_LLM_ROUNDS,
                 )
             }
-            // 开关 on 时终结 summary 经契约兜底（非程序文本包成 Markdown 程序，
-            // IM/飞书等无 onEvent 消费方同拿到兜底文本，云端口径）；off 原样（逐字节不变）。
-            Result.success(wrapFinalOutput(summary, openUiTurnNative, replyLanguage) to metrics)
+            // 契约 effective 时终结 summary 经契约兜底（非程序文本包成 Markdown 程序，
+            // IM/飞书等无 onEvent 消费方同拿到兜底文本，云端口径）；off 时纯文本原样，
+            // 程序形态文本仍归一（无契约回合没有纠正器，不能把未校验程序当文本落库）。
+            Result.success(wrapFinalOutput(summary, openUiContract, replyLanguage) to metrics)
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             Logger.e(tag, "processChatReAct timeout after ${timeoutMs}ms")
             Result.failure(RuntimeException("处理超时（${timeoutMs / 1000}秒），请稍后重试"))

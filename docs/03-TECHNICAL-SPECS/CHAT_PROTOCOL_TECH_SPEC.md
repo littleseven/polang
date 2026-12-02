@@ -1,7 +1,7 @@
 # Chat 请求/回复协议技术规格（Chat Protocol Tech Spec）
 
 > **定位**：主聊天流「输入 → 本地/云端 Agent → 流式响应 → 渲染/落库 → 历史回灌」的当前实况 SSOT。ADR 管设计决策，本文管现在如何运行；逐卡入参、parts 与渲染实例归 `CHAT_CARD_CATALOG.md`。
-> **复核基线**：2026-11-29，main；Koog 1.3.0，AppDatabase v29（聊天表 parts-first 自 Room v28 起）。
+> **复核基线**：2026-12-02，main；Koog 1.3.0，AppDatabase v29（聊天表 parts-first 自 Room v28 起）。
 > **上游**：ADR-016（消息模型/渲染）、ADR-015（意图路由）、ADR-008（隐私）、ADR-017/018（云端 Agent）。
 > **维护规则**：请求组装、流式事件、落库或历史管线变化时同步本文。保留稳定章节编号；历史演进与事故经过查 git，不在本文堆编年史。
 
@@ -70,15 +70,16 @@ base
 + 【关于用户】（有内容时）
 + 【会话摘要】（有内容时）
 + 技能清单（有内容时）
-+ OpenUI turn-native 契约 + 回复语言规则（开关 on 时）
++ OpenUI turn-native 契约 + 回复语言规则（开关 on 且本回合契约开时）
 ```
 
 - **base**：角色、`ToolInventory` 工具清单、`ChatPromptRules` 11 个规则节，以及日期、RenderEnvironment、persona、回复语言等动态尾段。
 - **关于用户**：记忆快照预算 1500 字符，截断后提示可用 recall_memory。
 - **技能清单**：`SkillRepository` 按 TTL 同步，经 `skillPromptProvider` 注入；load_skill 是跨意图元能力。
 - **OpenUI 契约**：本地变体覆盖旧的 render_html 图集卡引导，数据工具结果改用句柄绑定 PhotoGrid；draw_chart 豁免。
+- **契约按意图注入（2026-12-02）**：契约段（DSL 规则 + 105 组件清单 + 黄金示例）≈12~14k token/次调用，是单次请求最大的固定开销（真机 `llm_call_log`：单次 25~26k，其中历史不足 5%），只给交付物是 OpenUI 程序的意图注入——`ChatIntentContract.IntentDef.turnNativeProgram`：VIEW_PHOTOS / REFINE_RESULTS / ANALYZE_STATS / DRAW_CHART / RENDER_RICH_HTML 开，其余关（ANALYZE_STATS 虽 TEXT_ONLY，turn-native 下出统计卡，故不可从 uiContract 派生）。OPEN_QA 按 `RoutePath` 定：门控直通（无相册信号的闲聊）关、超时/低置信等降级路径保守开（`ChatRoutingPolicy.decide`）。契约关的回合**流式保留**（打字机不变）、**终结程序守卫同关**（守卫对非程序文本会白烧一次纠正轮）、终稿按纯文本落库；程序形态文本仍过 `ensureValidProgram` 归一。effective = 设置开关 ∧ 本回合开关；IM/飞书等非 chat 调用方不传决策，行为不变。
 
-AIAgent 重建键覆盖远程配置、persona、回复语言、记忆快照、摘要文本、toolSetKey、技能清单和 OpenUI 开关/契约段。摘要比文本本体而非只比 version，避免跨会话串摘要。params 必须经 `polangSystemPrompt` 的 Koog DSL 烘焙。
+AIAgent 重建键覆盖远程配置、persona、回复语言、记忆快照、摘要文本、toolSetKey、技能清单、OpenUI 开关/契约段、本回合契约开关与轮数上限。摘要比文本本体而非只比 version，避免跨会话串摘要。params 必须经 `polangSystemPrompt` 的 Koog DSL 烘焙。
 
 ### 1.4 工具集与裁剪
 
@@ -103,6 +104,7 @@ Android `ChatToolService` 当前有 **44 个方法级 @Tool**（2026-11-29 起 4
 - 参数不用 Kotlin 默认值。除同步 `finish` 直接返回 summary 外，其余均为 suspend；`adjust_image` 走注入 handler，其余大多数经 `dispatchCommand(scene=CHAT)`。
 - dispatch 默认 **20s**；browser_* 25s；web_search、load_skill 15s；AI 清理三工具 24s（`CLEANUP_DISPATCH_TIMEOUT_MS`）。finish 不经 dispatch。
 - 可靠单意图路径使用「契约白名单 + finish/delay」，并并入平台可用的 load_skill。OPEN_QA、降级、secondary 双产出、未注入工具、空交集或缺失过半时保守使用全量。
+- **逐回合轮数上限（2026-12-02）**：`IntentDef.maxLlmRounds` 随工具子集一并下发（Koog maxIterations 语义，引擎 ×3 换算为节点步数）——看照片 / 富卡片 6、浏览器 8、导航 / 设置 4、其余 5、OPEN_QA 与非 LLM 判定路径缺省 10（`DEFAULT_MAX_LLM_ROUNDS`，镜像 `RemoteReActAgentConfig.maxIterations`）。每次 LLM 轮全额重发固定开销，上限直接决定最坏回合成本；取值 = 契约 ruleText 最短调用序列 + 1~2 轮余量。
 - Android 的 ToolRegistry 与 prompt 清单同自反射展开。iOS 使用 **10 件** `ChatToolManifest`（7 相册 + ai_optimize + render_html + load_skill），由一致性测试对齐 JVM 真源；skill 双桥缺失时执行降级。
 
 搜索边界：`mediaType` 仅是 `search_media` 形参；refine 继承上一轮基数与媒体类型；get_gallery_summary 无参并注册全库句柄。`recall_chat_history` 仅直查当前会话 `type='text'` 投影行，limit 1..50，不调用 `toModelInput`，iOS 未接入。
@@ -129,7 +131,7 @@ Android `ChatToolService` 当前有 **44 个方法级 @Tool**（2026-11-29 起 4
 终止/退出条件：
 
 1. 无工具调用的终结消息进入 nodeFinish；turn-native on 时先经程序校验/纠正。
-2. maxIterations=10，按每轮约 3 个 Koog 节点计为 30 步；撞顶映射 AgentLoopStuckException。
+2. maxIterations 按意图：LLM 轮数上限见 §1.4（兜底 10），按每轮约 3 个 Koog 节点计（兜底 30 步）；撞顶映射 AgentLoopStuckException。
 3. 本地外层 120s 超时。
 4. ToolLoopGuard 检测周期 ≤3 的重复工具签名或连续 6 轮全错后熔断。签名使用工具名 + 输出前 120 字符。
 
@@ -166,7 +168,7 @@ Android `ChatToolService` 当前有 **44 个方法级 @Tool**（2026-11-29 起 4
 `dispatchCommandDetailed` 在超时内调用 `CapabilityRegistry.dispatch`。成功后有两个独立出口：
 
 1. `uiActions` 供 UI 选择性消费。当前 Android collector 只处理 AiOptimize/EditImage；search/refine 的 TextReply 在此被忽略。
-2. 硬编码中文 observation 作为工具结果回喂模型。搜索/细化可含计数、前 24 个媒体 id 与 `handle: scan/<12hex>`。
+2. 硬编码中文 observation 作为工具结果回喂模型。搜索/细化可含计数、前 24 个媒体 id 与 `handle: scan/<12hex>`（全量命中集留端侧句柄，卡片绑定渲染上限 60、"查看全部"走全屏翻页从本地仓库分页取——相册总量不影响 observation 长度）；`run_gallery_script` 的 return 值经 `CloudAgentToolContract.truncate` 封顶 32K 字符（与云端同口径，2026-12-02），脚本若返回整库 id 数组只有前 32K 进上下文并以 `…[truncated]` 收尾。
 
 observation 不是用户气泡，也不自动成为 Room 消息；用户可见终稿由后续模型响应单独产生。工具失败/超时以 `Error: ...` 回传模型。
 
@@ -254,6 +256,8 @@ data: [DONE]
 
 **并发与取消**：服务端 AgentRoundGate per-user 并发=1，占用返回 409 `round_in_flight`。`POST /agent/round/cancel` 显式取消并等待租约释放，不置会话 ERROR、不退配额。Android 主/调试页与 iOS 主/调试页在取消时 best-effort 调用；409 时端侧自动取消旧轮并重发一次。iOS 主聊天把 Task 取消与 URLError.cancelled 统一为 CancellationError，同时取消 consumer，并以本地 sessionId+generation 拒绝旧回合写入；本地回合同一入口调用 ChatAgentBridge.cancelCurrent。
 
+**循环熔断与步数硬顶（2026-12-02）**：云端 ReAct 挂 shared `ToolLoopGuard`（同签名重复 3 次 / 连续 6 轮全错即熔断）且 `maxIterations` 24 步（≈8 轮 LLM；此前 100 步 ≈ 20 轮，真机实锤单回合 19 次重复工具调用 → 20 万 prompt token）。熔断/撞顶均落 `Finish("error: <原因码>")` 并以 `AgentLoopStuckException` 结束回合——路由层置会话 ERROR、回退配额、发 RUN_ERROR（message = 原因码 `tool_loop_guard_tripped` / `max_iterations_reached`）；端侧经 shared `cloudTurnErrorKind()` 映射为与本地路径同一条 loop_stuck 五语文案，其它 RUN_ERROR 原样上屏。
+
 **落库与性能**：共享 CloudTurnProjection 输出有序 Text/OpenUiCard parts；Android 写 Room，iOS 写 envelope v6。v1 done usage 或 v2 RUN_FINISHED metadata 统一归一为 CloudTurnEvent.Done，用于性能元数据——性能行挂回合**末条**消息（渲染在全部内容之后；2026-11-30 修复：原挂首条，多消息回合「导语 → 卡片 → 尾文」时统计行夹在导语与卡片之间）。工具调用前的过渡叙述同样受 `openUiReplyLanguageRuleSegment` 语言规则约束（原只覆盖程序内文案，叙述曾出英文）。
 
 ### 2.10 本地 turn-native
@@ -310,6 +314,14 @@ Android 以 DataStore `koog_memory_<sessionId>` 保存。`KoogSessionHistoryProv
 - 工程师隧道：`Room → toModelInput → toHistoryPair → GET_CHAT_HISTORY`。
 - 主链路冷重建：复用 `toModelInput`，出口为 Koog 记忆。
 - recall_chat_history：独立 DAO 直查当前会话 text 投影，不经 `toModelInput`，不回灌 OpenUI/data parts，也不跨会话。
+
+### 3.4 云端会话历史（事件溯源投影）
+
+`agent_event` 是云端会话唯一真相（只追加、不删改）；发给模型的是 `AgentProjection.project` 的裁剪视图（2026-12-02 起与端侧 §3.2 同口径：8000 估算 token / 近 3 用户轮）。
+
+- **滑动窗口**：近 3 个用户轮原文；更早的 assistant 消息若为 OpenUI 程序只投影 `// summary:` 摘要行（`[已展示卡片] …`，单条程序 2~4k token → ≤80 字符）；总量超 `DEFAULT_BUDGET_TOKENS` 从旧到新丢，最新一条永不丢，头部 system 恒保留。
+- **滚动摘要**：`AgentCondenser` 在每轮投影前判定——未被上一条 Condensation 覆盖的对话（旧摘要 + 近轮）超预算且保护区外有候选轮 → 候选轮（老化后）经 `CompactionPrompt` 单发 LLM（temperature 0 / maxTokens 512）→ `CompactionSlots` 四槽位增量合并 → 编码 `SessionCompaction` 写入 `Condensation(summary, upToEventId)` 事件（AGENT/SYSTEM，不下行 SSE）；投影渲染为可读文本，`upToEventId` 之前的消息剔除。
+- **失败静默**：摘要请求失败 / 不可解析 → 跳过本轮，滑动窗口兜底；`AgentRunner(rollingSummary = false)` 可关闭只留窗口。此前 `listBySession(limit = Int.MAX_VALUE)` 全量投影无上限，长会话每轮重发全部程序终稿（真机实锤单回合 204,763 prompt token）。
 
 ---
 

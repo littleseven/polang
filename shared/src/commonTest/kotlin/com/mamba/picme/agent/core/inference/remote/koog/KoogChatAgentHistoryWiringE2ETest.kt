@@ -84,12 +84,14 @@ class KoogChatAgentHistoryWiringE2ETest {
         executor: RecordingPromptExecutor,
         snapshot: String? = null,
         skillSection: String? = null,
+        openUiTurnNative: Boolean = false,
     ): KoogChatAgent {
         val config = RemoteReActAgentConfig.Builder()
             .apiKey("test-key")
             .baseUrl("https://example.com/")
             .modelName("test-model")
             .systemPrompt("BASE")
+            .openUiTurnNative(openUiTurnNative)
             .apply {
                 snapshot?.let { text ->
                     memoryContextProvider(object : MemoryContextProvider {
@@ -171,5 +173,22 @@ class KoogChatAgentHistoryWiringE2ETest {
             "同 version 不同摘要文本必须触发重建（旧实现仅比 version 会复用 s1 的 agent 串摘要）",
         )
         assertFalse(second.contains("摘要A意图"), "s2 的 prompt 不得残留 s1 摘要")
+    }
+
+    @Test
+    fun `runChat with contract off ships prompt without contract section and rebuilds on flag flip`() = runTest {
+        // 设置开：RecordingPromptExecutor 不支持流式 → 策略内建回退一次性请求，仍经 execute 录制
+        val executor = RecordingPromptExecutor()
+        val agent = agentWith(FakeStore(), executor, openUiTurnNative = true)
+
+        agent.setSessionId("s1")
+        agent.runChat("你好", null, {}, { _, _ -> }, openUiContract = false)
+        agent.runChat("在吗", null, {}, { _, _ -> }, openUiContract = true)
+
+        val systems = executor.recorded.map { it.filterIsInstance<Message.System>().single().textContent() }
+        assertTrue(systems.size >= 2, "两轮都应经 execute 录制: ${systems.size}")
+        assertFalse(systems[0].contains("OpenUI Lang 1.0 程序"), "契约关的回合出站 System 不得带契约段")
+        assertTrue(systems[0].contains("BASE"))
+        assertTrue(systems.last().contains("OpenUI Lang 1.0 程序"), "契约开的回合必须带契约段（翻开关触发重建）")
     }
 }

@@ -1,5 +1,7 @@
 package com.mamba.picme.server.agent
 
+import com.mamba.picme.agent.core.inference.remote.koog.AgentLoopStuckException
+import com.mamba.picme.agent.core.inference.remote.koog.ToolLoopGuard
 import com.mamba.picme.server.llm.AuthStyle
 import com.mamba.picme.server.llm.ChannelConfig
 import com.mamba.picme.server.util.TestDb
@@ -8,11 +10,13 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.http.fullPath
 import ai.koog.http.client.ktor.KtorKoogHttpClient
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -31,11 +35,13 @@ import org.junit.Test
 class AgentRunnerTest {
 
     private val capturedRequests = mutableListOf<Pair<String, Map<String, List<String>>>>()
+    private val capturedBodies = mutableListOf<String>()
 
     @Before
     fun setUp() {
         TestDb.init(AgentSessions, AgentEvents)
         capturedRequests.clear()
+        capturedBodies.clear()
     }
 
     private fun chatResponse(text: String) = """
@@ -58,16 +64,19 @@ class AgentRunnerTest {
 
     private fun runnerWith(
         vararg responses: Pair<HttpStatusCode, String>,
+        maxIterations: Int = 24,
     ): AgentRunner {
         val queue = ArrayDeque(responses.toList())
         val engine = MockEngine { request ->
             capturedRequests += request.url.fullPath to request.headers.entries().map { it.key to it.value }.toMap()
+            capturedBodies += (request.body as? TextContent)?.text ?: request.body.toString()
             val (status, body) = queue.removeFirst()
             respond(content = body, status = status, headers = headersOf("Content-Type", ContentType.Application.Json.toString()))
         }
         return AgentRunner(
             executorFactory = AgentExecutorFactory(KtorKoogHttpClient.Factory(HttpClient(engine))),
             dispatcher = ServerToolDispatcher.default(),
+            maxIterations = maxIterations,
         )
     }
 
@@ -136,6 +145,42 @@ class AgentRunnerTest {
         assertEquals(10L, usage.promptTokens)
         assertEquals(5L, usage.completionTokens)
         assertTrue("elapsed 应已回填非负值", usage.elapsedMs >= 0)
+    }
+
+    /**
+     * 滚动摘要（2026-12-02）：历史超预算 → 先发一次摘要请求（队首响应）落 Condensation 事件，
+     * 主回合请求体只带渲染后的摘要 + 近 3 轮原文，不再重发全部旧消息。
+     */
+    @Test
+    fun `long history is condensed before the main call so the prompt carries the summary`() = runBlocking {
+        val session = newSession()
+        // 8 个重用户轮（每轮 ≈1200 估算 token）→ 超过 8000 预算，触发滚动摘要
+        for (i in 1..8) {
+            AgentEventRepository.append(
+                session.id, AgentEventSource.USER, AgentEventRole.USER,
+                payload = AgentEventPayload.Message("历史问题$i " + "细节".repeat(600)),
+            )
+            AgentEventRepository.append(
+                session.id, AgentEventSource.AGENT, AgentEventRole.ASSISTANT,
+                payload = AgentEventPayload.Message("root = Markdown(\"历史回答$i\")"),
+            )
+        }
+        val summaryJson = """{"intent":"回顾历史问题","decisions":[],"todos":[],"entities":[]}"""
+        val finish = runnerWith(
+            HttpStatusCode.OK to programResponse(summaryJson), // 第 1 次 LLM 调用 = 摘要请求
+            HttpStatusCode.OK to programResponse("root = Markdown(\"好的\")"), // 第 2 次 = 主回合
+        ).runTurn(session, "继续", gatewayTarget, "sys", ServerToolService.defaultRegistry())
+
+        assertEquals(AgentEventType.FINISH, finish.type)
+        val events = AgentEventRepository.listBySession(session.id)
+        val condensation = events.first { it.type == AgentEventType.CONDENSATION }
+        // 种子事件 id 1..16 连续编号；候选 = 前 5 轮，upTo = 第 5 轮 assistant（id 10）
+        assertEquals(10L, (condensation.payload as AgentEventPayload.Condensation).upToEventId)
+        assertTrue("摘要请求应先于主回合发出: ${capturedBodies.size}", capturedBodies.size >= 2)
+        val mainBody = capturedBodies[1]
+        assertTrue("主回合应携带渲染后的摘要", mainBody.contains("会话意图：回顾历史问题"))
+        assertFalse("被压缩的旧消息不得重发", mainBody.contains("历史问题1"))
+        assertTrue("近 3 轮原文保留", mainBody.contains("历史问题8"))
     }
 
     /**
@@ -215,6 +260,58 @@ class AgentRunnerTest {
         val last = events.last()
         assertEquals(AgentEventType.FINISH, last.type)
         assertTrue((last.payload as AgentEventPayload.Finish).reason.startsWith("error"))
+    }
+
+    // ── 工具循环熔断 + 步数硬顶（2026-12-02）──
+
+    /**
+     * 固定时钟让 server_time 三轮输出相同 → 同签名重复 3 次 → 守卫携哨兵直达终点：
+     * Finish("error: tool_loop_guard_tripped") 只落一次后抛 AgentLoopStuckException（路由层据此
+     * 置 ERROR / 回退配额 / RUN_ERROR 带原因码）；哨兵不入消息史。
+     */
+    @Test
+    fun `repeated identical tool rounds trip the loop guard and end with a single error finish`() = runBlocking {
+        val session = newSession()
+        val registry = ServerToolService.defaultRegistry(clock = { 1_700_000_000_000L })
+        try {
+            runnerWith(
+                HttpStatusCode.OK to toolCallResponse("c1", "server_time", "{}"),
+                HttpStatusCode.OK to toolCallResponse("c2", "server_time", "{}"),
+                HttpStatusCode.OK to toolCallResponse("c3", "server_time", "{}"),
+                HttpStatusCode.OK to toolCallResponse("c4", "server_time", "{}"),
+                HttpStatusCode.OK to programResponse("root = Markdown(\"不该到达\")"),
+            ).runTurn(session, "反复查时间", gatewayTarget, "sys", registry)
+            fail("loop guard should throw")
+        } catch (e: AgentLoopStuckException) {
+            assertEquals(ToolLoopGuard.TRIPPED_REASON, e.message)
+        }
+        val events = AgentEventRepository.listBySession(session.id)
+        assertEquals(AgentEventType.FINISH, events.last().type)
+        assertEquals("error: ${ToolLoopGuard.TRIPPED_REASON}", (events.last().payload as AgentEventPayload.Finish).reason)
+        assertEquals("Finish 只落一次", 1, events.count { it.type == AgentEventType.FINISH })
+        assertEquals("第 3 轮同签名即熔断", 3, events.count { it.type == AgentEventType.ACTION })
+        assertTrue(
+            "哨兵不得入库",
+            events.none { it.type == AgentEventType.MESSAGE && (it.payload as AgentEventPayload.Message).content.contains("tripped") },
+        )
+    }
+
+    @Test
+    fun `exceeding max iterations ends with max-iterations error finish`() = runBlocking {
+        val session = newSession()
+        try {
+            runnerWith(
+                HttpStatusCode.OK to toolCallResponse("c1", "server_time", "{}"),
+                HttpStatusCode.OK to toolCallResponse("c2", "server_time", "{}"),
+                maxIterations = 3, // 一轮工具调用的步数预算：第二次 LLM 请求即撞顶
+            ).runTurn(session, "查时间", gatewayTarget, "sys", ServerToolService.defaultRegistry())
+            fail("max iterations should throw")
+        } catch (e: AgentLoopStuckException) {
+            assertEquals(ToolLoopGuard.MAX_ITERATIONS_REASON, e.message)
+        }
+        val events = AgentEventRepository.listBySession(session.id)
+        assertEquals(AgentEventType.FINISH, events.last().type)
+        assertEquals("error: ${ToolLoopGuard.MAX_ITERATIONS_REASON}", (events.last().payload as AgentEventPayload.Finish).reason)
     }
 
     @Test
