@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.mamba.picme"
-version = "0.9.64"
+version = "0.9.65"
 
 repositories { mavenCentral() }
 
