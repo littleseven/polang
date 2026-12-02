@@ -131,7 +131,7 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
     private fun assistantRows(inserted: List<ChatMessageEntity>) = inserted.filter { it.role == "agent" }
 
     @Test
-    fun `cloud turn persists text card text in order with performance only on first row`() = runTest {
+    fun `cloud turn persists text card text in order with performance only on last row`() = runTest {
         stubCloudSettings()
         cloudAgentApi.v2Script = { _, onFrame ->
             textBlock("m1", "导语").forEach(onFrame)
@@ -149,9 +149,10 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         val rows = assistantRows(inserted)
         assertEquals(listOf("text", "data_genui_program", "text"), rows.map { it.type })
         assertEquals(listOf("cloud_agent", "cloud_agent", "cloud_agent"), rows.map { it.modelUsed })
-        assertEquals(100L, JSONObject(rows[0].metadata ?: "{}").optLong("prompt_len"))
+        // 性能行挂回合末条（渲染在全部内容之后），不夹在导语与卡片之间
+        assertNull(rows[0].metadata)
         assertNull(rows[1].metadata)
-        assertNull(rows[2].metadata)
+        assertEquals(100L, JSONObject(rows[2].metadata ?: "{}").optLong("prompt_len"))
         assertEquals(1, cloudAgentApi.v2CallCount)
     }
 
