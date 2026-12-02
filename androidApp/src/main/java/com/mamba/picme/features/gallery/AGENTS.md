@@ -7,12 +7,12 @@
 > - 相册自然语言搜索的完整链路以 `docs/03-TECHNICAL-SPECS/GALLERY_SEARCH.md` 为唯一事实来源（SSOT）。
 > - 禁止将模块级实现细节回填到顶层 `AGENTS.md`；跨模块或专项技术内容应下沉到对应模块文档或 `docs/*_TECH_SPEC.md`。
 
-> **版本**: 1.8  
+> **版本**: 1.9  
 > **状态**: 生效中  
-> **最后更新**: 2026-11-29  
+> **最后更新**: 2026-12-03  
 > **维护者**: 项目开发者
 
-**模块定位**: 应用默认首页，提供智能聚类相册浏览、媒体查看器、批量操作功能；支持端侧自然语言搜索；语音 Agent 面板提供自然语言交互入口。二级能力入口：悬浮底部 Tab（共享 `MainFloatingBottomBar`，本页相册项高亮）+ 顶栏（模型中心/设置）+ 相册页左滑（整理）。主页面五项导航与 Pager 页序的归属口径以 `androidApp/AGENTS.md` §1.2 为准。
+**模块定位**: 应用默认首页，提供智能聚类相册浏览、媒体查看器、批量操作功能；支持端侧自然语言搜索；语音 Agent 面板提供自然语言交互入口。二级能力入口：悬浮底部 Tab（共享 `MainFloatingBottomBar`，四项带标签，本页相册项高亮）+ 顶栏（模型中心/设置）+ 相册页右滑（回忆+人物合并页）。主页面四项导航与 Pager 页序的归属口径以 `androidApp/AGENTS.md` §1.2 为准。
 
 **主要维护者**: 项目开发者
 
@@ -92,7 +92,7 @@
 > 旧实现（`DuplicateManager` 页 / `FindDuplicateMediaUseCase` / `DuplicateImageDetector`）已删除；`core/common/PerceptualHash.kt`（MD5/pHash 纯算法，零 Android 依赖、可 JVM 单测）保留，由新扫描器复用。
 
 **技术规范**:
-- **入口（整理+扫描合并页）**: 主页面 Pager 页 1 `OrganizeHomeRoute`（`features/gallery/organize/OrganizeHomeRoute.kt`）以顶部胶囊分段开关承载「整理」（本页 embedded）/「扫描」（TagGenerationControlScreen embedded）双 Tab；`DedupViewModel` 为 Activity 级独立 VM，Pager 托管安全；相册页左滑经外层 HorizontalPager 进入，系统返回键切回相册页不弹栈；页序与外部入口（底 bar 整理项、设置 `organizeTabRequest` 预选）归属口径见 `androidApp/AGENTS.md` §1.2
+- **入口（整理+扫描合并页）**: 主页面 Pager 页 3 `OrganizeHomeRoute`（`features/gallery/organize/OrganizeHomeRoute.kt`；2026-12-03 页序调整前为页 1）承载「整理」（本页 embedded）/「扫描」（TagGenerationControlScreen embedded）双 Tab；2026-12-03 Ardot 定稿起顶部为标准 `AppTopBar` 标题行「整理」+ 扫描 action（`TopBarIcons.Scan` → 切 SCAN tab）+ 设置 action（→ `onOpenSettings`），原「整理 | 扫描」胶囊分段开关移除；SCAN tab 回整理 tab 经扫描页「稍后」；hub（Config）态 `DedupHomeRoute` embedded 不再画自己的顶栏（避免双「整理」标题，保留规则经去重配置弹层），Scanning / Results / Cleaned 态子页顶栏照常；`DedupViewModel` 为 Activity 级独立 VM，Pager 托管安全；聊天页左滑经外层 HorizontalPager 进入，系统返回键切回相册页不弹栈；扫描 Tab「查看人物」经 `onOpenPeople` 切回忆+人物页「人物」分段；页序与外部入口（底 bar 整理项、设置 `organizeTabRequest` 预选）归属口径见 `androidApp/AGENTS.md` §1.2
 - **三级尺度（`DedupLevel`，`domain/dedup/DedupModels.kt`）**:
   - `EXACT` 精确重复：`(sizeBytes, mime)` 分桶 → 流式 MD5 相同成组
   - `VISUAL` 视觉重复：32×32 降采样 64-bit pHash，汉明距离 ≤ `visualThreshold`(=5) 并查集聚类；与 EXACT 组完全重合（全员同 MD5）的簇跳过
@@ -117,7 +117,7 @@
 - **手势快速整理（F2，`features/gallery/swipe/`）**: `SwipeReviewScreen`（NavHost 二级页 `swipe_review`：全屏大图卡——右滑保留 / 左滑跳过 / 上滑删除、点按=跳过，卡片跟手位移 + 超阈值（宽 25%）飞出落决策，预加载后续 3 张；完成态统计卡 + 再来一轮 + 整批恢复）+ `SwipeReviewViewModel`（`SwipeQueueBuilder` 废片优先建队、undo 栈、未提交 DELETE 累计 20 张自动提交一批系统回收站授权，Done 态整批 undoAll）；hub「滑动整理」瓷贴（v3，封面 = 低质量类目首张预览，回退最新一张非截图照片）经 `onQuickTidy` 点亮路由；入列原因（Screenshot/Blurry/Low-quality portrait/Recent）为卡片角标，视频永不入队；**按月回顾（P0-3，2026-11-19）**：「按月回顾」瓷贴（`SwipeMonth.coverUri` 封面 = 该月最新一张非截图照片）唤起月份选择对话框 `SwipeMonthPickerDialog`（`SwipeMonths.availableMonths` 非视频按本地月份分桶、新→旧），选中经 `onOpenMonthReview` 带 `monthStart` 进 `swipe_review?monthStart=` 路由，`SwipeQueueBuilder.build(captureRange=)` 只建该月 `[start, end)` 队列，顶栏非 Reviewing 态显示月份标题（`SwipeMonthLabel.kt` 五语模板）；**清理战报分享卡（P0-2，2026-11-19）**：Done 态 `state.deleted > 0` 显示「分享战报」按钮，`CleanupReportCard` Canvas 绘制 1080×1350 PNG（深色底 + 品牌渐变释放空间大数字 + 三桶计数 + 日期署名，`core/common/FormatBytes` 格式化）写 `cacheDir/share/` 经 ota FileProvider 分享；渲染失败静默记日志不崩溃，in-flight 防抖双击
 - **F2 KEEP 30 天抑制**: decide(KEEP) 即时写入 `SwipeKeepHistory`（`domain/swipe/SwipeKeepHistory.kt` 纯函数：`uri|epochMs` 编码 + 30 天 TTL 裁剪；`data/preferences/DataStoreSwipeKeepHistoryStore.kt` 持久化到 user_preferences DataStore `swipe_keep_history` stringSet），restart 建队过滤活跃条目并清理过期，undo(KEEP) 只回滚本会话新增条目
 - **F2 防死锁与计数**: API<30（`!isSupported`）提交短路不挂在途、`finish` 直接 settleDone（未提交 DELETE 以 skipped 口径进 Done，三桶守恒）；token 构建失败经 errorEvent 回滚；授权被拒（Cancelled）批次回滚可重试，末张决策后显示「待提交 N 张 + 重试/放弃」出口面板；freedBytes 为 Reviewing 存储字段，decide/undo/discard 增量维护（O(1)）
-- **回忆 Memories（F3 独立页，`features/gallery/memories/`）**: Memory 独立主页面 Pager 页 4 + 详情页路由 `memory_detail/{memoryId}`；生成规则、隐藏持久化与 v1 不落表说明见 §2.12
+- **回忆 Memories（F3，`features/gallery/memories/`）**: 回忆 feed 为「回忆+人物」合并页 `MemoriesHomeRoute`（主页面 Pager 页 1）的「回忆」分段 + 详情页路由 `memory_detail/{memoryId}`；生成规则、隐藏持久化与 v1 不落表说明见 §2.12
 - **AI 清理闭环（M2，2026-11-29 落地：页面路径 + 对话路径 + D5）**: 把整理首页 Hero 的「让 AI 整理」做成完整链路——按当前媒体库快照生成带逐张明细的清理方案 → 方案详情页审批 → 批准后生成 `CLEANUP_EXECUTE` 用户任务、走既有回收站通路分批执行 → 完成后战报卡回联聊天；对话路径让「对助手说一句话」走到同一个方案页。真机复核覆盖首页入口 / 方案页 / 聊天卡；**执行段（系统确认弹窗、分批进度、战报卡）与 D5 仅单测、未在真机驱动**。
   - **文件清单**: 领域层 `domain/organize/CleanupCandidateGroups.kt`（`CleanupCandidateGrouper` 成员级分组 + `CleanupCandidateGroup` / `CleanupMember`）/ `CleanupProtections.kt`（保护信号）/ `CleanupSuggestions.kt`（改为对分组求和）；`domain/cleanup/CleanupPlan.kt`（方案协议 `CleanupPlan` / `CleanupPlanGroup` / `CleanupPlanMember` / `CleanupPlanStatus` + 纯操作 `CleanupPlanOps` + `CleanupPlanBuilder`）/ `CleanupPlanRepository.kt` / `CleanupPlanCoordinator.kt`（用例层：生成 / 批准 / 放弃 / 停止 / 续跑 / `rebuild`）/ `CleanupPlanExecutor.kt` / `CleanupProtectionSource.kt` / `CleanupReportPublisher.kt` / `CleanupPlanCardPublisher.kt` / `ChatCleanupTools.kt`（对话路径执行面，接口 `ChatCleanupGateway`）/ `CleanupToolTexts.kt`（给 LLM 的结论文案）/ `DedupCoverage.kt`（D5 覆盖状态 + `CleanupDedupHook` + `DedupSignalsSource`）/ `CleanupDedupRefresher.kt`（D5 观察者）；数据层 `data/local/entity/CleanupPlanEntity.kt` / `data/local/dao/CleanupPlanDao.kt` / `data/local/cleanup/{CleanupPlanCodec, RoomCleanupPlanRepository, DataCleanupProtectionSource, DataDedupSignalsSource, ChatCleanupReportPublisher, ChatCleanupPlanCardPublisher}.kt`；任务 `domain/usertask/CleanupExecuteTaskAdapter.kt`；方案页 `features/gallery/cleanup/{CleanupPlanViewModel, CleanupPlanScreen, CleanupPlanGroups, CleanupPlanBottomBar, CleanupPlanUiMapper, CleanupPlanMessages, CleanupPlanReportCard}.kt` + `features/gallery/components/TrashConsentLauncher.kt`；聊天卡 `features/chat/components/{CleanupPlanPartBlock, CleanupPlanCardUi, CleanupReportPartBlock}.kt`；Capability `features/chat/capability/ChatCleanupCapability.kt`。容器成员（`AppContainer`，全部 `by lazy`）：`cleanupPlanRepository` / `cleanupSilentBackend` / `cleanupConsentController` / `cleanupPlanExecutor` / `cleanupPlanCoordinator` / `cleanupReportPublisher` / `cleanupPlanCardPublisher` / `cleanupProtectionSource` / `cleanupDedupRefresher` / `chatCleanupTools` / `chatCleanupCapability` / `dedupUserKeptUris`。
   - **数据流**: `OrganizeItem` 清单 → `CleanupCandidateGrouper.group(items, now, protections)`（首页清理建议行与方案**同一次分组**）→ `CleanupPlanBuilder.build(items, now, protections, id, createdAt, category)`（成员上限 `MAX_MEMBERS_PER_PLAN` = 2500、大文件照片另限 `MAX_LISTED_ONLY_MEMBERS` = 200——明细整体存一个 TEXT 列，须远低于 CursorWindow 单行 2 MB）→ `RoomCleanupPlanRepository` 落 Room `cleanup_plan`（v30；`payloadJson` 存明细与勾选集，`executedJson` 单列、执行期逐批追加，`approvedAt` = 批准凭据列）→ `CleanupPlanCoordinator`（`prepareDraft` / `openPlan` / `approve` / `discard` / `retry` / `rebuild`）→ `CleanupPlanExecutor`（串行驱动既有回收站通路：`backend.canSilentTrash()` 为真走 `TrashBackend.trySilentTrash` 每批 50（`SILENT_BATCH_SIZE`），否则剩余 uri 合成**一次**系统确认请求经执行器独占的 `TrashSessionController`（`cleanupConsentController`，界面宿主 = `MainActivity` 根 `TrashConsentLauncher`））→ `CleanupExecuteTaskAdapter` 把执行器进度同步为 `CLEANUP_EXECUTE` 任务（任务中心可取消 / 失败后重试，无暂停）→ 完成后 `ChatCleanupReportPublisher.publishIfCompleted` 向当前聊天会话插 `data_cleanup_report` 战报卡。方案页路由 `Screen.CleanupPlan`（`cleanup_plan/{planId}`）。
@@ -157,8 +157,12 @@
 - 系统返回键在相册无内部状态（无选择/Pager）时退出应用；主页面其他页按返回键切回相册页（`MainPagerHost` BackHandler）
 
 **底部悬浮 Tab**:
-- 使用共享组件 `MainFloatingBottomBar`（`features/main/MainFloatingBottomBar.kt`，底层 `FloatingBottomTab`），五项与 Pager 页序 1:1，本页相册项（PhotoLibrary）高亮；五项组成、图标与切页行为的归属口径以 `androidApp/AGENTS.md` §1.2 为准
-- 位置：底部居中，底部 padding 16.dp，悬浮于媒体网格之上；相册详情态（`selectedMediaIndex != null`）隐藏；每项仅图标无文字；点击经 `switchMainPage` 瞬时切页（无滑动动画）
+- 使用共享组件 `MainFloatingBottomBar`（`features/main/MainFloatingBottomBar.kt`，底层 `FloatingBottomTab`），四项（相册/回忆/对话/整理，图标 + 文字标签，自定义图标 `features/main/MainNavIcons.kt`）与 Pager 页序 1:1，本页相册项高亮（选中态异形「叠放照片」）；四项组成、图标与切页行为的归属口径以 `androidApp/AGENTS.md` §1.2 为准
+- 位置：底部居中，底部 padding 16.dp，悬浮于媒体网格之上；相册详情态（`selectedMediaIndex != null`）隐藏；胶囊固定 300×56，每项图标 24（2026-12-03 大手版，自 22）+ 10sp 标签（`BottomTabTokens`）；点击经 `switchMainPage` 瞬时切页（无滑动动画）
+
+**顶栏 actions（Ardot 2026-12-03 定稿，`topbar.yaml` v3）**:
+- 图标：搜索 / 分组菜单 / 设置换 IconSet 自定义线性 `ic/search` / `ic/filter` / `ic/settings`（`features/common/topbar/TopBarIcons.kt`，构造 helper `features/common/components/LineIcons.kt` 与底栏 `MainNavIcons` 共用）；扫描按钮播放态用 `ic/scan`，模型中心 / 暂停等无稿对应的功能钮仍用 Material Outlined
+- 大手版（2026-12-03）：顶栏高 48 → 56、图标 22 → 26、`TopBarTokens.spacing` 0 → 2（36dp 钮内 26dp 字形 → 字形间距 12，同稿）；底栏图标 22 → 24；图标按 Ardot 新实例尺寸重导出（描边保持 1.6）
 
 **设置与模型中心入口**:
 - 设置：统一放在 `GalleryTopBar` 动作区最右侧，点击跳转 `SettingsScreen`
@@ -212,7 +216,7 @@
 
 ### 2.9 TAG 生成精细控制（2026-06 新增）
 
-**入口**: `TagGenerationControlScreen`（已并入整理+扫描合并页 SCAN Tab：主页面 Pager 页 1 `OrganizeHomeRoute`，原 `tag_control` NavHost 路由已删除；入口 = 设置主菜单「AI 与系统」组「TAG 生成控制」列表行（经 `organizeTabRequest` 预选 SCAN Tab）+ 整理页胶囊开关直接切换；embedded 模式下顶栏不内置状态栏避让且无返回箭头（根页规则），由合并页胶囊条统一避让）
+**入口**: `TagGenerationControlScreen`（已并入整理+扫描合并页 SCAN Tab：主页面 Pager 页 3 `OrganizeHomeRoute`，原 `tag_control` NavHost 路由已删除；入口 = 设置主菜单「AI 与系统」组「TAG 生成控制」列表行（经 `organizeTabRequest` 预选 SCAN Tab）+ 整理页顶栏扫描 action（`TopBarIcons.Scan`，2026-12-03 取代胶囊开关）+ hub 索引带「继续扫描」；embedded 模式下顶栏不内置状态栏避让且无返回箭头（根页规则），由合并页胶囊条统一避让）
 
 **技术规范**:
 - **3-Pass 混合管道**（另有 legacy `MOBILE_CLIP_ENCODING` Pass，仅保留用于历史任务兼容及单独重编码场景，不在常规扫描链中）:
@@ -291,13 +295,13 @@ python3 scripts/ui_driver.py dump
 
 ### 2.12 回忆 Memories（F3 独立页）
 
-**模块定位**: Memory 独立主页面 Pager 页（index 4，`MAIN_PAGE_MEMORY`）+ 回忆详情页（NavHost 路由 `memory_detail/{memoryId}`）；纯端侧规则生成，零推理零上传（[PRIVACY]），对标小米系统相册分区 feed；Pager 页序与路由归属口径见 `androidApp/AGENTS.md` §1.2。设计 spec：已随交付清理（2026-09-06 memory-page，git 历史可查）。
+**模块定位**: 回忆 feed = 「回忆+人物」合并页（`MemoriesHomeRoute`，主页面 Pager 页 1，`MAIN_PAGE_MEMORY`；2026-12-03 起 `MemoryScreen` 以 topBar/header slot 嵌入，顶栏与「回忆 | 人物」分段由合并页渲染，合并页规格见 `docs/08-UI-SPECS/screens/main-nav.yaml` §0.1）+ 回忆详情页（NavHost 路由 `memory_detail/{memoryId}`）；纯端侧规则生成，零推理零上传（[PRIVACY]），对标小米系统相册分区 feed；Pager 页序与路由归属口径见 `androidApp/AGENTS.md` §1.2。设计 spec：已随交付清理（2026-09-06 memory-page，git 历史可查）。
 
 **页面结构（`features/gallery/memories/MemoryScreen.kt`）**:
-- 顶栏：`statusBarsPadding()` 状态栏避让（edge-to-edge 防标题被状态栏压住）+ 大标题「回忆」（`memory_title`）+ 副标「端侧生成 · 私密」（`memory_privacy_note`）
+- 顶栏：由合并页宿主统一渲染（标准 `AppTopBar` 标题「回忆」`memory_title`，内置状态栏避让），紧接「回忆 | 人物」胶囊分段；本页从分段条之下开始，不画顶栏
 - 三分区 feed（`buildSections`）：时光（ON_THIS_DAY + RECENT_HIGHLIGHTS，`memory_section_time`）→ 旅程（CITY，`memory_section_journey`）→ 人物（PERSON，`memory_section_people`）；空分区剔除不占位，三分区全空显示整页空态 `memory_empty_page`；LazyColumn 底部 contentPadding 96.dp 预留底 bar 悬浮遮挡
 - 竖版大卡（`MemoryBigCard`）：168×224 dp 圆角 16（`MemoryPageTokens`：cardWidth/cardHeight/cardCornerRadius/cardSpacing/sectionHorizontalPadding/sectionTitleSpacing，经 `design-tokens.json` SSOT codegen 双端同步）；封面 Coil size(512) crossfade(false)（recycled bitmap 红线）；底部渐变蒙层 + 左下 17sp Bold 白字标题 + 12sp 80% 副行；`contentDescription = "title · subtitle"`；点击进详情页、长按弹隐藏确认
-- 底 bar：共享 `MainFloatingBottomBar`（五项与 Pager 页序 1:1，口径见 `androidApp/AGENTS.md` §1.2）；本页回忆项（AutoAwesome 图标）selected 高亮（图标着色 primary，点击空操作）；其他页经 `onSwitchMainPage` → `switchMainPage(index)` 瞬时切页（目标为整理页时预选 ORGANIZE tab）
+- 底 bar：由合并页宿主持有（共享 `MainFloatingBottomBar`，四项与 Pager 页序 1:1，口径见 `androidApp/AGENTS.md` §1.2）；回忆项（`MainNavIcons.Memories`）selected 高亮（图标 + 标签着色 primary，点击空操作）；其他页经 `onSwitchMainPage` → `switchMainPage(index)` 瞬时切页
 
 **生成规则（`domain/memories/MemoriesGenerator.kt` 纯函数，now/zoneId 注入确定性，JVM 可测）**:
 - 四类回忆：ON_THIS_DAY（与 now 同月同日的往年 ≥4 张，year < now 未来年份排除）、RECENT_HIGHLIGHTS（近 30 天已评分 ≥6 张）、PERSON（已命名非本人人物 ≥6 张，前 3）、CITY（同城 ≥6 张，前 2，仅 CITY 填 `earliestCaptureDate`/`latestCaptureDate` 供旅程日期范围）；总量截 `MAX_CAROUSEL`(10)

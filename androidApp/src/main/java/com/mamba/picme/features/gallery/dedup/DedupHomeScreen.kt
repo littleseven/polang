@@ -172,12 +172,17 @@ fun DedupHomeRoute(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            DedupTopBar(
-                state = uiState,
-                onCancelScan = { viewModel.cancelScan() },
-                onOpenKeepRules = { showKeepRules = true },
-                embedded = embedded,
-            )
+            // 嵌入整理页（OrganizeHomeRoute 顶栏已是「整理」标题行，2026-12-03）时 hub（Config）态不再
+            // 重复画子页顶栏——保留规则仍可从去重配置弹层进入；Scanning/Results/Cleaned 态的状态标题与
+            // 取消 / 保留规则 actions 只在子页顶栏上，照常渲染
+            if (!embedded || uiState !is DedupUiState.Config) {
+                DedupTopBar(
+                    state = uiState,
+                    onCancelScan = { viewModel.cancelScan() },
+                    onOpenKeepRules = { showKeepRules = true },
+                    embedded = embedded,
+                )
+            }
         },
         bottomBar = {
             DedupStateBottomBar(

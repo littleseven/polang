@@ -1,17 +1,11 @@
 package com.mamba.picme.features.gallery.organize
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,13 +13,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
 import com.mamba.picme.domain.organize.AppSource
@@ -38,18 +26,23 @@ import com.mamba.picme.features.gallery.dedup.DedupHomeRoute
 import com.mamba.picme.features.gallery.dedup.DedupUiState
 import com.mamba.picme.features.gallery.dedup.DedupViewModel
 import com.mamba.picme.features.main.MAIN_PAGE_DEDUP
-import com.mamba.picme.features.main.MAIN_PAGE_PEOPLE
+import com.mamba.picme.features.common.topbar.AppTopBar
+import com.mamba.picme.features.common.topbar.AppTopBarAction
+import com.mamba.picme.features.common.topbar.TopBarIcons
 import com.mamba.picme.features.main.MainFloatingBottomBar
 
 /**
- * 整理 + 扫描合并页（主页面 Pager 页 1）：顶部居中胶囊分段开关切换
+ * 整理 + 扫描合并页（主页面 Pager 页 3）：顶部居中胶囊分段开关切换
  * 「整理」（[DedupHomeRoute]，去重四态 hub）与「扫描」（[TagGenerationControlScreen]，
  * TAG 3-Pass 控制）。外部入口（设置页等）经
- * organizeTabRequest 预选 Tab。根页挂悬浮底 bar（整理项高亮，五项与 Pager 页序 1:1）。
+ * organizeTabRequest 预选 Tab。根页挂悬浮底 bar（整理项高亮，四项与 Pager 页序 1:1）。
  *
+ * - 顶栏（Ardot `organize/hub` titleRow，2026-12-03 取代「整理 | 扫描」胶囊）：标准 [AppTopBar]
+ *   标题「整理」+ 扫描 action（`ic/scan`，进 SCAN tab）+ 设置 action；稿上 `ic/filter` 在本页无既定语义，暂不实现。
+ *   SCAN tab 回整理 tab 的出路 = 扫描页自身「稍后」/底 bar 整理项（organizeTab 保持上次选择）
  * - 单根 Box：HorizontalPager 会把 page 多根节点沿主轴平铺到屏外（Pager 页单根铁律）
  * - 子页 embedded 模式：两子页保留各自顶栏（标题/取消扫描/保留规则等 actions 零丢失），
- *   仅关闭内置状态栏避让，由本页胶囊条统一避让；根页无返回箭头（DedupTopBar/TagGen
+ *   仅关闭内置状态栏避让，由本页顶栏统一避让；根页无返回箭头（DedupTopBar/TagGen
  *   顶栏无 navigationIcon）
  * - bar 可见性门控：Dedup 子页 Scanning/Results/Cleaned 态自带底部 CTA，此时隐藏悬浮
  *   bar 防遮挡（对齐相册页详情态隐藏先例）；hub（Config）态与 SCAN tab 显示
@@ -86,6 +79,10 @@ fun OrganizeHomeRoute(
     onNavigateToTagViewer: () -> Unit,
     /** 扫描 Tab v3 确定性相册视图出口（已打标/含人脸/最佳照片） */
     onRequestGalleryView: (GalleryViewRequest) -> Unit = {},
+    /** 扫描页「查看人物」出口：切回忆+人物页并落「人物」分段（MainPagerHost 持有分段请求）。 */
+    onOpenPeople: () -> Unit = {},
+    /** 顶栏设置 action（Ardot `ic/settings`）→ 设置页。 */
+    onOpenSettings: () -> Unit = {},
     /** 底 bar 页切换出口（整理项=本页，高亮且点击空操作） */
     onSwitchMainPage: (Int) -> Unit,
 ) {
@@ -99,13 +96,21 @@ fun OrganizeHomeRoute(
             .background(MaterialTheme.colorScheme.surface),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            OrganizeTabSwitch(
-                selectedTab = selectedTab,
-                onSelectTab = onSelectTab,
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+            // 标准顶栏：标题「整理」+ 扫描（进 SCAN tab）+ 设置（Ardot organize/hub titleRow）
+            AppTopBar(
+                title = { Text(stringResource(R.string.org_title)) },
+                actions = {
+                    AppTopBarAction(
+                        icon = TopBarIcons.Scan,
+                        contentDescription = stringResource(R.string.tag_section_scan),
+                        onClick = { onSelectTab(OrganizeTab.SCAN) },
+                    )
+                    AppTopBarAction(
+                        icon = TopBarIcons.Settings,
+                        contentDescription = stringResource(R.string.settings),
+                        onClick = onOpenSettings,
+                    )
+                },
             )
             Box(
                 modifier = Modifier
@@ -143,7 +148,7 @@ fun OrganizeHomeRoute(
                         onOpenCity = { city ->
                             onRequestGalleryView(GalleryViewRequest(GalleryViewFilter.CITY, city))
                         },
-                        onOpenPeople = { onSwitchMainPage(MAIN_PAGE_PEOPLE) },
+                        onOpenPeople = onOpenPeople,
                         // 「稍后」=切回整理 tab（v4 设计稿 idle 次钮）
                         onLater = { onSelectTab(OrganizeTab.ORGANIZE) },
                         embedded = true,
@@ -162,53 +167,6 @@ fun OrganizeHomeRoute(
                     .padding(bottom = 16.dp)
                     .navigationBarsPadding(),
             )
-        }
-    }
-}
-
-/** 顶部居中胶囊分段开关（整理/扫描），样式同回忆详情页「精选/全部」胶囊。 */
-@Composable
-private fun OrganizeTabSwitch(
-    selectedTab: OrganizeTab,
-    onSelectTab: (OrganizeTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier = modifier, horizontalArrangement = Arrangement.Center) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            listOf(
-                OrganizeTab.ORGANIZE to R.string.org_title,
-                OrganizeTab.SCAN to R.string.tag_section_scan,
-            ).forEach { pair ->
-                val isSelected = selectedTab == pair.first
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else Color.Transparent,
-                        )
-                        .clickable { onSelectTab(pair.first) }
-                        .semantics {
-                            role = Role.Button
-                            selected = isSelected
-                        }
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = stringResource(pair.second),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            }
         }
     }
 }

@@ -1,8 +1,12 @@
 # ============================================================================
-# 全局顶栏统一规范 v2（Unified TopBar Spec）— 2026-08-18 设立 / 同日 v2 五页全覆盖
+# 全局顶栏统一规范 v3（Unified TopBar Spec）— 2026-08-18 设立 / 同日 v2 全覆盖 / 2026-12-03 v3 核心页定稿
 # ============================================================================
 # v2 变更：纳入 chat 图标行（变体 D）；新增相机/编辑器附录；标题字重统一 Medium；
 #         禁手画状态栏；icon 一律 ic/* 组件实例（IconSet 页，22网格/描边1.6）。
+# v3 变更（2026-12-03，Ardot 核心页顶栏定稿 gallery/grid · people/grid · memory/feed · organize/hub）：
+#         actions 间距 8→0（22px 图标视觉间距 14，稿 12）；图标由 Material Outlined 换 IconSet 自定义线性
+#         ic/search|filter|settings|scan（Android `features/common/topbar/TopBarIcons.kt`）；
+#         回忆+人物合并页顶栏末位设置 action；整理页「整理 | 扫描」胶囊改标题行「整理」+ 扫描 + 设置。
 # 设计依据：2026-08-18 顶栏图标统一设计（spec 已随交付清理，见 git 历史；本文件即现行 SSOT）
 #
 # 双端 SSOT：
@@ -14,12 +18,12 @@
 # 代码落地：2026-08-19 Android 侧 icons.platforms/变体图标已切 Material Outlined（bf23003d9+2278d6f7a）；dynamicColor 全局关闭钉青玉（2c37c4bfd）；2026-09-13 起钉 v2.2.3 色板（氧气薄荷/能量绿）
 
 topbar:
-  height: 48                       # dp（帧内 48px）；token topBar.height
+  height: 56                       # dp（帧内 56px；2026-12-03 大手版，自 48）；token topBar.height
   layout:
     type: horizontal_row
     vertical_alignment: center
     padding: { start: 8, end: 8 }
-    spacing: 8
+    spacing: 2                     # 2026-12-03 v3 大手版：actions 间距（36dp 钮 / 26dp 字形 → 字形间距 12，同稿）；token topBar.spacing
   naming: { bar: "top_bar", icon: "ic/<语义名>" }   # 帧内命名统一（结构导出校验）
   status_bar: 不手画               # 帧从 y0 起，状态栏区域由宿主让出（五页一致）
 
@@ -32,19 +36,19 @@ topbar:
     single_line: true
 
   icons:                           # 统一线性 icon 体系（IconSet 页组件库）
-    grid: 22                       # token icon/md
+    grid: 26                       # 2026-12-03 大手版：顶栏图标统一 26（自 22；token topBar.iconSize）——action 钮与子页返回箭头同值；IconSet 在内容区（卡片 / 浮层 / 列表行）仍用 icon.md=22
     stroke_width: 1.6              # token icon.strokeWidth
     style: 细描边线性，圆头端点/圆角连接，单色
     color: { default: "onSurface", secondary: "onSurfaceVariant@0.8" }
     touch: 36                      # 热区；glyph 居中
     platforms:
-      android: "Material Symbols Rounded Outlined w400（material-icons-extended Icons.Outlined.*）"
+      android: "IconSet 自定义线性：底栏 `features/main/MainNavIcons.kt`、顶栏 `features/common/topbar/TopBarIcons.kt`（search / filter / settings / scan；22×22 路径由 Ardot SVG 平移，描边 1.6 转轮廓）；无稿对应的功能钮仍用 Material Outlined w400（模型中心 / 暂停 / 全选 / 分享 / 删除 / 评分 / 重聚类）"
       ios: "Material Icons Outlined（mat_o_* SVG 资产，24px @22pt，template 渲染，字面名回退加载）；SF Symbols 仅为语义参考名"
     rule: 字形允许平台差异（平台材质项免检），笔画视觉重量必须对齐
 
   # ── 变体 A：子页顶栏（back + title）──────────────────────────
   variant_subpage:
-    leading: { back: "ic/back 36/22" }
+    leading: { back: "ic/back 36/26（顶栏图标统一 26）" }
     title: { align: start }        # 返回钮之后左对齐（Android x≈44）
     applies: [settings族, gallery/settings, gallery/info]
 
@@ -52,14 +56,25 @@ topbar:
   variant_home:
     title: { align: start, padding_start: 8 }   # 2026-10-02 校准：对齐双端代码真值 TopBarTokens.horizontalPadding=8（原 16 为画布标注漂移）
     actions:
-      pack: end                    # 右对齐成组，30px 节奏 = 22 icon + 8 gap
+      pack: end                    # 右对齐成组，36px 节奏 = 26 icon + 2 spacing（字形间距 12）
       count_max: 5
-      # 代码真值（Android TopBarTokens / iOS TopBarTokens.swift）：栏水平 padding 8、钮 36/22、间距 8
+      # 代码真值（Android TopBarTokens / iOS TopBarTokens.swift）：栏高 56、水平 padding 8、钮 36/26、间距 2
     applies: [gallery/grid, gallery/empty]
+  home_actions:                     # 2026-12-03 v3 各核心页 actions（左→右，功能钮按既有逻辑）
+    gallery: "[模型中心 CloudDownload] [扫描 ic/scan / 暂停 Pause（扫描中，primary tint）] ic/search → 搜索 | ic/filter → 分组菜单 | ic/settings → 设置"
+    memories_people: "回忆分段：ic/settings → 设置；人物分段：ic/filter → 显示全部 / 隐藏单张（FilterListOff）| 评分 AutoAwesome | 重聚类 Autorenew | ic/settings → 设置（稿上 ic/filter 在回忆段无既定语义，暂不实现）"
+    organize: "ic/scan → 进 SCAN tab（TagGenerationControlScreen embedded）| ic/settings → 设置；稿上 ic/filter 在本页无既定语义，暂不实现"
+  # ── 变体 B2：整理页标题行（取代「整理 | 扫描」胶囊，2026-12-03 v3）────────────
+  variant_title_row:
+    title: { align: start, padding_start: 8, text: "org_title（整理）" }
+    actions: { pack: end, items: "ic/scan 36/26, ic/settings 36/26" }
+    hairline: true
+    subpage_bars: "hub（Config）态子页不再画自己的顶栏（避免双「整理」标题；保留规则经去重配置弹层）；Scanning / Results / Cleaned 态子页顶栏照常（状态标题 + 取消 / 保留规则）"
+    applies: [organize/hub]
 
   # ── 变体 C：搜索顶栏（back + field + count）──────────────────
   variant_search:
-    leading: { back: "ic/back 36/22" }
+    leading: { back: "ic/back 36/26（顶栏图标统一 26）" }
     field:
       height: 36
       corner_radius: 24   # token searchField/cornerRadius
@@ -73,6 +88,7 @@ topbar:
 
   # ── 变体 D：图标行顶栏（无标题）— 2026-08-18 v2 新增 ─────────
   variant_iconrow:
+    spacing: 8                     # 2026-12-03 用户反馈：返回/侧栏组与右侧 actions 组统一按钮间距 8（36dp 钮 / 26dp 字形 → 字形间距 18；token topBar.iconRowSpacing）；Ardot chat 帧仍标 gap 10（更密），以本行为准
     leading: ["ic/back", "ic/menu"]   # chat 常态双钮（返回+抽屉）
     trailing_max: 3                # chat: ic/assignment(任务中心入口带角标，task-center.yaml §6), ic/add_comment, ic/delete_sweep（2026-09-26 ic/bug_report 迁设置页，任务图标接替）
     # 画布几何（chat 393 宽）：trailing 三钮 x = 303/333/363（末钮迄 385 = 393−8）

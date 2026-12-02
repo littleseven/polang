@@ -463,50 +463,41 @@ grid_page:
   # ── 12. 悬浮底部 Tab FloatingBottomTab ──
   # 🔴 gap #12/#47 / P2-1：iOS 用系统 TabView，必须改为自建悬浮胶囊。
 
-  floating_bottom_tab:
+  floating_bottom_tab:                # 完整规格见 main-nav.yaml §1（2026-12-03 v2：四项带标签）
     type: FloatingBottomTab
     anchor: bottom_center
     z_above_content: true
     margin_bottom: spacing.lg               # 16dp 距屏底
 
     shape:
-      type: capsule                         # 胶囊形
+      type: capsule                         # 胶囊形，固定 300×56
+      size: { width: 300, height: 56 }
       corner_radius: 28                     # 28dp
-      background: colorScheme.surface
+      background: colorScheme.surfaceContainer
       tonal_elevation: 3                    # dp，Material tonal 层级
       shadow_elevation: 6                   # dp，投影深度
+    item_layout: { equal_weight: true, icon_size: 24, label: "10sp/12 labelSmall", icon_label_gap: 3 }   # 2026-12-03 大手版 icon 22→24
 
-    items:
-      # 2026-09-06 主导航统一（d301f0554）：底 bar 五项与主页面 Pager 1:1——
-      # 相册(0)/整理(1)/聊天(2)/人物(3)/回忆(4)，点击瞬时切页；打标图标已移除
-      # （TAG 扫描并入整理页 SCAN tab）。早前 2026-08-26 的四项版（含 tag_tab）作废。
-      # iOS 图标资产 mat_o_photo_library / mat_o_cleaning_services 由 ios-follow
-      # main-nav-memories 批次引入（分支 feat/ios-follow-batch-20260915）。
+    items:                                  # 四项等分，与主页面 Pager 1:1；点击瞬时切页
+      # 2026-12-03 v2（Ardot floating_tab）：相册(0)/回忆(1)/对话(2)/整理(3)，图标 + 文字标签。
+      # 人物 Tab 并入回忆页「回忆 | 人物」分段；打标早已并入整理页 SCAN tab。
       - id: gallery_tab
-        material_icon: photo_library
-        ios_asset: "mat_o_photo_library"
-        size: icon.lg                       # 24dp
-        behavior: switch_main_page          # 切 Pager 页 0（相册）
-      - id: cleanup_tab
-        material_icon: cleaning_services
-        ios_asset: "mat_o_cleaning_services"
-        size: icon.lg
-        behavior: switch_main_page          # 切 Pager 页 1（整理：去重 2.0 hub / 扫描）
-      - id: chat_tab
-        material_icon: chat_bubble
-        ios_asset: "mat_o_chat_bubble"
-        size: icon.lg
-        behavior: switch_main_page          # 切 Pager 页 2（聊天）
-      - id: people_tab
-        material_icon: account_circle
-        ios_asset: "mat_o_account_circle"
-        size: icon.lg
-        behavior: switch_main_page          # 切 Pager 页 3（人物）
+        icon: nav_gallery                    # Ardot ic/gallery（未选中：单张照片+太阳+山）
+        selected_icon: nav_gallery_selected  # Ardot ic/gallery_sel（叠放照片，唯一选中换形项）
+        label_key: tab_gallery
+        behavior: switch_main_page          # 切 Pager 页 0（相册），本页高亮
       - id: memories_tab
-        material_icon: auto_awesome
-        ios_asset: "mat_o_auto_awesome"
-        size: icon.lg
-        behavior: switch_main_page          # 切 Pager 页 4（回忆）
+        icon: nav_memories                   # Ardot ic/memories（方框+时钟）
+        label_key: tab_memories
+        behavior: switch_main_page          # 切 Pager 页 1（回忆+人物合并页，保持上次分段）
+      - id: chat_tab
+        icon: nav_chat                       # Ardot ic/chat（带尾角气泡）
+        label_key: tab_chat
+        behavior: switch_main_page          # 切 Pager 页 2（聊天）
+      - id: organize_tab
+        icon: nav_tidy                       # Ardot ic/tidy（扫帚）
+        label_key: tab_organize
+        behavior: switch_main_page          # 切 Pager 页 3（整理：扫描中落 SCAN / 否则保持上次选择）
 
 # ============================================================================
 # 第二部分：大图页（Media Pager / 详情页）

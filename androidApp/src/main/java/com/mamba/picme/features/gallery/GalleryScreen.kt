@@ -57,7 +57,6 @@ import com.mamba.picme.features.gallery.components.MediaPager
 import com.mamba.picme.features.gallery.components.TRASH_TAG_PREVIEW_GALLERY
 import com.mamba.picme.features.gallery.components.TrashAuthEffects
 import com.mamba.picme.features.main.MAIN_PAGE_GALLERY
-import com.mamba.picme.features.main.MAIN_PAGE_PEOPLE
 import com.mamba.picme.features.main.MainFloatingBottomBar
 import com.mamba.picme.features.gallery.components.galleryReadPermissions
 import com.mamba.picme.features.gallery.components.hasGalleryPermission
@@ -125,6 +124,7 @@ enum class GalleryViewFilter { TAGGED, FACES, BEST, GROUP, SELF, CITY }
 data class GalleryViewRequest(val filter: GalleryViewFilter, val city: String? = null)
 
 
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @OptIn(FlowPreview::class)
 @Composable
 fun GalleryScreen(
@@ -135,8 +135,10 @@ fun GalleryScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToModelCenter: () -> Unit,
     onNavigateToDebug: () -> Unit,
-    /** 底 bar 页切换出口（整理/聊天/人物/回忆；相册为本页，选中项空操作；人物过滤态返回也复用） */
+    /** 底 bar 页切换出口（整理/聊天/回忆；相册为本页，选中项空操作） */
     onSwitchMainPage: (Int) -> Unit = {},
+    /** 人物过滤态关闭搜索 → 回回忆+人物页「人物」分段（MainPagerHost 持有分段请求）。 */
+    onOpenPeople: () -> Unit = {},
     /** 外部搜索/人物过滤请求：(query, personId)，来自 Chat 搜索结果跳转或人物页跳转 */
     searchRequest: Pair<String, Long>? = null,
     onSearchRequestConsumed: () -> Unit = {},
@@ -708,7 +710,7 @@ fun GalleryScreen(
                             searchResultMedia = emptyList()
                             isSearchActive = false
                             isSearchLoading = false
-                            if (returnToPeople) onSwitchMainPage(MAIN_PAGE_PEOPLE)
+                            if (returnToPeople) onOpenPeople()
                         },
                         resultCount = if (searchQuery.isNotBlank()) searchResultMedia.size else null
                     )
@@ -956,7 +958,7 @@ fun GalleryScreen(
             val activeMedia = selectedMediaIndex?.let { previewMediaList.getOrNull(it) }
             val rect by remember { derivedStateOf { activeMedia?.let { thumbnailPositions[it.id] } } }
 
-            // 悬浮底 bar — 相册/整理/聊天/人物/回忆（纯图标，与 Pager 页序 1:1；详情态隐藏）
+            // 悬浮底 bar — 相册/回忆/对话/整理（图标+标签，与 Pager 页序 1:1；详情态隐藏）
             // 相册项（本页高亮）；打标图标已并入整理页 SCAN tab
             if (selectedMediaIndex == null) {
                 MainFloatingBottomBar(

@@ -50,7 +50,9 @@ iOS 主 target（`iosApp/PoLang`）总量见规模锚点（188 文件 / 43373 �
 
 ---
 
-## §2 导航结构（5 页 Pager）
+## §2 导航结构（iOS 现状 5 页 Pager；Android 已于 2026-12-03 收敛为 4 页，待 `/ios-follow` 跟随）
+
+> 🔴 **待跟随（2026-12-03）**：Android 主导航按 Ardot 定稿改为 **4 页 / 四项带标签底栏**（相册 0 / 回忆+人物 1 / 对话 2 / 整理 3），人物并入回忆页顶部分段「回忆 | 人物」。iOS 现状仍为下表 5 页纯图标版；跟随时读 `docs/08-UI-SPECS/screens/main-nav.yaml` **v2**（§0.1 合并页 / §1 底栏 / §4 OpenUI 目标 / §6 验收），不读 Android 源码。Android 分支 `feat/main-nav-4tabs`。
 
 ### 2.1 主 Pager（`Features/Main/MainTabView.swift`）
 
@@ -231,7 +233,7 @@ shared KMP 模块编译为 **SharedKit XCFramework**（`:shared:assembleSharedDe
 
 | 能力域 | Android | iOS | 备注 |
 |---|---|---|---|
-| 主导航 5 页 Pager（相册/整理/聊天/人物/回忆） | ✅ | ✅ | 页序 1:1（iOS `1e5bd5275`）；相机双端均为全屏路由 |
+| 主导航 Pager | ✅ Android 4 页 v2（相册/回忆+人物/对话/整理，四项带标签） | ⚠️ iOS 5 页 v1（相册/整理/聊天/人物/回忆，纯图标） | 待 `/ios-follow` 按 main-nav.yaml v2 跟随；相机双端均为全屏路由 |
 | 相册浏览/大图/多选/删除 | ✅ | ✅ | iOS 删除必弹系统确认窗（平台差异） |
 | 自然语言搜索 | ✅ | ✅ | iOS `bb1839de` 全链路 |
 | 整理 v2（hub/详情/cleaned/swipe） | ✅ | 🔄 | iOS DUPLICATES 卡降档（dedup_hash 未扫） |

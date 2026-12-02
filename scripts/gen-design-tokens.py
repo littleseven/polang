@@ -59,7 +59,7 @@ SP_KEYS = {
         "statValueFontSize", "statValueLineHeight", "statAutoSizeMin", "statAutoSizeStep",
         "calloutActionFontSize", "calloutActionLineHeight",
     }
-}
+} | {("bottomTab", "labelLineHeight")}
 # Swift 侧历史遗留：searchField 的 alpha 是 CGFloat（其余组 alpha 均为 Double）。保持等价，后续可统一。
 # beautyPanel.heightRatio：iOS ControlPanel(heightRatio:) 形参为 CGFloat，需 CGFloat 直出。
 SWIFT_CG_FLOAT_KEYS = {("searchField", "backgroundAlpha"), ("searchField", "iconAlpha"),

@@ -80,14 +80,15 @@ object AppElevation {
     val sheet = 16.dp
 }
 
-/** AppTopBar 通用顶栏（Gallery/Settings/Editor 共享）。titleFontSize 17sp 为非 M3 标准定制值。 */
+/** AppTopBar 通用顶栏（Gallery/Settings/Editor 共享）。titleFontSize 17sp 为非 M3 标准定制值。2026-12-03 Ardot 核心页顶栏定稿（大手版）：高 56（自 48）、图标 26（自 22）、actions 字形间距 12 → 36dp 按钮间 spacing 2；iconRowSpacing 8 = 图标行顶栏（chat 变体 D）专用间距，与返回/侧栏组同节奏（字形间距 18，用户 2026-12-03 反馈右组过密）；图标换 IconSet 自定义线性 ic/search|filter|settings|scan。 */
 object TopBarTokens {
-    val height = 48.dp
+    val height = 56.dp
     val buttonSize = 36.dp
-    val iconSize = 22.dp
+    val iconSize = 26.dp
     val titleFontSize = 17.dp
     val titleFontWeight = FontWeight.SemiBold
-    val spacing = 8.dp
+    val spacing = 2.dp
+    val iconRowSpacing = 8.dp
     val horizontalPadding = 8.dp
 }
 
@@ -126,18 +127,21 @@ object AppSliderTokens {
     val animDurationMs = 150
 }
 
-/** 悬浮胶囊底栏（2026-09-26 用户反馈回退：平底条现代感不足，悬浮胶囊形制恢复；配色保留微信系 primary/onSurfaceVariant）。v3.0.2 曾短暂平底化。 */
+/** 悬浮胶囊底栏（2026-12-03 Ardot 四项带标签版：相册/回忆/对话/整理；容器 300×56 圆角 28、四项等分无内边距、图标 24（大手版，自 22 放大）、标签 labelSmall 行高 12；配色保留微信系 primary/onSurfaceVariant） */
 object BottomTabTokens {
     val cornerRadius = 28.dp
     val tonalElevation = 3.dp
     val shadowElevation = 6.dp
-    val containerPaddingH = 12.dp
-    val containerPaddingV = 8.dp
-    val itemPaddingH = 16.dp
+    val width = 300.dp
+    val height = 56.dp
+    val containerPaddingH = 6.dp
+    val containerPaddingV = 0.dp
+    val itemPaddingH = 0.dp
     val itemPaddingVIconOnly = 10.dp
-    val itemPaddingVWithLabel = 4.dp
+    val itemPaddingVWithLabel = 0.dp
     val iconSize = 24.dp
-    val labelTopPadding = 2.dp
+    val labelLineHeight = 12.sp
+    val labelTopPadding = 3.dp
 }
 
 /** 相机/编辑器共享底部面板外壳（ControlPanel/BeautyPanel/ProMode/EditorPanel）。强制深色场景：surface@0.95 + 渐变 scrim。 */

@@ -1,11 +1,5 @@
 package com.mamba.picme.features.main
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.ChatBubble
-import androidx.compose.material.icons.outlined.CleaningServices
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -15,14 +9,13 @@ import com.mamba.picme.features.common.components.FloatingBottomTab
 import com.mamba.picme.features.common.components.FloatingBottomTabItem
 
 /**
- * 主页面悬浮底 bar：五项与 Pager 页序 1:1——
- * 相册/整理/聊天/人物/回忆。渲染于四个根页（相册/整理/人物/回忆，各自高亮自身项）；
- * 聊天页沉浸式不渲染。不含打标图标（TAG 扫描在整理页 SCAN tab，
- * 外部深链走 organizeTabRequest）。
+ * 主页面悬浮底 bar：四项与 Pager 页序 1:1——相册/回忆/对话/整理（Ardot 2026-12-03 版：图标 + 文字标签，
+ * 自定义线性图标见 [MainNavIcons]；相册项选中态为异形「叠放照片」）。渲染于三个根页
+ * （相册 / 回忆+人物合并页 / 整理，各自高亮自身项）；聊天页沉浸式不渲染。
  *
- * - 表驱动：icon + contentDescription + 页索引；选中项高亮且点击空操作
- * - 目标为整理页（[MAIN_PAGE_DEDUP]）时由调用方包装回调处理 tab 落点——扫描进行中落
- *   SCAN，否则保持上次选择（见 MainPagerHost）
+ * - 表驱动：icon + selectedIcon? + label + 页索引；选中项高亮且点击空操作
+ * - 目标为整理页（[MAIN_PAGE_DEDUP]）或回忆页（[MAIN_PAGE_MEMORY]）时由调用方包装回调处理页内
+ *   Tab 落点（整理：扫描进行中落 SCAN 否则保持上次选择；回忆：保持上次分段，见 MainPagerHost）
  */
 @Composable
 fun MainFloatingBottomBar(
@@ -33,37 +26,31 @@ fun MainFloatingBottomBar(
     FloatingBottomTab(
         items = listOf(
             bottomBarItem(
-                icon = Icons.Outlined.PhotoLibrary,
+                icon = MainNavIcons.Gallery,
+                selectedIcon = MainNavIcons.GallerySelected,
                 labelRes = R.string.tab_gallery,
                 page = MAIN_PAGE_GALLERY,
                 selectedMainPage = selectedMainPage,
                 onSwitchPage = onSwitchPage,
             ),
             bottomBarItem(
-                icon = Icons.Outlined.CleaningServices,
-                labelRes = R.string.gallery_cleanup,
-                page = MAIN_PAGE_DEDUP,
+                icon = MainNavIcons.Memories,
+                labelRes = R.string.tab_memories,
+                page = MAIN_PAGE_MEMORY,
                 selectedMainPage = selectedMainPage,
                 onSwitchPage = onSwitchPage,
             ),
             bottomBarItem(
-                icon = Icons.Outlined.ChatBubble,
-                labelRes = R.string.chat,
+                icon = MainNavIcons.Chat,
+                labelRes = R.string.tab_chat,
                 page = MAIN_PAGE_CHAT,
                 selectedMainPage = selectedMainPage,
                 onSwitchPage = onSwitchPage,
             ),
             bottomBarItem(
-                icon = Icons.Outlined.AccountCircle,
-                labelRes = R.string.gallery_people_entry,
-                page = MAIN_PAGE_PEOPLE,
-                selectedMainPage = selectedMainPage,
-                onSwitchPage = onSwitchPage,
-            ),
-            bottomBarItem(
-                icon = Icons.Outlined.AutoAwesome,
-                labelRes = R.string.tab_memories,
-                page = MAIN_PAGE_MEMORY,
+                icon = MainNavIcons.Tidy,
+                labelRes = R.string.tab_organize,
+                page = MAIN_PAGE_DEDUP,
                 selectedMainPage = selectedMainPage,
                 onSwitchPage = onSwitchPage,
             ),
@@ -80,10 +67,13 @@ private fun bottomBarItem(
     page: Int,
     selectedMainPage: Int,
     onSwitchPage: (Int) -> Unit,
+    selectedIcon: ImageVector? = null,
 ): FloatingBottomTabItem {
     val isSelected = selectedMainPage == page
     return FloatingBottomTabItem(
         icon = icon,
+        selectedIcon = selectedIcon,
+        label = stringResource(labelRes),
         contentDescription = stringResource(labelRes),
         selected = isSelected,
         onClick = { if (!isSelected) onSwitchPage(page) },

@@ -17,26 +17,17 @@ person_list:
   type: full_screen
   background: "colorScheme.background"          # 浅色场景；iOS 主入口在 MainTabView page3（黑底相册 shell 内）按 shell 语境
   layout: vstack                                # Column：顶栏 + 内容
-  entry_points:
-    - main_pager_page3                          # MainTabView page 3，注入 onBack→相册页
-    - settings_navigation_push                  # Settings NavigationLink push，系统返回
+  entry_points:                                # 2026-12-03 起本页是「回忆+人物」合并页的「人物」分段（main-nav.yaml §0.1）
+    - memories_people_page_people_segment      # Pager 页 1 顶部分段「人物」；底 bar 回忆项高亮
+    - settings_people_row                      # 设置主菜单「人物」列表行 → memoriesTabRequest=PEOPLE 切页 1
+    - gallery_person_filter_back               # 相册人物过滤态关闭搜索 → 回「人物」分段
+    - scan_tab_open_people                     # 整理页 SCAN tab「查看人物」→ 回「人物」分段
   on_enter: "reconcileAndLoad()"                # 修复孤儿/悬空封面→聚类维护→load（幂等）
 
-# ── 顶栏（AppTopBar）──
+# ── 顶栏：由合并页宿主统一渲染（Android MemoriesHomeRoute topBar slot；iOS 对应 §0.1）──
   top_bar:
-    height: "topBar.height=48"
-    title:                                       # 两行标题组（2026-08-22 Ardot 设计稿定稿）
-      line1: { text: "people_title(People/人物)", size: 20, weight: SemiBold }
-      line2:
-        text: "people_stats_format(%1$s · %2$s) = people_people_count(36 people/人) + people_photos_count_full(141 photos/张照片)"
-        size: 12
-        color: "colorScheme.onSurfaceVariant"
-      stats_semantics: "可见人物数 · 可见人物照片总数（sumOf photoCounts/faceCount）"
-    nav_back:
-      icon: { material: arrow_back, sf: "chevron.left" }
-      enabled_when: "isActivePage"              # pager 非当前页时禁用，防跨页 back 捕获
-      click: "onNavigateBack → 切相册页"
-    actions:                                     # 右侧，顺序
+    hosted_by: memories_people_page             # 标题恒「回忆」（memory_title），本页不再画标题；无返回箭头
+    actions:                                     # 本页经 slot 挂入宿主顶栏右侧，顺序
       - id: filter_toggle
         icon:
           show_all_off: { material: filter_list, sf: "line.3.horizontal.decrease" }
@@ -49,7 +40,15 @@ person_list:
         desc: "people_recluster"                            # 重新聚类
         click: "TagScanOrchestrator.runPass2Clustering() + snackbar(people_recluster_started)"
       # rescore（重打分）—— Stage 2 暂缓，Stage 1 不渲染
-  snackbar_host: true
+  snackbar_host: true                           # 悬于底 bar 之上（BottomCenter + bottom 96）
+
+  # 统计 meta 行（原顶栏第二行副标，2026-12-03 下沉到分段下方；Ardot people/grid meta_row 586:283）
+  meta_row:
+    text: "people_stats_format(%1$s · %2$s) = people_people_count(36 people/人) + people_photos_count_full(141 photos/张照片)"
+    size: 12
+    color: "colorScheme.onSurfaceVariant"
+    padding: { horizontal: 16, bottom: 10 }   # Ardot meta_row（大手版）
+    stats_semantics: "可见人物数 · 可见人物照片总数（sumOf photoCounts/faceCount）"
 
   # 隐藏计数提示（showAll=false 且 hidden>0 时）
   hidden_hint_snackbar: "people_filter_hidden_hint"         # 已隐藏 N 个未命名单人分组…

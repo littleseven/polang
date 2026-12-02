@@ -17,12 +17,12 @@
 # 0. 页面定位与入口
 # ============================================================================
 root:
-  position: main_pager_page_1          # 主页面 Pager 页 1（相册(0)/整理+扫描(1)/聊天(2)/人物(3)/回忆(4)）
-  container: organize_home_route       # 整理+扫描合并页：顶部胶囊分段开关「整理 / 扫描」双 Tab
+  position: main_pager_page_3          # 主页面 Pager 页 3（2026-12-03 v2：相册(0)/回忆+人物(1)/聊天(2)/整理+扫描(3)）
+  container: organize_home_route       # 整理+扫描合并页（双 Tab 容器）；2026-12-03 起顶部为标准顶栏标题行「整理」+ ic/scan（进 SCAN tab）+ ic/settings（topbar.yaml 变体 B2），原「整理 / 扫描」胶囊分段开关移除；SCAN tab 回整理 tab 经扫描页「稍后」
   tab_organize: dedup_home_route       # 本 spec 覆盖「整理」Tab 内嵌内容
   entries:
-    - gallery_left_swipe               # 相册页左滑（外层 HorizontalPager 原生手势）
-    - floating_bottom_bar_organize     # 悬浮底栏整理项（CleaningServices 图标）
+    - chat_page_left_swipe             # 聊天页左滑一页即达（外层 HorizontalPager 原生手势；v2 整理移至页 3）
+    - floating_bottom_bar_organize     # 悬浮底栏整理项（nav_tidy 扫帚图标；扫描中落 SCAN / 否则保持上次分段）
     - settings_menu_entry              # 设置主菜单「相册整理」一级入口
   bottom_bar: main_floating_bottom_bar # 根页挂底 bar（整理项高亮）；Dedup Scanning/Results/Cleaned 态门控隐藏
   back_behavior: switch_to_gallery_page # 系统返回切回相册页，不弹栈（根页无顶栏返回箭头）
