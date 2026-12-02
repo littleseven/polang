@@ -1,6 +1,5 @@
-- Redesigned Clean-up home: reclaimable space at a glance, with cleanup suggestions, Quick tidy and recent activity
-- Polished AI cards: refined layout, colors and hierarchy for stats and charts
-- Fixed text getting cut off in some AI cards, and duplicate cards in some replies
-- Cloud AI: stop a running task anytime and follow its steps as a timeline
-- Delete, share and ID-photo actions on photos in chat work again; swipe-up to delete is easier
-- App language now loads correctly on cold start
+- AI cleanup: tap "Let AI tidy up" on the Clean-up home, or just ask in chat. Review the plan, approve it, and items move to the Trash in batches
+- Safer cleanup: photos of people you named, and group shots with them, are protected automatically
+- Refined AI cards: clearer hierarchy, softer surfaces and tidier charts
+- Long AI chats are more stable: history is summarized and stuck tool loops are stopped
+- Fewer crashes during tag scanning; fixed screen freezes from face clustering
