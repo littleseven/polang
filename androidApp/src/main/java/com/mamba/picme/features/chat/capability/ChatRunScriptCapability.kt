@@ -2,6 +2,7 @@
 package com.mamba.picme.features.chat.capability
 
 import com.mamba.picme.agent.core.capability.BaseCapability
+import com.mamba.picme.agent.core.inference.remote.tool.CloudAgentToolContract
 import com.mamba.picme.agent.core.model.command.AgentCommand
 import com.mamba.picme.agent.core.model.context.AgentAction
 import com.mamba.picme.agent.core.model.context.AgentContext
@@ -36,7 +37,11 @@ class ChatRunScriptCapability private constructor() : BaseCapability() {
         "在端侧沙箱执行 JS（相册盘点/统计，取数只读；写操作走 capability.dispatch 经用户确认）。脚本须用 await bridge.callAsync('gallery.summary', {}) 等取数并在 JS 内做组合计算"
 
     interface Delegate {
-        /** 在端侧沙箱执行 [code]，返回结果（JSON 文本，会作为 observation 回传远程 LLM）。 */
+        /**
+         * 在端侧沙箱执行 [code]，返回结果（JSON 文本，会作为 observation 回传远程 LLM）。
+         * 结果经 [CloudAgentToolContract.truncate] 截断（与云端 run_gallery_script 同口径，32K 字符）：
+         * 脚本若 return 原始大清单（如整库 id 数组），只有前 32K 进上下文，超出部分以 `…[truncated]` 收尾。
+         */
         suspend fun onRunScript(code: String, traceId: String?): String
 
         /**
@@ -134,10 +139,12 @@ class ChatRunScriptCapability private constructor() : BaseCapability() {
             when (command) {
                 is AgentCommand.ExecuteScript -> {
                     val result = delegate.onRunScript(command.code, context.traceId)
+                    // observation 封顶：handler 层各有上限（gallery.query 默认 limit / batch_meta 50 / topN 50），
+                    // 但脚本 return 的最终值不设防——整库 id 数组一条就能塞几万 token 进上下文并在保护区重复计费
                     Result.success(
                         AgentAction.TextReply(
                             commandId = command.commandId,
-                            message = result
+                            message = CloudAgentToolContract.truncate(result)
                         )
                     )
                 }

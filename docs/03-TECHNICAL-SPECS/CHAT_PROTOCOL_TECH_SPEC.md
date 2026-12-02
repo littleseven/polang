@@ -168,7 +168,7 @@ Android `ChatToolService` 当前有 **44 个方法级 @Tool**（2026-11-29 起 4
 `dispatchCommandDetailed` 在超时内调用 `CapabilityRegistry.dispatch`。成功后有两个独立出口：
 
 1. `uiActions` 供 UI 选择性消费。当前 Android collector 只处理 AiOptimize/EditImage；search/refine 的 TextReply 在此被忽略。
-2. 硬编码中文 observation 作为工具结果回喂模型。搜索/细化可含计数、前 24 个媒体 id 与 `handle: scan/<12hex>`。
+2. 硬编码中文 observation 作为工具结果回喂模型。搜索/细化可含计数、前 24 个媒体 id 与 `handle: scan/<12hex>`（全量命中集留端侧句柄，卡片绑定渲染上限 60、"查看全部"走全屏翻页从本地仓库分页取——相册总量不影响 observation 长度）；`run_gallery_script` 的 return 值经 `CloudAgentToolContract.truncate` 封顶 32K 字符（与云端同口径，2026-12-02），脚本若返回整库 id 数组只有前 32K 进上下文并以 `…[truncated]` 收尾。
 
 observation 不是用户气泡，也不自动成为 Room 消息；用户可见终稿由后续模型响应单独产生。工具失败/超时以 `Error: ...` 回传模型。
 
