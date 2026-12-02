@@ -15,7 +15,7 @@
 
 **版本**：0.9.64
 
-**最后更新**：2026-11-29
+**最后更新**：2026-12-02
 
 **状态**：生效中 / 已上线
 
@@ -28,7 +28,7 @@
 **核心职责**：
 - **AI 网关**：`LlmProxy` + `ChannelRegistry` — 按模型自动路由到 Cloudflare AI Gateway 或腾讯 TokenHub；`stream=true` 请求 SSE 逐 chunk 透传（原样转发 stream/stream_options），usage 从流尾帧解析计费（含 `prompt_tokens_details.cached_tokens` 前缀缓存命中采集，`llm_call_log.cached_tokens`，2026-10-17）；非流式请求强制 `stream=false` 走完整响应体解析
 - **账号体系**：`EmailService` + `AccountService` + `AppTokenAuth` — 邮箱注册、动态 Token、SHA-256 校验；`account.last_platform`（2026-11-28）= 账号维度「最后所见平台」，认证拦截器逐请求自愈更新（值变化才落库）——云端 Agent 路径不写 llm_call_log，后台用户列表平台列改以本列为准、llm_call_log 推导作历史兜底
-- **管理后台**：`AdminRoutes` + `AdminViews` + `AdminQueries` — SSR HTML 运营后台（概览/用户/流量/渠道/设置/问题诊断/发包 + M2 推理追溯：调用流水/Agent 会话回放）；全部 admin 响应统一 `Cache-Control: no-store`（2026-11-28：此前无缓存头，浏览器启发式缓存会让后台长期停留在旧版页面）
+- **管理后台**：`AdminRoutes` + `AdminViews` + `AdminQueries` — SSR HTML 运营后台（概览/用户/流量/渠道/设置/问题诊断/发包 + M2 推理追溯：调用流水/Agent 会话回放）；全部 admin 响应统一 `Cache-Control: no-store`（2026-11-28：此前无缓存头，浏览器启发式缓存会让后台长期停留在旧版页面）；**数据概览 v2（2026-12-02）**：看板式重排——用户 KPI 六格（注册用户 = active+revoked，副行拆活跃/停用/已注销 · 今日活跃 DAU 带昨日环比 · 7/30 日活跃 WAU/MAU 含占注册比与回访数 · 今日新增用户/设备）→ 用户构成（状态堆叠条 + 已注销/额度用尽/7 日回访事实行）与平台分布（注册用户/访客设备两条 Android·iOS·未知堆叠条，`platformKey` 大小写归一）双栏 → 今日调用卡 → 趋势图/模型 Top 双栏 → 累计；**活跃口径** = 窗口内有 LLM 调用（`llm_call_log` 任意状态）或云端 Agent 会话（`agent_session.token_hash`→account，活动时间取 max(created_at, updated_at)；已注销不计，保证活跃 ≤ 注册），窗口按 UTC+8 自然日（今日 / 近 7 日 / 近 30 日均含今日）；趋势图指标 Tab 增「新增用户」「活跃用户」（`DayBucket.newUsers/activeUsers`，仅 `rangeStats` 填充，合计行活跃为整窗去重非逐日求和）、周期增 30 天；柱状图加 Y 轴三档网格线/渐变柱/今日柱高亮（>10 柱隐藏柱顶数值）；查询 `AdminQueries.userOverview()` 单事务；顺带修复 CSS 多余 `@media (max-width:640px){` 空壳——侧栏折叠规则被嵌套成 ≤640 才生效，641–900px 时 body 左让已归零但侧栏仍 fixed 压住内容
 - **推荐引擎**：`RuleEngine` — 纯规则型场景推荐（规避算法备案）
 - **遥测收集**：`TelemetryRoute` — 批量匿名事件写入 SQLite；访客放行（`X-Device-Id` 作滥用闸门，首启下载阶段用户未注册，不放行则系统性丢失新装样本）；`device_id` 独立列（不进 payload）支撑设备维漏斗串联；转化漏斗统计（装机→模型下载→必备模型就绪→扫描启动→扫描完成）+ 分地区成功率走 `/admin/telemetry/downloads`（2026-11-22）
 - **COS 存储**：`CosService` — 腾讯 COS 上传/元数据/预签名 URL；APK 下载 URL 渠道路由（`apkPublicUrl(channel)`：debug 轨可经 `APK_DEBUG_PUBLIC_BASE` 指向北京轻量国内镜像，release 轨恒走 `cos.polang.net`）
@@ -79,8 +79,8 @@ server/
 │   ├── admin/
 │   │   ├── AdminRoutes.kt        # /admin/** 路由注册（含 /admin/diagnosis 问题诊断页 + M2 推理追溯三路由：/admin/llm/calls、/admin/agent/sessions[/{id}] + /admin/telemetry/downloads 下载遥测）
 │   │   ├── AdminAuth.kt          # ADMIN_TOKEN + cookie 认证
-│   │   ├── AdminViews.kt         # kotlinx.html SSR 页面（含调用流水/Agent 会话回放页/下载遥测漏斗页）
-│   │   └── AdminQueries.kt       # 运营数据查询（含 llmCalls 游标分页查询 / agent 会话与事件回放查询 / 遥测漏斗与分地区下载统计）
+│   │   ├── AdminViews.kt         # kotlinx.html SSR 页面（含概览看板 v2：用户 KPI/构成/平台堆叠条/增强柱状图 / 调用流水 / Agent 会话回放页 / 下载遥测漏斗页）
+│   │   └── AdminQueries.kt       # 运营数据查询（含 userOverview 用户看板 / rangeStats 每日新增·活跃用户序列 / llmCalls 游标分页查询 / agent 会话与事件回放查询 / 遥测漏斗与分地区下载统计）
 │   ├── issue/
 │   │   ├── IssueReportService.kt # 问题上报存库 + GitHub 同步
 │   │   ├── IssueSanitizer.kt     # 隐私脱敏
@@ -333,5 +333,5 @@ nginx picme 反代段落仓库 SSOT：`server/deploy/nginx/api.polang.net.conf`�
 ---
 
 > **维护者**：项目开发者
-> **最后更新**：2026-11-28
+> **最后更新**：2026-12-02
 > **状态**：生效中

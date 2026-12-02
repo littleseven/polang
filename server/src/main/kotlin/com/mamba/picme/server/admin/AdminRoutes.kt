@@ -143,12 +143,13 @@ fun Route.adminRoute(
         get {
             if (!call.adminGuard(adminToken)) return@get
             val now = System.currentTimeMillis()
-            val days = parseDays(call.request.queryParameters["days"], listOf(7, 14), 7)
+            val days = parseDays(call.request.queryParameters["days"], listOf(7, 14, 30), 7)
             val metric = parseMetric(call.request.queryParameters["metric"])
             val ov = AdminQueries.overview(now)
             val range = AdminQueries.rangeStats(days, now, prices)
             val browser = AdminQueries.browserOverview(now)
-            call.respondText(AdminViews.overviewPage(ov, range, days, metric, browser), ContentType.Text.Html)
+            val users = AdminQueries.userOverview(now)
+            call.respondText(AdminViews.overviewPage(ov, range, days, metric, browser, users), ContentType.Text.Html)
         }
 
         get("/users") {
@@ -1140,6 +1141,6 @@ private suspend fun ApplicationCall.parseChannelInput(): ChannelInput? {
 private fun parseDays(raw: String?, allowed: List<Int>, default: Int): Int =
     raw?.toIntOrNull()?.let { if (it in allowed) it else default } ?: default
 
-/** 概览/流量页指标白名单解析：仅允许 calls/tokens/cost/bytes，其余回落 calls。 */
+/** 概览/流量页指标白名单解析：仅允许 calls/tokens/cost/bytes/users/active，其余回落 calls。 */
 private fun parseMetric(raw: String?): String =
-    if (raw != null && raw in listOf("calls", "tokens", "cost", "bytes")) raw else "calls"
+    if (raw != null && raw in listOf("calls", "tokens", "cost", "bytes", "users", "active")) raw else "calls"

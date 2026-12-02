@@ -74,6 +74,9 @@ data class DayBucket(
     val cost: Double,
     val bytes: Long,
     val errors: Long = 0,
+    // 用户维度（仅 rangeStats 填充；合计行的 activeUsers 为整窗去重数而非逐日求和）
+    val newUsers: Long = 0,
+    val activeUsers: Long = 0,
 )
 
 data class UserRow(
@@ -207,6 +210,36 @@ data class BrowserOverview(
     val activeCount: Long,
     val failureRate7d: Double,
 )
+
+/**
+ * 概览页用户看板。活跃口径：窗口内有 LLM 调用（llm_call_log 任意状态）或云端 Agent 会话
+ * （agent_session 按 token_hash 回查账号）；已注销账号不计入活跃，保证 活跃 ≤ 注册。
+ * 窗口均按 UTC+8 自然日：今日 / 近 7 日（含今日）/ 近 30 日（含今日）。
+ */
+data class UserOverview(
+    val activeAccounts: Long,
+    val revokedAccounts: Long,
+    val deletedAccounts: Long,
+    val quotaExhausted: Long,           // active 且 limit>0 且 used>=limit（撞到付费墙的用户）
+    val dau: Long,
+    val dauYest: Long,
+    val wau: Long,
+    val mau: Long,
+    val returning7d: Long,              // wau 中注册早于 7 日窗口起点的（回访而非新用户）
+    val platformUsers: Map<String, Long>,   // key ∈ PLATFORM_KEYS（android | ios | unknown）
+    val platformDevices: Map<String, Long>,
+    val activeDevices7d: Long,          // anonymous_device.last_seen_at 或 llm_call_log.device_id 落在近 7 日
+) {
+    /** 注册用户 = active + revoked（与 [OverviewRow.totalUsers] 同口径，不含已注销）。 */
+    val totalAccounts: Long get() = activeAccounts + revokedAccounts
+}
+
+/** 平台维度键闭集（账号 last_platform / 设备 platform 归一化；未知值归 unknown）。 */
+internal val PLATFORM_KEYS = listOf("android", "ios", "unknown")
+
+internal fun platformKey(raw: String?): String = when (raw?.lowercase()) {
+    "android" -> "android"; "ios" -> "ios"; else -> "unknown"
+}
 
 data class RangeStats(
     val days: List<DayBucket>,
@@ -448,6 +481,79 @@ object AdminQueries {
         )
     }
 
+    /** 概览页用户看板：账号状态/额度/平台、DAU/WAU/MAU、回访、活跃设备。单事务四次扫描（trial 规模毫秒级）。 */
+    suspend fun userOverview(now: Long): UserOverview = newSuspendedTransaction(Dispatchers.IO, Db.instance) {
+        val startToday = startOfTodayMs(now)
+        val startYest = startToday - DAY_MS
+        val since7 = startToday - 6 * DAY_MS
+        val since30 = startToday - 29 * DAY_MS
+
+        var active = 0L
+        var revoked = 0L
+        var deleted = 0L
+        var exhausted = 0L
+        val createdAtById = HashMap<Int, Long>()
+        val liveIds = HashSet<Int>()
+        val idByTokenHash = HashMap<String, Int>()
+        val platformUsers = HashMap<String, Long>()
+        Accounts.selectAll().forEach { a ->
+            val id = a[Accounts.id]
+            when (a[Accounts.status]) {
+                "active" -> { active++; liveIds += id }
+                "revoked" -> { revoked++; liveIds += id }
+                else -> deleted++
+            }
+            val limit = a[Accounts.llmCallsLimit]
+            if (a[Accounts.status] == "active" && limit > 0 && a[Accounts.llmCallsUsed] >= limit) exhausted++
+            createdAtById[id] = a[Accounts.createdAt]
+            idByTokenHash[a[Accounts.tokenHash]] = id
+            if (id in liveIds) platformUsers.bump(platformKey(a[Accounts.lastPlatform]))
+        }
+
+        val todaySet = HashSet<Int>()
+        val yestSet = HashSet<Int>()
+        val w7Set = HashSet<Int>()
+        val m30Set = HashSet<Int>()
+        val dev7 = HashSet<String>()
+        fun mark(id: Int, t: Long) {
+            if (id !in liveIds) return
+            if (t >= since30) m30Set += id
+            if (t >= since7) w7Set += id
+            if (t >= startToday) todaySet += id else if (t >= startYest) yestSet += id
+        }
+        LlmCallLogs.selectAll().where { LlmCallLogs.createdAt greaterEq since30 }.forEach { r ->
+            val t = r[LlmCallLogs.createdAt]
+            mark(r[LlmCallLogs.accountId], t)
+            if (t >= since7) r[LlmCallLogs.deviceId]?.let { dev7 += it }
+        }
+        // 云端 Agent 路径不写 llm_call_log：会话按 token_hash 回查账号；活动时间取创建/最近状态变更的较晚者
+        AgentSessions.selectAll().where { AgentSessions.updatedAt greaterEq since30 }.forEach { s ->
+            val id = idByTokenHash[s[AgentSessions.tokenHash]] ?: return@forEach
+            mark(id, maxOf(s[AgentSessions.createdAt], s[AgentSessions.updatedAt]))
+        }
+
+        val platformDevices = HashMap<String, Long>()
+        AnonymousDevices.selectAll().forEach { d ->
+            platformDevices.bump(platformKey(d[AnonymousDevices.platform]))
+            if (d[AnonymousDevices.lastSeenAt] >= since7) dev7 += d[AnonymousDevices.deviceId]
+        }
+
+        UserOverview(
+            activeAccounts = active,
+            revokedAccounts = revoked,
+            deletedAccounts = deleted,
+            quotaExhausted = exhausted,
+            dau = todaySet.size.toLong(),
+            dauYest = yestSet.size.toLong(),
+            wau = w7Set.size.toLong(),
+            mau = m30Set.size.toLong(),
+            returning7d = w7Set.count { (createdAtById[it] ?: 0L) < since7 }.toLong(),
+            platformUsers = PLATFORM_KEYS.associateWith { platformUsers[it] ?: 0L },
+            platformDevices = PLATFORM_KEYS.associateWith { platformDevices[it] ?: 0L },
+            activeDevices7d = dev7.size.toLong(),
+        )
+    }
+
     /** 按 provider 聚合成功调用消耗（全量）。供渠道页展示。 */
     suspend fun channelUsage(): Map<String, ChannelUsage> = newSuspendedTransaction(Dispatchers.IO, Db.instance) {
         val acc = HashMap<String, ChannelUsage>()
@@ -488,7 +594,7 @@ object AdminQueries {
             }
         }
 
-    /** 对所选天数范围单次扫描，内存扇出每日序列 + 模型/渠道分布 + Top 用户/设备 + 延迟分位 + 合计。 */
+    /** 对所选天数范围单次扫描，内存扇出每日序列（含新增/活跃用户）+ 模型/渠道分布 + Top 用户/设备 + 延迟分位 + 合计。 */
     suspend fun rangeStats(days: Int, now: Long, prices: Map<String, Price> = defaultPrices()): RangeStats = newSuspendedTransaction(Dispatchers.IO, Db.instance) {
         val startToday = startOfTodayMs(now)
         val since = startToday - (days - 1) * DAY_MS
@@ -504,6 +610,15 @@ object AdminQueries {
         val latencies = ArrayList<Int>()
         var promptCost = 0.0
         var completionCost = 0.0
+        // 用户维度（活跃口径与 userOverview 一致：已注销不计；Agent 会话经 token_hash 回查账号）
+        val liveIds = HashSet<Int>()
+        val idByTokenHash = HashMap<String, Int>()
+        Accounts.selectAll().forEach { a ->
+            val id = a[Accounts.id]
+            if (a[Accounts.status] == "active" || a[Accounts.status] == "revoked") liveIds += id
+            idByTokenHash[a[Accounts.tokenHash]] = id
+            dayAcc[epochDay(a[Accounts.createdAt])]?.let { it.newUsers += 1L }
+        }
         LlmCallLogs.selectAll().where { LlmCallLogs.createdAt greaterEq since }.forEach { r ->
             val t = r[LlmCallLogs.createdAt]
             val status = r[LlmCallLogs.status]
@@ -519,6 +634,7 @@ object AdminQueries {
                 a.totalTokens += tokens
                 a.cost += cost
                 a.bytes += bytes
+                r[LlmCallLogs.accountId].takeIf { it in liveIds }?.let { a.activeIds += it }
             }
             if (status == "ok") {
                 byModel.acc(r[LlmCallLogs.model]).add(1, tokens, cost)
@@ -532,16 +648,22 @@ object AdminQueries {
                 }
             }
         }
+        AgentSessions.selectAll().where { AgentSessions.updatedAt greaterEq since }.forEach { s ->
+            val id = idByTokenHash[s[AgentSessions.tokenHash]]?.takeIf { it in liveIds } ?: return@forEach
+            val t = maxOf(s[AgentSessions.createdAt], s[AgentSessions.updatedAt])
+            dayAcc[epochDay(t)]?.let { it.activeIds += id }
+        }
         val dayBuckets = dayAcc.map { (day, a) ->
-            DayBucket(day, a.calls, a.blocked, a.promptTokens, a.completionTokens, a.totalTokens, a.cost, a.bytes, a.errors)
+            DayBucket(day, a.calls, a.blocked, a.promptTokens, a.completionTokens, a.totalTokens, a.cost, a.bytes, a.errors, a.newUsers, a.activeIds.size.toLong())
         }
         val ta = DayAcc()
         dayAcc.values.forEach { a ->
             ta.calls += a.calls; ta.blocked += a.blocked; ta.errors += a.errors
             ta.promptTokens += a.promptTokens; ta.completionTokens += a.completionTokens
             ta.totalTokens += a.totalTokens; ta.cost += a.cost; ta.bytes += a.bytes
+            ta.newUsers += a.newUsers; ta.activeIds += a.activeIds
         }
-        val totals = DayBucket("合计", ta.calls, ta.blocked, ta.promptTokens, ta.completionTokens, ta.totalTokens, ta.cost, ta.bytes, ta.errors)
+        val totals = DayBucket("合计", ta.calls, ta.blocked, ta.promptTokens, ta.completionTokens, ta.totalTokens, ta.cost, ta.bytes, ta.errors, ta.newUsers, ta.activeIds.size.toLong())
         val topUserEntries = userAcc.entries.sortedByDescending { it.value.calls }.take(5)
         val emailById = if (topUserEntries.isEmpty()) emptyMap()
         else Accounts.selectAll().where { Accounts.id inList topUserEntries.map { it.key } }
@@ -980,6 +1102,8 @@ object AdminQueries {
         var cost = 0.0
         var bytes = 0L
         var errors = 0L
+        var newUsers = 0L
+        val activeIds = HashSet<Int>()
     }
 
     private class DimAcc {
@@ -992,6 +1116,10 @@ object AdminQueries {
     }
 
     private fun <K> HashMap<K, DimAcc>.acc(key: K): DimAcc = get(key) ?: DimAcc().also { put(key, it) }
+
+    private fun MutableMap<String, Long>.bump(key: String, by: Long = 1L) {
+        this[key] = (this[key] ?: 0L) + by
+    }
 
     private fun maskEmail(email: String): String {
         val at = email.indexOf('@')

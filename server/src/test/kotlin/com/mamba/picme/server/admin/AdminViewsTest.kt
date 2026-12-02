@@ -13,6 +13,21 @@ class AdminViewsTest {
         RangeStats(days, byModel, emptyList(), emptyList(), emptyList(), LatencyStats(0, 0, 0),
             DayBucket("合计", 0, 0, 0, 0, 0, 0.0, 0, 0))
 
+    private fun usersFixture(): UserOverview = UserOverview(
+        activeAccounts = 120L,
+        revokedAccounts = 8L,
+        deletedAccounts = 3L,
+        quotaExhausted = 5L,
+        dau = 12L,
+        dauYest = 8L,
+        wau = 34L,
+        mau = 56L,
+        returning7d = 20L,
+        platformUsers = mapOf("android" to 100L, "ios" to 25L, "unknown" to 3L),
+        platformDevices = mapOf("android" to 300L, "ios" to 120L, "unknown" to 10L),
+        activeDevices7d = 45L,
+    )
+
     @Test
     fun `overview page renders delta cards trend chart and model share bars`() {
         val ov = OverviewRow(2L, 1L, 5L, 1234L, 1.5, 4096L, 1L, 0L, 0L, 0L, 0.0)
@@ -20,13 +35,49 @@ class AdminViewsTest {
             days = listOf(DayBucket("2026-07-12", 5L, 1L, 600L, 634L, 1234L, 1.5, 4096L, 0L)),
             byModel = listOf(DimStat("glm-5.2", 3L, 1000L, 5.0)),
         )
-        val html = AdminViews.overviewPage(ov, range, days = 7, metric = "calls", browser = BrowserOverview(3L, 1L, 0.125))
+        val html = AdminViews.overviewPage(ov, range, days = 7, metric = "calls", browser = BrowserOverview(3L, 1L, 0.125), users = usersFixture())
         assertTrue(html.contains("今日调用"))
         assertTrue(html.contains("累计"))
         assertTrue(html.contains("<svg"))
         assertTrue(html.contains("模型 Top"))
         assertTrue(html.contains("share-bar-fill"))
         assertTrue(html.contains("Browser sessions: today 3 · active 1 · 7d failure 12.5%"))
+        assertTrue(html.contains("近 7 天 · 调用数"))
+        // 图表增强：Y 轴网格线 + 渐变柱
+        assertTrue(html.contains("ovBarGrad"))
+        assertTrue(html.contains("<line "))
+    }
+
+    @Test
+    fun `overview page renders user kpis composition stack and platform stacks`() {
+        val ov = OverviewRow(2L, 1L, 5L, 1234L, 1.5, 4096L, 1L, 0L, 0L, 0L, 0.0)
+        val html = AdminViews.overviewPage(ov, rangeFixture(), days = 7, metric = "users", browser = BrowserOverview(0L, 0L, 0.0), users = usersFixture())
+        // 用户 KPI 六格：注册 = 活跃 + 停用；占比与回访副行
+        assertTrue(html.contains("注册用户"))
+        assertTrue(html.contains("活跃 120 · 停用 8 · 已注销 3"))
+        assertTrue(html.contains("今日活跃"))
+        assertTrue(html.contains("7 日活跃"))
+        assertTrue(html.contains("30 日活跃"))
+        assertTrue(html.contains("占注册 26.6% · 回访 20")) // 7 日活跃 34 / 注册 128
+        assertTrue(html.contains("今日新增用户"))
+        assertTrue(html.contains("今日新增设备"))
+        // 用户构成堆叠条：活跃 120/128 = 93.8%
+        assertTrue(html.contains("用户构成"))
+        assertTrue(html.contains("共 128 注册用户"))
+        assertTrue(html.contains("93.8%"))
+        assertTrue(html.contains("seg-active"))
+        assertTrue(html.contains("额度用尽"))
+        assertTrue(html.contains("7 日回访"))
+        // 平台分布：注册用户 Android 100/128 = 78.1%；访客设备 Android 300/430 = 69.8%
+        assertTrue(html.contains("平台分布"))
+        assertTrue(html.contains("78.1%"))
+        assertTrue(html.contains("69.8%"))
+        assertTrue(html.contains("seg-android"))
+        assertTrue(html.contains("seg-ios"))
+        // 新指标 Tab 与周期（kotlinx.html 属性值中 & 转义为 &amp;）
+        assertTrue(html.contains("days=7&amp;metric=active"))
+        assertTrue(html.contains("days=30&amp;metric=users"))
+        assertTrue(html.contains("近 7 天 · 新增用户"))
     }
 
     @Test
@@ -82,7 +133,7 @@ class AdminViewsTest {
     fun `overview page renders sub-cent cost with precision not zero`() {
         // 今日成本 0.0044 元：%.2f 会显示 "0.00"，计费看起来没生效
         val ov = OverviewRow(1L, 0L, 5L, 7944L, 0.0044, 819L, 0L, 0L, 0L, 0L, 0.0)
-        val html = AdminViews.overviewPage(ov, rangeFixture(), days = 7, metric = "calls", browser = BrowserOverview(0L, 0L, 0.0))
+        val html = AdminViews.overviewPage(ov, rangeFixture(), days = 7, metric = "calls", browser = BrowserOverview(0L, 0L, 0.0), users = usersFixture())
         assertTrue("sub-cent cost must not round to 0.00", html.contains("0.0044"))
     }
 

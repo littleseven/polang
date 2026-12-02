@@ -12,8 +12,10 @@ import com.mamba.picme.server.db.LlmCallLogs
 import com.mamba.picme.server.util.TestDb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
+import org.jetbrains.exposed.sql.update
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -192,18 +194,27 @@ class AdminQueriesTest {
 
     @Test
     fun `rangeStats aggregates dims tops latency and totals`() = runBlocking {
-        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices)
+        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, AgentSessions)
         account(1, "alice@x.com", todayStart - 5 * day)
         account(2, "bob@x.com", todayStart + 10)
+        account(3, "carol@x.com", todayStart - 10 * day) // 窗口外注册，仅今日 Agent 会话
         logRow(1, "deepseek-chat", "CLOUDFLARE", 100, 50, 150, 1.0, 100, "ok", todayStart + 1000, deviceId = "dev-aaaa-bbbb-1234", latencyMs = 200)
         logRow(1, "deepseek-chat", "CLOUDFLARE", 100, 50, 150, 1.0, 100, "ok", todayStart + 2000, deviceId = "dev-aaaa-bbbb-1234", latencyMs = 400)
         logRow(2, "kimi-k2.6", "TOKENHUB", 10, 5, 15, 0.5, 80, "ok", todayStart + 3000, latencyMs = 100)
         logRow(1, "deepseek-chat", "CLOUDFLARE", null, null, null, 0.0, 0, "blocked_quota", todayStart + 4000)
         logRow(1, "glm-5.2", "TOKENHUB", 40, 10, 50, 0.3, 60, "ok", todayStart - day + 500, latencyMs = 1000)
+        agentSession("sess-carol", "hash3", createdAt = todayStart + 5000, updatedAt = todayStart + 5000)
 
         val r = AdminQueries.rangeStats(7, now)
 
         assertEquals(7, r.days.size)
+        // 用户序列：今日 3 活跃（alice/bob 调用 + carol 仅 Agent 会话）、昨日 1；新增 bob 今日 / alice 5 天前
+        assertEquals(3L, r.days.last().activeUsers)
+        assertEquals(1L, r.days.last().newUsers)
+        assertEquals(1L, r.days[5].activeUsers)
+        assertEquals(1L, r.days[1].newUsers)
+        assertEquals(2L, r.totals.newUsers)
+        assertEquals(3L, r.totals.activeUsers) // 合计 = 整窗去重，非逐日求和
         assertEquals(3, r.byModel.size)
         val dm = r.byModel.first { it.key == "deepseek-chat" }
         assertEquals(2L, dm.calls)
@@ -259,6 +270,75 @@ class AdminQueriesTest {
     }
 
     // ── M2: llmCalls 流水查询 ──────────────────────────────────
+
+    @Test
+    fun `userOverview counts dau wau mau returning status quota platform and devices`() = runBlocking {
+        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, AgentSessions)
+        account(1, "a@x.com", todayStart - 10 * day)        // 老用户 · android
+        account(2, "b@x.com", todayStart + 10)              // 今日新注册 · iOS
+        deletedAccount(3, "c@x.com", todayStart - 2 * day)  // 已注销
+        account(4, "d@x.com", todayStart - 20 * day)        // 额度用尽 · 平台未知
+        account(5, "e@x.com", todayStart - 40 * day)        // 停用 · 仅 20 天前有 Agent 会话
+        newSuspendedTransaction(Dispatchers.IO, Db.instance) {
+            Accounts.update({ Accounts.id eq 1 }) { it[lastPlatform] = "android" }
+            Accounts.update({ Accounts.id eq 2 }) { it[lastPlatform] = "iOS" } // 大小写归一化为 ios
+            Accounts.update({ Accounts.id eq 4 }) { it[llmCallsUsed] = 100 }
+            Accounts.update({ Accounts.id eq 5 }) { it[status] = "revoked" }
+        }
+        // A：今日调用 + 3 天前调用 + 今日 Agent 会话（多源同一用户只计一次）
+        logRow(1, "deepseek-chat", "CLOUDFLARE", 10, 5, 15, 0.1, 100, "ok", todayStart + 1000, deviceId = "dev-llm")
+        logRow(1, "deepseek-chat", "CLOUDFLARE", 10, 5, 15, 0.1, 100, "ok", todayStart - 3 * day)
+        agentSession("sess-a1", "hash1", createdAt = todayStart + 2000, updatedAt = todayStart + 2000)
+        // B：今日调用
+        logRow(2, "kimi-k2.6", "TOKENHUB", 10, 5, 15, 0.1, 100, "ok", todayStart + 3000)
+        // D：昨日调用
+        logRow(4, "glm-5.2", "TOKENHUB", 10, 5, 15, 0.1, 100, "ok", todayStart - day + 500)
+        // E（停用）：20 天前 Agent 会话 → 仍计入 30 日活跃
+        agentSession("sess-e", "hash5", status = "finished", createdAt = todayStart - 20 * day, updatedAt = todayStart - 20 * day)
+        // C（已注销）：今日调用 → 不计入活跃
+        logRow(3, "glm-5.2", "TOKENHUB", 10, 5, 15, 0.1, 100, "ok", todayStart + 4000)
+        // 访客设备：dev-1 android 今日活跃；dev-2 iOS 10 天前；dev-3 未知平台昨日活跃
+        device(1, "dev-1", 0, todayStart - 30 * day, todayStart + 100)
+        device(2, "dev-2", 0, todayStart - 30 * day, todayStart - 10 * day)
+        newSuspendedTransaction(Dispatchers.IO, Db.instance) {
+            AnonymousDevices.update({ AnonymousDevices.id eq 1 }) { it[platform] = "android" }
+            AnonymousDevices.update({ AnonymousDevices.id eq 2 }) { it[platform] = "ios" }
+            AnonymousDevices.insert {
+                it[AnonymousDevices.id] = 3
+                it[AnonymousDevices.deviceId] = "dev-3"
+                it[AnonymousDevices.llmCallsUsed] = 0
+                it[AnonymousDevices.createdAt] = todayStart - 30 * day
+                it[AnonymousDevices.lastSeenAt] = todayStart - day + 100
+            }
+        }
+
+        val u = AdminQueries.userOverview(now)
+        assertEquals(3L, u.activeAccounts)
+        assertEquals(1L, u.revokedAccounts)
+        assertEquals(1L, u.deletedAccounts)
+        assertEquals(4L, u.totalAccounts)
+        assertEquals(1L, u.quotaExhausted)
+        assertEquals(2L, u.dau)       // A、B（C 已注销不计）
+        assertEquals(1L, u.dauYest)  // D
+        assertEquals(3L, u.wau)      // A、B、D
+        assertEquals(4L, u.mau)      // A、B、D、E
+        assertEquals(2L, u.returning7d) // A（10 天前注册）、D（20 天前）；B 是新用户
+        assertEquals(mapOf("android" to 1L, "ios" to 1L, "unknown" to 2L), u.platformUsers)
+        assertEquals(mapOf("android" to 1L, "ios" to 1L, "unknown" to 1L), u.platformDevices)
+        assertEquals(3L, u.activeDevices7d) // dev-1、dev-3、dev-llm；dev-2 不活跃
+    }
+
+    @Test
+    fun `userOverview on empty db is zeros`() = runBlocking {
+        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, AgentSessions)
+        val u = AdminQueries.userOverview(now)
+        assertEquals(0L, u.totalAccounts)
+        assertEquals(0L, u.dau)
+        assertEquals(0L, u.wau)
+        assertEquals(0L, u.mau)
+        assertEquals(0L, u.activeDevices7d)
+        assertEquals(mapOf("android" to 0L, "ios" to 0L, "unknown" to 0L), u.platformUsers)
+    }
 
     @Test
     fun `llmCalls returns rows desc with masked email`() = runBlocking {

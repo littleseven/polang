@@ -1,5 +1,6 @@
 package com.mamba.picme.server.admin
 
+import com.mamba.picme.server.agent.AgentSessions
 import com.mamba.picme.server.config.AppConfig
 import com.mamba.picme.server.cos.CosService
 import com.mamba.picme.server.db.Accounts
@@ -44,7 +45,7 @@ class AdminChannelsRoutesTest {
     @Before
     fun setUp() {
         // /admin 概览页查 Accounts/LlmCallLogs/AnonymousDevices，故一并建表；渠道测试只需 LlmChannels。
-        TestDb.init(Accounts, LlmCallLogs, LlmChannels, AnonymousDevices, BrowserSessions)
+        TestDb.init(Accounts, LlmCallLogs, LlmChannels, AnonymousDevices, BrowserSessions, AgentSessions)
         ChannelRegistry.setActiveForTesting(null)
     }
 

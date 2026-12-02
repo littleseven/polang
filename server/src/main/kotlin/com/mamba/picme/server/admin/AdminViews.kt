@@ -81,38 +81,146 @@ object AdminViews {
         }
     }
 
-    fun overviewPage(ov: OverviewRow, range: RangeStats, days: Int, metric: String, browser: BrowserOverview): String = createHTML().html {
+    fun overviewPage(
+        ov: OverviewRow,
+        range: RangeStats,
+        days: Int,
+        metric: String,
+        browser: BrowserOverview,
+        users: UserOverview,
+    ): String = createHTML().html {
         adminHead("概览 · PoLang 管理后台")
         body {
             navBar()
-            pageControls(metric, listOf("calls" to "调用", "cost" to "成本", "tokens" to "Token"), days, listOf(7, 14), "/admin")
-            h1 { +"概览" }
-            h2 { +"今日（UTC+8 自然日，带环比）" }
-            div("cards") {
-                statCardDelta("今日调用", ov.callsToday.toString(), ov.callsToday.toDouble(), ov.callsYest.toDouble(), DeltaPolarity.GOOD_ON_UP)
-                statCardDelta("今日成本 ¥", compactCost(ov.costToday), ov.costToday, ov.costYest, DeltaPolarity.BAD_ON_UP)
-                statCardDelta("今日 Token", compactCount(ov.tokensToday.toDouble()), ov.tokensToday.toDouble(), ov.tokensYest.toDouble(), DeltaPolarity.GOOD_ON_UP)
-                statCardDelta("今日新增用户", ov.newUsersToday.toString(), ov.newUsersToday.toDouble(), ov.newUsersYest.toDouble(), DeltaPolarity.GOOD_ON_UP)
-                statCardDelta("今日新增设备", ov.newDevicesToday.toString(), ov.newDevicesToday.toDouble(), ov.newDevicesYest.toDouble(), DeltaPolarity.GOOD_ON_UP)
-                statCardDelta("今日 blocked", ov.blockedToday.toString(), ov.blockedToday.toDouble(), ov.blockedYest.toDouble(), DeltaPolarity.BAD_ON_UP)
-                statCardDelta("今日 error", ov.errorsToday.toString(), ov.errorsToday.toDouble(), ov.errorsYest.toDouble(), DeltaPolarity.BAD_ON_UP)
-            }
-            h2 { +"累计" }
-            div("cards") {
-                statCard("总用户数", ov.totalUsers.toString())
-                statCard("总设备数", ov.totalDevices.toString())
-                statCard("累计调用", compactCount(ov.totalCalls.toDouble()))
-                statCard("累计 Token", compactCount(ov.totalTokens.toDouble()))
-                statCard("累计成本 ¥", compactCost(ov.totalCost))
-            }
-            p("meta") {
-                +"Browser sessions: today ${browser.todayCount} · active ${browser.activeCount} · 7d failure ${"%.1f".format(browser.failureRate7d * 100)}%"
-            }
-            h2 { +"近 $days 天 · ${metricLabel(metric)}" }
-            unsafe { raw(svgBars(range.days.map { dayMetricValue(it, metric) }, range.days.map { it.day }, labelFormatter = metricFormatter(metric))) }
-            h2 { +"模型 Top（近 $days 天 成本占比）" }
-            div("model-top") {
-                shareBars(range.byModel, "cost", dimTotal(range.byModel, "cost"))
+            pageControls(
+                metric,
+                listOf("calls" to "调用", "cost" to "成本", "tokens" to "Token", "users" to "新增用户", "active" to "活跃用户"),
+                days,
+                listOf(7, 14, 30),
+                "/admin",
+            )
+            div("page ov-page") {
+                div("ov-head") {
+                    h1("page-title") { +"概览" }
+                    p("meta") { +"自然日按 UTC+8 · 活跃 = 窗口内有 AI 调用或云端 Agent 会话" }
+                }
+
+                ovSection("用户", "注册 / 活跃 / 新增")
+                div("ov-kpis") {
+                    ovKpi("注册用户", users.totalAccounts.toString(), "primary", "users") {
+                        +"活跃 ${users.activeAccounts} · 停用 ${users.revokedAccounts}"
+                        if (users.deletedAccounts > 0) +" · 已注销 ${users.deletedAccounts}"
+                    }
+                    ovKpi("今日活跃", users.dau.toString(), "success", "pulse") {
+                        +"昨日 ${users.dauYest}"
+                        deltaChip(users.dau.toDouble(), users.dauYest.toDouble(), DeltaPolarity.GOOD_ON_UP)
+                    }
+                    ovKpi("7 日活跃", users.wau.toString(), "success", "calendar") {
+                        +"占注册 ${pctStr(users.wau, users.totalAccounts)} · 回访 ${users.returning7d}"
+                    }
+                    ovKpi("30 日活跃", users.mau.toString(), "success", "calendar") {
+                        +"占注册 ${pctStr(users.mau, users.totalAccounts)}"
+                    }
+                    ovKpi("今日新增用户", ov.newUsersToday.toString(), "violet", "user-plus") {
+                        +"昨日 ${ov.newUsersYest}"
+                        deltaChip(ov.newUsersToday.toDouble(), ov.newUsersYest.toDouble(), DeltaPolarity.GOOD_ON_UP)
+                    }
+                    ovKpi("今日新增设备", ov.newDevicesToday.toString(), "violet", "phone") {
+                        +"昨日 ${ov.newDevicesYest}"
+                        deltaChip(ov.newDevicesToday.toDouble(), ov.newDevicesYest.toDouble(), DeltaPolarity.GOOD_ON_UP)
+                    }
+                }
+                div("ov-grid ov-grid-2") {
+                    div("ov-panel") {
+                        div("ov-panel-head") {
+                            span("ov-panel-title") { +"用户构成" }
+                            span("ov-panel-meta") { +"共 ${users.totalAccounts} 注册用户" }
+                        }
+                        stackBar(
+                            listOf(
+                                StackSeg("活跃", "seg-active", users.activeAccounts),
+                                StackSeg("停用", "seg-revoked", users.revokedAccounts),
+                            ),
+                        )
+                        div("ov-group") {
+                            div("ov-group-title") {
+                                span { +"近 7 日活跃构成" }
+                                span("ov-panel-meta") { +"共 ${users.wau}" }
+                            }
+                            stackBar(
+                                listOf(
+                                    StackSeg("回访用户", "seg-active", users.returning7d),
+                                    StackSeg("新用户", "seg-new", users.wau - users.returning7d),
+                                ),
+                            )
+                        }
+                        div("ov-facts") {
+                            fact("已注销", users.deletedAccounts.toString())
+                            fact("额度用尽", users.quotaExhausted.toString(), "占活跃 ${pctStr(users.quotaExhausted, users.activeAccounts)}")
+                            fact("7 日回访", users.returning7d.toString(), "占 7 日活跃 ${pctStr(users.returning7d, users.wau)}")
+                        }
+                    }
+                    div("ov-panel") {
+                        div("ov-panel-head") {
+                            span("ov-panel-title") { +"平台分布" }
+                            span("ov-panel-meta") { +"按最后所见平台归因" }
+                        }
+                        ovStackGroup("注册用户", users.totalAccounts, users.platformUsers)
+                        ovStackGroup("访客设备", ov.totalDevices, users.platformDevices)
+                        div("ov-facts") {
+                            fact("Android", pctStr(users.platformUsers["android"] ?: 0L, users.totalAccounts), "注册占比")
+                            fact("iOS", pctStr(users.platformUsers["ios"] ?: 0L, users.totalAccounts), "注册占比")
+                            fact("未知平台", (users.platformUsers["unknown"] ?: 0L).toString(), "注册用户")
+                        }
+                    }
+                }
+
+                ovSection("今日", "UTC+8 自然日 · 环比昨日")
+                div("cards ov-cards") {
+                    statCardDelta("今日调用", ov.callsToday.toString(), ov.callsToday.toDouble(), ov.callsYest.toDouble(), DeltaPolarity.GOOD_ON_UP)
+                    statCardDelta("今日成本 ¥", compactCost(ov.costToday), ov.costToday, ov.costYest, DeltaPolarity.BAD_ON_UP)
+                    statCardDelta("今日 Token", compactCount(ov.tokensToday.toDouble()), ov.tokensToday.toDouble(), ov.tokensYest.toDouble(), DeltaPolarity.GOOD_ON_UP)
+                    statCardDelta("今日 blocked", ov.blockedToday.toString(), ov.blockedToday.toDouble(), ov.blockedYest.toDouble(), DeltaPolarity.BAD_ON_UP)
+                    statCardDelta("今日 error", ov.errorsToday.toString(), ov.errorsToday.toDouble(), ov.errorsYest.toDouble(), DeltaPolarity.BAD_ON_UP)
+                }
+
+                div("ov-grid ov-grid-chart") {
+                    div("ov-panel") {
+                        div("ov-panel-head") {
+                            span("ov-panel-title") { +"近 $days 天 · ${metricLabel(metric)}" }
+                            a("/admin/traffic?days=$days&metric=$metric", classes = "ov-panel-link") { +"流量分析 →" }
+                        }
+                        unsafe {
+                            raw(
+                                svgBars(
+                                    range.days.map { dayMetricValue(it, metric) },
+                                    range.days.map { it.day },
+                                    labelFormatter = metricFormatter(metric),
+                                    cls = "chart ov-chart",
+                                ),
+                            )
+                        }
+                    }
+                    div("ov-panel") {
+                        div("ov-panel-head") {
+                            span("ov-panel-title") { +"模型 Top" }
+                            span("ov-panel-meta") { +"近 $days 天 · 成本占比" }
+                        }
+                        shareBars(range.byModel, "cost", dimTotal(range.byModel, "cost"))
+                    }
+                }
+
+                ovSection("累计", "全量 · 调用与成本仅计成功请求")
+                div("cards ov-cards") {
+                    statCard("总设备数", ov.totalDevices.toString())
+                    statCard("7 日活跃设备", users.activeDevices7d.toString())
+                    statCard("累计调用", compactCount(ov.totalCalls.toDouble()))
+                    statCard("累计 Token", compactCount(ov.totalTokens.toDouble()))
+                    statCard("累计成本 ¥", compactCost(ov.totalCost))
+                }
+                p("meta ov-foot") {
+                    +"Browser sessions: today ${browser.todayCount} · active ${browser.activeCount} · 7d failure ${"%.1f".format(browser.failureRate7d * 100)}%"
+                }
             }
         }
     }
@@ -2174,6 +2282,98 @@ object AdminViews {
         }
     }
 
+    // ── 概览页看板组件（2026-12-02）──
+
+    private class StackSeg(val label: String, val cls: String, val count: Long)
+
+    private val kpiIcons = mapOf(
+        "users" to """<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.4c.4-2.4 2.6-3.9 5.2-3.9s4.8 1.5 5.2 3.9"/></svg>""",
+        "pulse" to """<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8h2.8l1.8-4 2.8 8 1.8-4h3.8"/></svg>""",
+        "calendar" to """<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/></svg>""",
+        "user-plus" to """<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="5.5" r="2.6"/><path d="M1.8 13.4c.4-2.3 2.4-3.8 4.7-3.8 1 0 1.9.2 2.6.7M12 8.5v5M9.5 11h5"/></svg>""",
+        "phone" to """<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"/><path d="M7 12.3h2"/></svg>""",
+    )
+
+    private fun FlowContent.ovSection(title: String, sub: String) {
+        div("ov-section") {
+            span("ov-section-title") { +title }
+            span("ov-section-sub") { +sub }
+        }
+    }
+
+    private fun FlowContent.ovKpi(label: String, value: String, tone: String, icon: String, sub: FlowContent.() -> Unit) {
+        div("ov-kpi tone-$tone") {
+            div("ov-kpi-top") {
+                span("ov-kpi-label") { +label }
+                span("ov-kpi-ico") { unsafe { raw(kpiIcons.getValue(icon)) } }
+            }
+            div("ov-kpi-value") { +value }
+            div("ov-kpi-sub") { sub() }
+        }
+    }
+
+    /** 水平堆叠条 + 图例（计数/占比）；总数为 0 时空槽占位。 */
+    private fun FlowContent.stackBar(segs: List<StackSeg>) {
+        val total = segs.sumOf { it.count }
+        div("ov-stack") {
+            if (total == 0L) {
+                div("ov-seg ov-seg-empty")
+            } else {
+                segs.forEach { s ->
+                    val pct = s.count.toDouble() / total * 100
+                    val width = if (s.count > 0 && pct < 0.5) 0.5 else pct
+                    div("ov-seg ${s.cls}") {
+                        attributes["style"] = "width:${"%.2f".format(width)}%"
+                        attributes["title"] = "${s.label} ${s.count}（${pctStr(s.count, total)}）"
+                    }
+                }
+            }
+        }
+        div("ov-legend") {
+            segs.forEach { s ->
+                div("ov-legend-row") {
+                    span("ov-dot ${s.cls}")
+                    span("ov-legend-label") { +s.label }
+                    span("ov-legend-val") { +s.count.toString() }
+                    span("ov-legend-pct") { +pctStr(s.count, total) }
+                }
+            }
+        }
+    }
+
+    private fun FlowContent.ovStackGroup(title: String, total: Long, parts: Map<String, Long>) {
+        div("ov-group") {
+            div("ov-group-title") {
+                span { +title }
+                span("ov-panel-meta") { +"共 $total" }
+            }
+            stackBar(
+                PLATFORM_KEYS.map { key ->
+                    val (label, cls) = when (key) {
+                        "android" -> "Android" to "seg-android"
+                        "ios" -> "iOS" to "seg-ios"
+                        else -> "未知" to "seg-unknown"
+                    }
+                    StackSeg(label, cls, parts[key] ?: 0L)
+                },
+            )
+        }
+    }
+
+    private fun FlowContent.fact(label: String, value: String, sub: String? = null) {
+        div("ov-fact") {
+            div("ov-fact-num") { +value }
+            div("ov-fact-cap") { +(label + (sub?.let { " · $it" } ?: "")) }
+        }
+    }
+
+    /** 占比文案：total≤0 回 "—"；整数百分比不带小数。 */
+    private fun pctStr(part: Long, total: Long): String {
+        if (total <= 0) return "—"
+        val p = part.toDouble() / total * 100
+        return if (p % 1.0 == 0.0) "${p.toInt()}%" else "%.1f%%".format(p)
+    }
+
     /** 单行控件栏：左侧分类(指标) Tab + 右侧周期 Tab，共用一条下划线，取代原来的双层 subtabs。 */
     private fun FlowContent.pageControls(
         metric: String,
@@ -2197,11 +2397,15 @@ object AdminViews {
     }
 
     private fun metricLabel(metric: String): String = when (metric) {
-        "tokens" -> "Token"; "cost" -> "成本 ¥"; "bytes" -> "出口字节"; else -> "调用数"
+        "tokens" -> "Token"; "cost" -> "成本 ¥"; "bytes" -> "出口字节"
+        "users" -> "新增用户"; "active" -> "活跃用户"
+        else -> "调用数"
     }
 
     private fun dayMetricValue(b: DayBucket, metric: String): Double = when (metric) {
-        "tokens" -> b.totalTokens.toDouble(); "cost" -> b.cost; "bytes" -> b.bytes.toDouble(); else -> b.calls.toDouble()
+        "tokens" -> b.totalTokens.toDouble(); "cost" -> b.cost; "bytes" -> b.bytes.toDouble()
+        "users" -> b.newUsers.toDouble(); "active" -> b.activeUsers.toDouble()
+        else -> b.calls.toDouble()
     }
 
     private fun metricFormatter(metric: String): (Double) -> String = when (metric) {
@@ -2351,6 +2555,8 @@ object AdminViews {
                           --r-lg:12px;
                           --shadow-sm:0 1px 4px rgba(0,0,0,.06);
                           --shadow-md:0 4px 12px rgba(0,0,0,.08);
+                          --c-violet:#7c5cf5;
+                          --c-violet-bg:#f1edff;
                         }
                         *{box-sizing:border-box}
                         body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;background:var(--c-bg);color:var(--c-text);padding-bottom:40px}
@@ -2691,7 +2897,69 @@ object AdminViews {
                         .quota-field input{width:100%;padding:10px 12px;border:1px solid #d9d9d9;border-radius:var(--r-sm);font-size:var(--fs-md);box-sizing:border-box;transition:border-color .2s}
                         .quota-field input:focus{outline:none;border-color:var(--c-primary);box-shadow:0 0 0 3px var(--c-primary-ring)}
                         .quota-actions{display:flex;justify-content:flex-end;padding-top:12px;border-top:1px solid #f0f0f0}
-                        @media (max-width:640px){
+                        /* 数据概览 v2（2026-12-02）：看板式重排——用户 KPI 行 + 构成/平台双栏 + 趋势/模型双栏 */
+                        .ov-page{padding-bottom:24px}
+                        .ov-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:24px 0 4px}
+                        .ov-head .page-title{margin:0}
+                        .ov-head .meta{margin:0}
+                        .ov-section{display:flex;align-items:baseline;gap:10px;margin:28px 0 12px}
+                        .ov-section-title{font-size:var(--fs-lg);font-weight:600;color:var(--c-text)}
+                        .ov-section-sub{font-size:var(--fs-xs);color:var(--c-text-3)}
+                        .ov-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+                        .ov-kpi{--tone:var(--c-primary);--tone-bg:#eaf1fd;position:relative;background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-md);padding:16px 18px 14px;box-shadow:var(--shadow-sm);transition:transform .2s,box-shadow .2s;overflow:hidden}
+                        .ov-kpi:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+                        .ov-kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--tone)}
+                        .ov-kpi.tone-success{--tone:var(--c-success);--tone-bg:var(--c-success-bg)}
+                        .ov-kpi.tone-violet{--tone:var(--c-violet);--tone-bg:var(--c-violet-bg)}
+                        .ov-kpi.tone-muted{--tone:#b0b8c4;--tone-bg:#f5f5f5}
+                        .ov-kpi-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+                        .ov-kpi-label{font-size:var(--fs-sm);color:var(--c-text-2)}
+                        .ov-kpi-ico{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--tone);background:var(--tone-bg);flex-shrink:0}
+                        .ov-kpi-value{font-size:28px;font-weight:600;color:var(--c-text);line-height:1.2;margin-top:8px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+                        .ov-kpi-sub{font-size:var(--fs-xs);color:var(--c-text-3);margin-top:6px;min-height:18px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+                        .ov-kpi-sub .delta{margin-left:0}
+                        .ov-grid{display:grid;gap:16px}
+                        .ov-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+                        .ov-grid-chart{grid-template-columns:minmax(0,2fr) minmax(0,1fr);margin-top:16px;align-items:start}
+                        .ov-panel{background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--r-md);padding:18px 22px;box-shadow:var(--shadow-sm)}
+                        .ov-panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+                        .ov-panel-title{font-size:var(--fs-lg);font-weight:600;color:var(--c-text)}
+                        .ov-panel-meta{font-size:var(--fs-xs);color:var(--c-text-3)}
+                        .ov-panel-link{font-size:var(--fs-xs);color:var(--c-primary);text-decoration:none;font-weight:500}
+                        .ov-panel-link:hover{text-decoration:underline}
+                        .ov-stack{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--c-bg)}
+                        .ov-seg{height:100%;transition:opacity .15s}
+                        .ov-seg:hover{opacity:.82}
+                        .ov-seg-empty{width:100%}
+                        .seg-active{background:var(--c-success)}
+                        .seg-revoked{background:var(--c-warning)}
+                        .seg-deleted{background:#b0b8c4}
+                        .seg-android{background:var(--c-primary)}
+                        .seg-ios{background:var(--c-violet)}
+                        .seg-new{background:var(--c-violet)}
+                        .seg-unknown{background:#d9d9d9}
+                        .ov-legend{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+                        .ov-legend-row{display:grid;grid-template-columns:12px minmax(0,1fr) auto 56px;align-items:center;gap:10px;font-size:var(--fs-sm)}
+                        .ov-dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+                        .ov-legend-label{color:var(--c-text)}
+                        .ov-legend-val{font-variant-numeric:tabular-nums;font-weight:600;color:var(--c-text)}
+                        .ov-legend-pct{text-align:right;color:var(--c-text-3);font-variant-numeric:tabular-nums}
+                        .ov-group{margin-top:18px}
+                        .ov-group:first-child{margin-top:0}
+                        .ov-group-title{font-size:var(--fs-xs);color:var(--c-text-2);font-weight:500;margin-bottom:8px;display:flex;justify-content:space-between;align-items:baseline}
+                        .ov-facts{display:flex;gap:32px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid #f0f0f0}
+                        .ov-fact-num{font-size:18px;font-weight:600;color:var(--c-text);font-variant-numeric:tabular-nums}
+                        .ov-fact-cap{font-size:var(--fs-xs);color:var(--c-text-3);margin-top:2px}
+                        .ov-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;padding:0}
+                        .ov-cards .card{min-width:0}
+                        .ov-foot{margin-top:16px}
+                        .ov-chart{max-width:none;margin:8px 0 0;border:none;padding:0;box-shadow:none;border-radius:0;background:transparent}
+                        svg.chart rect.bar{transition:fill-opacity .15s}
+                        svg.chart rect.bar:hover{fill-opacity:1}
+                        @media (max-width:1200px){
+                        .ov-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+                        .ov-grid-chart{grid-template-columns:1fr}
+                        }
                         @media (max-width:900px){
                         .sidebar{position:static;width:auto;height:auto;flex-direction:row;align-items:center;border-right:none;border-bottom:1px solid var(--c-border);overflow:visible}
                         .side-logo{height:50px;padding:0 16px}
@@ -2707,6 +2975,11 @@ object AdminViews {
                         body>h1{font-size:20px}
                         body>h2{font-size:14px}
                         .cards{padding:12px;gap:12px}
+                        .ov-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+                        .ov-grid-2{grid-template-columns:1fr}
+                        .ov-kpi-value{font-size:22px}
+                        .ov-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+                        .ov-cards .card{padding:12px 14px}
                         .card{min-width:0;flex:1 1 calc(50% - 8px);padding:12px 14px}
                         .card-value{font-size:20px}
                         table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;white-space:nowrap}
@@ -3226,33 +3499,55 @@ object AdminViews {
         }
     }
 
-    /** 简易 SVG 柱状图：日期标签旋转 -40° 防重叠，密集时稀疏标注；每柱 <title> 悬浮提示；柱顶显示 compact 数值。 */
+    /** 简易 SVG 柱状图：Y 轴三档网格线（max/mid/0）+ 渐变柱 + 今日柱高亮 + <title> 悬浮提示；
+     *  ≤10 柱显示柱顶数值，更密时隐藏防拥挤；日期标签旋转 -40° 并按 step 稀疏标注。 */
     private fun svgBars(
         values: List<Double>,
         labels: List<String>,
         labelFormatter: (Double) -> String = ::fmtVal,
+        cls: String = "chart",
     ): String {
         if (values.isEmpty()) return "<p>无数据</p>"
         val maxV = values.max().coerceAtLeast(1.0)
         val w = 760
-        val topPad = 18
-        val plotH = 100
-        val padBottom = 46
+        val padLeft = 44
+        val padRight = 8
+        val topPad = 20
+        val plotH = 110
+        val padBottom = 30
         val h = topPad + plotH + padBottom
-        val barW = (w / values.size).coerceAtLeast(2)
+        val plotW = w - padLeft - padRight
+        val barW = (plotW / values.size).coerceAtLeast(2)
+        val gap = when {
+            values.size > 20 -> 2
+            values.size > 10 -> 3
+            else -> 6
+        }
         val step = if (values.size > 16) (values.size / 8).coerceAtLeast(1) else 1
+        val showValues = values.size <= 10
         val sb = StringBuilder()
-        sb.append("""<svg class="chart" viewBox="0 0 $w $h" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">""")
+        sb.append("""<svg class="$cls" viewBox="0 0 $w $h" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">""")
+        sb.append("""<defs><linearGradient id="ovBarGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#a5c8ff"/></linearGradient></defs>""")
+        listOf(1.0, 0.5, 0.0).forEach { frac ->
+            val y = topPad + plotH - (plotH * frac).toInt()
+            sb.append("""<line x1="$padLeft" y1="$y" x2="${w - padRight}" y2="$y" stroke="#eef0f3" stroke-width="1"/>""")
+            sb.append("""<text x="${padLeft - 6}" y="${y + 3}" font-size="9" fill="#9ca3af" text-anchor="end">${esc(labelFormatter(maxV * frac))}</text>""")
+        }
         values.forEachIndexed { i, v ->
-            val barH = (v / maxV * plotH).toInt().coerceAtLeast(1)
-            val x = i * barW
+            val barH = (v / maxV * plotH).toInt().let { if (v > 0) it.coerceAtLeast(2) else it }
+            val x = padLeft + i * barW + gap / 2
             val y = topPad + plotH - barH
-            val cx = x + barW / 2
-            val label = esc(labelFormatter(v))
-            sb.append("""<rect x="$x" y="$y" width="${(barW - 2).coerceAtLeast(1)}" height="$barH" rx="2" fill="#3b82f6"><title>${esc(labels[i])}: ${fmtVal(v)}</title></rect>""")
-            sb.append("""<text x="$cx" y="${y - 4}" font-size="8" fill="#374151" text-anchor="middle">$label</text>""")
-            if (i % step == 0) {
-                sb.append("""<text x="$cx" y="${topPad + plotH + 10}" font-size="9" fill="#6b7280" text-anchor="end" transform="rotate(-40 $cx ${topPad + plotH + 10})">${esc(labels[i].takeLast(5))}</text>""")
+            val bw = (barW - gap).coerceAtLeast(1)
+            val cx = x + bw / 2
+            val isToday = i == values.lastIndex
+            val opacity = if (isToday) "" else """ fill-opacity=".7""""
+            sb.append("""<rect class="bar" x="$x" y="$y" width="$bw" height="$barH" rx="2" fill="url(#ovBarGrad)"$opacity><title>${esc(labels[i])}: ${fmtVal(v)}</title></rect>""")
+            if (showValues && v > 0) {
+                sb.append("""<text x="$cx" y="${y - 4}" font-size="8" fill="#6b7280" text-anchor="middle">${esc(labelFormatter(v))}</text>""")
+            }
+            if (i % step == 0 || isToday) {
+                val ly = topPad + plotH + 10
+                sb.append("""<text x="$cx" y="$ly" font-size="9" fill="${if (isToday) "#374151" else "#6b7280"}" text-anchor="end" transform="rotate(-40 $cx $ly)">${esc(labels[i].takeLast(5))}</text>""")
             }
         }
         sb.append("</svg>")
