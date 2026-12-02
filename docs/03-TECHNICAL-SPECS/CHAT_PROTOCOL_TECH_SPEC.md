@@ -313,6 +313,14 @@ Android 以 DataStore `koog_memory_<sessionId>` 保存。`KoogSessionHistoryProv
 - 主链路冷重建：复用 `toModelInput`，出口为 Koog 记忆。
 - recall_chat_history：独立 DAO 直查当前会话 text 投影，不经 `toModelInput`，不回灌 OpenUI/data parts，也不跨会话。
 
+### 3.4 云端会话历史（事件溯源投影）
+
+`agent_event` 是云端会话唯一真相（只追加、不删改）；发给模型的是 `AgentProjection.project` 的裁剪视图（2026-12-02 起与端侧 §3.2 同口径：8000 估算 token / 近 3 用户轮）。
+
+- **滑动窗口**：近 3 个用户轮原文；更早的 assistant 消息若为 OpenUI 程序只投影 `// summary:` 摘要行（`[已展示卡片] …`，单条程序 2~4k token → ≤80 字符）；总量超 `DEFAULT_BUDGET_TOKENS` 从旧到新丢，最新一条永不丢，头部 system 恒保留。
+- **滚动摘要**：`AgentCondenser` 在每轮投影前判定——未被上一条 Condensation 覆盖的对话（旧摘要 + 近轮）超预算且保护区外有候选轮 → 候选轮（老化后）经 `CompactionPrompt` 单发 LLM（temperature 0 / maxTokens 512）→ `CompactionSlots` 四槽位增量合并 → 编码 `SessionCompaction` 写入 `Condensation(summary, upToEventId)` 事件（AGENT/SYSTEM，不下行 SSE）；投影渲染为可读文本，`upToEventId` 之前的消息剔除。
+- **失败静默**：摘要请求失败 / 不可解析 → 跳过本轮，滑动窗口兜底；`AgentRunner(rollingSummary = false)` 可关闭只留窗口。此前 `listBySession(limit = Int.MAX_VALUE)` 全量投影无上限，长会话每轮重发全部程序终稿（真机实锤单回合 204,763 prompt token）。
+
 ---
 
 ## 4. 设计不变式

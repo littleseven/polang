@@ -8,11 +8,13 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.http.fullPath
 import ai.koog.http.client.ktor.KtorKoogHttpClient
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -31,11 +33,13 @@ import org.junit.Test
 class AgentRunnerTest {
 
     private val capturedRequests = mutableListOf<Pair<String, Map<String, List<String>>>>()
+    private val capturedBodies = mutableListOf<String>()
 
     @Before
     fun setUp() {
         TestDb.init(AgentSessions, AgentEvents)
         capturedRequests.clear()
+        capturedBodies.clear()
     }
 
     private fun chatResponse(text: String) = """
@@ -62,6 +66,7 @@ class AgentRunnerTest {
         val queue = ArrayDeque(responses.toList())
         val engine = MockEngine { request ->
             capturedRequests += request.url.fullPath to request.headers.entries().map { it.key to it.value }.toMap()
+            capturedBodies += (request.body as? TextContent)?.text ?: request.body.toString()
             val (status, body) = queue.removeFirst()
             respond(content = body, status = status, headers = headersOf("Content-Type", ContentType.Application.Json.toString()))
         }
@@ -136,6 +141,42 @@ class AgentRunnerTest {
         assertEquals(10L, usage.promptTokens)
         assertEquals(5L, usage.completionTokens)
         assertTrue("elapsed 应已回填非负值", usage.elapsedMs >= 0)
+    }
+
+    /**
+     * 滚动摘要（2026-12-02）：历史超预算 → 先发一次摘要请求（队首响应）落 Condensation 事件，
+     * 主回合请求体只带渲染后的摘要 + 近 3 轮原文，不再重发全部旧消息。
+     */
+    @Test
+    fun `long history is condensed before the main call so the prompt carries the summary`() = runBlocking {
+        val session = newSession()
+        // 8 个重用户轮（每轮 ≈1200 估算 token）→ 超过 8000 预算，触发滚动摘要
+        for (i in 1..8) {
+            AgentEventRepository.append(
+                session.id, AgentEventSource.USER, AgentEventRole.USER,
+                payload = AgentEventPayload.Message("历史问题$i " + "细节".repeat(600)),
+            )
+            AgentEventRepository.append(
+                session.id, AgentEventSource.AGENT, AgentEventRole.ASSISTANT,
+                payload = AgentEventPayload.Message("root = Markdown(\"历史回答$i\")"),
+            )
+        }
+        val summaryJson = """{"intent":"回顾历史问题","decisions":[],"todos":[],"entities":[]}"""
+        val finish = runnerWith(
+            HttpStatusCode.OK to programResponse(summaryJson), // 第 1 次 LLM 调用 = 摘要请求
+            HttpStatusCode.OK to programResponse("root = Markdown(\"好的\")"), // 第 2 次 = 主回合
+        ).runTurn(session, "继续", gatewayTarget, "sys", ServerToolService.defaultRegistry())
+
+        assertEquals(AgentEventType.FINISH, finish.type)
+        val events = AgentEventRepository.listBySession(session.id)
+        val condensation = events.first { it.type == AgentEventType.CONDENSATION }
+        // 种子事件 id 1..16 连续编号；候选 = 前 5 轮，upTo = 第 5 轮 assistant（id 10）
+        assertEquals(10L, (condensation.payload as AgentEventPayload.Condensation).upToEventId)
+        assertTrue("摘要请求应先于主回合发出: ${capturedBodies.size}", capturedBodies.size >= 2)
+        val mainBody = capturedBodies[1]
+        assertTrue("主回合应携带渲染后的摘要", mainBody.contains("会话意图：回顾历史问题"))
+        assertFalse("被压缩的旧消息不得重发", mainBody.contains("历史问题1"))
+        assertTrue("近 3 轮原文保留", mainBody.contains("历史问题8"))
     }
 
     /**

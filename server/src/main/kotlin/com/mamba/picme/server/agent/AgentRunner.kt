@@ -17,6 +17,8 @@ private val logger = LoggerFactory.getLogger("picme-agent")
  * 一轮（runTurn）的流程：
  * 1. 历史投影在追加新消息**之前**计算（agent.run(input) 会把 input 作为新 user 消息
  *    追加进 prompt，投影含它会重复）；
+ * 1b. 滚动摘要（2026-12-02）：未覆盖对话超预算且保护区外有候选 → [AgentCondenser] 产出
+ *    Condensation 事件落流（AGENT/SYSTEM，不下行 SSE）；失败静默，投影预算兜底；
  * 2. 用户消息落流（source=USER）；
  * 3. **pending action 不变式**：先重放上轮遗留的 pending Action（崩溃恢复语义）——
  *    执行服务端工具补 Observation；未知工具以 error Observation 闭环；
@@ -54,6 +56,8 @@ class AgentRunner(
     private val dispatcher: ServerToolDispatcher,
     private val reversibleTools: Set<String> = ServerToolService.REVERSIBLE_TOOLS,
     private val maxIterations: Int = 100,
+    /** 滚动摘要开关（2026-12-02）：off 时只靠 AgentProjection 的确定性预算裁剪历史。 */
+    private val rollingSummary: Boolean = true,
 ) {
 
     /**
@@ -76,8 +80,30 @@ class AgentRunner(
         replyLanguage: ReplyLanguage = ReplyLanguage.SIMPLIFIED_CHINESE,
         onEvent: suspend (AgentEvent) -> Unit = {},
     ): AgentEvent {
-        // 1. 投影（先于本轮用户消息落流）
-        val history = AgentEventRepository.listBySession(session.id, limit = Int.MAX_VALUE)
+        // 执行器提前构建：滚动摘要与 Koog loop 共用同一网关/鉴权/模型
+        val built = executorFactory.create(target)
+
+        // 1. 历史装载（先于本轮用户消息落流）
+        var history = AgentEventRepository.listBySession(session.id, limit = Int.MAX_VALUE)
+        // 1b. 滚动摘要（2026-12-02）：未覆盖对话超预算且保护区外有候选 → 四槽位摘要落 Condensation
+        //     事件（AGENT/SYSTEM，不下行 SSE）；失败静默跳过，AgentProjection 的确定性预算兜底。
+        if (rollingSummary) {
+            val condensation = try {
+                AgentCondenser(SummaryGeneratorViaBuiltExecutor(built)).maybeCondense(history)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warn("rolling summary failed, skip: {}", e.message)
+                null
+            }
+            if (condensation != null) {
+                history = history + AgentEventRepository.append(
+                    session.id, AgentEventSource.AGENT, AgentEventRole.SYSTEM,
+                    payload = condensation,
+                )
+                logger.info("rolling summary session={} upTo={}", session.id, condensation.upToEventId)
+            }
+        }
         val projected = AgentProjection.project(history)
 
         // 2. 用户消息落流
@@ -92,8 +118,7 @@ class AgentRunner(
         // 3. pending 重放
         replayPending(session.id, onEvent)
 
-        // 4-5. Koog loop + 收尾
-        val built = executorFactory.create(target)
+        // 4-5. Koog loop + 收尾（executor 已在步骤 1 前构建，与滚动摘要共用）
         val actionIds = mutableMapOf<String, Long>()
         // 终结程序守卫（每轮新实例）：GenUI 唯一化后无条件启用——终结文本非合法
         // OpenUI 程序 → 策略层 correctInvalidProgram 节点携带错误清单回环纠正
