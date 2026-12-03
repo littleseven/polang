@@ -61,7 +61,7 @@ topbar:
       # 代码真值（Android TopBarTokens / iOS TopBarTokens.swift）：栏高 56、水平 padding 8、钮 36/26、间距 2
     applies: [gallery/grid, gallery/empty]
   home_actions:                     # 2026-12-03 v3 各核心页 actions（左→右，功能钮按既有逻辑）
-    gallery: "[模型中心 CloudDownload] [扫描 ic/scan / 暂停 Pause（扫描中，primary tint）] ic/search → 搜索 | ic/filter → 分组菜单 | ic/settings → 设置"
+    gallery: "[模型中心 CloudDownload] [扫描任务中心（带角标）| 新对话 | ic/scan / 暂停 Pause（扫描中，primary tint）] ic/search → 搜索 | ic/filter → 分组菜单 | ic/settings → 设置"
     memories_people: "回忆分段：ic/settings → 设置；人物分段：ic/filter → 显示全部 / 隐藏单张（FilterListOff）| 评分 AutoAwesome | 重聚类 Autorenew | ic/settings → 设置（稿上 ic/filter 在回忆段无既定语义，暂不实现）"
     organize: "整理 Tab：ic/scan → 开始增量扫描 / 暂停（经后台扫描守卫，同相册页）| ic/settings → 设置；扫描 Tab 不画标题行，顶部为「整理 | 扫描」胶囊（organize/tag_control capsule_switch）；稿上 ic/filter 在本页无既定语义，暂不实现"
   # ── 变体 B2：整理页标题行（取代「整理 | 扫描」胶囊，2026-12-03 v3）────────────
@@ -70,7 +70,7 @@ topbar:
     actions: { pack: end, items: "ic/scan 36/26, ic/settings 36/26" }
     hairline: true
     subpage_bars: "hub（Config）态子页不再画自己的顶栏（避免双「整理」标题；保留规则经去重配置弹层）；Scanning / Results / Cleaned 态子页顶栏照常（状态标题 + 取消 / 保留规则）"
-    scan_tab_top: "与标题行互斥：切到扫描 Tab 后顶部换为「整理 | 扫描」胶囊（圆角 24 / 内边距 6 / 分段 24/10，labelLarge；statusBarsPadding + vertical 8），2026-12-03 用户反馈胶囊不应消失"
+    scan_tab_top: "「整理 | 扫描」胶囊两 Tab 常驻（用户 2026-12-03：从扫描切回整理不得消失）：整理 Tab 在标题行之下（上 6 / 下 10），扫描 Tab 无标题行、胶囊自带状态栏避让（上下 8）；胶囊 = organize/tag_control capsule_switch（圆角 24 / 内边距 6 / 分段 24/10，labelLarge；statusBarsPadding + vertical 8），2026-12-03 用户反馈胶囊不应消失"
     applies: [organize/hub]
 
   # ── 变体 C：搜索顶栏（back + field + count）──────────────────

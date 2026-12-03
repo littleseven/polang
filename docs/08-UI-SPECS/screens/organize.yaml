@@ -18,7 +18,7 @@
 # ============================================================================
 root:
   position: main_pager_page_3          # 主页面 Pager 页 3（2026-12-03 v2：相册(0)/回忆+人物(1)/聊天(2)/整理+扫描(3)）
-  container: organize_home_route       # 整理+扫描合并页（双 Tab 容器）；2026-12-03 起顶部按 Tab 互斥：整理 Tab = 标准顶栏标题行「整理」+ ic/scan（开始/暂停打标扫描）+ ic/settings（topbar.yaml 变体 B2）；扫描 Tab = 「整理 / 扫描」胶囊分段开关（capsule_switch，圆角 24 / 6 / 24/10），切 Tab 即换、不随状态消失；扫描页「稍后」回整理
+  container: organize_home_route       # 整理+扫描合并页（双 Tab 容器）；2026-12-03 起：整理 Tab = 标准顶栏标题行「整理」+ ic/scan（开始/暂停打标扫描）+ ic/settings（topbar.yaml 变体 B2）；「整理 / 扫描」胶囊分段开关（capsule_switch，圆角 24 / 6 / 24/10）两 Tab 常驻——整理 Tab 在标题行之下，扫描 Tab 自带状态栏避让，切 Tab 不消失；扫描页「稍后」回整理
   tab_organize: dedup_home_route       # 本 spec 覆盖「整理」Tab 内嵌内容
   entries:
     - chat_page_left_swipe             # 聊天页左滑一页即达（外层 HorizontalPager 原生手势；v2 整理移至页 3）

@@ -56,8 +56,9 @@ import com.mamba.picme.service.tag.TagGenerationService
  *
  * - 顶栏（Ardot `organize/hub` titleRow，2026-12-03）：标准 [AppTopBar] 标题「整理」+ 扫描 action（`ic/scan`，
  *   开始增量扫描 / 暂停，经后台扫描守卫，与相册页同语义）+ 设置 action；稿上 `ic/filter` 在本页无既定语义，暂不实现
- * - 扫描 Tab 顶部为「整理 | 扫描」胶囊分段（Ardot `organize/tag_control` capsule_switch：圆角 24、内边距 6、
- *   分段 24/10；2026-12-03 用户反馈胶囊不应消失——与整理 Tab 的标题行互斥出现，切 Tab 即换）；「稍后」回整理
+ * - 「整理 | 扫描」胶囊分段两 Tab 常驻（Ardot `organize/tag_control` capsule_switch：圆角 24、内边距 6、
+ *   分段 24/10）：整理 Tab 在标题行之下（上 6 / 下 10），扫描 Tab 自带状态栏避让（上下 8）；
+ *   2026-12-03 用户反馈：从扫描切回整理胶囊不得消失；扫描页「稍后」回整理
  * - 单根 Box：HorizontalPager 会把 page 多根节点沿主轴平铺到屏外（Pager 页单根铁律）
  * - 子页 embedded 模式：两子页保留各自顶栏（标题/取消扫描/保留规则等 actions 零丢失），
  *   仅关闭内置状态栏避让，由本页顶栏统一避让；根页无返回箭头（DedupTopBar/TagGen
@@ -119,8 +120,8 @@ fun OrganizeHomeRoute(
         TagScanToggleGuardDialog(scanToggle)
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // 顶部按 Tab 互斥（Ardot 2026-12-03）：整理 Tab = 标题行「整理」+ 扫描（开始/暂停）+ 设置
-            // （organize/hub titleRow）；扫描 Tab = 「整理 | 扫描」胶囊（organize/tag_control capsule_switch）
+            // 顶栏仅整理 Tab：标题行「整理」+ 扫描（开始/暂停）+ 设置（Ardot organize/hub titleRow）；
+            // 扫描 Tab 无标题行，顶部直接是胶囊（organize/tag_control）
             if (selectedTab == OrganizeTab.ORGANIZE) {
                 AppTopBar(
                     title = { Text(stringResource(R.string.org_title)) },
@@ -142,16 +143,23 @@ fun OrganizeHomeRoute(
                         )
                     },
                 )
-            } else {
-                OrganizeTabSwitch(
-                    selectedTab = selectedTab,
-                    onSelectTab = onSelectTab,
-                    modifier = Modifier
+            }
+            // 「整理 | 扫描」胶囊两 Tab 常驻（用户 2026-12-03：从扫描切回整理不得消失）：
+            // 整理 Tab 位于标题行之下（上 6 / 下 10）；扫描 Tab 无标题行，自带状态栏避让 + 上下 8
+            OrganizeTabSwitch(
+                selectedTab = selectedTab,
+                onSelectTab = onSelectTab,
+                modifier = if (selectedTab == OrganizeTab.ORGANIZE) {
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 10.dp)
+                } else {
+                    Modifier
                         .statusBarsPadding()
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                )
-            }
+                        .padding(vertical = 8.dp)
+                },
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)

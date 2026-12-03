@@ -97,7 +97,6 @@ import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.rounded.Edit
@@ -718,7 +717,6 @@ fun ChatScreen(
                     onNavigateBack = onNavigateBack,
                     onOpenSidebar = { isSidebarOpen = true },
                     onNewChat = { viewModel.newSession() },
-                    onClearChat = { viewModel.clearChat() },
                     // 角标 = 工程师活跃（仅白名单计入，与任务中心 Tab 门控同口径）+ 用户任务活跃
                     activeTaskCount = (if (canDeliverClaude) activeEngineerTaskCount else 0) + activeUserTaskCount,
                     onNavigateToTaskCenter = onNavigateToTaskCenter,
@@ -1447,7 +1445,6 @@ private fun ChatTopBar(
     onNavigateBack: () -> Unit,
     onOpenSidebar: () -> Unit,
     onNewChat: () -> Unit,
-    onClearChat: () -> Unit,
     /** 活动工程师任务数（任务中心入口角标，US-12；0 不显示角标） */
     activeTaskCount: Int = 0,
     onNavigateToTaskCenter: () -> Unit = {},
@@ -1460,7 +1457,8 @@ private fun ChatTopBar(
     isActivePage: Boolean = true
 ) {
     // 图标行顶栏（Ardot 变体 D）：返回 / 侧栏组与右侧 actions 组统一用 iconRowSpacing（8），
-    // 否则右组走全局 spacing（2）比左组明显更密（用户 2026-12-03 反馈）
+    // 否则右组走全局 spacing（2）比左组明显更密（用户 2026-12-03 反馈）。
+    // 「清空对话」顶栏按钮 2026-12-03 移除（用户：无存在必要），右组 = 任务中心 / 新对话 / 扫描 / 设置
     AppTopBar(
         title = {},
         actionSpacing = TopBarTokens.iconRowSpacing,
@@ -1501,7 +1499,6 @@ private fun ChatTopBar(
                 )
             }
             AppTopBarAction(Icons.Outlined.AddComment, stringResource(R.string.new_chat), onNewChat)
-            AppTopBarAction(Icons.Outlined.DeleteSweep, stringResource(R.string.clear_chat), onClearChat)
             // Ardot chat 顶栏（2026-12-03）：ic/scan 开始/暂停打标扫描 + ic/settings 设置
             AppTopBarAction(
                 icon = if (isScanning) Icons.Outlined.Pause else TopBarIcons.Scan,
