@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,20 +31,14 @@ import com.mamba.picme.R
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeCategory
-import com.mamba.picme.features.common.topbar.AppTopBar
-import com.mamba.picme.features.common.topbar.AppTopBarAction
-import com.mamba.picme.features.common.topbar.TopBarIcons
 import com.mamba.picme.features.gallery.GalleryViewFilter
 import com.mamba.picme.features.gallery.GalleryViewRequest
 import com.mamba.picme.features.gallery.components.TagGenerationControlScreen
-import com.mamba.picme.features.gallery.components.TagScanToggleGuardDialog
-import com.mamba.picme.features.gallery.components.rememberTagScanToggleState
 import com.mamba.picme.features.gallery.dedup.DedupHomeRoute
 import com.mamba.picme.features.gallery.dedup.DedupUiState
 import com.mamba.picme.features.gallery.dedup.DedupViewModel
 import com.mamba.picme.features.main.MAIN_PAGE_DEDUP
 import com.mamba.picme.features.main.MainFloatingBottomBar
-import com.mamba.picme.service.tag.TagGenerationService
 
 /**
  * 整理 + 扫描合并页（主页面 Pager 页 3）：顶部居中胶囊分段开关切换
@@ -54,11 +46,10 @@ import com.mamba.picme.service.tag.TagGenerationService
  * TAG 3-Pass 控制）。外部入口（设置页等）经
  * organizeTabRequest 预选 Tab。根页挂悬浮底 bar（整理项高亮，四项与 Pager 页序 1:1）。
  *
- * - 顶栏（Ardot `organize/hub` titleRow，2026-12-03）：标准 [AppTopBar] 标题「整理」+ 扫描 action（`ic/scan`，
- *   开始增量扫描 / 暂停，经后台扫描守卫，与相册页同语义）+ 设置 action；稿上 `ic/filter` 在本页无既定语义，暂不实现
- * - 「整理 | 扫描」胶囊分段两 Tab 常驻（Ardot `organize/tag_control` capsule_switch：圆角 24、内边距 6、
- *   分段 24/10）：整理 Tab 在标题行之下（上 6 / 下 10），扫描 Tab 自带状态栏避让（上下 8）；
- *   2026-12-03 用户反馈：从扫描切回整理胶囊不得消失；扫描页「稍后」回整理
+ * - 顶部仅一行「整理 | 扫描」胶囊，两 Tab 一致（用户 2026-12-03 定稿：统一体验、仅留一行；Ardot hub 帧的
+ *   标题行不采用——扫描 / 设置 action 不在本页，扫描经相册 / 聊天顶栏或扫描 Tab，设置经其它根页顶栏）
+ * - 胶囊几何 = Ardot `organize/tag_control` capsule_switch（圆角 24 / 内边距 6 / 分段 24/10），
+ *   状态栏避让 + 上下 8；扫描页「稍后」回整理
  * - 单根 Box：HorizontalPager 会把 page 多根节点沿主轴平铺到屏外（Pager 页单根铁律）
  * - 子页 embedded 模式：两子页保留各自顶栏（标题/取消扫描/保留规则等 actions 零丢失），
  *   仅关闭内置状态栏避让，由本页顶栏统一避让；根页无返回箭头（DedupTopBar/TagGen
@@ -100,8 +91,6 @@ fun OrganizeHomeRoute(
     onRequestGalleryView: (GalleryViewRequest) -> Unit = {},
     /** 扫描页「查看人物」出口：切回忆+人物页并落「人物」分段（MainPagerHost 持有分段请求）。 */
     onOpenPeople: () -> Unit = {},
-    /** 顶栏设置 action（Ardot `ic/settings`）→ 设置页。 */
-    onOpenSettings: () -> Unit = {},
     /** 底 bar 页切换出口（整理项=本页，高亮且点击空操作） */
     onSwitchMainPage: (Int) -> Unit,
 ) {
@@ -114,51 +103,16 @@ fun OrganizeHomeRoute(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        // 顶栏扫描 action：开始增量扫描 / 暂停（与相册页顶栏同一语义）
-        val scanToggle = rememberTagScanToggleState()
-        val isScanning by TagGenerationService.isScanning.collectAsState(false)
-        TagScanToggleGuardDialog(scanToggle)
-
         Column(modifier = Modifier.fillMaxSize()) {
-            // 顶栏仅整理 Tab：标题行「整理」+ 扫描（开始/暂停）+ 设置（Ardot organize/hub titleRow）；
-            // 扫描 Tab 无标题行，顶部直接是胶囊（organize/tag_control）
-            if (selectedTab == OrganizeTab.ORGANIZE) {
-                AppTopBar(
-                    title = { Text(stringResource(R.string.org_title)) },
-                    actions = {
-                        AppTopBarAction(
-                            icon = if (isScanning) Icons.Outlined.Pause else TopBarIcons.Scan,
-                            contentDescription = if (isScanning) {
-                                stringResource(R.string.pause)
-                            } else {
-                                stringResource(R.string.start_scan)
-                            },
-                            onClick = scanToggle::toggle,
-                            tint = if (isScanning) MaterialTheme.colorScheme.primary else null,
-                        )
-                        AppTopBarAction(
-                            icon = TopBarIcons.Settings,
-                            contentDescription = stringResource(R.string.settings),
-                            onClick = onOpenSettings,
-                        )
-                    },
-                )
-            }
-            // 「整理 | 扫描」胶囊两 Tab 常驻（用户 2026-12-03：从扫描切回整理不得消失）：
-            // 整理 Tab 位于标题行之下（上 6 / 下 10）；扫描 Tab 无标题行，自带状态栏避让 + 上下 8
+            // 顶部仅一行「整理 | 扫描」胶囊，两 Tab 一致（用户 2026-12-03：统一体验、仅留一行）；
+            // 子页 embedded 保留各自顶栏（整理 hub「整理 + 保留规则」/ 扫描页「扫描整理」进度）
             OrganizeTabSwitch(
                 selectedTab = selectedTab,
                 onSelectTab = onSelectTab,
-                modifier = if (selectedTab == OrganizeTab.ORGANIZE) {
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 10.dp)
-                } else {
-                    Modifier
-                        .statusBarsPadding()
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                },
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
             )
             Box(
                 modifier = Modifier

@@ -136,7 +136,7 @@ fun MainPagerHost(
             onMemoriesTabRequestConsumed()
         }
     }
-    // 根页顶栏设置 action（回忆+人物页 / 整理页共用）→ 设置页
+    // 回忆+人物页顶栏设置 action → 设置页
     val openSettings: () -> Unit = {
         navController.navigate(Screen.Settings.route, navOptions { launchSingleTop = true })
     }
@@ -243,8 +243,6 @@ fun MainPagerHost(
                 onRequestGalleryView = onRequestGalleryView,
                 // 扫描页「查看人物」→ 回忆+人物页「人物」分段
                 onOpenPeople = onOpenPeople,
-                // 顶栏设置 action → 设置页
-                onOpenSettings = { openSettings() },
                 onSwitchMainPage = onBarSwitchPage
             )
 
