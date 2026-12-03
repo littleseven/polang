@@ -2,15 +2,11 @@ package com.mamba.picme.features.gallery.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,6 +33,7 @@ import com.mamba.picme.domain.model.GroupingMode.SWIMWEAR
 import com.mamba.picme.features.common.topbar.AppTopBar
 import com.mamba.picme.features.common.topbar.AppTopBarAction
 import com.mamba.picme.features.common.topbar.AppTopBarNavBack
+import com.mamba.picme.features.common.topbar.TopBarIcons
 import com.mamba.picme.service.tag.TagGenerationService
 
 @Composable
@@ -94,7 +91,7 @@ fun GalleryTopBar(
                     onClick = onNavigateToModelCenter
                 )
                 AppTopBarAction(
-                    icon = if (isScanning) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    icon = if (isScanning) Icons.Outlined.Pause else TopBarIcons.Scan,
                     contentDescription = if (isScanning) {
                         stringResource(R.string.pause)
                     } else {
@@ -103,9 +100,9 @@ fun GalleryTopBar(
                     onClick = onToggleScan,
                     tint = scanTint
                 )
-                AppTopBarAction(Icons.Outlined.Search, stringResource(R.string.search_photos), onSearchClick)
+                AppTopBarAction(TopBarIcons.Search, stringResource(R.string.search_photos), onSearchClick)
                 GroupingMenu(currentMode = groupingMode, onModeSelected = onGroupingModeSelected)
-                AppTopBarAction(Icons.Outlined.Settings, stringResource(R.string.settings), onNavigateToSettings)
+                AppTopBarAction(TopBarIcons.Settings, stringResource(R.string.settings), onNavigateToSettings)
             }
         }
     )
@@ -119,7 +116,7 @@ private fun GroupingMenu(
     var showMenu by remember { mutableStateOf(false) }
     Box {
         AppTopBarAction(
-            icon = Icons.AutoMirrored.Outlined.Sort,
+            icon = TopBarIcons.Filter,
             contentDescription = stringResource(R.string.group_by),
             onClick = { showMenu = true }
         )

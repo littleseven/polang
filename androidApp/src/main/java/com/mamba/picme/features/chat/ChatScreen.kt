@@ -176,6 +176,7 @@ import androidx.activity.compose.BackHandler
 import androidx.core.net.toUri
 import com.mamba.picme.features.common.topbar.AppTopBar
 import com.mamba.picme.features.common.topbar.AppTopBarAction
+import com.mamba.picme.core.designsystem.TopBarTokens
 import com.mamba.picme.features.common.topbar.AppTopBarNavBack
 import com.mamba.picme.features.chat.ChatThreadSidebar
 import com.mamba.picme.data.download.ModelPathConfig
@@ -1438,10 +1439,13 @@ private fun ChatTopBar(
     onNavigateToTaskCenter: () -> Unit = {},
     isActivePage: Boolean = true
 ) {
+    // 图标行顶栏（Ardot 变体 D）：返回 / 侧栏组与右侧 actions 组统一用 iconRowSpacing（8），
+    // 否则右组走全局 spacing（2）比左组明显更密（用户 2026-12-03 反馈）
     AppTopBar(
         title = {},
+        actionSpacing = TopBarTokens.iconRowSpacing,
         navigationIcon = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(TopBarTokens.iconRowSpacing)) {
                 AppTopBarNavBack(onClick = onNavigateBack, enabled = isActivePage)
                 AppTopBarAction(
                     icon = Icons.Outlined.Menu,

@@ -32,16 +32,17 @@ di/                       ← AppContainer 手动 DI（无 Hilt/Dagger）
 
 ### 1.2 页面导航（主页面 Pager + NavHost 二级页，Gallery 为默认首页）
 
-**主页面（`Screen.Main` 单 destination，`features/main/MainPagerHost.kt` 以 HorizontalPager 承载 5 页）**：
+**主页面（`Screen.Main` 单 destination，`features/main/MainPagerHost.kt` 以 HorizontalPager 承载 4 页）**：
 
 | 页索引 | 页面 | 定位 |
 |--------|------|------|
-| 0 | `Gallery` | **默认首页** — 智能相册、媒体浏览、AI 搜索、分类管理；底部悬浮 Tab（共享 `MainFloatingBottomBar`）以纯图标聚合 相册/整理/Chat/People/回忆 五项（与 Pager 页序 1:1，相册项本页高亮）；设置入口在顶部栏最右侧 |
-| 1 | `Organize`（整理+扫描合并页） | 整理+扫描双 Tab 容器（`OrganizeHomeRoute`，2026-09-06 合并）— Tab「整理」= 去重 2.0 主页（`DedupHomeRoute` embedded，三级尺度重复/相似照片扫描、保留规则与回收站清理），Tab「扫描」= TAG 生成控制（`TagGenerationControlScreen` embedded，原 `tag_control` 路由并入）；相册页左滑即达，系统返回切回相册页不弹栈；外部入口（设置页）经 `organizeTabRequest` 一次性预选 Tab；根页挂底 bar（整理项高亮，Dedup Scanning/Results/Cleaned 态门控隐藏防 CTA 遮挡） |
+| 0 | `Gallery` | **默认首页** — 智能相册、媒体浏览、AI 搜索、分类管理；底部悬浮 Tab（共享 `MainFloatingBottomBar`，图标 + 文字标签）聚合 相册/回忆/对话/整理 四项（与 Pager 页序 1:1，相册项本页高亮、选中态异形「叠放照片」）；设置入口在顶部栏最右侧 |
+| 1 | `Memories+People`（回忆+人物合并页） | `MemoriesHomeRoute`（`features/gallery/memories/`，2026-12-03 按 Ardot `people/grid` / `memory/feed` 定稿合并）— 标准顶栏标题恒「回忆」+ 顶部居中胶囊分段「回忆 \| 人物」；「回忆」= 三分区大卡 feed（`MemoryScreen` slot 嵌入）/「人物」= meta 行 + 人脸聚类网格（`PersonScreen` slot 嵌入，筛选/评分/重聚类 actions 经 `topBar` slot 挂入共享顶栏）；分段态由 MainPagerHost `rememberSaveable` 持有，外部入口（设置页「人物」/相册人物过滤返回/扫描页「查看人物」/OpenUI PEOPLE）经 `memoriesTabRequest` 一次性预选；相册页右滑即达，系统返回切回相册页不弹栈；根页挂底 bar（回忆项高亮） |
 | 2 | `Chat` | AI 对话主页，仅远程模型；沉浸式二级身份（无底 bar、顶栏返回相册、横滑可达） |
-| 3 | `People` | 人物聚类页；2026-09-06 升根页（去顶栏返回箭头、挂底 bar 人物项高亮、网格 96dp 底部避让） |
-| 4 | `Memory`（回忆） | 回忆独立页（2026-09-06，对标小米系统相册）— 三分区大卡 feed（时光/旅程/人物，空分区不占位）+ 回忆详情页 `memory_detail/{memoryId}`；纯端侧规则生成零上传，实现细节见 `features/gallery/AGENTS.md` §2.12 |
+| 3 | `Organize`（整理+扫描合并页） | 整理+扫描双 Tab 容器（`OrganizeHomeRoute`，2026-09-06 合并；2026-12-03 Ardot 定稿起顶部为标准 `AppTopBar` 标题行「整理」+ 扫描 action（`TopBarIcons.Scan` → SCAN tab）+ 设置 action，原「整理 | 扫描」胶囊移除；hub 态子页不再画自己的顶栏）— Tab「整理」= 去重 2.0 主页（`DedupHomeRoute` embedded，三级尺度重复/相似照片扫描、保留规则与回收站清理），Tab「扫描」= TAG 生成控制（`TagGenerationControlScreen` embedded，原 `tag_control` 路由并入）；聊天页左滑即达，系统返回切回相册页不弹栈；外部入口（设置页）经 `organizeTabRequest` 一次性预选 Tab；根页挂底 bar（整理项高亮，Dedup Scanning/Results/Cleaned 态门控隐藏防 CTA 遮挡） |
 
+> **2026-12-03 主导航收敛（四项带标签，Ardot 定稿）**：底 bar 由五项纯图标改为四项图标 + 文字标签（相册 / 回忆 / 对话 / 整理，自定义线性图标 `features/main/MainNavIcons.kt`：Ardot IconSet `ic/gallery` `ic/gallery_sel` `ic/memories` `ic/chat` `ic/tidy` 22×22 路径平移为 Kotlin ImageVector）；页序 相册 0 / 回忆+人物 1 / 对话 2 / 整理 3（`MAIN_PAGE_GALLERY` / `MAIN_PAGE_MEMORY` / `MAIN_PAGE_CHAT` / `MAIN_PAGE_DEDUP`，`MAIN_PAGE_COUNT` = 4，`MAIN_PAGE_PEOPLE` 删除）；人物不再独占 Tab，并入回忆页分段。底栏组件 `FloatingBottomTab` 固定 300×56、四项等分、`selectedIcon` 可选异形；尺寸走 `BottomTabTokens`（`design-tokens.json` v3.3.0 codegen）。人物相关入口（MainActivity 设置页两处 `onNavigateToPeople`、`GalleryScreen` 人物过滤返回 `onOpenPeople`、`OrganizeHomeRoute` 扫描页「查看人物」、OpenUI `PEOPLE`/`MEMORY`）统一经 `memoriesTabRequest` 预选分段。SceneManager：合并页（含人物分段）沿用 GALLERY 场景。spec：`docs/08-UI-SPECS/screens/main-nav.yaml` v2（iOS 待 `/ios-follow` 跟随）。**顶栏同日按 Ardot 核心页定稿更新（大手版）**：高 48→56、图标 22→26、actions 间距 `TopBarTokens.spacing` → 2（字形间距 12）；底栏图标 22→24；图标按 Ardot 新实例尺寸重导出重生成（描边保持 1.6）；搜索 / 筛选 / 设置 / 扫描换 IconSet 自定义线性图标（`features/common/topbar/TopBarIcons.kt`，helper `features/common/components/LineIcons.kt` 与 `MainNavIcons` 共用，无稿对应的功能钮保留 Material）；回忆+人物页顶栏末位设置 action（`onOpenSettings`）；整理页胶囊 → 标题行；spec `topbar.yaml` v3。
+>
 > **2026-07 主页面 Pager 化**：主页面由 `HorizontalPager`（`beyondViewportPageCount = MAIN_PAGE_COUNT - 1`，页面全部常驻组合）承载，横滑跟手、线性顺序、无循环回绕；底部 Tab/编程入口经 `switchMainPage` 瞬时切页（无滑动动画）；相册（详情/多选）与聊天（全屏预览）通过 `onHorizontalSwipeEnabledChange` 局部禁用外层滑动；Chat/人物页跳相册搜索经 `searchRequest` 状态驱动（不再走 `gallery?query=` 路由参数）。原 `MainPageSwipeWrapper` 已删除。
 >
 > **2026-09-06 Memory 独立页**：Pager 追加第 5 页「回忆」（index 4，`MAIN_PAGE_MEMORY`，`beyondViewportPageCount` 随之 = 4），对标小米系统相册分区 feed；实现细节见 `features/gallery/AGENTS.md` §2.12。
@@ -56,7 +57,7 @@ di/                       ← AppContainer 手动 DI（无 Hilt/Dagger）
 
 | Screen | Route | 定位 |
 |--------|-------|------|
-| `Main` | `main` | **startDestination** — 主页面 Pager 容器（上表 5 页） |
+| `Main` | `main` | **startDestination** — 主页面 Pager 容器（上表 4 页） |
 | `Camera` | `camera` | 相机全屏页（2026-08-26 路由化）— 拍照、美颜预览、语音控制；仅头像拍摄与 Agent `navigate_to(camera)` 进入，会话按路由生命周期（≥RESUMED）门控 |
 | `PhotoEditor` | `photo_editor/{sourceUri}?recipeUri={recipeUri}&autoOptimize={autoOptimize}` | 图片编辑器 — 从相册 MediaPager 进入；`recipeUri` 重新编辑已保存副本，`autoOptimize` 进入时自动触发 AI 一键优化 |
 | `IDPhoto` | `id_photo/{sourceUri}` | 证件照制作 |
@@ -82,7 +83,7 @@ di/                       ← AppContainer 手动 DI（无 Hilt/Dagger）
 | `LlmLog` | `llm_log` | LLM 调用日志查看页 |
 | `TaskCenter` | `task_center` | 任务中心（2026-09-26，spec US-12~16 提前落地）— 工程师任务跨会话集中管理：进行中/历史分区（历史封顶 50 条）、审批动作（继续/交付/重试/暂不/到此为止）、点击项回 chat 锚定任务卡（Activity 级 `chatTaskAnchor` 一次性请求态，仿 `gallerySearchRequest` 先例）；入口在 Chat 顶栏任务图标（`activeEngineerTaskCount` 角标）与任务卡「查看全部」；VM 经 `AppContainer.createTaskCenterViewModelFactory()` 构建，审批动作复用 Activity 级共享 ChatViewModel 的 `*FromCenter` 入口（prime 补种 + sessionId 显式落库）；2026-09-26 用户任务协议 M1 起改双 Tab（工程师任务 | 后台任务，默认落位=工程师有活跃→工程师、否则后台有活跃→后台、手选固定）：后台 Tab 数据源 = `UserTaskRegistry`（`user_task` 表 + 内存进度合并流），适配器 TAG 扫描/模型下载经组合根 `startUserTaskAdapters()` 注册，顶栏角标 = 工程师活跃 + 用户任务活跃合并计数 |
 
-> Chat/Gallery/Organize(整理+扫描)/People/Memory 为 `Main` 内部 Pager 页，不单独注册 destination；相机为 NavHost 全屏路由（`camera`）；完整路由定义以 `navigation/Screen.kt` 为准。
+> Chat/Gallery/Organize(整理+扫描)/Memories+People 为 `Main` 内部 Pager 页，不单独注册 destination；相机为 NavHost 全屏路由（`camera`）；完整路由定义以 `navigation/Screen.kt` 为准。
 
 > **2026-06 产品重心转移**：Gallery 为默认首页，Camera/Chat/ModelCenter 作为纯图标入口从 Gallery 底部悬浮 Tab 进入，Settings 从顶部栏进入；设置页已拆分为 6 个二级分类页，主菜单保持一屏可见；Model Center 内置于 Settings 的 AI 助手卡片第一项，分类按服务功能（必须/聊天/相册打标/美颜相机）重排，聊天分类聚合文字与语音模型，并提供必须模型一键下载；重复照片管理已升级为设置主菜单「相册整理」一级入口与主页面 Pager 页 1（2026-08-26，原「Settings 相册功能卡片」入口废弃）；Camera 页已移除设置入口。
 >
@@ -118,7 +119,7 @@ di/                       ← AppContainer 手动 DI（无 Hilt/Dagger）
 | **Gallery** | `features/gallery/` | `GalleryScreen`, `MediaViewModel` | 智能相册浏览、AI 搜索 |
 | **Editor** | `features/editor/` | `ImageEditScreen` | 图片编辑（美颜/滤镜/风格） |
 | **IDPhoto** | `features/idphoto/` | `IDPhotoScreen`, `IDPhotoViewModel` | 证件照制作二级页（`id_photo/{sourceUri}`）；底部 4-tab（底色/尺寸/边缘/修补），修补 tab 涂抹手势 + 覆盖层，边缘 tab 三滑块（对比度/收缩扩张/羽化）松手触发预览更新 |
-| **Main** | `features/main/` | `MainPagerHost` | 主页面 Pager 容器（Gallery/Dedup/Chat/People/Memory 5 页横滑） |
+| **Main** | `features/main/` | `MainPagerHost` | 主页面 Pager 容器（Gallery/Memories+People/Chat/Organize 4 页横滑）+ `MainFloatingBottomBar` / `MainNavIcons` |
 | **Person** | `features/person/` | `PersonScreen`, `PersonViewModel`, `PersonCoverResolver` | 人物聚类独立页 |
 | **Settings** | `features/settings/` | `SettingsScreen`, `SettingsViewModel`, `LlmModelManagerScreen`（含 `ModelCenterScreen` composable）, `MemoryFactsScreen` | 设置与模型管理；`MemoryFactsScreen` 为「AI 记忆」管理二级页（人物关系区查看/编辑/删除 + 事实记忆区查看/编辑/删除/清空） |
 | **TagViewer** | `features/tagviewer/` | `TagViewerTestScreen`, `TagAggregator`, `TagJsonParser` | 标签查看页 |

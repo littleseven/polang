@@ -5,19 +5,20 @@
 #        + domain/memories/{MemoriesGenerator,MemoriesModels,MemoryHiddenStore}.kt
 #        + features/gallery/memories/MemoriesViewModel.kt
 # 用途：iOS 实现的唯一输入，不读 Android 源码（[PARITY] 红线）
-# 版本：v1（2026-09-16 反向提取固化）；设计 spec 已随交付清理（git 历史可查）
-# 覆盖两屏：回忆根页（§2，Pager 页 4）/ 回忆详情页（§3，路由 memory_detail/{memoryId}）
+# 版本：v1.1（2026-09-16 反向提取固化；2026-12-03 根页并入「回忆+人物」合并页作「回忆」分段，顶栏/分段/底 bar 归 main-nav.yaml §0.1）
+# 覆盖两屏：回忆 feed（§2，合并页「回忆」分段，Pager 页 1）/ 回忆详情页（§3，路由 memory_detail/{memoryId}）
 # 导航框架（页序/底 bar/页面身份）见 main-nav.yaml
 
 # ============================================================================
 # 0. 页面定位与红线
 # ============================================================================
 root:
-  position: main_pager_page_4          # 主页面 Pager 页 4（相册0/整理1/聊天2/人物3/回忆4）
+  position: memories_people_page_memories_segment   # 「回忆+人物」合并页（Pager 页 1，相册0/回忆+人物1/聊天2/整理3）默认分段
   entries:
-    - floating_bottom_bar_memories     # 悬浮底栏回忆项（AutoAwesome 图标）
-    - gallery_right_swipe_x4           # 横滑 pager 线性可达（无循环回绕）
-  bottom_bar: main_floating_bottom_bar # 根页挂底 bar（回忆项高亮选中、点击空操作）
+    - floating_bottom_bar_memories     # 悬浮底栏回忆项（nav_memories 图标）→ 切页 1，保持上次分段
+    - segment_switch_memories          # 合并页顶部分段「回忆 | 人物」切回本段
+    - gallery_right_swipe              # 相册页右滑一页即达（无循环回绕）
+  bottom_bar: main_floating_bottom_bar # 由合并页宿主持有（回忆项高亮选中、点击空操作）；子页不画底 bar
   back_behavior: switch_to_gallery_page # 系统返回/回退出路切回相册页，不弹栈（根页无顶栏返回箭头）
   privacy: all_on_device               # [PRIVACY] 纯端侧规则生成，零推理零上传
   detail_route: memory_detail/{memoryId} # 详情页为二级路由（iOS：fullScreenCover），id 经 URI 编解码一次
@@ -64,7 +65,7 @@ domain:
   v1_no_table: "回忆不落表/快照，每次由媒体+人物流实时生成；隐藏集仅存偏好存储"
 
 # ============================================================================
-# 2. 回忆根页（Memory 独立 Pager 页，对标小米相册分区 feed）
+# 2. 回忆 feed（「回忆+人物」合并页「回忆」分段；顶栏由宿主提供，本页从分段条之下开始；对标小米相册分区 feed）
 # ============================================================================
 root_page:
   layout: vertical

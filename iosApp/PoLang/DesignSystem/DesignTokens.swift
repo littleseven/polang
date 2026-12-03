@@ -300,12 +300,13 @@ enum AppElevation {
 // MARK: - TopBar
 
 enum TopBarTokens {
-    static let height: CGFloat = 48
+    static let height: CGFloat = 56
     static let buttonSize: CGFloat = 36
-    static let iconSize: CGFloat = 22
+    static let iconSize: CGFloat = 26
     static let titleFontSize: CGFloat = 17
     static let titleFontWeight: Font.Weight = .semibold
-    static let spacing: CGFloat = 8
+    static let spacing: CGFloat = 2
+    static let iconRowSpacing: CGFloat = 8
     static let horizontalPadding: CGFloat = 8
 }
 
@@ -353,13 +354,16 @@ enum BottomTabTokens {
     static let cornerRadius: CGFloat = 28
     static let tonalElevation: CGFloat = 3
     static let shadowElevation: CGFloat = 6
-    static let containerPaddingH: CGFloat = 12
-    static let containerPaddingV: CGFloat = 8
-    static let itemPaddingH: CGFloat = 16
+    static let width: CGFloat = 300
+    static let height: CGFloat = 56
+    static let containerPaddingH: CGFloat = 6
+    static let containerPaddingV: CGFloat = 0
+    static let itemPaddingH: CGFloat = 0
     static let itemPaddingVIconOnly: CGFloat = 10
-    static let itemPaddingVWithLabel: CGFloat = 4
+    static let itemPaddingVWithLabel: CGFloat = 0
     static let iconSize: CGFloat = 24
-    static let labelTopPadding: CGFloat = 2
+    static let labelLineHeight: CGFloat = 12
+    static let labelTopPadding: CGFloat = 3
 }
 
 // MARK: - Bottom Sheet（相机/编辑器共享面板外壳）

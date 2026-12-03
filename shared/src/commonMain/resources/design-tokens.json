@@ -1,7 +1,7 @@
 {
   "_comment": "PoLang 双端 Design Token SSOT。Android/iOS 各自从此文件同步到代码常量。修改 token 时先改此文件，再两端同步。完整提取方法学/漂移记录见 docs/03-TECHNICAL-SPECS/DESIGN_TOKENS_SPEC.md。",
-  "_version": "3.2.0",
-  "_updated": "2026-11-30",
+  "_version": "3.3.0",
+  "_updated": "2026-12-03",
   "spacing": {
     "_comment": "语义间距阶梯。屏幕级 padding 多为 md(12)/lg(16)，组件内 gap 多为 sm(8)。",
     "xs": 4,
@@ -29,13 +29,14 @@
     "strokeWidth": 1.6
   },
   "topBar": {
-    "_comment": "AppTopBar 通用顶栏（Gallery/Settings/Editor 共享）。titleFontSize 17sp 为非 M3 标准定制值。",
-    "height": 48,
+    "_comment": "AppTopBar 通用顶栏（Gallery/Settings/Editor 共享）。titleFontSize 17sp 为非 M3 标准定制值。2026-12-03 Ardot 核心页顶栏定稿（大手版）：高 56（自 48）、图标 26（自 22）、actions 字形间距 12 → 36dp 按钮间 spacing 2；iconRowSpacing 8 = 图标行顶栏（chat 变体 D）专用间距，与返回/侧栏组同节奏（字形间距 18，用户 2026-12-03 反馈右组过密）；图标换 IconSet 自定义线性 ic/search|filter|settings|scan。",
+    "height": 56,
     "buttonSize": 36,
-    "iconSize": 22,
+    "iconSize": 26,
     "titleFontSize": 17,
     "titleFontWeight": "SemiBold",
-    "spacing": 8,
+    "spacing": 2,
+    "iconRowSpacing": 8,
     "horizontalPadding": 8
   },
   "shutter": {
@@ -365,20 +366,23 @@
     "animEasing": "FastOutSlowInEasing"
   },
   "bottomTab": {
-    "_comment": "悬浮胶囊底栏（2026-09-26 用户反馈回退：平底条现代感不足，悬浮胶囊形制恢复；配色保留微信系 primary/onSurfaceVariant）。v3.0.2 曾短暂平底化。",
+    "_comment": "悬浮胶囊底栏（2026-12-03 Ardot 四项带标签版：相册/回忆/对话/整理；容器 300×56 圆角 28、四项等分无内边距、图标 24（大手版，自 22 放大）、标签 labelSmall 行高 12；配色保留微信系 primary/onSurfaceVariant）",
     "cornerRadius": 28,
     "tonalElevation": 3,
     "shadowElevation": 6,
-    "containerPaddingH": 12,
-    "containerPaddingV": 8,
-    "itemPaddingH": 16,
+    "width": 300,
+    "height": 56,
+    "containerPaddingH": 6,
+    "containerPaddingV": 0,
+    "itemPaddingH": 0,
     "itemPaddingVIconOnly": 10,
-    "itemPaddingVWithLabel": 4,
+    "itemPaddingVWithLabel": 0,
     "iconSize": 24,
     "iconTint": "onSurfaceVariant",
     "labelStyle": "labelSmall",
+    "labelLineHeight": 12,
     "labelColor": "onSurfaceVariant",
-    "labelTopPadding": 2
+    "labelTopPadding": 3
   },
   "bottomSheet": {
     "_comment": "相机/编辑器共享底部面板外壳（ControlPanel/BeautyPanel/ProMode/EditorPanel）。强制深色场景：surface@0.95 + 渐变 scrim。",

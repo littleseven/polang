@@ -82,6 +82,7 @@ import com.mamba.picme.features.gallery.organize.OrganizeCategoryViewModel
 import com.mamba.picme.features.gallery.organize.OrganizeSourceScreen
 import com.mamba.picme.features.gallery.organize.OrganizeSourceViewModel
 import com.mamba.picme.features.gallery.organize.OrganizeTab
+import com.mamba.picme.features.gallery.memories.MemoriesTab
 import com.mamba.picme.features.gallery.memories.MemoriesViewModel
 import com.mamba.picme.features.gallery.memories.MemoryDetailScreen
 import com.mamba.picme.features.gallery.swipe.SwipeReviewScreen
@@ -101,7 +102,7 @@ import com.mamba.picme.features.main.MAIN_PAGE_CHAT
 import com.mamba.picme.features.main.MAIN_PAGE_COUNT
 import com.mamba.picme.features.main.MAIN_PAGE_DEDUP
 import com.mamba.picme.features.main.MAIN_PAGE_GALLERY
-import com.mamba.picme.features.main.MAIN_PAGE_PEOPLE
+import com.mamba.picme.features.main.MAIN_PAGE_MEMORY
 import com.mamba.picme.features.main.MainPagerHost
 import com.mamba.picme.features.person.PersonViewModel
 import com.mamba.picme.features.settings.MemoryFactsViewModel
@@ -242,8 +243,10 @@ class MainActivity : ComponentActivity() {
                     var gallerySearchRequest by remember { mutableStateOf<Pair<String, Long>?>(null) }
                     // 扫描页 v3 确定性视图过滤一次性请求（已打标/含人脸/最佳照片 → 相册页）
                     var galleryViewRequest by remember { mutableStateOf<GalleryViewRequest?>(null) }
-                    // 整理+扫描合并页（Pager 页 1）Tab 一次性请求：设置页等 NavHost 路由入口经此预选 Tab
+                    // 整理+扫描合并页（Pager 页 3）Tab 一次性请求：设置页等 NavHost 路由入口经此预选 Tab
                     var organizeTabRequest by remember { mutableStateOf<OrganizeTab?>(null) }
+                    // 回忆+人物合并页（Pager 页 1）分段一次性请求：设置页「人物」等入口经此预选「人物」分段
+                    var memoriesTabRequest by remember { mutableStateOf<MemoriesTab?>(null) }
                     // 任务中心回锚一次性请求（US-15）：任务中心点击/继续/重试 → 切 chat 页 + 锚定任务卡
                     var chatTaskAnchor by remember { mutableStateOf<ChatTaskAnchor?>(null) }
 
@@ -469,6 +472,8 @@ class MainActivity : ComponentActivity() {
                                     },
                                     organizeTabRequest = organizeTabRequest,
                                     onOrganizeTabRequestConsumed = { organizeTabRequest = null },
+                                    memoriesTabRequest = memoriesTabRequest,
+                                    onMemoriesTabRequestConsumed = { memoriesTabRequest = null },
                                     taskAnchor = chatTaskAnchor,
                                     onTaskAnchorConsumed = { chatTaskAnchor = null },
                                     activeUserTaskCount = activeUserTaskCount,
@@ -721,8 +726,9 @@ class MainActivity : ComponentActivity() {
                                         navController.navigate(Screen.CommunicationChannel.route, navOptions { launchSingleTop = true })
                                     },
                                     onNavigateToPeople = {
-                                        // 人物页已是主页面 Pager 一页：切页并弹回 Main
-                                        switchMainPage(MAIN_PAGE_PEOPLE)
+                                        // 人物已是回忆+人物合并页（Pager 页 1）的分段：预选「人物」分段、切页并弹回 Main
+                                        memoriesTabRequest = MemoriesTab.PEOPLE
+                                        switchMainPage(MAIN_PAGE_MEMORY)
                                     },
                                     onNavigateToDedupHome = {
                                         // 整理+扫描合并页是主页面 Pager 页 1：预选整理 Tab 并切页弹回 Main
@@ -807,8 +813,9 @@ class MainActivity : ComponentActivity() {
                                         navController.navigate(Screen.CommunicationChannel.route, navOptions { launchSingleTop = true })
                                     },
                                     onNavigateToPeople = {
-                                        // 人物页已是主页面 Pager 一页：切页并弹回 Main
-                                        switchMainPage(MAIN_PAGE_PEOPLE)
+                                        // 人物已是回忆+人物合并页（Pager 页 1）的分段：预选「人物」分段、切页并弹回 Main
+                                        memoriesTabRequest = MemoriesTab.PEOPLE
+                                        switchMainPage(MAIN_PAGE_MEMORY)
                                     },
                                     onNavigateToDedupHome = {
                                         // 整理+扫描合并页是主页面 Pager 页 1：预选整理 Tab 并切页弹回 Main

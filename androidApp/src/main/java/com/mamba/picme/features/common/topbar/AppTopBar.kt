@@ -38,7 +38,6 @@ import com.mamba.picme.core.designsystem.TopBarTokens
 // 图标/间距/高度全部收敛到 TopBarTokens（SSOT），此处不设私有常量
 private val TopBarButtonSize = TopBarTokens.buttonSize
 private val TopBarIconSize = TopBarTokens.iconSize
-private val TopBarSpacing = TopBarTokens.spacing
 private val TopBarHorizontalPadding = TopBarTokens.horizontalPadding
 private val TopBarHeight = TopBarTokens.height
 
@@ -65,7 +64,10 @@ fun AppTopBar(
     /** 是否内置状态栏避让（默认开启）；仅当顶栏外层已处理状态栏 insets 时关闭 */
     includeStatusBarPadding: Boolean = true,
     /** 底部 hairline（默认开启）；照片沉浸页可关 */
-    showHairline: Boolean = true
+    showHairline: Boolean = true,
+    /** actions 组内按钮间距（默认 [TopBarTokens.spacing]：标准页字形间距 12）；图标行顶栏（chat）
+     *  传 [TopBarTokens.iconRowSpacing] 与返回 / 侧栏组同节奏，防右组过密 */
+    actionSpacing: androidx.compose.ui.unit.Dp = TopBarTokens.spacing,
 ) {
     val titleStyle = MaterialTheme.typography.titleLarge.copy(
         fontSize = TopBarTokens.titleFontSize.value.sp,
@@ -95,7 +97,7 @@ fun AppTopBar(
                 }
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(TopBarSpacing),
+                horizontalArrangement = Arrangement.spacedBy(actionSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions
             )
