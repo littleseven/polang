@@ -48,7 +48,7 @@ class WebSearchClient(
             .build()
         try {
             val call = client.newCall(request)
-            // 阻塞 execute() 不响应协程取消：协程结束时 cancel 打断阻塞读（对齐 BrowserSessionClient 先例）
+            // 阻塞 execute() 不响应协程取消：协程结束时 cancel 打断阻塞读（对齐 PoLangAuthClient 先例）
             currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
             call.execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
@@ -76,7 +76,7 @@ class WebSearchClient(
             .apply { deviceIdProvider()?.let { header("X-Device-Id", it) } }
 
     companion object {
-        /** 与 BrowserSessionClient/PoLangAuthClient 同源。 */
+        /** 与 PoLangAuthClient 同源。 */
         private const val DEFAULT_BASE_URL = "https://api.polang.net"
         private const val HTTP_TOO_MANY_REQUESTS = 429
         private const val DEFAULT_COUNT = 5

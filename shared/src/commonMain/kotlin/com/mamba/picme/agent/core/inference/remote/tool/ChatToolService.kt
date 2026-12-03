@@ -46,8 +46,8 @@ import kotlinx.coroutines.withTimeout
  *
  * **并发模型（suspend 化）**：@Tool 方法为 suspend（Koog 1.1.1 支持 suspend
  * 工具函数），dispatch 从 `future{}.get(5s)` 阻塞桥改写为 `withTimeout` 结构化等待
- *（默认 20s（[DISPATCH_TIMEOUT_MS]，冷搜索预算）；browser_* 远程慢
- * 工具族分级为 25s，与 registry 内层 CommandExecutor 25s 同源，见 [BROWSER_DISPATCH_TIMEOUT_MS]），
+ *（默认 20s（[DISPATCH_TIMEOUT_MS]，冷搜索预算）；browser_* 慢
+ * 工具族（页面加载上限 15s）分级为 25s，与 registry 内层 CommandExecutor 25s 同源，见 [BROWSER_DISPATCH_TIMEOUT_MS]），
  * 超时抛 `TimeoutCancellationException`（语义对齐旧 `java.util.concurrent.TimeoutException` 分支）；
  * `adjust_image` 的 `runBlocking` 桥同步删除（handler 本就 suspend）。
  *
@@ -75,7 +75,7 @@ class ChatToolService private constructor() : TraceIdAware {
          * browser_* 工具族的外层 dispatch 等待超时（毫秒）：与 registry 内层命令执行超时同源
          *（[CommandExecutor.REGISTRY_COMMAND_TIMEOUT_MS]，两处不漂移）。两层语义——
          * 外层（本类，browser 工具 25s / 其余工具 20s）+ 内层（registry CommandExecutor 25s）；
-         * 25s > 服务端 navTimeout 15s、< 网关 30s，慢页面（domcontentloaded 5~15s 常见）
+         * 25s > 引擎页面加载上限 15s，慢页面（domcontentloaded 5~15s 常见）
          * 不被客户端 withTimeout 级联取消必杀（那会酿成「远端 open 成功但卡不出现 + 会话泄漏 +
          * LLM 重试开重复会话」）。层叠不变式（内层 ≥ 本值）由 `CommandTimeoutLayeringTest` 钉住。
          */
@@ -355,10 +355,10 @@ class ChatToolService private constructor() : TraceIdAware {
         )
     )
 
-    // ── 云端浏览器（browser-vnc 直播卡） ─────────────────────────────
+    // ── 内置浏览器（App 内 WebView 引擎，直播卡） ─────────────
 
     @Tool(customName = "browser_open")
-    @LLMDescription("打开云端浏览器会话并导航到指定 URL（远程 headless Chromium 执行，过程画面会以直播卡展示给用户）。返回 sessionId 供后续 browser_* 动作复用。需要浏览网页获取实时信息时使用；任务完成必须调 browser_close。")
+    @LLMDescription("打开手机内置浏览器会话并导航到指定 URL（App 内执行，过程画面会以直播卡展示给用户）。返回 sessionId 供后续 browser_* 动作复用。需要浏览网页获取实时信息时使用；任务完成必须调 browser_close。内置浏览器不可用时返回 [browser_unavailable]，此时改纯文本回答。")
     suspend fun browserOpen(
         @LLMDescription("要打开的完整 URL（http/https）")
         url: String,
@@ -366,7 +366,7 @@ class ChatToolService private constructor() : TraceIdAware {
         dispatchCommand(AgentCommand.BrowserOpen(url = url), timeoutMillis = BROWSER_DISPATCH_TIMEOUT_MS)
 
     @Tool(customName = "browser_navigate")
-    @LLMDescription("云端浏览器会话内导航到新 URL。")
+    @LLMDescription("内置浏览器会话内导航到新 URL。")
     suspend fun browserNavigate(
         @LLMDescription("browser_open 返回的会话 id")
         sessionId: String,
@@ -376,7 +376,7 @@ class ChatToolService private constructor() : TraceIdAware {
         dispatchCommand(AgentCommand.BrowserNavigate(sessionId = sessionId, url = url), timeoutMillis = BROWSER_DISPATCH_TIMEOUT_MS)
 
     @Tool(customName = "browser_click")
-    @LLMDescription("点击云端浏览器当前页面中的元素。三种定位方式按优先级选用：targetIndex（browser_extract 返回的元素序号，最可靠）> targetText（元素可见文本）> selector（CSS 选择器，兜底）。三者至少给一个，多余传空串/-1。")
+    @LLMDescription("点击内置浏览器当前页面中的元素。三种定位方式按优先级选用：targetIndex（browser_extract 返回的元素序号，最可靠）> targetText（元素可见文本）> selector（CSS 选择器，兜底）。三者至少给一个，多余传空串/-1。")
     suspend fun browserClick(
         @LLMDescription("browser_open 返回的会话 id")
         sessionId: String,
@@ -390,7 +390,7 @@ class ChatToolService private constructor() : TraceIdAware {
         dispatchCommand(AgentCommand.BrowserClick(sessionId = sessionId, targetIndex = targetIndex, targetText = targetText, selector = selector), timeoutMillis = BROWSER_DISPATCH_TIMEOUT_MS)
 
     @Tool(customName = "browser_type")
-    @LLMDescription("向云端浏览器当前页面中的输入框键入文本。定位方式同 browser_click（优先 targetIndex）。")
+    @LLMDescription("向内置浏览器当前页面中的输入框键入文本。定位方式同 browser_click（优先 targetIndex）。")
     suspend fun browserType(
         @LLMDescription("browser_open 返回的会话 id")
         sessionId: String,
@@ -406,7 +406,7 @@ class ChatToolService private constructor() : TraceIdAware {
         dispatchCommand(AgentCommand.BrowserType(sessionId = sessionId, targetIndex = targetIndex, targetText = targetText, selector = selector, text = text), timeoutMillis = BROWSER_DISPATCH_TIMEOUT_MS)
 
     @Tool(customName = "browser_extract")
-    @LLMDescription("提取云端浏览器当前页面的正文文本（截断 4000 字符）与可交互元素清单（每个元素带 index/tag/text/href）。阅读页面内容用它，不要用 browser_screenshot 读内容；后续 click/type 优先用清单里的 index 定位。")
+    @LLMDescription("提取内置浏览器当前页面的正文文本（截断 4000 字符）与可交互元素清单（每个元素带 index/tag/text/href）。阅读页面内容用它，不要用 browser_screenshot 读内容；后续 click/type 优先用清单里的 index 定位。")
     suspend fun browserExtract(
         @LLMDescription("browser_open 返回的会话 id")
         sessionId: String,
@@ -414,7 +414,7 @@ class ChatToolService private constructor() : TraceIdAware {
         dispatchCommand(AgentCommand.BrowserExtract(sessionId = sessionId), timeoutMillis = BROWSER_DISPATCH_TIMEOUT_MS)
 
     @Tool(customName = "browser_screenshot")
-    @LLMDescription("抓云端浏览器当前页一帧画面。仅当用户明确要截图时使用；常规动作的过程画面已自动回传。")
+    @LLMDescription("抓内置浏览器当前页一帧画面。仅当用户明确要截图时使用；常规动作的过程画面已自动回传。")
     suspend fun browserScreenshot(
         @LLMDescription("browser_open 返回的会话 id")
         sessionId: String,
@@ -422,7 +422,7 @@ class ChatToolService private constructor() : TraceIdAware {
         dispatchCommand(AgentCommand.BrowserScreenshot(sessionId = sessionId), timeoutMillis = BROWSER_DISPATCH_TIMEOUT_MS)
 
     @Tool(customName = "browser_close")
-    @LLMDescription("关闭云端浏览器会话并销毁远程实例。浏览任务结束后必须调用（否则服务端 2 分钟空闲后强制回收）。")
+    @LLMDescription("关闭内置浏览器会话。浏览任务结束后必须调用（单会话：不关闭会让下一次 browser_open 返回 session_busy；2 分钟空闲也会自动回收）。")
     suspend fun browserClose(
         @LLMDescription("browser_open 返回的会话 id")
         sessionId: String,
@@ -643,7 +643,7 @@ class ChatToolService private constructor() : TraceIdAware {
 
     /**
      * [dispatchCommandWithTrace] 的结构化变体：除 observation 外返回真实 [AgentAction]。
-     * [timeoutMillis] 默认 20s（[DISPATCH_TIMEOUT_MS]，冷搜索预算）；browser_* 远程慢工具族显式传 [BROWSER_DISPATCH_TIMEOUT_MS]
+     * [timeoutMillis] 默认 20s（[DISPATCH_TIMEOUT_MS]，冷搜索预算）；browser_* 慢工具族显式传 [BROWSER_DISPATCH_TIMEOUT_MS]
      *（外层 25s ≤ registry 内层 CommandExecutor 25s，层叠关系见 CommandTimeoutLayeringTest）。
      */
     internal suspend fun dispatchCommandDetailed(

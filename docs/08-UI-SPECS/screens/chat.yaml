@@ -986,19 +986,19 @@ browser_live:
       line_color: { ok: onSurfaceVariant, failed: error }
       error_reason: { visible_when: "errorReason != null", style: bodySmall, color: error, maxLines: 3 }
   watch_channel:                                  # 直播感来源：M2（2026-10-09）WS 推流升级，HTTP 轮询退居回退
-    primary: "WS /v1/browser/ws 双向代理 → bridge screencast binary 帧推送；watch 挂点 2026-10-10 起在全屏接管页（INLINE 卡只吃动作级截图）；bridge 帧回调 30s 节流 touch 保活（M2.5）"
-    fallback: "HTTP 1s 轮询 GET /v1/browser/frame?sessionId（WS 不可用时回退）"
+    primary: "BrowserFrameStream（内置 WebView 引擎，2026-12-02 起取代 WS /v1/browser/ws 云端代理）：观看期间定时泵（~4fps）软件绘制截帧推送；watch 挂点在全屏接管页（INLINE 卡只吃动作级截图）"
+    fallback: "引擎一次性取帧（1s 轮询，帧流不可用时回退；1280×720，1 px/CSS px）"
     active_when: "仅 running 态（state ∉ 终态）；接管页离开组合/定格即自动取消"
     throttle: "live 态合流 500ms sample 节流（BROWSER_LIVE_OVERLAY_THROTTLE_MS，与任务卡同节拍），帧高频不直接驱动全列表重组"
-    pause_semantics: "暂停 = 停流不停会话（M2.5）：unwatch 停止推流、云端会话保活；已知限制——暂停 >bridge idleTimeout(120s) 会话被 idle reap，resume 后由 server busy 自愈兜底"
+    pause_semantics: "暂停 = 停流不停会话（M2.5）：unwatch 停止推帧、会话保活；已知限制——暂停 >引擎 idleTimeout(120s) 会话被销毁，resume 后重新 browser_open"
   action_channel:                               # M2.7（2026-10-11）：takeover 动作改走 HTTP，与帧流物理隔离
-    primary: "HTTP POST /v1/browser/action 原文透传（clickAt/typeText/scroll/drag/key 带 x/y/dx/dy 等 DTO 外字段，BrowserSessionClient.rawAction）；VM 按会话串行保序（HTTP 无单通道顺序语义）"
+    primary: "InAppBrowserTransport.rawAction 原文透传（clickAt/typeText/scroll/drag/key 带 x/y/dx/dy 等 DTO 外字段 → 引擎合成触摸/scrollBy/KeyEvent；帧 1280×720 与页面坐标 1:1）；VM 按会话串行保序"
     why_not_ws: "WS 下行被 binary 帧洪泛占满时，同连接的 action_result 排队在帧后——真机实测 >13s 不可达、经代理空载 0.10s；动作看似 sent=true 实则卡死"
-    ws_role: "WS 仅保留帧接收 + 连接健康感知（connectedSessions）；Ktor 代理层必须本地应答 ping/pong（OkHttp pingInterval 20s 无 pong 即判死）"
+    stream_role: "帧流只负责推帧 + 观看中感知（connectedSessions）；页面静止时帧内容不变但仍按节拍推送"
   session_lifecycle:                            # M2.7（2026-10-11）竞态修复：turn 结束兜底 close 改宽限期调度
     settle_grace: "turn 结束不立即 close——宽限 90s（BROWSER_SETTLE_GRACE_MS < bridge idleTimeout 120s）后仍非终态且未被接管/观看才 close 定格；修复「turn 刚结束用户进卡接管 → close 已在途 → 动作全 session_expired」竞态（真机实测）"
     exemptions: "接管中（browserUserControlledSessions）/ 观看中（browserWatchedSessions，overlay watch 期间）豁免宽限 close；进卡 watch / 接管均取消待决 close"
-    flush_on_new_round: "新回合开始（launchChatRound）立即 flush 待决宽限 close——per-user 并发=1，须为下个 browser_open 腾出席位"
+    flush_on_new_round: "新回合开始（launchChatRound）立即 flush 待决宽限 close——引擎单会话，须为下个 browser_open 腾出席位（否则 session_busy）"
     exit_close: "观看页退出（unwatch）且无回合在跑、未接管 → 立即 close 定格（不留着等 idle reap 白占席位）；turn 仍在跑则保留（toast 提示可从卡片重进）"
     anchor_fix: "running 卡唯一锚点=流式占位消息（turn 结束即清除）、定格卡等宽限 close 才落库——窗口期卡片从列表消失（M2.7 真机实测）；displayMessages 为无锚 live 会话合成瞬态占位消息（id=browser_live_anchor_{sessionId}，parts=[BrowserLive]），Room 定格卡到达后 sessionId 入 anchoredIds 自动让位（无双显）"
   full_preview:                                   # BrowserFramePreviewOverlay = 全屏接管页（M2 引入；M2.5 三段布局；M2.6 复刻 Meta Muse 观看窗形态）

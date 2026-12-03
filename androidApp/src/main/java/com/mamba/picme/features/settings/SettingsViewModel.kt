@@ -316,6 +316,7 @@ class SettingsViewModel(
             initialValue = false
         )
 
+
     /** 本地回合 OpenUI turn-native 回滚闸（默认开；关=Chat 本地回合回退文本气泡） */
     val localTurnOpenUiEnabled: StateFlow<Boolean> = repository.localTurnOpenUiEnabledFlow
         .stateIn(

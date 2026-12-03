@@ -11,7 +11,6 @@ import com.mamba.picme.server.cos.CosService
 import com.mamba.picme.server.db.AnonymousDevices
 import com.mamba.picme.server.db.Accounts
 import com.mamba.picme.server.db.AiEngineerWhitelists
-import com.mamba.picme.server.db.BrowserSessions
 import com.mamba.picme.server.db.Db
 import com.mamba.picme.server.db.LlmCallLogs
 import com.mamba.picme.server.db.ServerSettings
@@ -49,7 +48,7 @@ class AdminRoutesTest {
     private val cookieVal get() = AdminAuth.expectedCookieValue(token)
 
     private fun seed() {
-        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, BrowserSessions, AgentSessions)
+        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, AgentSessions)
         transaction(Db.instance) {
             Accounts.insert {
                 it[Accounts.id] = 1
@@ -187,7 +186,7 @@ class AdminRoutesTest {
 
     @Test
     fun `devices page lists anonymous devices raw and delete by id`() = testApplication {
-        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, BrowserSessions, AgentSessions)
+        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, AgentSessions)
         transaction(Db.instance) {
             Accounts.insert {
                 it[Accounts.id] = 1
@@ -240,7 +239,7 @@ class AdminRoutesTest {
 
     @Test
     fun `devices page filters by platform`() = testApplication {
-        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, BrowserSessions, AgentSessions)
+        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, AgentSessions)
         transaction(Db.instance) {
             Accounts.insert {
                 it[Accounts.id] = 1
@@ -334,7 +333,7 @@ class AdminRoutesTest {
 
     @Test
     fun `reset guest device quota redirects to devices`() = testApplication {
-        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, BrowserSessions, AgentSessions)
+        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, AgentSessions)
         transaction(Db.instance) {
             Accounts.insert {
                 it[Accounts.id] = 1; it[Accounts.email] = "a@x.com"; it[Accounts.tokenHash] = "h1"
@@ -360,7 +359,7 @@ class AdminRoutesTest {
 
     @Test
     fun `settings page round-trips free and guest quota`() = testApplication {
-        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, ServerSettings, AiEngineerWhitelists, BrowserSessions, AgentSessions)
+        TestDb.init(Accounts, LlmCallLogs, AnonymousDevices, ServerSettings, AiEngineerWhitelists, AgentSessions)
         SettingsService.load()
         application { routing { adminRoute(token, cos, balance) } }
         val c = createClient { followRedirects = false }
@@ -368,18 +367,16 @@ class AdminRoutesTest {
         val get = c.get("/admin/settings") { cookie(AdminAuth.COOKIE_NAME, cookieVal) }
         assertEquals(HttpStatusCode.OK, get.status)
         assertTrue(get.bodyAsText().contains("额度默认值"))
-        assertTrue(get.bodyAsText().contains("browser_daily_quota"))
 
         val post = c.post("/admin/settings") {
             cookie(AdminAuth.COOKIE_NAME, cookieVal)
             contentType(ContentType.Application.FormUrlEncoded)
-            setBody("free_llm_quota=888&guest_llm_quota=66&browser_daily_quota=33")
+            setBody("free_llm_quota=888&guest_llm_quota=66")
         }
         assertEquals(HttpStatusCode.Found, post.status)
         assertEquals("/admin/settings", post.headers[HttpHeaders.Location])
         assertEquals(888, SettingsService.snapshot().freeLlmQuota)
         assertEquals(66, SettingsService.snapshot().guestLlmQuota)
-        assertEquals(33, SettingsService.snapshot().browserDailyQuota)
     }
 
     @Test

@@ -123,6 +123,31 @@ core/image/
   - **ImageLoader**：Coil 全局图片加载器，配置内存和磁盘缓存
   - **OcrEngine**：离线 OCR 引擎（ML Kit）
 
+### 2.5 内置浏览器引擎（`core/browser/`，2026-12-02）
+
+> 取代云端浏览器链路（picme-server `/v1/browser/*` + xuxing bridge，已整删）：Koog `browser_*` 七命令的执行面搬进手机进程内。spec：`docs/superpowers/specs/2026-12-02-in-app-browser-design.md`。
+
+**文件结构**：
+```
+core/browser/
+├── WebViewBrowserEngine.kt   # 单会话 WebView 引擎（@MainThread）：动作执行 / 软件绘制截帧 / 定时推帧泵 / 对话框 dismiss / 弹窗拦截 / 空闲回收
+├── BrowserEngine.kt          # BrowserEngine 接口 + BrowserFrameStream 帧流接口（替代旧 WS 客户端，UI 侧同形消费）
+├── InAppBrowserTransport.kt  # shared BrowserTransport 实现：请求 → 引擎；rawAction 原文透传 takeover 动作
+└── BrowserScripts.kt         # 固定 JS 片段（extract 打标 / 三模式定位 / focusClear / insertText / scrollBy）+ 坐标映射 + 求值解包（纯 Kotlin 可测）
+```
+
+**实现约束**：
+- WebView 用 `createConfigurationContext(densityDpi=160)` 创建，`LayoutParams(1280, 720)`：CSS 像素 = 视图像素，截帧与页面坐标 1:1；桌面 UA；`LAYER_TYPE_SOFTWARE`（公开 SDK 无 `captureBitmap`，帧走 `View.draw`）。
+- 挂 `Activity.content` 第 0 个子 View（被 Compose UI 遮盖、保持 VISIBLE 才持续渲染）；`PoLangApplication.currentActivity` 取宿主，Activity 重建后下次动作前自动重新附着。
+- `isFocusable=false`（不抢焦点、不弹 IME）；`allowFileAccess/allowContentAccess=false`；`onCreateWindow` 返回 false 拦弹窗；alert/confirm/prompt 自动 dismiss。
+- 不执行调用方任意 JS：所有片段在 `BrowserScripts` 拼装，用户文本只经 `JSONObject.quote` 注入；`key` 白名单 Enter/Tab/Escape。
+- 帧泵只在观看集非空时运行（~4fps），JPEG 编码在 `Dispatchers.Default`；页面静止时帧内容不变但仍按节拍推送（UI 侧 500ms sample 节流）。
+- 单会话：`open` 撞占用回 `session_busy`（附现有 sessionId）；空闲 120s / 硬上限 10min 销毁。
+- 所有 WebView 操作在 `Dispatchers.Main.immediate`；动作按会话 `Mutex` 串行；`evaluateJavascript` 包 5s 超时（页面导航中途回调可能永不到达）。
+- 导航时序：`onPageStarted` 在导航**提交**时才到（移动网络 1~2s）——`navigate()` 用 `awaitingStart` 握手保住自建 deferred；`click` 命中链接（定位片段同步返回 `isLink`，`getHitTestResult` 异步不可靠）时 settle 最多等 5s 导航开始 + 5s 完成，非链接只等 800ms；`extract/locate` 前轮询 `readyState`（≤5s）防 DOM 未就绪取空。
+
+**测试**：`BrowserScriptsTest`（quote 往返/片段无任意 JS/三模式定位/坐标映射/求值解包/白名单）、`InAppBrowserTransportTest`（fake engine：wire 字段 `index`、takeover 透传、状态闭集透传）；引擎真机冒烟 `androidTest/.../WebViewBrowserEngineDeviceTest`（`./gradlew :androidApp:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.mamba.picme.core.browser.WebViewBrowserEngineDeviceTest`，不经 LLM；需设备联网）；LLM 端到端走 dev-loop 手跑。
+
 ## 3. Agent 执行规约 (Execution Rules)
 
 - **DesignSystem 组件**：必须支持深色模式，使用 colorScheme 动态适配

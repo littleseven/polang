@@ -140,7 +140,7 @@ interface CloudAgentApi {
  * BYOK 零留存锚点：[byokApiKey] 只在 [postMessage] 的 X-User-Api-Key 头出现——
  * 不进 URL、不进 body、不进日志；其余方法连参数都没有。
  *
- * [deviceIdProvider]：同步快照 provider（BrowserSessionClient 先例），未注册访客试用/调试页
+ * [deviceIdProvider]：同步快照 provider（WebSearchClient 先例），未注册访客试用/调试页
  * 免登录双通道共用 X-Device-Id 头；未预热完成前返回 null 仅少带头，不影响已登录主链路。
  */
 class CloudAgentClient(

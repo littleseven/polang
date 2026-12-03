@@ -25,7 +25,7 @@ class RateLimiter(
         }
     }
 
-    /** 只检查不记录——成功才计费的场景（browser 会话配额）先 peek 后 allow。 */
+    /** 只检查不记录——成功才计费的场景先 peek 后 allow。 */
     fun peek(ip: String, now: Long = System.currentTimeMillis()): Boolean {
         val entry = log.computeIfAbsent(ip) { mutableListOf() }
         synchronized(entry) {

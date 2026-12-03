@@ -26,7 +26,7 @@ class CommandExecutor(
 
         /**
          * registry 内层命令执行超时（毫秒）：[CapabilityRegistry] 与 CrossPageCommandQueue 共用实例
-         * 的显式构造值。25s 对齐 browser 远端预算链（服务端 navTimeout 15s < 25s < 网关 30s）——
+         * 的显式构造值。25s 对齐 browser 预算链（引擎页面加载上限 15s < 内层 25s ≤ 外层 dispatch 25s）——
          * 内层若紧于 browser 外层 dispatch 超时，慢页面（domcontentloaded 5~15s）会被内层必杀、
          * 外层 25s 永不生效。
          * browser_* 外层 dispatch 超时（ChatToolService.BROWSER_DISPATCH_TIMEOUT_MS）引用本常量，两处不漂移。

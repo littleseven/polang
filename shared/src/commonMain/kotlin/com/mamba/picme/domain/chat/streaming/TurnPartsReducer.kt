@@ -244,7 +244,7 @@ class TurnPartsReducer {
         const val TOOL_DRAW_CHART = "draw_chart"
         const val TOOL_RENDER_HTML = "render_html"
 
-        /** 云端浏览器会话开启工具（有类型化占位：BrowserLive 直播卡）；其余 browser_* 动作工具不落占位。 */
+        /** 内置浏览器会话开启工具（有类型化占位：BrowserLive 直播卡）；其余 browser_* 动作工具不落占位。 */
         const val TOOL_BROWSER_OPEN = "browser_open"
 
         /** 脚本沙箱工具（无类型化占位，只占位登记；直出图卡/HTML 卡经降级关联 append）。 */

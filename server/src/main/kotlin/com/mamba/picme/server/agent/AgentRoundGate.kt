@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
  * `POST /agent/round/cancel` 经 [cancel] 取消该 Job、[awaitReleased] 等待配对释放——端侧
  * 「停止」只断本地 SSE，服务端轮次与租约并不随之终止（断线取消传递链不可靠，M2.7 事故形态），
  * 必须显式终止；409 抢占重发同走此路。取消先于 attach 到达时挂起取消意图，attach 即补取消。
- * 与 RateLimiter / BrowserConcurrencyRegistry 同约束：单实例语义，多实例需外置。
+ * 与 RateLimiter 同约束：单实例语义，多实例需外置。
  */
 class AgentRoundGate {
 

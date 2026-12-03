@@ -76,12 +76,26 @@ class BrowserSessionCapabilityTest {
     }
 
     @Test
-    fun `pool exhausted maps to degradation text`() = runTest {
-        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.POOL_EXHAUSTED, reason = "busy"))
+    fun `session busy maps to degradation text carrying the existing sessionId and a close hint`() = runTest {
+        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.SESSION_BUSY, sessionId = "s-old", reason = "active session exists"))
         val cap = BrowserSessionCapability(transport)
         val result = cap.execute(AgentCommand.BrowserOpen(url = "https://a.com"), context, null)
         val action = assertIs<AgentAction.TextReply>(result.getOrThrow())
-        assertTrue(action.message.contains(BrowserStatus.POOL_EXHAUSTED))
+        assertTrue(action.message.contains("[${BrowserStatus.SESSION_BUSY}]"))
+        assertTrue(action.message.contains("sessionId=s-old"))
+        assertTrue(action.message.contains("browser_close"))
+    }
+
+    @Test
+    fun `engine unavailable maps to browser_unavailable degradation with reason`() = runTest {
+        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.OK)).also {
+            it.failWith = BrowserUnavailableException("no activity")
+        }
+        val cap = BrowserSessionCapability(transport)
+        val result = cap.execute(AgentCommand.BrowserOpen(url = "https://a.com"), context, null)
+        val action = assertIs<AgentAction.TextReply>(result.getOrThrow())
+        assertTrue(action.message.contains("[${BrowserStatus.BROWSER_UNAVAILABLE}]"))
+        assertTrue(action.message.contains("no activity"))
     }
 
     @Test

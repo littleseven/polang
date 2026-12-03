@@ -19,7 +19,7 @@ object Migrations {
                 Rules, Assets, TelemetryEvents, LlmDailyCounters,
                 Accounts, EmailVerifications, LlmCallLogs, LlmChannels,
                 ApkUploads, AnonymousDevices, ServerSettings, AiEngineerWhitelists,
-                ReportedIssues, IosUdidRegistrations, BrowserSessions,
+                ReportedIssues, IosUdidRegistrations,
                 // 云端 Agent 会话域（ADR-018）：会话元数据 + 事件流
                 AgentSessions, AgentEvents,
             )
@@ -181,7 +181,6 @@ object Migrations {
             val now = System.currentTimeMillis()
             seedIfAbsent(SettingsService.KEY_FREE, config.freeLlmQuota, now)
             seedIfAbsent(SettingsService.KEY_GUEST, config.guestLlmQuota, now)
-            seedIfAbsent(SettingsService.KEY_BROWSER_DAILY, config.browserDailyQuota, now)
         }
     }
 

@@ -110,7 +110,7 @@ class BrowserLiveSessionControllerTest {
     private fun TestScope.newController(transport: FakeBrowserTransport): BrowserLiveSessionController =
         BrowserLiveSessionController(
             scope = backgroundScope,
-            browserWebSocketClient = null, // watch 走 HTTP 轮询回退（单测场景）
+            browserFrameStream = null, // watch 走 HTTP 轮询回退（单测场景）
             capabilityProvider = { BrowserSessionCapability(transport) },
             chatMessageDao = db.chatMessageDao(),
             currentSessionId = { SESSION_ID },

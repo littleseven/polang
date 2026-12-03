@@ -26,7 +26,7 @@ val PlatformKey = AttributeKey<String>("platform")
 
 /**
  * debug 包额度豁免标记：全局拦截器在 DEBUG_QUOTA_BYPASS 开 + X-App-Channel: debug 双满足时写入。
- * 命中后三处额度点（llmRoute 账号/访客、agentRoute 网关回合、browserRoute 每日配额）跳过扣减，
+ * 命中后两处额度点（llmRoute 账号/访客、agentRoute 网关回合）跳过扣减，
  * 用量照记 llm_call_log——豁免的是计数，不是可观测性。
  */
 val DebugQuotaBypassKey = AttributeKey<Boolean>("debugQuotaBypass")

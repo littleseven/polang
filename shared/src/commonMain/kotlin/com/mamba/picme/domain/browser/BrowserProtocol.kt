@@ -4,19 +4,20 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * 云端浏览器协议（端云同源 SSOT）：
- * App ↔ picme-server ↔ xuxing browser-agent-bridge 三段共用同一 JSON 形态，
- * 域名结果一律以 [BrowserActionResult.status] 承载（HTTP 仅表达传输/鉴权层失败）。
+ * 内置浏览器协议（App 内 SSOT）：
+ * Koog browser_* 工具 ↔ 内置 WebView 引擎（进程内，Android `core/browser/`）共用同一 JSON 形态，
+ * 域名结果一律以 [BrowserActionResult.status] 承载（iOS 跟随时同契约）。
  */
 
 /** 结构化状态闭集（错误分层）。 */
 object BrowserStatus {
     const val OK = "ok"
     const val ACTION_FAILED = "action_failed"
-    const val POOL_EXHAUSTED = "pool_exhausted"
+    /** 引擎单会话模型下已有进行中会话（响应附现有 sessionId：先 browser_close 再重开）。 */
+    const val SESSION_BUSY = "session_busy"
     const val SESSION_EXPIRED = "session_expired"
+    /** 引擎不可用（无宿主 Activity 等）。 */
     const val BROWSER_UNAVAILABLE = "browser_unavailable"
-    const val QUOTA_EXCEEDED = "quota_exceeded"
 }
 
 /** 动作枚举（wire 值 = 工具名去 browser_ 前缀）。 */
@@ -29,10 +30,10 @@ object BrowserAction {
 }
 
 /**
- * 动作请求 DTO（端 → 云统一形态，借鉴 openmuse：click/type 三模式定位）。
+ * 动作请求 DTO（工具 → 引擎统一形态：click/type 三模式定位）。
  * 定位优先级：targetIndex（extract 返回的元素序号）> targetText（可见文本匹配）> selector（CSS，兜底）。
  * 不用字段传 null；App 侧 @Tool 参数的空串/-1 哨兵由能力层归一为 null。
- * 🔴 [targetIndex] wire 字段名为 `index`（bridge `_locate` 读 `body.index`，网关逐字节透传），
+ * 🔴 [targetIndex] wire 字段名为 `index`（引擎定位 JS 与 takeover 透传均读 `body.index`），
  * Kotlin 属性名保持 targetIndex 仅为可读性；golden 测试钉桩防漂移。
  */
 @Serializable
@@ -59,8 +60,8 @@ data class BrowserElement(
 
 /**
  * open/action/close 统一响应（[textExtract]/[frameJpegBase64]/[elements] 按动作与 wantFrame 可选出现）。
- * close 响应额外携带 [closed] 字段（bridge 返回 `{status:"ok",sessionId,closed,actionCount,lastGoodFrame}`）；
- * 其他消费方若自行解析须配 `ignoreUnknownKeys = true`（bridge 响应字段是本模型的超集演进方向）。
+ * close 响应额外携带 [closed] 字段（引擎返回 `{status:"ok",sessionId,closed,actionCount,lastGoodFrame}`）；
+ * `session_busy` 时 [sessionId] 为现有会话 id。
  */
 @Serializable
 data class BrowserActionResult(
@@ -79,7 +80,7 @@ data class BrowserActionResult(
     val lastGoodFrame: String? = null,
 )
 
-/** watch 模式取帧响应（GET /v1/browser/frame）。 */
+/** watch 模式取帧响应（引擎一次性截帧；1280×720，1 px/CSS px）。 */
 @Serializable
 data class BrowserFrameResult(
     val status: String,
@@ -91,5 +92,5 @@ data class BrowserFrameResult(
     val reason: String? = null,
 )
 
-/** 传输层异常（网络失败/503）：能力层据此走 browser_unavailable 降级。 */
+/** 传输层异常（引擎不可用/动作超时）：能力层据此走 browser_unavailable 降级。 */
 class BrowserUnavailableException(message: String, cause: Throwable? = null) : Exception(message, cause)

@@ -147,9 +147,8 @@ fun Route.adminRoute(
             val metric = parseMetric(call.request.queryParameters["metric"])
             val ov = AdminQueries.overview(now)
             val range = AdminQueries.rangeStats(days, now, prices)
-            val browser = AdminQueries.browserOverview(now)
             val users = AdminQueries.userOverview(now)
-            call.respondText(AdminViews.overviewPage(ov, range, days, metric, browser, users), ContentType.Text.Html)
+            call.respondText(AdminViews.overviewPage(ov, range, days, metric, users), ContentType.Text.Html)
         }
 
         get("/users") {
@@ -382,10 +381,7 @@ fun Route.adminRoute(
             val params = call.receiveParameters()
             val free = params["free_llm_quota"]?.toIntOrNull()
             val guest = params["guest_llm_quota"]?.toIntOrNull()
-            val browserDaily = params["browser_daily_quota"]?.toIntOrNull()
-            if (free == null || guest == null || free <= 0 || guest <= 0 ||
-                (browserDaily != null && browserDaily <= 0)
-            ) {
+            if (free == null || guest == null || free <= 0 || guest <= 0) {
                 call.respondText(
                     AdminViews.settingsPage(
                         SettingsService.snapshot(),
@@ -397,7 +393,7 @@ fun Route.adminRoute(
                 )
                 return@post
             }
-            SettingsService.update(free, guest, browserDailyQuota = browserDaily)
+            SettingsService.update(free, guest)
             call.respondRedirect("/admin/settings")
         }
 

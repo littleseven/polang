@@ -118,7 +118,8 @@ object ChatPromptRules {
             【浏览器工具（browser_*）】用户的问题需要实时网页信息（价格、新闻、赛程、文档等）时使用。
             流程固定为 browser_open → 若干动作（navigate/click/type/extract）→ browser_close；一次会话聚焦一个任务，提取内容用 browser_extract 而非截图。
             点击/输入优先用 browser_extract 返回的元素 index 定位，其次可见文本，CSS 选择器只作兜底。
-            任务结束（含中途放弃、额度/资源报错改纯文本回答）都必须 browser_close。
+            任务结束（含中途放弃、浏览器不可用报错改纯文本回答）都必须 browser_close。
+            browser_open 返回 [browser_unavailable] 时不要重试，改纯文本回答；返回 [session_busy] 时先 browser_close 其中的 sessionId，再重新 browser_open 一次。
             不要浏览用户未要求的站点，不要在网页上输入用户的账号密码等敏感信息。
             浏览器会话期间（browser_open 到 browser_close 之间）不受下文收敛规则约束（含调用次数上限与重复调用限制）；browser_close 后立即总结回复。
             """.trimIndent()

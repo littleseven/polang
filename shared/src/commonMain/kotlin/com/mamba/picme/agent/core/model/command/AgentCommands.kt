@@ -422,10 +422,10 @@ sealed class AgentCommand {
         val display: String? = null
     ) : AgentCommand()
 
-    // ==================== 云端浏览器命令（spec: browser-vnc 直播卡） ====================
+    // ==================== 内置浏览器命令（spec: 2026-12-02 in-app-browser 直播卡） ====================
 
     /**
-     * 打开云端浏览器会话（headless Chromium，远程执行）。返回 sessionId 供后续动作复用。
+     * 打开内置浏览器会话（App 内 WebView 引擎执行）。返回 sessionId 供后续动作复用。
      * 一次会话对应 Chat 内一张直播卡；任务完成必须调 [BrowserClose]。
      */
     data class BrowserOpen(
@@ -471,7 +471,7 @@ sealed class AgentCommand {
         val sessionId: String
     ) : AgentCommand()
 
-    /** 关闭会话并销毁远程实例（任务结束必须调用，否则 2 分钟空闲后服务端强制回收）。 */
+    /** 关闭会话（任务结束必须调用；引擎单会话，不关闭会让下一次 open 回 session_busy，2 分钟空闲也会自动回收）。 */
     data class BrowserClose(
         override val commandId: Int = AgentIdGenerator.nextId(),
         val sessionId: String

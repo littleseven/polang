@@ -29,7 +29,8 @@ import com.mamba.picme.data.download.RecommendedModelAutoDownloader
 import com.mamba.picme.data.local.ChatSessionEntity
 import com.mamba.picme.data.local.FileSkillCacheStore
 import com.mamba.picme.data.local.insertPartsMessage
-import com.mamba.picme.data.remote.picme.BrowserSessionClient
+import com.mamba.picme.core.browser.InAppBrowserTransport
+import com.mamba.picme.core.browser.WebViewBrowserEngine
 import com.mamba.picme.data.remote.picme.SkillClient
 import com.mamba.picme.data.remote.picme.WebSearchClient
 import com.mamba.picme.data.repository.MediaMetadataBackfiller
@@ -203,12 +204,10 @@ class PoLangApplication : Application(), ImageLoaderFactory {
     private var feishuDispatchJob: Job? = null
 
     /**
-     * browser-vnc transport 的同步快照（transport 在 OkHttp IO 线程同步调用 provider，
-     * 不能用 DataStore 挂起读、禁 runBlocking）。SSOT = `serverAuthTokenFlow`（DataStore）
-     * 与 [DeviceIdProvider]；启动后由 applicationScope 预热常驻收集（先例 = ChatViewModel
-     * 把 serverAuthTokenFlow 收集进内存 StateFlow 供 claude-chat 可用性检查）。
-     * 失效语义：登出 → 移除 token key（Flow 映射为空串）→ 缓存归 null，
-     * 后续 browser 请求即走「未登录」降级（BrowserUnavailableException("not logged in")）。
+     * 远程传输层的同步快照（transport 在 OkHttp IO 线程同步调用 provider，不能用 DataStore 挂起读、禁 runBlocking）。
+     * SSOT = `serverAuthTokenFlow`（DataStore）与 [DeviceIdProvider]；启动后由 applicationScope 预热常驻收集
+     * （先例 = ChatViewModel 把 serverAuthTokenFlow 收集进内存 StateFlow 供 claude-chat 可用性检查）。
+     * 失效语义：登出 → 移除 token key（Flow 映射为空串）→ 缓存归 null，后续需要登录的远程请求即降级。
      * deviceId 稳定不变，预热一次即可；未预热完成前 provider 返回 null，仅少带 X-Device-Id。
      */
     @Volatile
@@ -221,11 +220,16 @@ class PoLangApplication : Application(), ImageLoaderFactory {
     private suspend fun chatCurrentSessionId(): String? =
         container.userPreferencesRepository.chatCurrentSessionIdFlow.first().takeIf { id -> id.isNotEmpty() }
 
-    /** 供 AppContainer 读取的 token provider（browser WS 客户端 DI 用）。 */
+    /** 供 AppContainer 读取的 token provider（远程客户端 DI 用）。 */
     fun cachedServerAuthTokenProvider(): String? = cachedServerAuthToken
 
-    /** 供 AppContainer 读取的 deviceId provider（browser WS 客户端 DI 用）。 */
+    /** 供 AppContainer 读取的 deviceId provider（远程客户端 DI 用）。 */
     fun cachedDeviceIdProvider(): String? = cachedDeviceId
+
+    /** 内置浏览器引擎（进程内 WebView，直播卡帧流 + 动作执行面），AppContainer 取其 [com.mamba.picme.core.browser.BrowserFrameStream] 视图注入 chat。 */
+    internal val browserEngine: WebViewBrowserEngine by lazy {
+        WebViewBrowserEngine(activityProvider = { currentActivity }, scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+    }
 
     /**
      * 端侧 skill 资产仓库（供端侧 load_skill 执行器使用）：onCreate 期构建，
@@ -927,8 +931,8 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         // render_html 排版上下文：设备/屏幕/卡片宽高 → chat system prompt 动态尾段
         orchestrator.setRenderEnvironmentProvider { buildRenderEnvironment() }
         Logger.i(TAG, "- RenderEnvironmentProvider: injected (html card layout context)")
-        // browser-vnc 直播卡：OkHttp transport 注入（token/deviceId 走上方 @Volatile 内存快照，
-        // 预热收集挂 applicationScope，与 Application 同生命周期）
+        // 远程客户端（web_search 等）：token/deviceId 走上方 @Volatile 内存快照，
+        // 预热收集挂 applicationScope，与 Application 同生命周期
         applicationScope.launch {
             container.userPreferencesRepository.serverAuthTokenFlow.collect { token ->
                 cachedServerAuthToken = token.ifBlank { null }
@@ -939,12 +943,9 @@ class PoLangApplication : Application(), ImageLoaderFactory {
                 .onSuccess { cachedDeviceId = it }
             // 失败保持 null：仅少带 X-Device-Id（server 侧无害），不崩溃
         }
-        val browserTransport = BrowserSessionClient(
-            tokenProvider = { cachedServerAuthToken },
-            deviceIdProvider = { cachedDeviceId },
-        )
-        orchestrator.registerCapability(BrowserSessionCapability(browserTransport))
-        Logger.i(TAG, "- BrowserSessionCapability: ALL-scene cloud browser (live card)")
+        // 内置浏览器（进程内 WebView）：browser_* 七命令在本机执行，直播卡帧流经引擎推给 chat
+        orchestrator.registerCapability(BrowserSessionCapability(InAppBrowserTransport(browserEngine)))
+        Logger.i(TAG, "- BrowserSessionCapability: ALL-scene in-app browser (WebView engine, live card)")
 
         // web_search 网页搜索（DeepSeek Search，经 server /v1/web-search；未配置时服务端 503，能力层降级）
         val webSearchTransport = WebSearchClient(

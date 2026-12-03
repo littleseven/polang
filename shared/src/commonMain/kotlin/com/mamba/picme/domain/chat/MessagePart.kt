@@ -221,7 +221,7 @@ sealed interface MessagePart {
     }
 
     /**
-     * 云端浏览器直播卡（tool_browser，spec: browser-vnc 直播卡 §4）。
+     * 内置浏览器直播卡（tool_browser，spec: 2026-12-02-in-app-browser §4；前身 browser-vnc 云端链路）。
      * 瞬态轨：browser_open 占位 → 会话期间经 BrowserLiveOverlay 原位覆写（帧/动作流水）；
      * 持久轨：会话结束落最终帧 + 结果摘要 + 动作计数（state 恒 OUTPUT_AVAILABLE /
      * 失败 OUTPUT_ERROR）。帧永不回灌 LLM（回灌投影见 ChatModelInput）。

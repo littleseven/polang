@@ -30,7 +30,8 @@ EXCLUDED_DIRS = (
     "tmp/",
     "iosApp/Pods/",
     "iosApp/build/",
-    "node_modules/",      # npm vendor 树（browser-bridge 等，同 iosApp/Pods 性质）
+    "node_modules/",      # npm vendor 树（同 iosApp/Pods 性质）
+    ".venv/",            # Python venv（uv 本地环境，同 node_modules 性质）
     ".lingma/skills/",
     ".kimi/skills/",
     ".openclaw/skills/",

@@ -132,7 +132,7 @@ Nginx 1.24（Ubuntu apt 安装，**非宝塔**）承担：
 - **TLS 终止**：certbot 自动申请/续期 Let's Encrypt 证书
 - **反向代理**：`api.polang.net` → `127.0.0.1:8080`（Ktor 后端）
 - **静态托管**：`polang.net` → 项目官网 + 隐私声明（过审用）
-- **WebSocket 支持**：`/v1/chat/completions` 流式 SSE 透传；`/v1/browser/ws` WS 帧流代理（browser-vnc M2，`location /` 需 Upgrade/Connection 头透传）
+- **流式透传**：`/v1/chat/completions` SSE（`/v1/browser/ws` WS 代理已随云端浏览器网关于 2026-12-02 退役，nginx 不再需要 Upgrade/Connection 透传）
 
 ### 5.2 关键配置
 
@@ -142,12 +142,11 @@ picme 反代段落的仓库 SSOT：**`server/deploy/nginx/api.polang.net.conf`**
 
 关键不变式：
 
-- **SSE/WS 透传**：`proxy_buffering off` + Upgrade/Connection 头透传（缺这两行
-  `/v1/browser/ws` 的 WS upgrade 会在 nginx 层被剥成普通 GET，Ktor 回 400）。
+- **SSE 透传**：`proxy_buffering off`（WS 透传已随 browser-vnc 退役移除）。
 - **超时不变式（2026-10-17 核定）**：`proxy_read_timeout 300s` 必须 **>** 云端 Agent
   工具桥端侧挂起窗 120s（`DeviceToolService.DEFAULT_TIMEOUT_MS`）——否则工具桥静默期
   被 nginx 掐断、SSE 轮次异常终结；同时覆盖长 SSE 生成的慢 chunk 间隔。
-  `/v1/browser/ws` 有 ping/pong 保活（M2.7），不受读超时影响。
+  （历史 `/v1/browser/ws` WS 通道已于 2026-12-02 退役。）
 
 # polang.net — 静态官网
 ```nginx

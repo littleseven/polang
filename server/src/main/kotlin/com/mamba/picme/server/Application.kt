@@ -15,9 +15,6 @@ import com.mamba.picme.server.auth.APP_TOKEN_HEADER
 import com.mamba.picme.server.auth.DEVICE_ID_HEADER
 import com.mamba.picme.server.auth.EmailService
 import com.mamba.picme.server.auth.PLATFORM_HEADER
-import com.mamba.picme.server.browser.BrowserBridgeClient
-import com.mamba.picme.server.browser.BrowserConcurrencyRegistry
-import com.mamba.picme.server.browser.BrowserSessionStats
 import com.mamba.picme.server.config.AppConfig
 import com.mamba.picme.server.config.SettingsService
 import com.mamba.picme.server.cos.CosService
@@ -41,7 +38,6 @@ import com.mamba.picme.server.routes.appLatestRoute
 import com.mamba.picme.server.routes.guestDeletionRoute
 import com.mamba.picme.server.routes.authRoute
 import com.mamba.picme.server.routes.skillRoute
-import com.mamba.picme.server.routes.browserRoute
 import com.mamba.picme.server.routes.claudeChatRoute
 import com.mamba.picme.server.routes.claudeDeliverRoute
 import com.mamba.picme.server.routes.claudeEngineerAvailabilityRoute
@@ -69,7 +65,6 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.defaultheaders.DefaultHeaders
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
-import io.ktor.server.websocket.WebSockets
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -133,7 +128,6 @@ private val publicRoutes = setOf(
 fun Application.module(config: AppConfig) {
     install(CallLogging) { level = Level.INFO }
     install(DefaultHeaders)
-    install(WebSockets)
     install(ContentNegotiation) { json(appJson) }
     install(StatusPages) {
         exception<BadRequestException> { call, _ ->
@@ -237,15 +231,6 @@ fun Application.module(config: AppConfig) {
     // 每账号每天最多 10 条问题上报
     val issueReportRateLimiter = RateLimiter(10, 24 * 60 * 60_000L)
 
-    // Browser 网关（spec §6：网关 30s 超时；每日配额走 SettingsService provider，admin 热改即时生效）
-    val browserHttpClient = HttpClient(io.ktor.client.engine.cio.CIO) {
-        engine { requestTimeout = 30_000 }
-    }
-    val browserBridge = BrowserBridgeClient(browserHttpClient, config.browserBridgeUrl, config.browserBridgeToken)
-    val browserConcurrency = BrowserConcurrencyRegistry()
-    val browserDailyLimiter = RateLimiter({ SettingsService.snapshot().browserDailyQuota }, 24 * 60 * 60_000L)
-    val browserStats = BrowserSessionStats()
-
     // DeepSeek 网页搜索（主聊天 web_search 工具上游；未配置 key 时路由 503 降级）
     val webSearchService = config.deepseekSearchApiKey.takeIf { it.isNotBlank() }?.let {
         WebSearchService(httpClient, it, config.deepseekSearchBaseUrl)
@@ -286,7 +271,6 @@ fun Application.module(config: AppConfig) {
         claudeDeliverRoute(claudeClient, rateLimiter)
         claudeToolResultRoute(claudeClient, rateLimiter)
         issueReportRoute(issueReportService, issueReportRateLimiter)
-        browserRoute(browserBridge, browserDailyLimiter, browserConcurrency, browserStats)
         // 云端 Agent 会话域（ADR-017/018）：/agent/** 走上方 app-token 拦截器，M1 仅注册账号
         agentRoute(agentRunner, agentBridge, roundGate = agentRoundGate, skillCenter = skillCenter)
         // Skill 中心下载端点（spike）：端侧 Agent 的 skill 资产来源

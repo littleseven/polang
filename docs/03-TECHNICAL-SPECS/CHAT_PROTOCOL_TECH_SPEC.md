@@ -102,7 +102,7 @@ Android `ChatToolService` 当前有 **44 个方法级 @Tool**（2026-11-29 起 4
 执行约定：
 
 - 参数不用 Kotlin 默认值。除同步 `finish` 直接返回 summary 外，其余均为 suspend；`adjust_image` 走注入 handler，其余大多数经 `dispatchCommand(scene=CHAT)`。
-- dispatch 默认 **20s**；browser_* 25s；web_search、load_skill 15s；AI 清理三工具 24s（`CLEANUP_DISPATCH_TIMEOUT_MS`）。finish 不经 dispatch。
+- dispatch 默认 **20s**；browser_* 25s（层叠：引擎页面加载上限 15s < registry 内层 25s ≤ dispatch 外层 25s）；web_search、load_skill 15s；AI 清理三工具 24s（`CLEANUP_DISPATCH_TIMEOUT_MS`）。finish 不经 dispatch。
 - 可靠单意图路径使用「契约白名单 + finish/delay」，并并入平台可用的 load_skill。OPEN_QA、降级、secondary 双产出、未注入工具、空交集或缺失过半时保守使用全量。
 - **逐回合轮数上限（2026-12-02）**：`IntentDef.maxLlmRounds` 随工具子集一并下发（Koog maxIterations 语义，引擎 ×3 换算为节点步数）——看照片 / 富卡片 6、浏览器 8、导航 / 设置 4、其余 5、OPEN_QA 与非 LLM 判定路径缺省 10（`DEFAULT_MAX_LLM_ROUNDS`，镜像 `RemoteReActAgentConfig.maxIterations`）。每次 LLM 轮全额重发固定开销，上限直接决定最坏回合成本；取值 = 契约 ruleText 最短调用序列 + 1~2 轮余量。
 - Android 的 ToolRegistry 与 prompt 清单同自反射展开。iOS 使用 **10 件** `ChatToolManifest`（7 相册 + ai_optimize + render_html + load_skill），由一致性测试对齐 JVM 真源；skill 双桥缺失时执行降级。

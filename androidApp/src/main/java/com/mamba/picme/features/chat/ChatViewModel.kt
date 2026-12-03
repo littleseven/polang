@@ -289,13 +289,13 @@ class ChatViewModel(
     private val optimizeGachaController = dependencies.optimizeGachaController
     private val tagGenerationScheduler = dependencies.tagGenerationScheduler
     private val messageDecodeDispatcher = dependencies.messageDecodeDispatcher
-    private val browserWebSocketClient = dependencies.browserWebSocketClient
+    private val browserFrameStream = dependencies.browserFrameStream
     private val cloudAgentApi = dependencies.cloudAgentApi
     private val deviceToolExecutor = dependencies.deviceToolExecutor
 
-    /** 已建立 WS 推流连接的浏览器会话集合（无 WS 客户端时恒空集，UI 侧按未连接降级展示）。 */
+    /** 正在推帧（观看中）的浏览器会话集合（无帧流时恒空集，UI 侧按未连接降级展示）。 */
     val browserStreamConnected: StateFlow<Set<String>> =
-        browserWebSocketClient?.connectedSessions ?: MutableStateFlow(emptySet())
+        browserFrameStream?.connectedSessions ?: MutableStateFlow(emptySet())
 
     private val authClient = dependencies.picMeAuthClient
 
@@ -305,7 +305,7 @@ class ChatViewModel(
      */
     private val browserLiveController = BrowserLiveSessionController(
         scope = viewModelScope,
-        browserWebSocketClient = browserWebSocketClient,
+        browserFrameStream = browserFrameStream,
         capabilityProvider = ::browserSessionCapability,
         chatMessageDao = chatMessageDao,
         currentSessionId = { _currentSessionId.value },
@@ -454,8 +454,8 @@ class ChatViewModel(
 
     /** 登记可停止的主聊天回合协程：sendMessage / sendImageWithIntent / sendImageMessage 共用。 */
     private fun launchChatRound(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
-        // 新回合开始：flush 上个 turn 结束留下的宽限期 close（立即判定，防 per-user 并发=1
-        // 席位被宽限期会话占住导致本回合 browser_open 撞 pool_exhausted）
+        // 新回合开始：flush 上个 turn 结束留下的宽限期 close（立即判定，防桥接单会话
+        // 席位被宽限期会话占住导致本回合 browser_open 撞 session_busy）
         browserLiveController.flushBrowserSettleCloses()
         activeChatJob = viewModelScope.launch {
             val selfJob = coroutineContext[Job]

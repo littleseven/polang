@@ -69,7 +69,7 @@ class SkillClient(
             .apply { deviceIdProvider()?.let { header("X-Device-Id", it) } }
 
     companion object {
-        /** 与 WebSearchClient/BrowserSessionClient/PoLangAuthClient 同源。 */
+        /** 与 WebSearchClient/PoLangAuthClient 同源。 */
         private const val DEFAULT_BASE_URL = "https://api.polang.net"
     }
 }

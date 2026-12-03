@@ -102,7 +102,7 @@ docs/superpowers/
   - `2026-09-27-chat-parts-rendering-design.md` — Chat parts 消息模型与渲染架构（ADR-016 实施 spec；M1~M4 已合 main，M5 瞬态 parts 落 Room 待排期）
   - `2026-09-27-chat-agent-layered-memory-design.md` — Chat Agent 分层记忆系统（L1 预算制/L2 滚动摘要/L3 事实库 + M4 主从制；M1/M2/M4 已合 main，M3 跨会话事实库待排期）
   - `2026-09-28-chat-type-taxonomy-design.md` — chat type 分类法（content/tool/data 三分类 + 命名规则 + role 上提；chat-parts 线配套 spec）
-  - `2026-10-06-browser-vnc-live-card-design.md` — Browser-VNC 云端浏览器直播卡（M1/M2 已合 main：bridge + 服务端网关 + 工具闭环 + INLINE 直播卡 + WS 推流 + 全屏接管 Muse 三态交互 M2.5~M2.8）
+  - `2026-12-02-in-app-browser-design.md` — 手机端内置浏览器（取代 10-06 browser-vnc 云端链路：server 网关/xuxing bridge 整删，App 进程内 WebView 承载 browser_* 会话；直播卡/接管 UI 不变；M1 已合 main）
   - `2026-10-17-cloud-agent-tool-bridge-design.md` — 云端 Agent M2 工具桥 + BYOK 授权 UI + 最小聊天页（ADR-018 实施 spec，已定稿待评审）
   - `2026-10-21-cloud-local-hybrid-a2ui-genui-design.md` — 云端编排×端侧执行×GenUI 混合架构（投影出端 + local:// handle；M1 投影通路 + M2 A2UI L1 卡已合 main，M3 沙箱交互态/iOS 待排期；D4 选型已被 OpenUI 翻转——OpenUI 为唯一线格式（回合原生），A2UI 线已于 2026-11-05 决策退役、2026-11-06 实施）
   - `2026-10-26-openui-compose-alignment-design.md` — OpenUI 客户端对齐官方 A2UI Compose 适配层（P1 响应式状态粒度重组、P2 流式预览均已合 main；P3 逐节点兜底 / P4 组件契约化在途）
@@ -111,7 +111,7 @@ docs/superpowers/
   - `2026-11-08-chat-value-domain-ideal-design.md` — chat 消息值域一步到位终态（13 值 4+1 分类 + parts-first 持久化 + legacy 出清；已全量合 main，ADR-016 D1/D2a 实施 spec）
   - `2026-11-24-local-turn-openui-unification-design.md` — 本地回合 OpenUI 统一（L7 合线为 turn-native 唯一产出协议，翻案分层 runtime spec §3 决策 1；回滚闸 `local_turn_openui_enabled`；U1/U2/U4 已合 main，U3 iOS 镜像为后续交付条件）
   - `2026-11-28-ag-ui-migration-design.md` — 云端 Agent 链路 AG-UI 迁移（M1 server encoder + v2 端点 + shared decoder、M2 Android 切换、M3 iOS 均已合 main；M4 语义扩展在途）
-- **plans（7 篇）**：`2026-08-13-ios-chat-rich-features.md`（批次③在途，与同名 spec 配套）；`2026-10-06-browser-vnc-live-card.md`（browser-vnc 直播卡 M1 实施计划，与同名 spec 配套）；`2026-10-17-cloud-agent-tool-bridge.md`（云端 Agent M2 实施计划，与同名 spec 配套）；`2026-11-07-layered-agent-runtime-m1.md`（分层 runtime M1 实施计划，与同名 spec 配套，已交付）；`2026-11-07-layered-agent-runtime-m15-m2.md`（分层 runtime M1.5+M2 实施计划，与同名 spec 配套，已交付）；`2026-11-08-chat-value-domain-ideal.md`（值域终态 9-Task 实施计划，与同名 spec 配套，已交付）；`2026-11-24-local-turn-openui-unification.md`（本地回合 OpenUI 统一 12 任务实施计划，与同名 spec 配套，已交付）
+- **plans（7 篇）**：`2026-08-13-ios-chat-rich-features.md`（批次③在途，与同名 spec 配套）；`2026-12-02-in-app-browser.md`（手机端内置浏览器实施计划，与同名 spec 配套）；`2026-10-17-cloud-agent-tool-bridge.md`（云端 Agent M2 实施计划，与同名 spec 配套）；`2026-11-07-layered-agent-runtime-m1.md`（分层 runtime M1 实施计划，与同名 spec 配套，已交付）；`2026-11-07-layered-agent-runtime-m15-m2.md`（分层 runtime M1.5+M2 实施计划，与同名 spec 配套，已交付）；`2026-11-08-chat-value-domain-ideal.md`（值域终态 9-Task 实施计划，与同名 spec 配套，已交付）；`2026-11-24-local-turn-openui-unification.md`（本地回合 OpenUI 统一 12 任务实施计划，与同名 spec 配套，已交付）
 
 ---
 

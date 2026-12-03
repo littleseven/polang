@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### ✨ Features
+- feat(browser): 浏览器工具执行面改为手机内置 WebView 引擎——新增 androidApp `core/browser/`（`WebViewBrowserEngine`：进程内单会话 WebView，density=160 + 1280×720 固定视口使帧/页面坐标 1:1，桌面 UA，挂 Activity content 最底层被 UI 遮盖保持渲染；固定 JS 片段定位 + 合成触摸/KeyEvent 输入、软件绘制截帧定时推帧、`BrowserFrameStream` 帧流接口；`InAppBrowserTransport` 实现 `BrowserTransport`；直播卡/接管页零改动）
+
+### 🔥 Removed
+- refactor(server): 删除云端浏览器网关 `/v1/browser/*`（BrowserRoute/BrowserBridgeClient/并发注册表/统计、每日配额、管理后台 browser 概览与设置项、WS 依赖与 nginx 透传；`browser_sessions` 表保留为孤儿表）
+- chore(infra): 删除 xuxing `infra/browser-bridge`（Node + Playwright headless Chromium）
+
+### 🔄 Changed
+- refactor(app): `BrowserSessionClient`/`BrowserWebSocketClient`（HTTP/WS 到 picme-server）→ `InAppBrowserTransport` + `BrowserFrameStream`（进程内引擎）；`BrowserStatus` 闭集改 `ok|action_failed|session_busy|session_expired|browser_unavailable`；工具描述/prompt 规则/降级文案改「内置浏览器」
+
 ## [1.0.71] - 2026-11-01
 
 ### ✨ Features

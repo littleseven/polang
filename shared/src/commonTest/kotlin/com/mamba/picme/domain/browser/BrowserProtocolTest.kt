@@ -28,10 +28,11 @@ class BrowserProtocolTest {
     @Test
     fun `error result keeps structured codes`() {
         val decoded = json.decodeFromString<BrowserActionResult>(
-            """{"status":"pool_exhausted","errorCode":"user_concurrency","reason":"busy","unknownField":1}"""
+            """{"status":"session_busy","sessionId":"s-old","errorCode":"session_busy","reason":"active session exists","unknownField":1}"""
         )
-        assertEquals(BrowserStatus.POOL_EXHAUSTED, decoded.status)
-        assertEquals("user_concurrency", decoded.errorCode)
+        assertEquals(BrowserStatus.SESSION_BUSY, decoded.status)
+        assertEquals("session_busy", decoded.errorCode)
+        assertEquals("s-old", decoded.sessionId)
         assertNull(decoded.frameJpegBase64)
     }
 

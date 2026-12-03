@@ -8,8 +8,8 @@ import com.mamba.picme.agent.core.capability.BrowserSessionCapability
 import com.mamba.picme.agent.core.capability.BrowserSessionDelegate
 import com.mamba.picme.data.local.ChatMessageDao
 import com.mamba.picme.data.local.insertPartsMessage
-import com.mamba.picme.data.remote.picme.BrowserSessionClient
-import com.mamba.picme.data.remote.picme.BrowserWebSocketClient
+import com.mamba.picme.core.browser.InAppBrowserTransport
+import com.mamba.picme.core.browser.BrowserFrameStream
 import com.mamba.picme.domain.browser.BrowserStatus
 import com.mamba.picme.domain.chat.BrowserActionEntry
 import com.mamba.picme.domain.chat.MessagePart
@@ -39,7 +39,7 @@ import org.json.JSONObject
 private const val BROWSER_LIVE_OVERLAY_THROTTLE_MS = 500L
 
 /** turn 结束兜底 close 宽限期（M2.7 竞态修复）：给用户「事后进直播卡接管」的机会窗；
- * 须 < bridge idleTimeout 120s，保证宽限 close 先于 idle reap 触发（卡片拿得到 lastGoodFrame）。 */
+ * 须 < 引擎 idleTimeout 120s，保证宽限 close 先于 idle reap 触发（卡片拿得到 lastGoodFrame）。 */
 private const val BROWSER_SETTLE_GRACE_MS = 90_000L
 
 private const val TAG = "ChatViewModel"
@@ -47,8 +47,8 @@ private const val TAG = "ChatViewModel"
 /**
  * 浏览器直播卡会话控制器 —— ChatViewModel 拆分第一接缝。
  *
- * 自 ChatViewModel 整体迁出（纯移动重构，行为等价）：云端浏览器会话的 live 态管理、
- * WS 推流/HTTP 轮询双通道、takeover 动作串行通道、turn 结束宽限兜底 close（M2.7 竞态修复）、
+ * 自 ChatViewModel 整体迁出（纯移动重构，行为等价）：内置浏览器会话（进程内 WebView）的 live 态管理、
+ * 帧流推流（内置 WebView 引擎）/HTTP 轮询双通道、takeover 动作串行通道、turn 结束宽限兜底 close（M2.7 竞态修复）、
  * 定格卡落库。帧/动作流水只走本控制器与 UI 通道，不回灌 LLM。
  *
  * 与宿主 ViewModel 的边界全部经构造函数显式注入（Agent First：构造函数即文档）：
@@ -63,7 +63,7 @@ private const val TAG = "ChatViewModel"
 @Suppress("TooManyFunctions") // 会话生命周期 + 双通道 + 宽限兜底为同一职责族，不再细分
 class BrowserLiveSessionController(
     private val scope: CoroutineScope,
-    private val browserWebSocketClient: BrowserWebSocketClient?,
+    private val browserFrameStream: BrowserFrameStream?,
     private val capabilityProvider: () -> BrowserSessionCapability?,
     private val chatMessageDao: ChatMessageDao,
     private val currentSessionId: () -> String,
@@ -104,12 +104,12 @@ class BrowserLiveSessionController(
     private val watchedSessions = Collections.synchronizedSet(mutableSetOf<String>())
 
     /**
-     * 启动接线（宿主 VM init 调用一次）：注册为会话事件出口 + WS 帧/断连事件收集。
+     * 启动接线（宿主 VM init 调用一次）：注册为会话事件出口 + 帧流/断连事件收集。
      * 帧事件 → [_liveSessions] 原位覆写。
      */
     fun start() {
         capabilityProvider()?.setDelegate(this)
-        browserWebSocketClient?.let { wsClient ->
+        browserFrameStream?.let { wsClient ->
             scope.launch {
                 wsClient.frameEvents.collect { event ->
                     onBrowserSessionFrame(event.sessionId, "", "", event.frameJpegBase64)
@@ -117,10 +117,10 @@ class BrowserLiveSessionController(
             }
             scope.launch {
                 wsClient.disconnectEvents.collect { event ->
-                    // 非主动断开（网络抖动/bridge 重启）：仅降级——卡片保留最后一帧，
+                    // 非主动断开（会话被引擎回收）：仅降级——卡片保留最后一帧，
                     // 后续 HTTP 动作帧（delegate 通道）仍会更新；不把整条会话标失败
-                    // （WS 只是 watch 增强层，标失败会误伤进行中的会话并污染 reducer 终态）
-                    Log.w(TAG, "browser WS disconnected: session=${event.sessionId}, reason=${event.reason}")
+                    // （帧流只是 watch 增强层，标失败会误伤进行中的会话并污染 reducer 终态）
+                    Log.w(TAG, "browser frame stream disconnected: session=${event.sessionId}, reason=${event.reason}")
                 }
             }
         }
@@ -128,11 +128,11 @@ class BrowserLiveSessionController(
 
     /**
      * 宿主 VM onCleared 调用：delegate 反注册（capability 是组合根单例，VM 销毁后不得继续持有）+
-     * WS 断开所有活跃连接。
+     * 帧流停止所有推帧。
      */
     fun shutdown() {
         capabilityProvider()?.setDelegate(null)
-        browserWebSocketClient?.disconnectAll()
+        browserFrameStream?.disconnectAll()
     }
 
     // ── BrowserSessionDelegate：云端浏览器直播卡 live 态 ─────────
@@ -208,8 +208,8 @@ class BrowserLiveSessionController(
         var finalPart: MessagePart.BrowserLive? = null
         _liveSessions.update { sessions ->
             val current = sessions[sessionId] ?: return@update sessions
-            // 步数口径统一：bridge actionCount 只计 navigate/click/type/extract/screenshot（不含 open/close），
-            // 本地 current.actionCount 从 open=1 起累计。定格取 max(本地累计, bridge + open 1 步)，
+            // 步数口径统一：引擎 actionCount 只计 navigate/click/type/extract/screenshot（不含 open/close），
+            // 本地 current.actionCount 从 open=1 起累计。定格取 max(本地累计, 引擎 + open 1 步)，
             // 防「流水 2 行却显示共 1 步」「纯 open 会话显示共 0 步」的口径漂移。
             val displayCount = maxOf(current.actionCount, actionCount + 1)
             val part = current.copy(
@@ -248,44 +248,44 @@ class BrowserLiveSessionController(
     }
 
     /**
-     * 启动 WS 推流 watch：连接 bridge WebSocket，帧经 [BrowserWebSocketClient.frameEvents]
-     * 推送到 [_liveSessions]。WS 不可用时回退 HTTP 轮询。
+     * 启动帧流 watch：经 [BrowserFrameStream.connect] 订阅内置浏览器引擎的推帧
+     * 推送到 [_liveSessions]。帧流不可用时回退 HTTP 轮询。
      */
     fun watchBrowserSession(sessionId: String) {
         watchedSessions += sessionId
         settleJobs.remove(sessionId)?.cancel() // 观看中豁免宽限 close（竞态修复 M2.7）
-        val wsClient = browserWebSocketClient
+        val wsClient = browserFrameStream
         if (wsClient != null) {
             wsClient.connect(sessionId)
         } else {
-            // 回退：WS 客户端未接线时走 HTTP 轮询（单测/降级场景）
+            // 回退：帧流未接线时走 HTTP 轮询（单测/降级场景）
             pollBrowserFrame(sessionId)
         }
     }
 
     /**
-     * 停止 WS 推流 watch（卡片离开组合/会话终态/暂停时调用）。
-     * 观看页退出且无回合在跑、未被接管：会话留着只会等 bridge idle reap 徒占并发席位——
+     * 停止帧流 watch（卡片离开组合/会话终态/暂停时调用）。
+     * 观看页退出且无回合在跑、未被接管：会话留着只会等引擎 idle reap 徒占单会话席位——
      * 立即 close 定格（turn 仍在跑则保留，用户可从卡片重进）。
      */
     fun unwatchBrowserSession(sessionId: String) {
         watchedSessions -= sessionId
-        browserWebSocketClient?.disconnect(sessionId)
+        browserFrameStream?.disconnect(sessionId)
         if (!isTurnInFlight() && sessionId !in userControlledSessions) {
             scope.launch(Dispatchers.IO) { closeBrowserSessionIfIdle(sessionId) }
         }
     }
 
     /**
-     * 发送 takeover 动作到云端浏览器（HTTP 原文透传，不走 WS）。
-     * action 为 bridge 动作名（clickAt / typeText / scroll / drag / key），params 为动作参数 JSON。
+     * 发送 takeover 动作到内置浏览器引擎（动作体原文透传）。
+     * action 为引擎动作名（clickAt / typeText / scroll / drag / key），params 为动作参数 JSON。
      *
      * 为什么不走 WS：推帧洪泛时 WS 下行被二进制帧占满，动作回执排队在帧后（真机实测 >13s 不到，
      * 经代理空载实测 0.10s）——动作看似发出实则卡死。HTTP 通道独立于帧流，响应同步携带结果。
      * 顺序保证：HTTP 无单通道顺序语义，按会话串行（scroll/typeText 乱序即事故）。
      */
     fun sendBrowserAction(sessionId: String, action: String, params: JSONObject) {
-        // bridge sessions.js 从动作体顶层读参数（body.x/body.y/...），params 必须平铺进动作对象
+        // 引擎从动作体顶层读参数（body.x/body.y/...），params 必须平铺进动作对象
         val payload = JSONObject().put("action", action)
         val keys = params.keys()
         while (keys.hasNext()) {
@@ -295,7 +295,7 @@ class BrowserLiveSessionController(
         val prev = actionJobs[sessionId]
         actionJobs[sessionId] = scope.launch {
             prev?.join()
-            val client = capabilityProvider()?.transport as? BrowserSessionClient
+            val client = capabilityProvider()?.transport as? InAppBrowserTransport
             if (client == null) {
                 Log.w(TAG, "browser action dropped (no http client): $action session=$sessionId")
                 return@launch
@@ -330,7 +330,7 @@ class BrowserLiveSessionController(
         stopGeneration()
     }
 
-    /** Muse「交还控制」：解除受控豁免（agent 不续跑；会话由 bridge 空闲回收或下轮兜底 close 善后）。 */
+    /** Muse「交还控制」：解除受控豁免（agent 不续跑；会话由引擎空闲回收或下轮兜底 close 善后）。 */
     fun releaseBrowserSessionControl(sessionId: String) {
         userControlledSessions -= sessionId
     }
@@ -351,7 +351,7 @@ class BrowserLiveSessionController(
             } catch (e: Exception) {
                 null // 失败静默：会话由服务端 2 分钟空闲回收兜底（spec §6）
             }
-            // actionCount 换算同 settleBrowserSessionsAtTurnEnd（bridge 口径不含 open）
+            // actionCount 换算同 settleBrowserSessionsAtTurnEnd（引擎口径不含 open）
             onBrowserSessionClosed(sessionId, result?.lastGoodFrame, result?.actionCount ?: (part.actionCount - 1))
             _liveSessions.update { it - sessionId }
         }
@@ -425,8 +425,8 @@ class BrowserLiveSessionController(
         } catch (e: Exception) {
             null
         }
-        // actionCount 为 bridge 语义（不含 open）；close 失败回退时把本地口径
-        // （open=1 起累计）减 1 换算成 bridge 口径，经 onBrowserSessionClosed 的
+        // actionCount 为引擎语义（不含 open）；close 失败回退时把本地口径
+        // （open=1 起累计）减 1 换算成引擎口径，经 onBrowserSessionClosed 的
         // +1 还原为本地值，避免兜底路径虚增一步。
         onBrowserSessionClosed(sessionId, result?.lastGoodFrame, result?.actionCount ?: (part.actionCount - 1))
         _liveSessions.update { current -> current - sessionId }

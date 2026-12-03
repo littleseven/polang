@@ -32,13 +32,13 @@ interface BrowserSessionDelegate {
 }
 
 /**
- * 云端浏览器能力。
+ * 内置浏览器能力（App 内 WebView 引擎，进程内执行、零网络）。
  *
  * 帧策略（端侧决策，LLM 无感）：open/navigate/click/type/screenshot 带 wantFrame，
  * extract/close 不带；连续帧走 [BrowserTransport.frame]（watch 模式轮询）。
  *
- * 降级不变式：一切失败（池满/会话过期/不可达/动作失败）都映射为 TextReply 结构化文本
- * 交 LLM 降级处理，不抛异常穿透 ReAct 链（CancellationException 例外，原样 rethrow
+ * 降级不变式：一切失败（会话占用/会话过期/引擎不可用/动作失败）都映射为 TextReply
+ * 结构化文本交 LLM 降级处理，不抛异常穿透 ReAct 链（CancellationException 例外，原样 rethrow
  * 保护结构化并发/CommandExecutor 超时取消）。
  */
 class BrowserSessionCapability(
@@ -54,7 +54,7 @@ class BrowserSessionCapability(
     }
 
     override val name: String = "browser_session"
-    override val description: String = "云端浏览器：打开网页、点击、输入、提取正文，过程画面回传直播卡"
+    override val description: String = "内置浏览器：在 App 内打开网页、点击、输入、提取正文，过程画面回传直播卡"
 
     override fun supportedCommands(): List<String> = listOf(
         "browser_open", "browser_navigate", "browser_click", "browser_type",
@@ -108,7 +108,7 @@ class BrowserSessionCapability(
 
     private suspend fun onOpen(command: AgentCommand.BrowserOpen): String {
         val r = transport.open(command.url, wantFrame = true)
-        if (r.status != BrowserStatus.OK || r.sessionId == null) return degradation(r.status, r.reason)
+        if (r.status != BrowserStatus.OK || r.sessionId == null) return degradation(r.status, r.reason, busySessionId = r.sessionId)
         delegate?.onBrowserSessionStarted(r.sessionId, r.currentUrl ?: command.url, r.pageTitle ?: "", r.frameJpegBase64)
         return "浏览器会话已开始 sessionId=${r.sessionId}，当前页面：${r.pageTitle ?: ""}（${r.currentUrl ?: command.url}）"
     }
@@ -140,15 +140,14 @@ class BrowserSessionCapability(
     }
 
     /** 结构化降级文本：状态码在前（机读），人话在后（LLM 组织致歉/替代方案）。 */
-    private fun degradation(status: String, reason: String?): String = when (status) {
-        BrowserStatus.POOL_EXHAUSTED ->
-            "[$status] 云端浏览器资源繁忙：${reason ?: "pool full"}。请改用纯文本回答，并告知用户稍后再试。"
+    private fun degradation(status: String, reason: String?, busySessionId: String? = null): String = when (status) {
+        BrowserStatus.SESSION_BUSY ->
+            "[$status] 内置浏览器已有一个进行中的会话${busySessionId?.let { "（sessionId=$it）" } ?: ""}：" +
+                "请先 browser_close 该会话，再重新 browser_open 一次。"
         BrowserStatus.SESSION_EXPIRED ->
             "[$status] 浏览器会话已过期或被回收：${reason ?: ""}。如需继续请重新 browser_open。"
-        BrowserStatus.QUOTA_EXCEEDED ->
-            "[$status] 今日浏览器会话额度已用完。请改用纯文本回答。"
         BrowserStatus.BROWSER_UNAVAILABLE ->
-            "[$status] 云端浏览器暂不可达：${reason ?: ""}。请改用纯文本回答。"
+            "[$status] 内置浏览器暂不可用：${reason ?: ""}。请改用纯文本回答。"
         else ->
             "[${BrowserStatus.ACTION_FAILED}] 浏览器操作失败：${reason ?: "unknown"}。可重试一次或换策略。"
     }
