@@ -127,6 +127,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -172,11 +173,16 @@ import com.mamba.picme.features.chat.openui.OpenUiWriteTools
 import com.mamba.picme.features.chat.openui.resolveOpenUiNavigate
 import com.mamba.picme.features.chat.openui.resolveScanPhotoUris
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Pause
 import androidx.activity.compose.BackHandler
 import androidx.core.net.toUri
 import com.mamba.picme.features.common.topbar.AppTopBar
 import com.mamba.picme.features.common.topbar.AppTopBarAction
+import com.mamba.picme.features.common.topbar.TopBarIcons
 import com.mamba.picme.core.designsystem.TopBarTokens
+import com.mamba.picme.features.gallery.components.TagScanToggleGuardDialog
+import com.mamba.picme.features.gallery.components.rememberTagScanToggleState
+import com.mamba.picme.service.tag.TagGenerationService
 import com.mamba.picme.features.common.topbar.AppTopBarNavBack
 import com.mamba.picme.features.chat.ChatThreadSidebar
 import com.mamba.picme.data.download.ModelPathConfig
@@ -705,6 +711,9 @@ fun ChatScreen(
         topBar = {
             // 预览（图片 / 图表 / HTML 卡片 / 表格全屏）打开时隐藏 chat 顶栏，让覆盖层占满整屏
             if (!anyPreviewOpen) {
+                // 顶栏扫描 action（Ardot ic/scan，2026-12-03）：开始增量扫描 / 暂停，经后台扫描守卫
+                val scanToggle = rememberTagScanToggleState()
+                val isScanning by TagGenerationService.isScanning.collectAsState(false)
                 ChatTopBar(
                     onNavigateBack = onNavigateBack,
                     onOpenSidebar = { isSidebarOpen = true },
@@ -713,8 +722,12 @@ fun ChatScreen(
                     // 角标 = 工程师活跃（仅白名单计入，与任务中心 Tab 门控同口径）+ 用户任务活跃
                     activeTaskCount = (if (canDeliverClaude) activeEngineerTaskCount else 0) + activeUserTaskCount,
                     onNavigateToTaskCenter = onNavigateToTaskCenter,
+                    isScanning = isScanning,
+                    onToggleScan = scanToggle::toggle,
+                    onNavigateToSettings = onNavigateToSettings,
                     isActivePage = isActivePage
                 )
+                TagScanToggleGuardDialog(scanToggle)
             }
         }
     ) { padding ->
@@ -1428,6 +1441,7 @@ fun ChatScreen(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun ChatTopBar(
     onNavigateBack: () -> Unit,
@@ -1437,6 +1451,12 @@ private fun ChatTopBar(
     /** 活动工程师任务数（任务中心入口角标，US-12；0 不显示角标） */
     activeTaskCount: Int = 0,
     onNavigateToTaskCenter: () -> Unit = {},
+    /** 打标扫描进行中（扫描 action 显示暂停并 primary 着色，同相册页顶栏） */
+    isScanning: Boolean = false,
+    /** 扫描 action：开始增量扫描 / 暂停（Ardot ic/scan） */
+    onToggleScan: () -> Unit = {},
+    /** 设置 action（Ardot ic/settings）→ 设置页 */
+    onNavigateToSettings: () -> Unit = {},
     isActivePage: Boolean = true
 ) {
     // 图标行顶栏（Ardot 变体 D）：返回 / 侧栏组与右侧 actions 组统一用 iconRowSpacing（8），
@@ -1482,6 +1502,18 @@ private fun ChatTopBar(
             }
             AppTopBarAction(Icons.Outlined.AddComment, stringResource(R.string.new_chat), onNewChat)
             AppTopBarAction(Icons.Outlined.DeleteSweep, stringResource(R.string.clear_chat), onClearChat)
+            // Ardot chat 顶栏（2026-12-03）：ic/scan 开始/暂停打标扫描 + ic/settings 设置
+            AppTopBarAction(
+                icon = if (isScanning) Icons.Outlined.Pause else TopBarIcons.Scan,
+                contentDescription = if (isScanning) {
+                    stringResource(R.string.pause)
+                } else {
+                    stringResource(R.string.start_scan)
+                },
+                onClick = onToggleScan,
+                tint = if (isScanning) MaterialTheme.colorScheme.primary else null
+            )
+            AppTopBarAction(TopBarIcons.Settings, stringResource(R.string.settings), onNavigateToSettings)
         }
     )
 }

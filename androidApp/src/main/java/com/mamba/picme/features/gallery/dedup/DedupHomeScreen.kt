@@ -172,17 +172,12 @@ fun DedupHomeRoute(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            // 嵌入整理页（OrganizeHomeRoute 顶栏已是「整理」标题行，2026-12-03）时 hub（Config）态不再
-            // 重复画子页顶栏——保留规则仍可从去重配置弹层进入；Scanning/Results/Cleaned 态的状态标题与
-            // 取消 / 保留规则 actions 只在子页顶栏上，照常渲染
-            if (!embedded || uiState !is DedupUiState.Config) {
-                DedupTopBar(
-                    state = uiState,
-                    onCancelScan = { viewModel.cancelScan() },
-                    onOpenKeepRules = { showKeepRules = true },
-                    embedded = embedded,
-                )
-            }
+            DedupTopBar(
+                state = uiState,
+                onCancelScan = { viewModel.cancelScan() },
+                onOpenKeepRules = { showKeepRules = true },
+                embedded = embedded,
+            )
         },
         bottomBar = {
             DedupStateBottomBar(
@@ -346,6 +341,10 @@ private fun DedupTopBar(
     onOpenKeepRules: () -> Unit,
     embedded: Boolean = false,
 ) {
+    // 嵌入整理页（OrganizeHomeRoute 顶栏已是「整理」标题行 + 常驻胶囊，2026-12-03）时 hub（Config）态不再
+    // 重复画子页顶栏——保留规则仍可从去重配置弹层进入；Scanning/Results/Cleaned 态的状态标题与
+    // 取消 / 保留规则 actions 只在子页顶栏上，照常渲染
+    if (embedded && state is DedupUiState.Config) return
     TopAppBar(
         // 嵌入合并页时状态栏避让由外层胶囊条统一处理，顶栏 inset 归零防双避让
         windowInsets = if (embedded) WindowInsets(0, 0, 0, 0) else TopAppBarDefaults.windowInsets,

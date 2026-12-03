@@ -63,13 +63,14 @@ topbar:
   home_actions:                     # 2026-12-03 v3 各核心页 actions（左→右，功能钮按既有逻辑）
     gallery: "[模型中心 CloudDownload] [扫描 ic/scan / 暂停 Pause（扫描中，primary tint）] ic/search → 搜索 | ic/filter → 分组菜单 | ic/settings → 设置"
     memories_people: "回忆分段：ic/settings → 设置；人物分段：ic/filter → 显示全部 / 隐藏单张（FilterListOff）| 评分 AutoAwesome | 重聚类 Autorenew | ic/settings → 设置（稿上 ic/filter 在回忆段无既定语义，暂不实现）"
-    organize: "ic/scan → 进 SCAN tab（TagGenerationControlScreen embedded）| ic/settings → 设置；稿上 ic/filter 在本页无既定语义，暂不实现"
+    organize: "整理 Tab：ic/scan → 开始增量扫描 / 暂停（经后台扫描守卫，同相册页）| ic/settings → 设置；扫描 Tab 不画标题行，顶部为「整理 | 扫描」胶囊（organize/tag_control capsule_switch）；稿上 ic/filter 在本页无既定语义，暂不实现"
   # ── 变体 B2：整理页标题行（取代「整理 | 扫描」胶囊，2026-12-03 v3）────────────
   variant_title_row:
     title: { align: start, padding_start: 8, text: "org_title（整理）" }
     actions: { pack: end, items: "ic/scan 36/26, ic/settings 36/26" }
     hairline: true
     subpage_bars: "hub（Config）态子页不再画自己的顶栏（避免双「整理」标题；保留规则经去重配置弹层）；Scanning / Results / Cleaned 态子页顶栏照常（状态标题 + 取消 / 保留规则）"
+    scan_tab_top: "与标题行互斥：切到扫描 Tab 后顶部换为「整理 | 扫描」胶囊（圆角 24 / 内边距 6 / 分段 24/10，labelLarge；statusBarsPadding + vertical 8），2026-12-03 用户反馈胶囊不应消失"
     applies: [organize/hub]
 
   # ── 变体 C：搜索顶栏（back + field + count）──────────────────
@@ -90,7 +91,7 @@ topbar:
   variant_iconrow:
     spacing: 8                     # 2026-12-03 用户反馈：返回/侧栏组与右侧 actions 组统一按钮间距 8（36dp 钮 / 26dp 字形 → 字形间距 18；token topBar.iconRowSpacing）；Ardot chat 帧仍标 gap 10（更密），以本行为准
     leading: ["ic/back", "ic/menu"]   # chat 常态双钮（返回+抽屉）
-    trailing_max: 3                # chat: ic/assignment(任务中心入口带角标，task-center.yaml §6), ic/add_comment, ic/delete_sweep（2026-09-26 ic/bug_report 迁设置页，任务图标接替）
+    trailing: "chat（2026-12-03 用户要求补齐）：任务中心（带角标）| 新对话 | 清空 | ic/scan 开始/暂停打标扫描（经后台扫描守卫，扫描中显示暂停 + primary）| ic/settings → 设置；Ardot chat 帧仅画 back / menu / new_chat / settings 四枚，任务中心 / 清空为产品必需功能钮"
     # 画布几何（chat 393 宽）：trailing 三钮 x = 303/333/363（末钮迄 385 = 393−8）
     spacer: fill_container         # 中部弹性
     applies: [chat/conversation, chat/empty-v2-guest]   # chat/empty 2026-09-21 删除（被 empty-v2-guest 取代）；light 三帧 2026-08-19 已删——全站统一 dark 正稿 + mode override 预览

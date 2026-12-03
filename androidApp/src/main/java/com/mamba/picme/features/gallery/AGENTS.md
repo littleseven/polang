@@ -92,7 +92,7 @@
 > 旧实现（`DuplicateManager` 页 / `FindDuplicateMediaUseCase` / `DuplicateImageDetector`）已删除；`core/common/PerceptualHash.kt`（MD5/pHash 纯算法，零 Android 依赖、可 JVM 单测）保留，由新扫描器复用。
 
 **技术规范**:
-- **入口（整理+扫描合并页）**: 主页面 Pager 页 3 `OrganizeHomeRoute`（`features/gallery/organize/OrganizeHomeRoute.kt`；2026-12-03 页序调整前为页 1）承载「整理」（本页 embedded）/「扫描」（TagGenerationControlScreen embedded）双 Tab；2026-12-03 Ardot 定稿起顶部为标准 `AppTopBar` 标题行「整理」+ 扫描 action（`TopBarIcons.Scan` → 切 SCAN tab）+ 设置 action（→ `onOpenSettings`），原「整理 | 扫描」胶囊分段开关移除；SCAN tab 回整理 tab 经扫描页「稍后」；hub（Config）态 `DedupHomeRoute` embedded 不再画自己的顶栏（避免双「整理」标题，保留规则经去重配置弹层），Scanning / Results / Cleaned 态子页顶栏照常；`DedupViewModel` 为 Activity 级独立 VM，Pager 托管安全；聊天页左滑经外层 HorizontalPager 进入，系统返回键切回相册页不弹栈；扫描 Tab「查看人物」经 `onOpenPeople` 切回忆+人物页「人物」分段；页序与外部入口（底 bar 整理项、设置 `organizeTabRequest` 预选）归属口径见 `androidApp/AGENTS.md` §1.2
+- **入口（整理+扫描合并页）**: 主页面 Pager 页 3 `OrganizeHomeRoute`（`features/gallery/organize/OrganizeHomeRoute.kt`；2026-12-03 页序调整前为页 1）承载「整理」（本页 embedded）/「扫描」（TagGenerationControlScreen embedded）双 Tab；2026-12-03 Ardot 定稿起顶部按 Tab 互斥：整理 Tab = 标准 `AppTopBar` 标题行「整理」+ 扫描 action（`TopBarIcons.Scan`，开始增量扫描 / 暂停，经共享 `TagScanToggleState` 的后台扫描守卫）+ 设置 action（→ `onOpenSettings`）；扫描 Tab = 「整理 | 扫描」胶囊分段开关（`capsule_switch`：圆角 24 / 内边距 6 / 分段 24/10），切 Tab 即换（用户 2026-12-03 反馈胶囊不应消失）；扫描页「稍后」回整理；hub（Config）态 `DedupHomeRoute` embedded 不再画自己的顶栏（避免双「整理」标题，保留规则经去重配置弹层），Scanning / Results / Cleaned 态子页顶栏照常；`DedupViewModel` 为 Activity 级独立 VM，Pager 托管安全；聊天页左滑经外层 HorizontalPager 进入，系统返回键切回相册页不弹栈；扫描 Tab「查看人物」经 `onOpenPeople` 切回忆+人物页「人物」分段；页序与外部入口（底 bar 整理项、设置 `organizeTabRequest` 预选）归属口径见 `androidApp/AGENTS.md` §1.2
 - **三级尺度（`DedupLevel`，`domain/dedup/DedupModels.kt`）**:
   - `EXACT` 精确重复：`(sizeBytes, mime)` 分桶 → 流式 MD5 相同成组
   - `VISUAL` 视觉重复：32×32 降采样 64-bit pHash，汉明距离 ≤ `visualThreshold`(=5) 并查集聚类；与 EXACT 组完全重合（全员同 MD5）的簇跳过
@@ -216,7 +216,7 @@
 
 ### 2.9 TAG 生成精细控制（2026-06 新增）
 
-**入口**: `TagGenerationControlScreen`（已并入整理+扫描合并页 SCAN Tab：主页面 Pager 页 3 `OrganizeHomeRoute`，原 `tag_control` NavHost 路由已删除；入口 = 设置主菜单「AI 与系统」组「TAG 生成控制」列表行（经 `organizeTabRequest` 预选 SCAN Tab）+ 整理页顶栏扫描 action（`TopBarIcons.Scan`，2026-12-03 取代胶囊开关）+ hub 索引带「继续扫描」；embedded 模式下顶栏不内置状态栏避让且无返回箭头（根页规则），由合并页胶囊条统一避让）
+**入口**: `TagGenerationControlScreen`（已并入整理+扫描合并页 SCAN Tab：主页面 Pager 页 3 `OrganizeHomeRoute`，原 `tag_control` NavHost 路由已删除；入口 = 设置主菜单「AI 与系统」组「TAG 生成控制」列表行（经 `organizeTabRequest` 预选 SCAN Tab）+ 整理 Tab 顶栏扫描 action（`TopBarIcons.Scan`，开始/暂停打标扫描；进扫描 Tab 走胶囊「扫描」分段）+ hub 索引带「继续扫描」；embedded 模式下顶栏不内置状态栏避让且无返回箭头（根页规则），由合并页胶囊条统一避让）
 
 **技术规范**:
 - **3-Pass 混合管道**（另有 legacy `MOBILE_CLIP_ENCODING` Pass，仅保留用于历史任务兼容及单独重编码场景，不在常规扫描链中）:

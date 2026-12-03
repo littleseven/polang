@@ -32,7 +32,9 @@ top_bar:
   right_actions:
     - { icon: bug_report }          # 上报问题
     - { icon: add_comment, action: new_session }     # 新对话 = 新建会话并切换（非清空当前会话）
-    - { icon: delete_sweep, action: clear_session }  # 清空对话 = 清当前会话消息 + 当前会话 LLM 记忆
+    - { icon: delete_sweep, action: clear_session }  # 清空对话 = 清当前会话消息 + 当前
+    - { icon: "ic/scan", action: toggle_tag_scan }  # 2026-12-03 用户要求：开始增量扫描 / 暂停（经后台扫描守卫；扫描中显示暂停 + primary tint）
+    - { icon: "ic/settings", action: open_settings }  # 2026-12-03：设置页会话 LLM 记忆
   hide_when: fullscreen_preview_open
 
 # ============================================================================
