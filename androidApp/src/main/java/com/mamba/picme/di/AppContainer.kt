@@ -1461,7 +1461,14 @@ class AppContainerImpl(
         )
     }
 
-    override val picMeAuthClient: PoLangAuthClient by lazy { PoLangAuthClient() }
+    override val picMeAuthClient: PoLangAuthClient by lazy {
+        PoLangAuthClient(
+            deviceIdProvider = {
+                (context.applicationContext as? com.mamba.picme.PoLangApplication)
+                    ?.cachedDeviceIdProvider().orEmpty()
+            },
+        )
+    }
 
     override val browserFrameStream: BrowserFrameStream by lazy {
         (context.applicationContext as? com.mamba.picme.PoLangApplication)?.browserEngine

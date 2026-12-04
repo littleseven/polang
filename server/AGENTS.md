@@ -13,9 +13,9 @@
 
 **阅读对象**：RD、CR、AI Agent
 
-**版本**：0.9.69
+**版本**：0.9.71
 
-**最后更新**：2026-12-03
+**最后更新**：2026-12-04
 
 **状态**：生效中 / 已上线
 
@@ -148,6 +148,7 @@ server/
 │   ├── 012_agent_session.sql     # 云端 Agent 会话域（ADR-018）
 │   ├── 013_llm_call_log_cached_tokens.sql  # prompt 前缀缓存命中列（2026-10-17）
 │   ├── 014_telemetry_device_id.sql  # telemetry_event.device_id 列（2026-11-22，漏斗设备串联）
+│   ├── 016_account_token.sql     # 多设备 token 表（2026-12-04；运行时 Exposed 建表 + 幂等回填，SQL 存档）
 │   └── seed_rules.sql            # 初始推荐规则
 ├── src/test/kotlin/              # 测试基建（下列为示意，实际 75 个 *Test.kt + 4 个辅助类）
 │   ├── ChannelRepositoryTest.kt
@@ -247,10 +248,13 @@ server/
 
 ```
 App → POST /auth/email/send (email, lang?) → 服务端按 lang 发送对应语言验证码邮件
-App → POST /auth/email/verify (email, code) → 返回 picme_at_* token
-App → 后续请求带 X-App-Token: <picme_at_*>
-服务端 → SHA-256(token) 匹配 account.token_hash
+App → POST /auth/email/verify (email, code) → 返回 pl-* token（设备维度签发，记录 X-Device-Id/X-Platform）
+App → 后续请求带 X-App-Token: <pl-*>
+服务端 → SHA-256(token) 匹配 account_token.token_hash（多设备并存），兜底 account.token_hash 展示位
 ```
+
+- **多设备登录（2026-12-04，`account_token` 表）**：每次验证登录新插一行设备 token，同账号多设备并存互不踢；同设备（X-Device-Id）重登替换旧行。额度仍账号级共享（`account.llm_calls_used`），`account.token_hash/token_plain` 降级为「最近签发」后台展示位；重登录**不再重置**已用额度（修单槽时代「重登=刷新额度」漏洞）也不覆盖管理员提额，仅 Play 审核账号维持每次登录清零
+- **死 token 401（同日）**：全局拦截器对「带了 X-App-Token 但校验失败」的请求直接回 401 `invalid_token`，不再静默落访客通道烧访客额度（单槽时代旧设备表现为「已登录却 403 guest quota used up」）；客户端据此清登录态引导重新登录
 
 - `/healthz`、`/auth/email/send`、`/auth/email/verify` 免鉴权
 - `lang` 为可选 BCP-47 标签（客户端上报 App 界面语言）；缺省或无法识别时发中英双语邮件（向后兼容旧客户端），zh-Hant/HK/MO 归一为 zh-TW，其余 zh* 为 zh-CN（`EmailLanguage.resolve`）
@@ -259,8 +263,8 @@ App → 后续请求带 X-App-Token: <picme_at_*>
 - 额度默认值持久化于 `server_setting` 表（`free_llm_quota` / `guest_llm_quota`）；env 仅在首次启动播种，之后由 `/admin/settings` 管理，运行时经 `SettingsService` 内存快照下发（热路径零 DB 读）。单账号上限可在「用户详情」页单独覆盖（`account.llm_calls_limit`，0=禁用）
 - **debug 包额度豁免**（2026-10-21）：`DEBUG_QUOTA_BYPASS=true` + 请求头 `X-App-Channel: debug` 双满足时跳过两处额度扣减（`/v1/chat/completions` 账号+访客、`/agent/sessions/{id}/messages` 网关回合），用量照记 `llm_call_log`；Android debug 包由 `data/remote/AppChannel.kt` 自动带头（BuildConfig.DEBUG 派生，release 发 "release"），iOS 暂不上报。头可伪造——env（默认关）是总闸。全局拦截器打标 `DebugQuotaBypassKey`，路由经 `call.isDebugQuotaBypass()` 判定；豁免请求的错误回滚（revertQuota）同步跳过，保证 increment/revert 严格配对
 - **debug 包免登录（云端 Agent 调试页访客身份，2026-10-22）**：复用 DEBUG_QUOTA_BYPASS 双闸——env 开 + `X-App-Channel: debug` + `X-Device-Id` 三满足且无有效账号 token 时，全局拦截器合成稳定访客身份 sha256("debug-guest:"+deviceId)（64 hex，与真实账号 token_hash 同形可落 VARCHAR(64) 列）写入 `TokenHashKey` + `DeviceIdKey`，`/agent/**` 由此免注册可达（会话/并发闸/审计按设备维度收敛）；输入域隔离（真实 token 为 picme_at_*）保证零碰撞，绝不落 account 表。客户端侧 CloudAgentChatViewModel DEBUG 构建放宽 not_logged_in 闸（空 token 继续）+ CloudAgentClient 补发 X-Device-Id 头（deviceIdProvider 注入）。env 默认关 = 生产全封
-- **Google Play 审核演示账号（2026-11-18，固定码旁路）**：env `PLAY_REVIEW_EMAIL` + `PLAY_REVIEW_CODE` 双非空启用（默认关）——审核邮箱走 `/auth/email/send` 直接回 `sent+dev`（不创建 email_verification、不调 Resend），`/auth/email/verify` 对该邮箱比对固定码（邮箱匹配大小写不敏感）放行换 token，账号走正常 `createOrRefresh`（每次登录额度清零重置，审核重复登录无 quota 枯竭风险）。verify 端点无限流，code 必须高熵；审核结束清空两 env 即关。登记口径与 Console 操作手册见 `docs/05-DEVELOPMENT/GOOGLE_PLAY_RELEASE_AUTOMATION.md` §8
-- Token 持久化在 `account` 表，`token_hash` 字段 SHA-256 存储
+- **Google Play 审核演示账号（2026-11-18，固定码旁路）**：env `PLAY_REVIEW_EMAIL` + `PLAY_REVIEW_CODE` 双非空启用（默认关）——审核邮箱走 `/auth/email/send` 直接回 `sent+dev`（不创建 email_verification、不调 Resend），`/auth/email/verify` 对该邮箱比对固定码（邮箱匹配大小写不敏感）放行换 token，账号走 `createOrRefresh(resetQuota=true)`（每次登录额度清零重置，审核重复登录无 quota 枯竭风险；普通账号重登不重置，2026-12-04 起）。verify 端点无限流，code 必须高熵；审核结束清空两 env 即关。登记口径与 Console 操作手册见 `docs/05-DEVELOPMENT/GOOGLE_PLAY_RELEASE_AUTOMATION.md` §8
+- Token 持久化：`account_token` 表设备维度多行（`token_hash` SHA-256 唯一 + `token_plain`/`device_id`/`platform`/`last_seen_at`），存量单槽由启动幂等回填迁入；软删/物理删除账号级联清理该账号全部 token 行
 
 ### 4.2 管理后台认证
 

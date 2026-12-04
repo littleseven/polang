@@ -120,6 +120,7 @@ import com.mamba.picme.core.designsystem.SettingsTokens
 import com.mamba.picme.core.designsystem.StatusColor
 import com.mamba.picme.core.image.faceAwareVerticalAlignment
 import com.mamba.picme.data.download.DownloadState
+import com.mamba.picme.data.remote.picme.PoLangAuthClient
 import com.mamba.picme.data.download.DownloadStatus
 import com.mamba.picme.data.download.ModelConfig
 import com.mamba.picme.data.download.LlmModelDownloadManager
@@ -1578,7 +1579,15 @@ private fun SettingsAccountHeroCard(
                     quotaLimit = it.llmCallsLimit
                     quotaLoaded = true
                 }
-                .onFailure { Logger.w(TAG, "Hero card quota load failed: ${it.message}") }
+                .onFailure { e ->
+                    if ((e as? PoLangAuthClient.PoLangAuthException)?.code == 401) {
+                        // token 已失效：清登录态，Hero 卡回落未登录引导（不再停在假额度态）
+                        Logger.w(TAG, "Hero card quota 401: token expired, clearing auth")
+                        repo.clearServerAuth()
+                    } else {
+                        Logger.w(TAG, "Hero card quota load failed: ${e.message}")
+                    }
+                }
         } else {
             quotaLoaded = false
         }

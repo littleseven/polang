@@ -56,6 +56,10 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "ServerAuth"
 
+/** 401 = token 已失效（多设备同设备重登替换/账号注销或删除）：客户端据此清登录态回落未登录。 */
+private fun Throwable.isInvalidToken(): Boolean =
+    (this as? PoLangAuthClient.PoLangAuthException)?.code == 401
+
 @Composable
 internal fun ServerAuthSection(onNavigateToDataPrivacy: () -> Unit = {}) {
     val context = LocalContext.current
@@ -79,7 +83,16 @@ internal fun ServerAuthSection(onNavigateToDataPrivacy: () -> Unit = {}) {
                     quotaUsed = it.llmCallsUsed
                     quotaLimit = it.llmCallsLimit
                 }
-                .onFailure { Logger.w(TAG, "Initial quota load failed: ${it.message}") }
+                .onFailure { e ->
+                    if (e.isInvalidToken()) {
+                        // token 已失效：清登录态回落登录表单（不再静默显示 0/0 假额度）
+                        Logger.w(TAG, "Initial quota load 401: token expired, clearing auth")
+                        repo.clearServerAuth()
+                        Toast.makeText(context, R.string.auth_session_expired, Toast.LENGTH_LONG).show()
+                    } else {
+                        Logger.w(TAG, "Initial quota load failed: ${e.message}")
+                    }
+                }
         }
     }
 
@@ -97,7 +110,15 @@ internal fun ServerAuthSection(onNavigateToDataPrivacy: () -> Unit = {}) {
                             quotaUsed = it.llmCallsUsed
                             quotaLimit = it.llmCallsLimit
                         }
-                        .onFailure { Logger.w(TAG, "Quota refresh failed: ${it.message}") }
+                        .onFailure { e ->
+                            if (e.isInvalidToken()) {
+                                Logger.w(TAG, "Quota refresh 401: token expired, clearing auth")
+                                repo.clearServerAuth()
+                                Toast.makeText(context, R.string.auth_session_expired, Toast.LENGTH_LONG).show()
+                            } else {
+                                Logger.w(TAG, "Quota refresh failed: ${e.message}")
+                            }
+                        }
                 }
             },
             onLogout = {

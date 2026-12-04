@@ -17,7 +17,7 @@ object Migrations {
         transaction(Db.instance) {
             SchemaUtils.create(
                 Rules, Assets, TelemetryEvents, LlmDailyCounters,
-                Accounts, EmailVerifications, LlmCallLogs, LlmChannels,
+                Accounts, AccountTokens, EmailVerifications, LlmCallLogs, LlmChannels,
                 ApkUploads, AnonymousDevices, ServerSettings, AiEngineerWhitelists,
                 ReportedIssues, IosUdidRegistrations,
                 // 云端 Agent 会话域（ADR-018）：会话元数据 + 事件流
@@ -35,6 +35,33 @@ object Migrations {
         backfillDefaultModels()
         seedSettings(config)
         backfillBalanceUrls()
+        backfillAccountTokens()
+    }
+
+    /**
+     * 幂等回填（016 多设备 token）：把 account 单槽 token 迁为每账号一条 account_token 记录。
+     * 已迁移（token_hash 已存在）则跳过；老客户端的存量 token 因此继续有效、无感升级。
+     */
+    internal fun backfillAccountTokens() {
+        transaction(Db.instance) {
+            Accounts.selectAll().toList().forEach { row ->
+                val hash = row[Accounts.tokenHash]
+                if (hash.isBlank()) return@forEach
+                val exists = AccountTokens.selectAll()
+                    .where { AccountTokens.tokenHash eq hash }
+                    .firstOrNull() != null
+                if (exists) return@forEach
+                AccountTokens.insert {
+                    it[accountId] = row[Accounts.id]
+                    it[tokenHash] = hash
+                    it[tokenPlain] = row[Accounts.tokenPlain]
+                    it[deviceId] = ""
+                    it[platform] = row[Accounts.lastPlatform]
+                    it[createdAt] = row[Accounts.createdAt]
+                    it[lastSeenAt] = row[Accounts.createdAt]
+                }
+            }
+        }
     }
 
     /**

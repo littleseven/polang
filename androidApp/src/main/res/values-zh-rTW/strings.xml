@@ -1507,7 +1507,8 @@
     <!-- Claude-tunnel chat（AI 工程師 toggle） -->
     <string name="claude_icon_desc">AI 工程師</string>
     <string name="claude_login_required">AI 工程師需先登入帳號（設定 → 帳號）。</string>
-    <string name="chat_session_expired_relogin">登入已失效（帳號在其他裝置重新登入過），請重新登入。</string>
+    <string name="chat_session_expired_relogin">登入已失效，請重新登入。</string>
+    <string name="auth_session_expired">登入已失效，請重新登入</string>
     <string name="claude_deliver_choose">儲存改動方式</string>
     <string name="claude_deliver_mode_push">推分支</string>
     <string name="claude_deliver_mode_pr">建立 PR</string>
