@@ -124,6 +124,9 @@ android {
 
     androidResources {
         noCompress += "task"
+        // echarts.min.js（>1MB）压缩存储时 WebView 拦截流式读真机中途出错，免压缩存储
+        //（assets/js/*.js 仅几 KB，随之免压无损）；见 LocalWebViewLibs.intercept
+        noCompress += "js"
     }
 
     compileOptions {

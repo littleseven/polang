@@ -1117,7 +1117,10 @@ class AppContainerImpl(
         )
         ChatGallerySummaryCapability.getInstance().attachScanHandles(
             localHandleStore = localHandleStore,
-            allMedia = { withContext(Dispatchers.IO) { repository.allMedia.first() } },
+            // 轻量四列投影（id/captureDate/type 等）而非 allMedia 全库全列加载——与上方
+            // ChatSearchCapability 同口径（2026-12-04 真机：全库加载把 Room/IO 池拖死，
+            // 端侧取数 2.8~3.9s 直接撞 JS 沙盒 5s 超时，模型拿不到数据就编数）
+            allMedia = { withContext(Dispatchers.IO) { repository.getMediaScanEntries() } },
         )
         Logger.i("PoLang:DI", "Chat gallery scan handles attached (local://scan tool receipts)")
     }

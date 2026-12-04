@@ -7,21 +7,27 @@ import org.junit.Test
 
 class LocalWebViewLibsTest {
 
-    private val echartsUrl = LocalWebViewLibs.libUrl("echarts")!!
+    /** 测试用假库源码（生产 = assets 读取，经 context 入口注入）。 */
+    private val fakeSource = "/*echarts-stub*/window.echarts={};"
+
+    private fun inject(html: String): String =
+        LocalWebViewLibs.injectDeclaredLibs(html) { name ->
+            if (name == "echarts") fakeSource else null
+        }
 
     @Test
     fun `no meta declaration leaves html unchanged`() {
         val html = "<html><head></head><body><div>hi</div></body></html>"
-        assertEquals(html, LocalWebViewLibs.injectDeclaredLibs(html))
+        assertEquals(html, inject(html))
         assertTrue(LocalWebViewLibs.declaredLibs(html).isEmpty())
     }
 
     @Test
-    fun `echarts declaration injects script after head open tag`() {
+    fun `echarts declaration injects inline script after head open tag`() {
         val html = """<html><head><meta name="polang-lib" content="echarts"></head><body></body></html>"""
-        val out = LocalWebViewLibs.injectDeclaredLibs(html)
+        val out = inject(html)
         val headEnd = out.indexOf("<head>") + "<head>".length
-        assertTrue(out.substring(headEnd).startsWith("""<script src="$echartsUrl"></script>"""))
+        assertTrue(out.substring(headEnd).startsWith("<script>/*polang-lib:echarts*/$fakeSource</script>"))
         // meta 声明保留在文档中（落库契约形态），script 为渲染期注入
         assertTrue(out.contains("""<meta name="polang-lib" content="echarts">"""))
     }
@@ -41,25 +47,32 @@ class LocalWebViewLibsTest {
     @Test
     fun `duplicate declarations inject only once`() {
         val html = """<head><meta name="polang-lib" content="echarts"><meta name="polang-lib" content="echarts"></head>"""
-        val out = LocalWebViewLibs.injectDeclaredLibs(html)
-        assertEquals(1, out.split(echartsUrl).size - 1)
+        val out = inject(html)
+        assertEquals(1, out.split(LocalWebViewLibs.libMarker("echarts")).size - 1)
     }
 
     @Test
     fun `injection is idempotent on already injected html`() {
         val html = """<head><meta name="polang-lib" content="echarts"></head>"""
-        val once = LocalWebViewLibs.injectDeclaredLibs(html)
-        assertEquals(once, LocalWebViewLibs.injectDeclaredLibs(once))
+        val once = inject(html)
+        assertEquals(once, inject(once))
     }
 
     @Test
     fun `fragment without head falls back to body or document start`() {
         val withBody = """<meta name="polang-lib" content="echarts"><body><div>x</div></body>"""
-        val outBody = LocalWebViewLibs.injectDeclaredLibs(withBody)
-        assertTrue(outBody.indexOf(echartsUrl) < outBody.indexOf("<body>"))
+        val outBody = inject(withBody)
+        assertTrue(outBody.indexOf(LocalWebViewLibs.libMarker("echarts")) < outBody.indexOf("<body>"))
 
         val bare = """<meta name="polang-lib" content="echarts"><div>x</div>"""
-        assertTrue(LocalWebViewLibs.injectDeclaredLibs(bare).startsWith("""<script src="$echartsUrl"></script>"""))
+        assertTrue(inject(bare).startsWith("<script>/*polang-lib:echarts*/$fakeSource</script>"))
+    }
+
+    @Test
+    fun `lib source read failure degrades to empty script body without blocking page`() {
+        val html = """<head><meta name="polang-lib" content="echarts"></head>"""
+        val out = LocalWebViewLibs.injectDeclaredLibs(html) { null }
+        assertTrue(out.contains("<script>/*polang-lib:echarts*/</script>"))
     }
 
     @Test

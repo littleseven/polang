@@ -120,7 +120,7 @@ class CapabilityRegistryDispatchObservabilityTest {
     }
 
     @Test
-    fun `delegate not bound queues command and records COMMAND_QUEUED`() = runTest {
+    fun `delegate not bound in same scene fails fast with CAPABILITY_UNAVAILABLE`() = runTest {
         installRecorder()
         sceneManager.transitionTo(SceneManager.Scene.CHAT)
         val registry = CapabilityRegistry.create(sceneManager)
@@ -128,12 +128,17 @@ class CapabilityRegistryDispatchObservabilityTest {
             fakeCapability("fake_chat", scenes = listOf(SceneManager.Scene.CHAT), available = false)
         )
 
-        registry.dispatch(AgentCommand.FlipCamera(), AgentContext(scene = AgentScene.CHAT), null)
+        val result = registry.dispatch(AgentCommand.FlipCamera(), AgentContext(scene = AgentScene.CHAT), null)
+
+        // 同场景入队无解（无人触发 delegate 重绑）：2026-12-04 起快速失败而非假「正在切换页面」
+        val action = result.getOrNull()
+        assertTrue(action is AgentAction.Error)
+        assertEquals(AgentErrorCode.CAPABILITY_UNAVAILABLE, (action as AgentAction.Error).errorCode)
 
         val r = recorded.single()
         assertEquals("fake_chat", r.capability)
         assertFalse(r.success)
-        assertEquals(AgentErrorCode.COMMAND_QUEUED, r.errorCode)
+        assertEquals(AgentErrorCode.CAPABILITY_UNAVAILABLE, r.errorCode)
         assertEquals("delegate not bound", r.errorMessage)
     }
 

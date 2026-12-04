@@ -79,15 +79,33 @@ class GalleryScriptHandlersTest {
     }
 
     @Test
-    fun `registers all 12 handlers including face_cluster and tag_audit`() = runTest {
+    fun `registers all 17 handlers including face_cluster, tag_audit and chart guidance`() = runTest {
         val f = newFixture(this)
         val expected = setOf(
             "gallery.summary", "gallery.query", "gallery.tags", "gallery.timeline",
             "gallery.intersect", "gallery.stats_by_tag", "gallery.stats_by_city",
             "media.meta", "media.batch_meta",
             "face.cluster", "tag.audit", "tag.scan_status",
+            // Chart.* 是 JS 全局函数非 bridge handler，注册的是引导性报错 handler
+            "Chart.echarts", "Chart.bar", "Chart.line", "Chart.pie", "Chart.timeline",
         )
         assertTrue(f.runtime.handlerNames().containsAll(expected))
+        f.runtime.close()
+    }
+
+    @Test
+    fun `chart global function via bridge returns guidance error teaching direct call`() = runTest {
+        val f = newFixture(this)
+        val deferred = CompletableDeferred<Pair<String?, JsValue?>>()
+        f.bridge.dispatchAsync(
+            "Chart.echarts",
+            JsValue.Null,
+            JsCallback { err, res -> deferred.complete(err?.let { (it as? JsValue.Str)?.value } to res) },
+        )
+        val (err, res) = deferred.await()
+        assertEquals(null, res)
+        assertTrue(err!!.contains("不是 bridge handler"))
+        assertTrue(err.contains("Chart.echarts(cfg)"))
         f.runtime.close()
     }
 

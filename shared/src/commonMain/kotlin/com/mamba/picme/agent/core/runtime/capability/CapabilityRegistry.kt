@@ -237,12 +237,31 @@ class CapabilityRegistry private constructor(
         // 检查 Capability 是否可用（delegate 是否绑定）
         val isAvailable = capability.isAvailable()
 
-        // 如果场景不匹配或 Capability 不可用，将命令入队
-        if (!sceneMatch || !isAvailable) {
-            val reason = when {
-                !sceneMatch -> "scene mismatch (current=$currentScene, required=${capability.activeScenes()})"
-                else -> "delegate not bound"
-            }
+        // 同场景但 delegate 未绑定：入队无解——跨页入队依赖导航后重绑 delegate，同场景无人
+        // 触发重绑，命令只会积压到回合结束后随队列 flush 晚到执行（2026-12-04 真机：5 次假
+        // 「正在为您切换页面」observation 让 LLM 空转 5 轮）。直接报错，让模型换路径或如实告知。
+        if (sceneMatch && !isAvailable) {
+            Logger.w(tag, "[$commandType] Capability ${capability.name} delegate not bound in scene $currentScene, failing fast")
+            CommandExecutor.recordDispatchEvent(
+                capability = capability.name,
+                commandType = AgentCommand.getMethodName(command),
+                success = false,
+                errorCode = AgentErrorCode.CAPABILITY_UNAVAILABLE,
+                errorMessage = "delegate not bound",
+                traceId = context.traceId
+            )
+            return Result.success(
+                AgentAction.Error(
+                    commandId = command.commandId,
+                    errorCode = AgentErrorCode.CAPABILITY_UNAVAILABLE,
+                    message = "该操作暂不可用（页面组件尚未就绪），请稍后重试"
+                )
+            )
+        }
+
+        // 跨页面指令（场景不匹配）才入队，等导航到目标场景后执行
+        if (!sceneMatch) {
+            val reason = "scene mismatch (current=$currentScene, required=${capability.activeScenes()})"
             Logger.i(tag, "[$commandType] Capability ${capability.name} unavailable ($reason), queuing command")
             // 入队 = 未立即执行：此前无记录，跨页指令黑洞无法排查
             CommandExecutor.recordDispatchEvent(

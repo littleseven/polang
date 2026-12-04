@@ -7,6 +7,10 @@ import com.mamba.picme.domain.model.QueryFilter
 import com.mamba.picme.domain.model.applyFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 
 /**
  * 只读相册结构化查询，供 JS `gallery.query` handler 使用。
@@ -97,7 +101,10 @@ class QueryGalleryMediaUseCase(
      *
      * - 将 [fromMs, toMs] 范围内的媒体按 [bucketMs] 分桶，每桶统计计数。
      * - 桶 key = 桶起始时间戳（毫秒），value = 该桶内媒体数量。
-     * - 默认按月分桶（[BUCKET_MONTH_MS]），全量时间范围。
+     * - [BUCKET_MONTH_MS] / [BUCKET_YEAR_MS] 为**自然月 / 自然年**分桶（本地时区，
+     *   桶 key = 当月 1 日 / 当年 1 月 1 日 00:00 本地毫秒）——LLM 侧把桶 key 直接
+     *   `new Date(key)` 取年月，固定毫秒窗会导致跨月桶被整体归错月份（2026-12-04
+     *   真机实证：月度分布与全库真值对不上）。其余 [bucketMs] 值仍为固定毫秒窗。
      * - 最多 [maxBuckets] 个桶（防返回数据过大）；超限时必须保留**最近** N 桶——
      *   若取最早 N 桶，老相册近年数据会被整体砍没，月度趋势卡会严重低估全库。
      */
@@ -110,9 +117,10 @@ class QueryGalleryMediaUseCase(
         val start = fromMs ?: 0L
         val end = toMs ?: Long.MAX_VALUE
         val candidates = db.mediaDao().searchByTimeRange(start, end)
+        val zone = ZoneId.systemDefault()
         val buckets = LinkedHashMap<Long, Int>()
         candidates.forEach { m ->
-            val bucketKey = m.captureDate / bucketMs * bucketMs
+            val bucketKey = timelineBucketKey(m.captureDate, bucketMs, zone)
             buckets[bucketKey] = (buckets[bucketKey] ?: 0) + 1
         }
         // 超上限保留最近 N 桶，输出仍按时间升序
@@ -185,9 +193,9 @@ class QueryGalleryMediaUseCase(
     )
 
     companion object {
-        /** 30 天（近似月分桶粒度）。 */
+        /** 月分桶粒度选择值（30 天，仅作「自然月」语义标识，见 [timelineBucketKey]）。 */
         const val BUCKET_MONTH_MS = 30L * 24 * 60 * 60 * 1000
-        /** 365 天（年分桶粒度）。 */
+        /** 年分桶粒度选择值（365 天，仅作「自然年」语义标识，见 [timelineBucketKey]）。 */
         const val BUCKET_YEAR_MS = 365L * 24 * 60 * 60 * 1000
     }
 
@@ -219,3 +227,22 @@ class QueryGalleryMediaUseCase(
         }.getOrDefault(emptyList())
     }
 }
+
+/**
+ * gallery.timeline 分桶 key 计算（纯函数，JVM 可测）。
+ *
+ * [bucketMs] 等于月/年粒度选择值（[QueryGalleryMediaUseCase.BUCKET_MONTH_MS] /
+ * [QueryGalleryMediaUseCase.BUCKET_YEAR_MS]）时按 [zone] 本地时区归到自然月/自然年
+ * 起点；其余值回退固定毫秒窗（epoch 对齐）。
+ */
+internal fun timelineBucketKey(captureMs: Long, bucketMs: Long, zone: ZoneId): Long =
+    when (bucketMs) {
+        QueryGalleryMediaUseCase.BUCKET_MONTH_MS ->
+            YearMonth.from(Instant.ofEpochMilli(captureMs).atZone(zone))
+                .atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        QueryGalleryMediaUseCase.BUCKET_YEAR_MS ->
+            LocalDate.ofInstant(Instant.ofEpochMilli(captureMs), zone)
+                .let { LocalDate.of(it.year, 1, 1) }
+                .atStartOfDay(zone).toInstant().toEpochMilli()
+        else -> captureMs / bucketMs * bucketMs
+    }

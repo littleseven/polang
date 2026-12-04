@@ -120,6 +120,21 @@
 - 测试机的系统媒体库处于无响应状态（相册页也依赖它），建议重启手机——设备故障，不是代码缺陷。
 - 「新建聊天」不取消在跑回合（步骤条串到新会话）未改。
 
+### 7.2 第二批次（同日晚间 A/B 回归暴露，6 项已全部修复并验证）
+
+晚间用「对比 2024/2025 拍照数量 + 月度对比图」场景做 hybrid 回归，又暴露 6 个缺陷，全部修复（分支 `fix/hybrid-ab-issues`）：
+
+| # | 缺陷 | 修复 | 验证 |
+|---|---|---|---|
+| C1 | 意图路由 1.5s 超时贴线，9 跑 3 次降级（云端分类均值 ~1.1s、尾部 ~1.4s） | `IntentRouter.ROUTER_TIMEOUT_MS` 1500→3000 | 回归 3 跑零 `DEGRADED_TIMEOUT`；文档（ADR-015 / CHAT_PROTOCOL_TECH_SPEC / shared AGENTS.md）同步 |
+| C2 | 同场景 delegate 未绑定时命令入队空转（LLM 连收 5 次假「正在切换页面」observation） | `CapabilityRegistry.dispatchWithQueueSupport`：场景匹配但 delegate 未绑定直接回 `CAPABILITY_UNAVAILABLE` 快速失败；跨页入队语义不变 | 单测改写 + 回归无 `COMMAND_QUEUED` 空转 |
+| C3 | 模型把 `Chart.echarts` 等当 bridge handler 调（云端回合 5 连 SCRIPT_ERROR） | `registerGalleryHandlers` 增 5 个引导性 handler，报错文案教模型直接调 JS 全局函数 | 单测 + 回归 js_run_log 零 SCRIPT_ERROR |
+| C4 | 月度数据错（2024 报 187 vs 真值 219+10，2025 报 1155 vs 1141+22）：`gallery.timeline` 用 epoch 对齐固定 30 天毫秒窗，桶边界落在自然月中间，模型按桶起点 `Date.getMonth()` 归月把跨月桶整体归错 | `QueryGalleryMediaUseCase` 月/年粒度改本地时区自然月/自然年分桶，桶 key=当月/当年 1 日 00:00 毫秒；prompt/工具契约三处 + golden + 文档同步 | 6 条新单测 + 真机重跑：2024=229 / 2025=1163，逐月与 Room `media_assets` 完全对齐 |
+| C5 | 云端 tool_html 图卡渲染空白：WebView 153 对**解析阻塞型** `<script src>` 的 `shouldInterceptRequest` 拦截响应永久挂起（动态插入 script 同响应 145ms 成功——与资产压缩/DNS/流类型均无关） | `LocalWebViewLibs` 改内联注入（`<meta polang-lib>` → 内嵌 `<script>源码</script>`，进程内缓存；assets `.js` 加 noCompress；`intercept` 留遗留通路） | 8 条单测重写 + 真机云端 echarts 图卡完整渲染 |
+| C6 | 本地摘要句柄 `allMedia.first()` 全库全列加载（B2 同族残留） | `attachScanHandles` 改 `getMediaScanEntries()` 轻量四列投影（IO dispatcher） | 编译 + 回归摘要路径正常 |
+
+经验沉淀：`gallery.timeline` 这类「桶起始时间戳」契约，只要消费方会 `new Date(key)` 取年月，分桶就必须按自然月/自然年——固定毫秒窗与日历语义不可混用；WebView `shouldInterceptRequest` 对 parser-blocking 子资源不可靠，预制 JS 库一律内联注入。
+
 ## 8. 协同的收益与代价（按本轮证据）
 
 | | 内容 | 量级 |

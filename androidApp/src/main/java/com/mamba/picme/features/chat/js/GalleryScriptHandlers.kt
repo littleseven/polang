@@ -127,7 +127,24 @@ fun registerGalleryHandlers(
     runtime.register(asyncHandler("tag.scan_status") {
         scanProgressProvider().toScanStatusJsValue()
     })
+    // Chart.* 不是 bridge handler，是 chart_bootstrap.js 注入的 JS 全局函数（globalThis.Chart）。
+    // 模型偶发误写 bridge.callAsync('Chart.echarts', ...)（2026-12-04 真机云端回合 5 连
+    // SCRIPT_ERROR：「handler not registered」后模型拿不到图卡产物），注册引导性 handler
+    // 让报错文案直接教正确写法，下轮自我纠正。
+    CHART_GLOBAL_FUNCTIONS.forEach { name ->
+        runtime.register(asyncHandler(name) {
+            throw IllegalStateException(chartNotBridgeGuidance(name))
+        })
+    }
 }
+
+/** chart_bootstrap.js 注入的 JS 全局函数（globalThis.Chart.*），模型易误当 bridge handler。 */
+private val CHART_GLOBAL_FUNCTIONS =
+    listOf("Chart.echarts", "Chart.bar", "Chart.line", "Chart.pie", "Chart.timeline")
+
+internal fun chartNotBridgeGuidance(name: String): String =
+    "$name 不是 bridge handler，而是脚本沙箱内的 JS 全局函数。" +
+        "请删除 bridge.callAsync('$name', ...)，改为在脚本中直接调用 $name(cfg)。"
 
 /** 解析 `{topN?:number}`（默认 [DEFAULT_TOP_N]，上限 [MAX_TOP_N]）。 */
 private fun parseTopN(args: JsValue): Int {

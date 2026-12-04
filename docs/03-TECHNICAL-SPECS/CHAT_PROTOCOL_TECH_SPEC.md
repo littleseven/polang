@@ -56,7 +56,7 @@ ChatViewModel.sendMessage
 1. **浏览器捷径**：URL 或浏览器句式 → `BROWSE_WEB`。
 2. **本地信号门控**：无相册域信号 → `OPEN_QA` 直通。
 3. **pattern 捷径**：常见看/找/搜照片句式 → `VIEW_PHOTOS`。
-4. **LLM 闭集分类**：12 意图（2026-11-29 增 AI 清理 `CLEANUP_PHOTOS`），temperature=0、maxTokens=256、非流式；每次尝试 1.5s，schema 失败可重试一次，重试另计 1.5s。超时或置信度 <0.6 降级 `OPEN_QA`。
+4. **LLM 闭集分类**：12 意图（2026-11-29 增 AI 清理 `CLEANUP_PHOTOS`），temperature=0、maxTokens=256、非流式；每次尝试 3s（2026-12-04 由 1.5s 上调：实测云端分类均值 ~1.1s、尾部 ~1.4s 贴线，9 跑 hybrid 3 跑误降级），schema 失败可重试一次，重试另计 3s。超时或置信度 <0.6 降级 `OPEN_QA`。
 5. **云端例外**：设置页「云端 Agent」实验开关开着时，清理类请求与清理对话里的接续指令仍走本地循环（shared `ChatLocalOnlyRequests`——云端会话没有清理设备工具），见 `CAPABILITY_REGISTRY.md` §16。
 
 `ChatRoutingPolicy` 恒返 `FullAgentLoop`，路由结果用于工具裁剪而非绕过 Agent。BROWSE_WEB 限 browser_* 七件套；VIEW_PHOTOS/REFINE_RESULTS 的契约仍指 RICH_HTML_CARD/render_html，turn-native on 时由 OpenUI 契约覆盖为句柄 + PhotoGrid。每次判定写 `routing_audit_log`，不记录用户 query 原文。

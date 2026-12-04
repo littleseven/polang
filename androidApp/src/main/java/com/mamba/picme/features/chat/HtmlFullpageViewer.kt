@@ -128,6 +128,7 @@ fun HtmlFullpageViewer(
                             loadDataWithBaseURL(
                                 null,
                                 LocalWebViewLibs.injectDeclaredLibs(
+                                    context,
                                     wrapHtmlDocument(LocalMediaWebViewAssets.rewriteMediaRefs(content.html))
                                 ),
                                 "text/html",
@@ -144,6 +145,7 @@ fun HtmlFullpageViewer(
                             webView.loadDataWithBaseURL(
                                 null,
                                 LocalWebViewLibs.injectDeclaredLibs(
+                                    webView.context,
                                     wrapHtmlDocument(LocalMediaWebViewAssets.rewriteMediaRefs(content.html))
                                 ),
                                 "text/html",

@@ -40,7 +40,7 @@ object ChatPromptRules {
             - gallery.summary → 相册聚合统计
             - gallery.query({label?,ocr?,location?,fromMs?,toMs?,hasFace?,person?,limit?}) → 结构化过滤 {ids,total}。person=人物分组名（如'大宝'），按人脸归属做 AND 交集，供脚本内多维组合/交并差使用。「某人物 ∩ 时间/标签」的精确查询优先用 search_media 的 person/fromMs/toMs 参数，不必为此写脚本；脚本 return 只回统计摘要（ids 只用于拼接 media:// 引用内联进 render_html 卡片）。
             - gallery.tags → 全局标签分布 {标签:照片数}
-            - gallery.timeline({fromMs?,toMs?,bucketMs?}) → 按时间分桶统计 {桶起始时间戳:照片数}（默认按月）
+            - gallery.timeline({fromMs?,toMs?,bucketMs?}) → 按时间分桶统计 {桶起始时间戳:照片数}（默认按自然月，桶起始=当月1日00:00本地毫秒，可直接 new Date(key) 取年月；bucketMs=2592000000=自然月/31536000000=自然年）
             - gallery.intersect({idsA:[...],idsB:[...],op:"intersect|union|diff"}) → 集合交并差 {ids,total}
             - gallery.stats_by_tag({label?,hasFace?,fromMs?,toMs?}) → 条件过滤后的标签分布
             - media.meta(id) → 单张元数据

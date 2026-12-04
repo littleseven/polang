@@ -97,8 +97,8 @@ object IntentRouterCore {
     /** 置信度降级阈值（初值 0.6，按误路由率调）。 */
     const val CONFIDENCE_THRESHOLD = 0.6
 
-    /** 路由器硬超时（1.5s）。 */
-    const val ROUTER_TIMEOUT_MS = 1500L
+    /** 路由器硬超时（3s；实测云端分类均值 ~1.1s、尾部 ~1.4s，1.5s 贴线导致大面积降级）。 */
+    const val ROUTER_TIMEOUT_MS = 3000L
 
     /**
      * 本地信号门控：相册域信号命中才放行给路由器（含 pattern）。
@@ -350,7 +350,7 @@ class IntentRouter(
                 .also { result -> audit(result, traceId) }
         }
         repeat(2) { attempt ->
-            // 单次尝试 1.5s 硬超时；schema 重试不共享预算（最坏 2×1.5s 才降级）
+            // 单次尝试 3s 硬超时；schema 重试不共享预算（最坏 2×3s 才降级）
             val raw = runCatching {
                 withTimeout(IntentRouterCore.ROUTER_TIMEOUT_MS) {
                     callRouterLlm(bundle, query, state, today, traceId)

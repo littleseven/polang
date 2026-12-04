@@ -104,7 +104,7 @@
 | `gallery.summary` | `{}` | 聚合统计对象 | totalPhotos/totalVideos/totalMedia/hasFaceCount/personClusterCount/namedPersonCount/labeledCount/unlabeledCount/semanticEncodedCount/remainingPass1/remainingPass3/isScanning/currentPass/recommendation |
 | `gallery.query` | `{label?,ocr?,location?,fromMs?,toMs?,hasFace?,person?,limit?}` | `{ids:[...], total:N}` | 多维 AND 结构化过滤（person=已命名人物名，按人脸归属过滤）；ids 截断到 limit，total 为未截断真实数 |
 | `gallery.tags` | `{}` | `{标签:照片数}` | 实际打标标签分布，按计数降序 top 50 |
-| `gallery.timeline` | `{fromMs?,toMs?,bucketMs?}` | `{桶起始时间戳:照片数}` | 按时间分桶，默认按月（bucketMs=2592000000；年=31536000000） |
+| `gallery.timeline` | `{fromMs?,toMs?,bucketMs?}` | `{桶起始时间戳:照片数}` | 按时间分桶，默认按自然月（bucketMs=2592000000=自然月 / 31536000000=自然年，本地时区，桶 key=当月/当年 1 日 00:00 毫秒，可直接 `new Date(key)` 取年月；其余值=固定毫秒窗，2026-12-04 起） |
 | `gallery.intersect` | `{idsA:[...],idsB:[...],op:"intersect\|union\|diff"}` | `{ids:[...], total:N}` | 多次 query 结果集合运算（如 旅行+人脸） |
 | `gallery.stats_by_tag` | `{label?,hasFace?,fromMs?,toMs?}` | `{标签:照片数}` | 条件过滤后的标签分布（如人像照片内的场景标签） |
 | `gallery.stats_by_city` | `{topN?}`（默认 10 上限 50） | `{城市:照片数}` | 按城市分组的媒体计数分布（逆地理编码城市，DB 层聚合） |

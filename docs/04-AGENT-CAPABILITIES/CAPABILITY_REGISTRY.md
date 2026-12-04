@@ -113,6 +113,11 @@
 > - 构造注入、无 delegate（执行面 `ChatCleanupTools` 是应用级对象，不绑页面生命周期）；注册点 `PoLangApplication.initializeCapabilities()`。**永不批准**：`execute_cleanup_plan` 只续跑带批准凭据（`approvedAt`）的方案，草稿 / 作废草稿一律拒绝；批准只发生在原生方案详情页的「批准清理」。`CommandRisk.ofMethod("execute_cleanup_plan")` = DESTRUCTIVE
 > - 云端 Agent 会话（ADR-018 实验开关）没有这三个设备工具：清理类请求经 shared `ChatLocalOnlyRequests` 留在本地 agent loop（产品待决项，见 `docs/01-PRODUCT/IOS_TASK_STATUS.md`）
 > - 修正 §4.3 一处与代码不符的表述：chat delegate 的绑定 / 解绑发生在 `ChatScreen` 的 `DisposableEffect(Unit)`（五个 Chat* 单例 Capability 同此），不在 `ChatViewModel.init` / `onCleared()`
+>
+> **变更说明（2026-12-04，同场景 delegate 未绑定改快速失败 + JS Chart 引导 handler）**：
+> - `CapabilityRegistry.dispatchWithQueueSupport`：场景匹配但 delegate 未绑定（`isAvailable()=false`）时**不再入队**，直接回 `AgentAction.Error(CAPABILITY_UNAVAILABLE)`——跨页入队依赖导航后重绑 delegate，同场景无人触发重绑，命令只会在回合结束后随队列 flush 晚到执行（真机事故：hybrid 回合 5 次假「正在为您切换到对应页面执行操作…」observation 让 LLM 空转 5 轮）；跨页面（scene mismatch）入队语义不变。回归：`CapabilityRegistryDispatchObservabilityTest` 同名用例改写
+> - `registerGalleryHandlers` 新增 5 个引导性 handler（`Chart.echarts/bar/line/pie/timeline`）：这些是 `chart_bootstrap.js` 的 JS 全局函数而非 bridge handler，模型偶发误写 `bridge.callAsync('Chart.echarts', ...)`（真机云端回合 5 连 SCRIPT_ERROR），现报错文案直接教正确写法（「请直接调用 Chart.echarts(cfg)」）让模型下轮自我纠正。回归：`GalleryScriptHandlersTest`
+> - `gallery.timeline` 月/年粒度改**自然月/自然年**分桶（`QueryGalleryMediaUseCase.timelineBucketKey`，本地时区，桶 key=当月/当年 1 日 00:00 毫秒）：原 epoch 对齐固定 30 天毫秒窗的桶边界落在自然月中间，模型按桶起点 `Date.getMonth()` 归月会把跨月桶整体归错（真机实证月度分布与全库真值对不上）；其余 bucketMs 值仍为固定毫秒窗。回归：`QueryGalleryMediaUseCaseTimelineTest`
 
 ### 1.1 场景 - 能力映射
 
@@ -140,7 +145,7 @@
 | `gallery.summary` | `{}` | 聚合统计对象 | ≈ `get_gallery_summary` | totalPhotos/videos/media、hasFaceCount、personClusterCount、labeled/unlabeled… |
 | `gallery.query` | `{label?,ocr?,location?,fromMs?,toMs?,hasFace?,person?,limit?}` | `{ids,total}` | ≈ `search_media`（结构化版） | 多维 AND 过滤（person=已命名人物名）；ids 截断到 limit，total 为真实数 |
 | `gallery.tags` | `{}` | `{标签:照片数}`（top 50） | — | 全局标签分布 |
-| `gallery.timeline` | `{fromMs?,toMs?,bucketMs?}` | `{桶起始时间戳:照片数}` | — | 按时间分桶（默认月） |
+| `gallery.timeline` | `{fromMs?,toMs?,bucketMs?}` | `{桶起始时间戳:照片数}` | — | 按时间分桶（默认自然月；月/年=本地时区自然月/年，桶 key=当月/当年 1 日 00:00 毫秒，2026-12-04 起） |
 | `gallery.intersect` | `{idsA,idsB,op}` | `{ids,total}` | — | 集合交/并/差，用于多次 query 交叉 |
 | `gallery.stats_by_tag` | `{label?,hasFace?,fromMs?,toMs?}` | `{标签:照片数}` | — | 条件过滤后的标签分布 |
 | `gallery.stats_by_city` | `{topN?}` | `{城市:照片数}` | — | 按城市分组的媒体计数分布 |
