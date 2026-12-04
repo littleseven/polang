@@ -660,6 +660,8 @@
     <string name="cloud_agent_byok_consent_subtitle">Sent with each request — never stored or logged</string>
     <string name="cloud_agent_entry_title">Cloud Agent (experimental)</string>
     <string name="cloud_agent_chat_toggle_subtitle">Chat runs on the cloud agent: read-only gallery Q&amp;A only, no cards; messages with photos fall back to plain text</string>
+    <string name="hybrid_turn_entry_title">Hybrid device–cloud turn (experimental)</string>
+    <string name="hybrid_turn_entry_subtitle">The local model runs one round, then hands off to the cloud agent at a safe point; prefix a message with \"!hybrid \" to hand off immediately</string>
     <string name="cloud_agent_login_required">Sign in on the Settings page before using Cloud Agent</string>
     <string name="cloud_agent_consent_required">The selected provider uses your own API key — enable \"Cloud Agent uses my API key\" in Settings → Remote Model first</string>
     <string name="cloud_agent_title">Cloud Agent</string>
@@ -679,6 +681,8 @@
     <string name="cloud_agent_round_in_flight">Previous round still running, please wait a moment and try again</string>
     <string name="cloud_agent_step_gallery_summary">Looking through your gallery…</string>
     <string name="cloud_agent_step_search_media">Searching your photos…</string>
+    <string name="cloud_agent_step_handoff">Handing off to the cloud…</string>
+    <string name="chat_hybrid_trace">Hybrid · %1$d local step(s) → cloud</string>
     <string name="cloud_agent_step_refine_search">Refining the search…</string>
     <string name="cloud_agent_step_run_script">Analyzing your gallery…</string>
     <string name="cloud_agent_step_compose_card">Composing a card…</string>

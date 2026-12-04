@@ -33,6 +33,8 @@ object ChatRoutingPolicy {
             val toolNames: Set<String>? = null,
             val openUiContract: Boolean = true,
             val maxLlmRounds: Int = ChatIntentContract.DEFAULT_MAX_LLM_ROUNDS,
+            /** 本回合产出物（主 + 次要）；非 LLM 判定路径为空。HYBRID 预判据决定是否走协同（[ChatIntentContract.isCloudFavoredDeliverable]）。 */
+            val deliverables: Set<IntentId> = emptySet(),
         ) : RouteDecision
     }
 
@@ -77,13 +79,14 @@ object ChatRoutingPolicy {
         }
         // 双产出物（secondary 非空）回落全量 agent 顺序处理（判定不可靠场景保守全量 + 开契约）
         if (output.secondary != null) {
-            return RouteDecision.FullAgentLoop("secondary:${output.secondary}")
+            return RouteDecision.FullAgentLoop("secondary:${output.secondary}", deliverables = setOfNotNull(output.deliverable, output.secondary))
         }
         // 全意图（含 VIEW_PHOTOS/REFINE_RESULTS）回落 agent loop，携带契约工具子集 +
         // 逐回合 prompt 预算；浏览器任务的 forbiddenTools 契约锚点见 ChatIntentContract.BROWSE_WEB。
         val def = ChatIntentContract.of(output.deliverable)
         return RouteDecision.FullAgentLoop(
             reason = "intent:${output.deliverable}",
+            deliverables = setOf(output.deliverable),
             toolNames = toolSubsetFor(output.deliverable),
             openUiContract = def.turnNativeProgram,
             maxLlmRounds = def.maxLlmRounds,

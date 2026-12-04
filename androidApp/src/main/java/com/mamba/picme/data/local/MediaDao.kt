@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.mamba.picme.agent.core.model.context.MediaType
 import com.mamba.picme.data.model.MediaEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -186,6 +187,13 @@ interface MediaDao {
      */
     @Query("SELECT id, uri FROM media_assets")
     suspend fun getAllMediaIdUris(): List<MediaIdUri>
+
+    /**
+     * 全量媒体句柄投影（id + uri + 类型 + 拍摄日期）：数据句柄注册 / 全库检索基数专用。
+     * 云端工具桥的全库取数走本查询——不经 `allMedia` 首帧（要查系统媒体库，2026-12-04 真机实测挂起 120s+）。
+     */
+    @Query("SELECT id, uri, type, captureDate FROM media_assets ORDER BY captureDate DESC")
+    suspend fun getAllMediaScanEntries(): List<MediaScanEntry>
 
     /**
      * 分页读取全量媒体（备份导出用）：分块过 CursorWindow，且调用方可逐块转换释放，
@@ -816,4 +824,12 @@ data class MediaMetaEntry(
 data class MediaIdUri(
     val id: Long,
     val uri: String,
+)
+
+/** 全量媒体句柄投影：数据句柄注册 / 全库检索基数用，见 [MediaDao.getAllMediaScanEntries]。 */
+data class MediaScanEntry(
+    val id: Long,
+    val uri: String,
+    val type: MediaType,
+    val captureDate: Long,
 )

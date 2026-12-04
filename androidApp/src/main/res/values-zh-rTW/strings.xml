@@ -644,6 +644,8 @@
     <string name="cloud_agent_byok_consent_subtitle">Key 隨請求透傳，伺服器不儲存、不記錄</string>
     <string name="cloud_agent_entry_title">雲端 Agent（實驗）</string>
     <string name="cloud_agent_chat_toggle_subtitle">開啟後聊天走雲端編排：僅相簿唯讀問答，回覆不出卡片；附圖訊息降級為純文字</string>
+    <string name="hybrid_turn_entry_title">端雲協同回合（實驗）</string>
+    <string name="hybrid_turn_entry_subtitle">端側先跑一輪，在安全點移交雲端 Agent 續跑；訊息前加「!hybrid 」可立即移交</string>
     <string name="cloud_agent_login_required">使用雲端 Agent 前請先在設定頁登入帳號</string>
     <string name="cloud_agent_consent_required">已選擇自帶 Key 的供應商但尚未授權：請到「設定 → 遠端模型」開啟「雲端 Agent 使用我的 Key」</string>
     <string name="cloud_agent_title">雲端 Agent</string>
@@ -663,6 +665,8 @@
     <string name="cloud_agent_round_in_flight">上一輪還在跑，請稍候再試</string>
     <string name="cloud_agent_step_gallery_summary">正在瀏覽相簿概況…</string>
     <string name="cloud_agent_step_search_media">正在搜尋照片…</string>
+    <string name="cloud_agent_step_handoff">移交雲端繼續…</string>
+    <string name="chat_hybrid_trace">端雲協同 · 端側 %1$d 步 → 雲端</string>
     <string name="cloud_agent_step_refine_search">正在細化搜尋…</string>
     <string name="cloud_agent_step_run_script">正在分析相簿…</string>
     <string name="cloud_agent_step_compose_card">正在產生卡片…</string>

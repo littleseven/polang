@@ -2,6 +2,7 @@ package com.mamba.picme.domain.repository
 
 import com.mamba.picme.agent.core.model.context.MediaAsset
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 interface MediaRepository {
     val allMedia: Flow<List<MediaAsset>>
@@ -21,6 +22,20 @@ interface MediaRepository {
     suspend fun deleteMediaByIds(ids: List<Long>)
 
     suspend fun getMediaById(id: Long): MediaAsset?
+
+    /**
+     * 按 id 批量取媒体资产（保持入参顺序，缺失/合成负 id 跳过）。缺省逐 id 回退；Android 实现走 DAO 批查——
+     * 句柄注册等按 id 投影的场景必须用它而不是 `allMedia.first()` 全库加载（2026-12-04 真机：全库 8133 条
+     * 全列加载把 Room/IO 池拖死，HYBRID 本地段卡死即此症状）。
+     */
+    suspend fun getMediaByIds(ids: List<Long>): List<MediaAsset> = ids.mapNotNull { getMediaById(it) }
+
+    /**
+     * 全量媒体的句柄投影（id / uri / 类型 / 拍摄日期），供数据句柄注册与全库检索基数使用。
+     * 缺省取 [allMedia] 首帧；Android 实现走 DAO 轻量投影——不经 `allMedia` 的首次收集
+     * （要查系统媒体库，2026-12-04 真机实测挂起 120s+），也避开全列加载。
+     */
+    suspend fun getMediaScanEntries(): List<MediaAsset> = allMedia.first()
 
     suspend fun refreshMediaLibrary()
 

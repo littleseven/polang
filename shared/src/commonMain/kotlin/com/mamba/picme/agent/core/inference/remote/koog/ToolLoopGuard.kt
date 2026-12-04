@@ -101,6 +101,18 @@ class ToolLoopGuard(
 class AgentLoopStuckException(message: String) : Exception(message)
 
 /**
+ * HYBRID 端侧段安全点哨兵：策略图在首个工具结果后携此文本落终点（[PoLangReActStrategyConfig.hybridHandoff]），
+ * agent 包装层识别并抛 [AgentHandoffRequestedException]。
+ */
+const val HANDOFF_SENTINEL = "__polang_hybrid_handoff__"
+
+/**
+ * HYBRID 端侧段在安全点主动让出控制权（spec《2026-12-03-hybrid-turn-control-plane-design》§11.1）：
+ * 不是错误——协调器据此构造检查点移交云端；未接 HYBRID 的调用方按普通异常兜底。
+ */
+class AgentHandoffRequestedException : Exception("hybrid handoff requested")
+
+/**
  * LLM 响应的日志摘要：正文 + 工具调用清单（只取 textContent 会把纯工具调用轮全部记成
  * null，事后无法还原模型在调什么）。
  * 文本优先，工具调用以 `toolCalls: name(args)` 尾随行追加；均空返回 null。

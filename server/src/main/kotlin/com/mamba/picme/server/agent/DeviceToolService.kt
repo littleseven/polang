@@ -102,6 +102,6 @@ class DeviceToolService(
 
         /** 桥层错误信号（契约前缀组合，端侧 `isError` 同口径判定）。 */
         const val ERROR_DEVICE_OFFLINE = CloudAgentToolContract.ERROR_PREFIX + " device_offline"
-        const val ERROR_DEVICE_TOOL_TIMEOUT = CloudAgentToolContract.ERROR_PREFIX + " device_tool_timeout"
+        const val ERROR_DEVICE_TOOL_TIMEOUT = CloudAgentToolContract.ERROR_DEVICE_TOOL_TIMEOUT
     }
 }

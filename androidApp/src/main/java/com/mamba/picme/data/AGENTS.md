@@ -53,6 +53,8 @@
 - [ ] 是否正确处理了数据库迁移？（避免崩溃）
 - [ ] Repository 是否实现了 domain 层定义的接口？
 - [ ] 是否避免了在 Flow 中加载大图字节数组？（仅加载 URI 和元数据）
+- [ ] 按 id 投影媒体资产是否用了 `MediaRepository.getMediaByIds`（DAO 分块 IN，≤999 变量）？禁止 `allMedia.first()` 全库全列加载再过滤——2026-12-04 真机：相册句柄注册全库 8133 条加载把 Room/IO 池拖死（chat 本地段卡死）
+- [ ] 全库句柄 / 检索基数取数是否用了 `MediaRepository.getMediaScanEntries`（`MediaDao.getAllMediaScanEntries`：id / uri / 类型 / 拍摄日期四列轻量投影）——不要用 `allMedia.first()`：首次收集要查系统媒体库，2026-12-04 真机 MediaStore 无响应时挂起 120s+（adb `content query` 15 分钟不返回）
 
 ## 5. 与产品文档对照 (Product Alignment)
 

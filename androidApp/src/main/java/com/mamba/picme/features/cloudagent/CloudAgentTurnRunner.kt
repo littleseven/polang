@@ -11,6 +11,7 @@ import com.mamba.picme.domain.chat.cloud.CloudTurnEvent
 import com.mamba.picme.domain.chat.openui.OpenUiProgramSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
@@ -26,6 +27,27 @@ class CloudAgentTurnRunner(
     private val deviceToolExecutor: DeviceToolExecutor,
     private val toolScope: CoroutineScope,
 ) {
+
+    /**
+     * HYBRID 云端段（spec §11.3）：`POST /agent/handoffs/{id}/start`，仅 AG-UI v2 帧
+     * （无 v1 回落——HYBRID 控制面本就要求新服务端）；译码/设备工具桥与 v2 回合同一 translator。
+     */
+    suspend fun runHandoffSegment(
+        appToken: String,
+        sessionId: String,
+        handoffId: String,
+        byokApiKey: String?,
+        replyLanguage: String? = null,
+        onEvent: (CloudTurnEvent) -> Unit,
+    ): Result<Unit> {
+        val translator = AgUiCloudTurnTranslator()
+        return api.startHandoffSegment(appToken, sessionId, handoffId, byokApiKey?.takeIf { k -> k.isNotBlank() }, replyLanguage) { frame ->
+            translator.onFrame(frame, onEvent) { request ->
+                val args = runCatching { JSONObject(request.argsJson) }.getOrElse { JSONObject() }
+                handleDeviceToolRequest(appToken, sessionId, request.requestId, request.tool, args, onEvent)
+            }
+        }
+    }
 
     suspend fun runTurn(
         appToken: String,
@@ -97,7 +119,9 @@ class CloudAgentTurnRunner(
         onEvent: (CloudTurnEvent) -> Unit,
     ) {
         toolScope.launch {
-            val result = deviceToolExecutor.execute(tool, args)
+            val result = withTimeoutOrNull(CloudAgentToolContract.DEVICE_TOOL_TIMEOUT_MS) {
+                deviceToolExecutor.execute(tool, args)
+            } ?: CloudAgentToolContract.ERROR_DEVICE_TOOL_TIMEOUT
             // 产物拦截（注册制）：run_gallery_script 的图卡信封 → 本地 HTML 卡逐张
             // 直接上屏（复用 ChatViewModel 的 html_card 落库管线），上行只带 summary+stats——
             // HTML 不出端、不进 LLM 上下文（对齐 chat 链路产物拦截的省 token 语义）。

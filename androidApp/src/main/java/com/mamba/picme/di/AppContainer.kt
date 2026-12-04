@@ -200,6 +200,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 data class MediaViewModelDependencies(
@@ -1108,12 +1109,10 @@ class AppContainerImpl(
         ChatSearchCapability.getInstance().attachScanHandles(
             localHandleStore = localHandleStore,
             // id 序 = 搜索相关度序（outcome.mediaIds 由 ChatViewModel 基数投影）；
-            // allMedia 冷缓存是全库查询（万级 200-500ms），必须离开主线程
+            // 按 id 批查（DAO 分块 IN）而非 allMedia 全库加载——2026-12-04 真机：全库 8133 条全列加载
+            // 把 Room/IO 池拖死（HYBRID 本地段卡死），Data 层 AGENTS.md 全量加载禁令同口径
             lookupMedia = { ids ->
-                withContext(Dispatchers.IO) {
-                    val byId = repository.allMedia.first().associateBy { asset -> asset.id }
-                    ids.mapNotNull { id -> byId[id] }
-                }
+                withContext(Dispatchers.IO) { repository.getMediaByIds(ids) }
             },
         )
         ChatGallerySummaryCapability.getInstance().attachScanHandles(
@@ -1619,9 +1618,13 @@ class AppContainerImpl(
      *  MediaProvider 直接抛 IllegalArgumentException，非缺列返 -1），兜底 openInputStream +
      *  BitmapFactory 边界解码（inJustDecodeBounds 只读文件头）。
      *  取不到（权限/已删除/解码失败）→ null，渲染层回落 4:3。命中结果进程内缓存（uri 维度不可变）。 */
+    /** MediaStore 并发闸（2026-12-04 真机事故：卡片按片解析宽高比 → ~50 个并发 contentResolver.query 把 MediaStore
+     *  provider 打爆、IO 池（64 线程）全饿死——句柄注册/网络/DB 全部挂起，HYBRID 本地段卡死即此症状）。 */
+    private val mediaStoreQuerySemaphore = kotlinx.coroutines.sync.Semaphore(4)
+
     private suspend fun queryMediaAspectRatio(uri: String): Float? = withContext(Dispatchers.IO) {
         mediaAspectRatioCache[uri]?.let { return@withContext it }
-        val ratio = runCatching {
+        val ratio = mediaStoreQuerySemaphore.withPermit { runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 context.contentResolver.query(
                     Uri.parse(uri),
@@ -1649,7 +1652,7 @@ class AppContainerImpl(
                     }
                 }
             }
-        }.getOrNull()
+        }.getOrNull() }
         if (ratio != null) mediaAspectRatioCache[uri] = ratio
         ratio
     }
@@ -1672,9 +1675,9 @@ class AppContainerImpl(
             },
             gallerySummary = { includeDetails -> getGallerySummaryUseCase(includeDetails) },
             localHandleStore = localHandleStore,
-            // 空 query 全量通道：语义搜索 blank 短路返回空，全相册须直取 repository 快照；
-            // allMedia 冷缓存是全库 MediaStore 查询（万级 200-500ms），必须离开主线程
-            allPhotos = { withContext(Dispatchers.IO) { repository.allMedia.first() } },
+            // 空 query 全量通道：语义搜索 blank 短路返回空，全相册取 Room 轻量投影
+            //（不走 allMedia 首帧的 MediaStore 全量查询——真机实测可挂起 120s+）
+            allPhotos = { repository.getMediaScanEntries() },
         )
     }
 

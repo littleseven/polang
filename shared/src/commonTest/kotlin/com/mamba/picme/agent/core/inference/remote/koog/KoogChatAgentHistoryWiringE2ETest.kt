@@ -1,5 +1,6 @@
 package com.mamba.picme.agent.core.inference.remote.koog
 
+import com.mamba.picme.domain.chat.openui.OpenUiProgramGuard
 import ai.koog.agents.core.tools.ToolDescriptor
 import ai.koog.agents.core.tools.ToolRegistry
 import ai.koog.prompt.Prompt
@@ -20,6 +21,8 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -122,6 +125,47 @@ class KoogChatAgentHistoryWiringE2ETest {
             memoryStore = store,
             executorBundleOverride = realBundle.copy(executor = executor),
         )
+    }
+
+    @Test
+    fun `chatReActStrategyConfig propagates toolResultTap and hybridHandoff through all three branches`() {
+        // 2026-12-04 真机事故：契约开（App 本地路径）构造漏传两字段 → 本地段既不采集结果也不走安全点边
+        val tap = ToolResultTap()
+        val guard = OpenUiProgramGuard()
+        val loopGuard = ToolLoopGuard()
+        val branches = listOf(
+            chatReActStrategyConfig(false, guard, loopGuard, toolResultTap = tap, hybridHandoff = true),
+            chatReActStrategyConfig(true, guard, loopGuard, openUiContract = false, toolResultTap = tap, hybridHandoff = true),
+            chatReActStrategyConfig(true, guard, loopGuard, openUiContract = true, toolResultTap = tap, hybridHandoff = true),
+        )
+        branches.forEach { cfg ->
+            assertSame(tap, cfg.toolResultTap)
+            assertTrue(cfg.hybridHandoff)
+        }
+        val plain = chatReActStrategyConfig(true, guard, loopGuard)
+        assertNull(plain.toolResultTap)
+        assertFalse(plain.hybridHandoff)
+    }
+
+    @Test
+    fun `runChat appends per-turn system prompt suffix at the very end and rebuilds on change`() = runTest {
+        val store = FakeStore(history = emptyList())
+        val executor = RecordingPromptExecutor()
+        val agent = agentWith(store, executor)
+
+        agent.setSessionId("s1")
+        agent.runChat("找照片", null, {}, { _, _ -> }, systemPromptSuffix = "【端侧段】先检索再移交")
+        agent.runChat("继续", null, {}, { _, _ -> }, systemPromptSuffix = "【端侧段】第二次")
+        agent.runChat("再继续", null, {}, { _, _ -> })
+
+        assertEquals(3, executor.recorded.size)
+        val first = executor.recorded[0].filterIsInstance<Message.System>().single().textContent()
+        val second = executor.recorded[1].filterIsInstance<Message.System>().single().textContent()
+        val third = executor.recorded[2].filterIsInstance<Message.System>().single().textContent()
+        assertTrue(first.trim().endsWith("【端侧段】先检索再移交"), "suffix must be the last section")
+        assertTrue(second.trim().endsWith("【端侧段】第二次"), "suffix change must rebuild the agent prompt")
+        assertFalse(third.contains("端侧段"), "null suffix must restore the plain prompt")
+        assertEquals(agent.composeSystemPrompt(null, null, null, null, systemPromptSuffix = "【端侧段】第二次").trim(), second)
     }
 
     @Test

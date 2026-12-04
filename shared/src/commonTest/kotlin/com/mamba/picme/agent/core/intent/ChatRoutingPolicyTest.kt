@@ -61,6 +61,23 @@ class ChatRoutingPolicyTest {
     }
 
     @Test
+    fun `decision carries deliverables for hybrid pre-judgment`() {
+        // 单产出物：只带主意图；HYBRID 预判据此决定走协同还是纯本地（简单浏览不进协同）
+        val single = assertIs<ChatRoutingPolicy.RouteDecision.FullAgentLoop>(
+            ChatRoutingPolicy.decide(result(routerOutput(IntentId.VIEW_PHOTOS))),
+        )
+        assertEquals(setOf(IntentId.VIEW_PHOTOS), single.deliverables)
+        assertFalse(ChatIntentContract.isCloudFavoredDeliverable(single.deliverables))
+
+        // 双产出物（看照片 + 富卡片）：主次都带 → 云端擅长 → 进协同
+        val secondary = assertIs<ChatRoutingPolicy.RouteDecision.FullAgentLoop>(
+            ChatRoutingPolicy.decide(result(routerOutput(IntentId.VIEW_PHOTOS, secondary = IntentId.RENDER_RICH_HTML))),
+        )
+        assertEquals(setOf(IntentId.VIEW_PHOTOS, IntentId.RENDER_RICH_HTML), secondary.deliverables)
+        assertTrue(ChatIntentContract.isCloudFavoredDeliverable(secondary.deliverables))
+    }
+
+    @Test
     fun `refine results falls back to agent loop carrying refine subset`() {
         val decision = ChatRoutingPolicy.decide(
             result(routerOutput(IntentId.REFINE_RESULTS, isRefinement = true, constraint = "4月的")),

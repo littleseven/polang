@@ -39,6 +39,8 @@ class MediaRepositoryImpl(
 
     companion object {
         private const val TAG = "Gallery"
+        /** 按 id 批查的 IN 分块大小（SQLite 变量数上限 999 以下留余量）。 */
+        private const val BATCH_ID_CHUNK = 500
 
         /**
          * stale 探活：行不存在或已入回收站（IS_TRASHED != 0）均视为「不存在」，
@@ -299,6 +301,28 @@ class MediaRepositoryImpl(
         }
 
         Logger.d(TAG, "Deletion process completed. Pending auth: ${pendingDeleteUris.size}, Recoverable: ${pendingRecoverableIntentSender != null}")
+    }
+
+    override suspend fun getMediaScanEntries(): List<MediaAsset> = withContext(Dispatchers.IO) {
+        mediaDao.getAllMediaScanEntries().map { entry ->
+            MediaAsset(
+                id = entry.id,
+                uri = entry.uri,
+                type = entry.type,
+                captureDate = entry.captureDate,
+                fileName = entry.uri.substringAfterLast('/'),
+            )
+        }
+    }
+
+    override suspend fun getMediaByIds(ids: List<Long>): List<MediaAsset> {
+        if (ids.isEmpty()) return emptyList()
+        // SQLite 变量数上限 999：分块 IN 查询；保持入参顺序，未索引（含合成负 id）跳过
+        val byId = HashMap<Long, MediaAsset>(ids.size)
+        ids.distinct().chunked(BATCH_ID_CHUNK).forEach { chunk ->
+            mediaDao.getMediaByIds(chunk).forEach { entity -> byId[entity.id] = entity.toDomain() }
+        }
+        return ids.mapNotNull { byId[it] }
     }
 
     override suspend fun getMediaById(id: Long): MediaAsset? {

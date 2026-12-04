@@ -53,6 +53,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 工具集→ToolRegistry 的反射展开（`asToolsByClass`，Koog JVM-only API）在组合根（Android）完成，
  * [chatToolRegistry] 与 prompt 清单段用的 [ToolDescriptor] 列表同源注入。
  */
+/** 单回合缺省超时（processChatReAct 原字面量 120_000）。 */
+private const val DEFAULT_TURN_TIMEOUT_MS: Long = 120_000L
+
+/** 路由决策缓存 TTL（HYBRID peek 与正式回合之间）。 */
+private const val ROUTE_CACHE_TTL_MS: Long = 30_000L
+
 class RemoteChatEngine internal constructor(
     private val configurator: AgentConfigurator,
     chatToolDescriptors: List<ToolDescriptor>,
@@ -215,20 +221,51 @@ class RemoteChatEngine internal constructor(
     suspend fun streamChat(
         input: String,
         agentContext: AgentContext,
-        onEvent: (ChatStreamEvent) -> Unit
+        onEvent: (ChatStreamEvent) -> Unit,
+        /**
+         * HYBRID 本地段（spec《2026-12-03-hybrid-turn-control-plane-design》§11.1）：覆写意图路由给出的
+         * LLM 轮数上限——1 轮预算让 Koog 在首个工具结果安全点抛步数硬顶，协调器据此移交云端。
+         * 缺省 null = 路由决策原样生效（行为不变）。
+         */
+        maxLlmRoundsOverride: Int? = null,
+        /** 每回合系统指令（恒最末、进重建键）：HYBRID 端侧段用它引导「先检索再移交」。缺省 null 行为不变。 */
+        systemPromptSuffix: String? = null,
+        /** HYBRID 端侧段：首个工具结果后经显式安全点边让出（抛 AgentHandoffRequestedException）。 */
+        hybridHandoff: Boolean = false,
+        /** `!hybrid ` 前缀：绕过意图预判强制进入协同路径。 */
+        hybridForced: Boolean = false,
+        /** 路由后回调本回合是否真的进入协同（预判结果）；协调器据此解释本地段超时（协同=移交，非协同=普通错误）。 */
+        onHybridActive: ((Boolean) -> Unit)? = null,
     ): Result<StreamChatResult> {
         Logger.d(tag, "streamChat: input='$input'")
         // 意图路由：LLM 管意图、代码管策略。
         // 直执路径已随原生横滑卡退役——全意图回落 chat 远程 ReAct
         //（ADR-005 协议分离），路由产出契约工具子集 + 逐回合 prompt 预算（契约开关 / 轮数上限）
         // 供引擎裁剪：按子集裁 tool schema 与 prompt 清单段，按意图决定是否注入 OpenUI 契约段。
-        val turn = routeTurn(input, agentContext)
+        val routed = routeTurn(input, agentContext)
+        // HYBRID 预判（H4，代码管策略）：只有云端擅长的产出物（或 !hybrid 强制）才进入协同路径；
+        // 其余走纯本地（意图子集 + 契约预算原样），零租约/移交开销
+        val hybridActive = hybridHandoff &&
+            (hybridForced || ChatIntentContract.isCloudFavoredDeliverable(routed.deliverables))
+        onHybridActive?.invoke(hybridActive)
+        val turn = if (hybridActive) {
+            // 端侧段：工具面收窄为只读检索四件套（写操作 / load_skill 不进本地段）
+            routed.copy(toolNames = ChatIntentContract.HYBRID_LOCAL_SEGMENT_TOOLS)
+        } else {
+            routed
+        }
         Logger.i(
             tag,
             "streamChat routing to Chat ReAct (toolSet=${turn.toolNames?.size ?: "full"}, " +
-                "openUiContract=${turn.openUiContract}, maxRounds=${turn.maxLlmRounds})",
+                "openUiContract=${turn.openUiContract}, maxRounds=${turn.maxLlmRounds}, hybrid=$hybridActive)",
         )
-        return streamChatReAct(input, agentContext, onEvent, turn)
+        return streamChatReAct(
+            input, agentContext, onEvent, turn,
+            if (hybridActive) maxLlmRoundsOverride else null,
+            if (hybridActive) systemPromptSuffix else null,
+            hybridActive,
+            timeoutMs = if (hybridActive) ChatIntentContract.HYBRID_LOCAL_SEGMENT_TIMEOUT_MS else null,
+        )
     }
 
     /**
@@ -243,10 +280,27 @@ class RemoteChatEngine internal constructor(
      * agent 构建失败（远程未配置等）时路由器内部降级为直通，不影响主链路。
      * 整体在 orchestratorDispatcher 执行（与 processChatReAct 同一线程上下文）。
      */
+    /** 最近一次路由决策缓存（HYBRID 预判 peek + 正式回合复用，同输入 30s 内不重复调路由 LLM）。 */
+    private var lastRoute: Triple<String, String, ChatRoutingPolicy.RouteDecision.FullAgentLoop>? = null
+    private var lastRouteAt: Long = 0
+
+    /**
+     * HYBRID 预判（H4）：按意图决定本回合是否进入协同路径。复用 [routeTurn] 的 30s 缓存——协调器先 peek，
+     * 真正跑回合时同一输入不再二次调路由 LLM。
+     */
+    suspend fun hybridAppliesTo(input: String, agentContext: AgentContext): Boolean =
+        ChatIntentContract.isCloudFavoredDeliverable(routeTurn(input, agentContext).deliverables)
+
     private suspend fun routeTurn(
         input: String,
         agentContext: AgentContext,
     ): ChatRoutingPolicy.RouteDecision.FullAgentLoop = withContext(configurator.dispatcherProvider.orchestratorDispatcher) {
+        val cached = lastRoute
+        if (cached != null && cached.first == agentContext.memorySessionId && cached.second == input &&
+            Clock.System.now().toEpochMilliseconds() - lastRouteAt < ROUTE_CACHE_TTL_MS
+        ) {
+            return@withContext cached.third
+        }
         // 路由器实例无状态（审计口在 companion），按回合构造、provider 闭包捕获本轮配置
         val router = IntentRouter {
             getChatAgent(agentContext.persona, agentContext.replyLanguage)?.executorBundle
@@ -266,6 +320,8 @@ class RemoteChatEngine internal constructor(
         )
         val decision = ChatRoutingPolicy.decide(routing)
         Logger.d(tag, "router decision: ${decision.reason} (toolSet=${decision.toolNames?.size ?: "full"})")
+        lastRoute = Triple(agentContext.memorySessionId, input, decision)
+        lastRouteAt = Clock.System.now().toEpochMilliseconds()
         decision
     }
 
@@ -275,17 +331,24 @@ class RemoteChatEngine internal constructor(
         agentContext: AgentContext,
         onEvent: (ChatStreamEvent) -> Unit,
         turn: ChatRoutingPolicy.RouteDecision.FullAgentLoop,
+        maxLlmRoundsOverride: Int? = null,
+        systemPromptSuffix: String? = null,
+        hybridHandoff: Boolean = false,
+        timeoutMs: Long? = null,
     ): Result<StreamChatResult> {
         val startTime = Clock.System.now().toEpochMilliseconds()
         return try {
             processChatReAct(
                 input,
                 agentContext.memorySessionId,
-                traceId = agentContext.traceId,
+                timeoutMs = timeoutMs ?: DEFAULT_TURN_TIMEOUT_MS,
                 persona = agentContext.persona,
                 replyLanguage = agentContext.replyLanguage,
                 onEvent = onEvent,
                 turn = turn,
+                maxLlmRoundsOverride = maxLlmRoundsOverride,
+                systemPromptSuffix = systemPromptSuffix,
+                hybridHandoff = hybridHandoff,
             ).fold(
                 onSuccess = { (summary, metrics) ->
                     val latencyMs = Clock.System.now().toEpochMilliseconds() - startTime
@@ -337,6 +400,10 @@ class RemoteChatEngine internal constructor(
         replyLanguage: ReplyLanguage = ReplyLanguage.SIMPLIFIED_CHINESE,
         onEvent: ((ChatStreamEvent) -> Unit)? = null,
         turn: ChatRoutingPolicy.RouteDecision.FullAgentLoop? = null,
+        maxLlmRoundsOverride: Int? = null,
+        onToolResult: ((toolName: String, resultText: String) -> Unit)? = null,
+        systemPromptSuffix: String? = null,
+        hybridHandoff: Boolean = false,
     ): Result<Pair<String, AgentExecutionMetrics?>> = withContext(configurator.dispatcherProvider.orchestratorDispatcher) {
         val toolNames = turn?.toolNames
         Logger.d(
@@ -394,9 +461,15 @@ class RemoteChatEngine internal constructor(
                     onReasoning = { snapshot ->
                         onEvent?.invoke(ChatStreamEvent.ReasoningSnapshot(snapshot))
                     },
+                    onToolResult = { toolName, resultText ->
+                        onEvent?.invoke(ChatStreamEvent.ToolCallFinished(toolName, resultText))
+                        onToolResult?.invoke(toolName, resultText)
+                    },
                     toolSetOverride = toolSetOverride,
                     openUiContract = openUiContract,
-                    maxLlmRounds = turn?.maxLlmRounds ?: ChatIntentContract.DEFAULT_MAX_LLM_ROUNDS,
+                    maxLlmRounds = maxLlmRoundsOverride ?: turn?.maxLlmRounds ?: ChatIntentContract.DEFAULT_MAX_LLM_ROUNDS,
+                    systemPromptSuffix = systemPromptSuffix,
+                    hybridHandoff = hybridHandoff,
                 )
             }
             // 契约 effective 时终结 summary 经契约兜底（非程序文本包成 Markdown 程序，

@@ -53,6 +53,13 @@ data class PoLangReActStrategyConfig(
     val finalOutputCorrector: FinalOutputCorrector? = null,
     val onStreamingFallback: ((Throwable) -> Unit)? = null,
     val toolLoopGuard: ToolLoopGuard? = null,
+    /**
+     * 工具结果旁路（HYBRID 端侧段用）：由 `buildAgent` 以 [ToolRegistry.withResultTap] 包进注册表（工具执行内部采集，
+     * 早于步数硬顶——边上的 hook 在流式变体下赶不上）；对象身份稳定，handler 每轮由 agent 包装层替换。
+     */
+    val toolResultTap: ToolResultTap? = null,
+    /** HYBRID 端侧段：首个工具结果后携 [HANDOFF_SENTINEL] 落终点（显式安全点边，三条策略变体同挂）。 */
+    val hybridHandoff: Boolean = false,
 )
 
 /**
@@ -85,14 +92,15 @@ fun poLangSingleRunStrategy(
     config: PoLangReActStrategyConfig = PoLangReActStrategyConfig(),
 ): AIAgentGraphStrategy<String, String> {
     if (!config.streaming && config.finalOutputCorrector == null) {
-        return builtinOneShotStrategy(config.name, config.toolLoopGuard)
+        return builtinOneShotStrategy(config)
     }
     return configurableStrategy(config)
 }
 
 /** 端侧现行路径：内建节点 + 修复后的边序（与 M1 前实现逐字节一致）+ 可选循环熔断边。 */
-private fun builtinOneShotStrategy(name: String, loopGuard: ToolLoopGuard?): AIAgentGraphStrategy<String, String> =
-    strategy(name) {
+private fun builtinOneShotStrategy(config: PoLangReActStrategyConfig): AIAgentGraphStrategy<String, String> {
+    val loopGuard = config.toolLoopGuard
+    return strategy(config.name) {
         val nodeCallLLM by nodeLLMRequest()
         val nodeExecuteTool by nodeExecuteTools()
         val nodeSendToolResult by nodeLLMSendToolResults()
@@ -102,6 +110,19 @@ private fun builtinOneShotStrategy(name: String, loopGuard: ToolLoopGuard?): AIA
         edge(nodeCallLLM forwardTo nodeFinish onTextMessage { true })
         // 循环熔断边：声明在回落边之前（先匹配者胜）。命中时本轮工具结果不再回灌 LLM，
         // 直接携哨兵文本落终点——由 agent 包装层识别并抛 AgentLoopStuckException。
+        // HYBRID 端侧段安全点边（spec §11.1）：首个工具结果出来后直接携哨兵落终点——显式安全点，
+        // 不依赖步数硬顶（流式变体下硬顶在出边处理之前触发，边上的采集赶不上）；结果先经 tap 旁路，
+        // 由 agent 包装层识别哨兵抛 AgentHandoffRequestException。声明在熔断边之前（先匹配者胜）。
+        if (config.hybridHandoff) {
+            edge(
+                nodeExecuteTool forwardTo nodeFinish
+                    onCondition { results ->
+                        config.toolResultTap?.emit(results)
+                        true
+                    }
+                    transformed { HANDOFF_SENTINEL },
+            )
+        }
         if (loopGuard != null) {
             edge(
                 nodeExecuteTool forwardTo nodeFinish
@@ -124,6 +145,7 @@ private fun builtinOneShotStrategy(name: String, loopGuard: ToolLoopGuard?): AIA
         edge(nodeSendToolResult forwardTo nodeExecuteTool onToolCalls { true })
         edge(nodeSendToolResult forwardTo nodeFinish onTextMessage { true })
     }
+}
 
 /**
  * 云端路径（server `cloudAgentStrategy` 原实现，分层 runtime M1 收口）：自定义节点支持
@@ -163,6 +185,19 @@ private fun plainConfigurableStrategy(config: PoLangReActStrategyConfig): AIAgen
         edge(nodeCallLLM forwardTo nodeFinish onTextMessage { true })
         // 循环熔断边（与 builtinOneShotStrategy 同构）：声明在回落边之前（先匹配者胜）。
         // 命中时本轮工具结果不再回灌 LLM，直接携哨兵文本落终点。
+        // HYBRID 端侧段安全点边（spec §11.1）：首个工具结果出来后直接携哨兵落终点——显式安全点，
+        // 不依赖步数硬顶（流式变体下硬顶在出边处理之前触发，边上的采集赶不上）；结果先经 tap 旁路，
+        // 由 agent 包装层识别哨兵抛 AgentHandoffRequestException。声明在熔断边之前（先匹配者胜）。
+        if (config.hybridHandoff) {
+            edge(
+                nodeExecuteTool forwardTo nodeFinish
+                    onCondition { results ->
+                        config.toolResultTap?.emit(results)
+                        true
+                    }
+                    transformed { HANDOFF_SENTINEL },
+            )
+        }
         if (loopGuard != null) {
             edge(
                 nodeExecuteTool forwardTo nodeFinish
@@ -235,6 +270,19 @@ private fun guardedStrategy(
         edge(nodeCallLLM forwardTo nodeFinish onTextMessage { true })
         // 循环熔断边（与 builtinOneShotStrategy 同构）：声明在回落边之前（先匹配者胜）。
         // 命中时本轮工具结果不再回灌 LLM，直接携哨兵文本落终点。
+        // HYBRID 端侧段安全点边（spec §11.1）：首个工具结果出来后直接携哨兵落终点——显式安全点，
+        // 不依赖步数硬顶（流式变体下硬顶在出边处理之前触发，边上的采集赶不上）；结果先经 tap 旁路，
+        // 由 agent 包装层识别哨兵抛 AgentHandoffRequestException。声明在熔断边之前（先匹配者胜）。
+        if (config.hybridHandoff) {
+            edge(
+                nodeExecuteTool forwardTo nodeFinish
+                    onCondition { results ->
+                        config.toolResultTap?.emit(results)
+                        true
+                    }
+                    transformed { HANDOFF_SENTINEL },
+            )
+        }
         if (loopGuard != null) {
             edge(
                 nodeExecuteTool forwardTo nodeFinish

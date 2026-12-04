@@ -50,6 +50,15 @@ object CloudAgentToolContract {
     /** 未知工具结果（写类工具不在云端映射表——云端会话里即未知工具）。 */
     fun unknownTool(tool: String): String = "$ERROR_PREFIX unknown_tool:$tool"
 
+    /**
+     * 端侧单次工具执行的等待上限。必须短于服务端桥等待（`DeviceToolService.DEFAULT_TIMEOUT_MS` = 120s）：
+     * 工具挂起时由端先按契约上报超时，而不是让服务端干等后自行判超时（端侧协程与 pending 各自悬挂）。
+     */
+    const val DEVICE_TOOL_TIMEOUT_MS: Long = 90_000L
+
+    /** 工具执行超时文案（端侧等待上限 / 服务端桥超时同此）。 */
+    const val ERROR_DEVICE_TOOL_TIMEOUT = "$ERROR_PREFIX device_tool_timeout"
+
     /** 结果是否失败（postToolResult 的 ok 判定口径）。 */
     fun isError(result: String): Boolean = result.startsWith(ERROR_PREFIX)
 

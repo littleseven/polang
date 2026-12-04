@@ -1,13 +1,22 @@
 package com.mamba.picme.data.remote.picme
 
 import com.mamba.picme.domain.chat.streaming.AgUiFrame
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class CloudAgentClientTest {
 
@@ -212,5 +221,29 @@ class CloudAgentClientTest {
         val client = CloudAgentClient(server.url("/").toString().removeSuffix("/"))
         assertTrue(client.postToolResult("tok", "s_1", "tr_x", true, "x").isFailure)
         server.shutdown()
+    }
+
+    @Test
+    fun `cancelling the coroutine unblocks a slow sse stream`() {
+        val server = MockWebServer()
+        // 一帧先到，其余正文限速慢慢发：旧实现的阻塞读循环不响应取消，会一直读到正文结束
+        val frame = """data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m1","delta":"x"}""" + "\n\n"
+        server.enqueue(
+            MockResponse().setHeader("Content-Type", "text/event-stream")
+                .setBody(frame + frame.repeat(400))
+                .throttleBody(256, 200, TimeUnit.MILLISECONDS)
+        )
+        server.start()
+        val client = CloudAgentClient(server.url("/").toString().removeSuffix("/"))
+        try {
+            val frames = mutableListOf<AgUiFrame>()
+            val job = CoroutineScope(Dispatchers.IO).launch {
+                client.postMessageV2("tok", "s_1", "hi", null, null) { frames.add(it) }
+            }
+            runBlocking { withTimeout(5_000) { while (frames.isEmpty()) delay(10) } }
+            runBlocking { withTimeout(5_000) { job.cancelAndJoin() } }
+        } finally {
+            server.shutdown()
+        }
     }
 }

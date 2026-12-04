@@ -1,5 +1,6 @@
 package com.mamba.picme.features.cloudagent
 
+import com.mamba.picme.agent.core.inference.remote.tool.CloudAgentToolContract
 import com.mamba.picme.core.agenttools.CloudAgentScriptTools
 import com.mamba.picme.core.agenttools.DeviceToolExecutor
 import com.mamba.picme.data.remote.picme.CloudAgentApi
@@ -8,7 +9,9 @@ import com.mamba.picme.domain.chat.cloud.CloudTurnEvent
 import com.mamba.picme.domain.chat.streaming.AgUiFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -148,6 +151,28 @@ class CloudAgentTurnRunnerTest {
         }
         newRunner(api).runTurn("token", "s_1", "再看一眼", null) {}
         assertEquals(listOf(Triple("tr_2", false, "error: no base")), api.toolResults)
+    }
+
+    @Test
+    fun `a tool that never returns is reported as device_tool_timeout before the server gives up`() = runTest {
+        val api = FakeApi()
+        api.framesScript = { onFrame ->
+            onFrame(CloudFrame.ToolRequest("tr_hang", "get_gallery_summary", JSONObject(), 120_000L))
+            onFrame(CloudFrame.Done("running"))
+        }
+        val hanging = DeviceToolExecutor(
+            gallerySummary = { awaitCancellation() },
+            searchMedia = { _, _, _, _, _, _ -> "找到 0 张" },
+            refineSearch = { _, _, _ -> "error: no base" },
+            runGalleryScript = { _ -> "{}" },
+        )
+        val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        CloudAgentTurnRunner(api, hanging, scope).runTurn("token", "s_1", "相册多少张", null) {}
+        advanceUntilIdle()
+        assertEquals(
+            listOf(Triple("tr_hang", false, CloudAgentToolContract.ERROR_DEVICE_TOOL_TIMEOUT)),
+            api.toolResults,
+        )
     }
 
     @Test

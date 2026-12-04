@@ -9,6 +9,9 @@ import com.mamba.picme.server.agent.AgentRunner
 import com.mamba.picme.server.agent.ServerToolDispatcher
 import com.mamba.picme.server.agent.SkillCenter
 import com.mamba.picme.server.agent.agentRoute
+import com.mamba.picme.server.agent.hybrid.HybridLeaseRegistry
+import com.mamba.picme.server.agent.hybrid.hybridControlRoute
+import com.mamba.picme.server.agent.hybrid.hybridTurnRoute
 import com.mamba.picme.server.auth.AccountService
 import com.mamba.picme.server.auth.APP_CHANNEL_HEADER
 import com.mamba.picme.server.auth.APP_TOKEN_HEADER
@@ -249,6 +252,8 @@ fun Application.module(config: AppConfig) {
     val agentBridge = AgentBridgeRegistry()
     // per-user 跑轮并发闸（M2.6）：有在跑轮时 messages 回 409 round_in_flight
     val agentRoundGate = AgentRoundGate()
+    // HYBRID 回合控制面（H2-core/H3-min）：租约注册表由控制端点与续跑端点共享同一实例
+    val hybridLeaseRegistry = HybridLeaseRegistry()
 
     routing {
         // Public
@@ -273,6 +278,9 @@ fun Application.module(config: AppConfig) {
         issueReportRoute(issueReportService, issueReportRateLimiter)
         // 云端 Agent 会话域（ADR-017/018）：/agent/** 走上方 app-token 拦截器，M1 仅注册账号
         agentRoute(agentRunner, agentBridge, roundGate = agentRoundGate, skillCenter = skillCenter)
+        // HYBRID 回合控制面（H2-core + H3-min，spec《2026-12-03-hybrid-turn-control-plane-design》）：推理所有权租约 + 移交协议面 + 云端段续跑
+        hybridControlRoute(hybridLeaseRegistry)
+        hybridTurnRoute(hybridLeaseRegistry, agentRunner, agentBridge, roundGate = agentRoundGate, skillCenter = skillCenter)
         // Skill 中心下载端点（spike）：端侧 Agent 的 skill 资产来源
         skillRoute(skillCenter)
         // 管理后台（/admin/**，独立 cookie 认证）

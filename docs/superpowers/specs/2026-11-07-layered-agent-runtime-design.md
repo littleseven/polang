@@ -45,7 +45,7 @@ Agent 栈拆为七层。每一层有**端/云两个实现**（或天然同构一
 ## 3. 已拍板决策（与用户对齐，勿重开）
 
 1. **产出协议（L7）**（原拍板 2026-11-07「不合为一份形态、收敛为产出 Profile 配置」；**2026-11-24 正式翻案**，翻案 spec《2026-11-24-local-turn-openui-unification-design.md》）：**L7 合线为「turn-native OpenUI 唯一产出协议」**——本地回合终结回复与云端同一形态（整颗 OpenUI Lang 1.0 程序，纯对话也写 `root = Markdown("…")`），流式预览/策略层纠正回环/engine 层兜底/`data_genui_program` 落库全链路与云端同口径；契约/校验/守卫资产自 server 上提 shared 同一声明源。runtime 落点继续是部署差异（端侧 Koog 保留，见决策 2），产出协议不再是差异。「产出 Profile」配置机制随之退役——L7 不再是配置点；端侧灰度期经回滚闸（DataStore 开关，默认开）可整体退回纯文本路径，闸收编后移除。工具产物卡（Chart/HtmlCard/任务卡/直播卡）不属于终结回复通道，两端照旧保留。
-2. **开关硬两态、不漂移**：TurnRunner 只有 Local/Cloud 两档，不做运行时按请求动态分流（避免三态漂移）。
+2. **开关硬两态、不漂移**：TurnRunner 只有 Local/Cloud 两档，不做运行时按请求动态分流（避免三态漂移）。**修订（2026-12-03）**：按本条款「勿重开」作显式翻案——三种显式模式 `LOCAL / CLOUD / HYBRID`；HYBRID 内允许经审计的安全点移交（单 Owner 租约 + epoch fencing），禁止无控制的双 Owner 漂移（决策精神由 fencing 兑现而非放弃）；控制面协议见 spec《2026-12-03-hybrid-turn-control-plane-design》。
 3. **会话归属创建它的 runtime**：云端会话（`agent_session` 事件溯源）与端侧会话（Room）有意独立（ADR-018），状态层不统一。
 4. **Koog 版本两端锁死 1.3.0**：server 直接依赖与 shared `libs.versions.toml` 手工对齐（双构建不共享版本目录，注释互链）。
 

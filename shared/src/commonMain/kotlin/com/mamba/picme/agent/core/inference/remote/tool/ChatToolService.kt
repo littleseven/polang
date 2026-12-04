@@ -162,7 +162,7 @@ class ChatToolService private constructor() : TraceIdAware {
         dispatchCommand(AgentCommand.GetGallerySummary(includeDetails = false))
 
     @Tool(customName = "search_media")
-    @LLMDescription("搜索本地相册，返回命中总数与前 24 个媒体 id（命中 ≤24 时全量返回；需要更多 id 用 run_gallery_script 的 gallery.query 获取）。结果不再自动出卡——展示方式遵循系统提示词的展示规则：OpenUI 契约段在场时，终结程序直接用尾部数据句柄出 PhotoGrid 照片墙，不再调任何渲染工具收尾。结果尾部附数据句柄 handle: scan/<id>，OpenUI 程序绑定照片/视频展示时使用；media id 保留供写工具（收藏/删除等）与 render_html 非常规自定义展示。query 为自然语言搜索词，如'去年夏天海边的小孩'。人物精确查询用 person 传人物分组名或称谓（如'大宝''儿子'），并可与 fromMs/toMs 组合做「人物 ∩ 时间」精确交集——不要把人物名只拼进 query（会丢人物维度，误回他人照片）。只要含人脸/人像的照片（'有人脸''有人的''人像''自拍/合照'类诉求）必须传 hasFace='true'——只把'人脸'写进 query 会丢人脸维度。找视频时 mediaType 传 'video'，照片+视频传 'all'。")
+    @LLMDescription("搜索本地相册，返回命中总数与前 24 个媒体 id（命中 ≤24 时全量返回；需要更多 id 用 run_gallery_script 的 gallery.query 获取）。结果不再自动出卡——展示方式遵循系统提示词的展示规则：OpenUI 契约段在场时，终结程序直接用尾部数据句柄出 PhotoGrid 照片墙，不再调任何渲染工具收尾。结果尾部附数据句柄 handle: scan/<id>，OpenUI 程序绑定照片/视频展示时使用；media id 保留供写工具（收藏/删除等）与 render_html 非常规自定义展示。query 为自然语言搜索词，如'去年夏天海边的小孩'。人物精确查询用 person 传人物分组名或称谓（如'大宝''儿子'），并可与 fromMs/toMs 组合做「人物 ∩ 时间」精确交集（fromMs/toMs 为毫秒时间戳，据当前日期换算，如 2025-01-01 → 1735660800000；按时间筛选务必传毫秒数，不要传日期字符串）——不要把人物名只拼进 query（会丢人物维度，误回他人照片）。只要含人脸/人像的照片（'有人脸''有人的''人像''自拍/合照'类诉求）必须传 hasFace='true'——只把'人脸'写进 query 会丢人脸维度。找视频时 mediaType 传 'video'，照片+视频传 'all'。")
     suspend fun searchMedia(
         @LLMDescription("自然语言搜索词") query: String,
         @LLMDescription("人物分组名或称谓（如'大宝''儿子'），无则空串") person: String,

@@ -447,7 +447,7 @@ private fun Route.agentTurnMessages(
         }
 }
 
-private suspend fun findOwned(id: String, tokenHash: String): AgentSession? =
+internal suspend fun findOwned(id: String, tokenHash: String): AgentSession? =
     AgentSessionRepository.find(id)?.takeIf { it.tokenHash == tokenHash }
 
 private fun sessionJson(s: AgentSession) = buildJsonObject {

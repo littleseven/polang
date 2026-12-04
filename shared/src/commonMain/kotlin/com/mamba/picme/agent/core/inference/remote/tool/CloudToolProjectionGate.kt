@@ -25,9 +25,11 @@ object CloudToolProjectionGate {
         Regex("/data/media/"),
     )
 
+    /** 命中的禁出模式（pattern 原文）；空 = 放行。供 [gate] 与检查点出端闸共用同一模式表。 */
+    fun forbiddenHits(outbound: String): List<String> =
+        FORBIDDEN.filter { it.containsMatchIn(outbound) }.map { it.pattern }
+
     /** 校验出端文本；安全则原样返回，违规则 fail-closed 替换。 */
-    fun gate(tool: String, outbound: String): String {
-        val hit = FORBIDDEN.firstOrNull { pattern -> pattern.containsMatchIn(outbound) }
-        return if (hit == null) outbound else "$BLOCKED_PREFIX$tool"
-    }
+    fun gate(tool: String, outbound: String): String =
+        if (forbiddenHits(outbound).isEmpty()) outbound else "$BLOCKED_PREFIX$tool"
 }

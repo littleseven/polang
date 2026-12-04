@@ -216,6 +216,10 @@ interface UserSettingsRepository {
     val cloudAgentEnabledFlow: Flow<Boolean>
     suspend fun updateCloudAgentEnabled(enabled: Boolean)
 
+    /** HYBRID 端云协同回合（H3-min，spec《2026-12-03-hybrid-turn-control-plane-design》§11）：本地 1 轮预算 → 安全点移交云端续跑；仅 cloud_agent_enabled 开时生效。默认关。 */
+    val hybridTurnEnabledFlow: Flow<Boolean>
+    suspend fun updateHybridTurnEnabled(enabled: Boolean)
+
     // ── 本地回合 OpenUI 统一回滚闸 ──
     /** Chat 本地回合 OpenUI turn-native 开关（默认 true；false = 回退文本气泡回滚位）。 */
     val localTurnOpenUiEnabledFlow: Flow<Boolean>

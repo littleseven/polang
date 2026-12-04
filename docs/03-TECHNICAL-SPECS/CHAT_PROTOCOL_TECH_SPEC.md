@@ -281,6 +281,24 @@ iOS 由 AppContainer 把 LocalTurnOpenUiProjection.enabled 注入 provider；Cha
 
 ---
 
+### 2.11 HYBRID 回合控制面（H2-core，2026-12-03）
+
+> spec《2026-12-03-hybrid-turn-control-plane-design》；本节只记协议面与不变式摘要，设计推导与备选见 spec。
+
+**定位**：同一逻辑回合内端云各承担一段 ReAct、任意时刻唯一 Owner（「本地 / 端侧段」指 agent 运行时在设备，其 LLM 推理仍是远程模型）。本批只建控制面（租约 / epoch fencing / 安全点检查点 / 移交协议）；可恢复推理段（H1）、最小闭环（H3）、自动协同策略（H4）为后续期。
+
+**shared `domain/chat/hybrid/`**：`OwnershipArbiter`（纯状态机，server 持权威实例、端侧镜像同源）；`RunLease`（`turnId + epoch`，`accepts(owner, epoch)` 是唯一 fencing 放行判定）；`HandoffCheckpoint`（原始值信封 + `validate()` 9 条安全点规则：tool_call↔result 严格配对推导 `pendingToolCalls = ∅`、epoch/turn/session 匹配、预算未耗尽、`completedToolCallIds` 覆盖全部调用；`hash()` = 规范 JSON 的 SHA-256，纯 Kotlin 无新依赖）；`HandoffCheckpointCodec`（`encodeDefaults` + 未知键拒绝，协议演进须 bump `protocolVersion`）；`CloudContextProjectionGate`（出端闸，复用 `CloudToolProjectionGate.FORBIDDEN` 单源，fail-closed 整份拒绝）；`ControlEvent` / `ControlReject`（端云共用控制事件族与拒绝码）。
+
+**server `/agent/**`（X-App-Token，他人会话 404）**：`POST /sessions/{id}/lease`（开租约 epoch=1）；`GET /sessions/{id}/lease?turn_id=`（当前租约 + 最近 64 条控制事件）；`POST /sessions/{id}/lease/close`（fencing：仅当前 Owner 有效 epoch，否则 409 `stale_epoch`）；`POST /sessions/{id}/handoff`（当前 Owner 发起，检查点依次过大（>1 MiB → 413 `checkpoint_too_large`）/ 出端闸（409 `projection_rejected`）/ 安全点（409 `checkpoint_invalid` + `violations`）校验后入 TRANSFERRING）；`POST /handoffs/{handoffId}/ready`（新 Owner 带 `checkpoint_hash` 确认 → epoch+1 提交）；`POST /handoffs/{handoffId}/abort`（原 Owner 以原 epoch 恢复）。
+
+**幂等与超时**：同 (turn, target, checkpointHash) 重复 `/handoff` 返回同一 `handoff_id`；一次只允许一个挂起移交（409 `handoff_in_progress`）。TRANSFERRING 30s TTL 自动回退原 Owner（`HandoffAborted(TIMEOUT)`，epoch 不变），ACTIVE 闲置 30 min 自动关闭；租约内存态（持久化随 H3）。终态会话拒绝开租约/移交（409 `session_terminal`），查询/关闭/放弃放行。
+
+**与既有机制**：`AgentRoundGate`（用户级并发=1）并存不混用；本批端点不占跑轮租约、不跑 LLM；回合事件/工具结果的 epoch 校验接线与 AG-UI `CUSTOM(HANDOFF_*)` 下行属 H3。
+
+**H3-min 端云接力回合（2026-12-03 同日追加，spec §11）**：`POST /agent/handoffs/{handoffId}/start`（SSE，AG-UI v2）——服务端即新 Owner：`confirmReady`（epoch+1，Owner=CLOUD）→ `HandoffSeeder` 把检查点按事件溯源种子落流（USER/ASSISTANT Message + Action/Observation 对；因 `AgentProjection` 只回灌 Message 载荷，端侧工具结果另以一条 USER Message 摘要 `[端侧工具结果] …` 进入云端上下文）→ 以 `[handoff] …继续完成用户任务` 续跑输入调 `runTurn` → 帧 `runId = turnId:epoch`（端侧 epoch fencing 锚点）→ 终结后服务端自关租约；通道/配额/并发闸/超时安全网与 `messages` 路由同口径。端侧（Android，设置「远程模型 → 端云协同回合（实验）」开关 `hybrid_turn_enabled`，仅云端 Agent 开时显示；消息前缀 `!hybrid ` 为零步移交的显式触发）：`ChatViewModel.runHybridTurn`——本地段以 `maxLlmRounds = 1` 运行，Koog 在首个工具结果写回后抛步数硬顶即安全点（`isHandoffSafePoint`），`HandoffCheckpointFactory` 构造检查点 → 出端闸 → `openLease`/`requestHandoff` → `CloudAgentTurnRunner.runHandoffSegment` 复用 AG-UI translator 与设备工具桥 → 与纯云端回合同口径落库；本地段一轮内直接答复 = 回合在本地结束（简单任务不上云）。已知限制：本地段不单独落库、Cloud→Local 回交/租约持久化/AG-UI CUSTOM 下行/iOS 不在本批。**2026-12-04 改进**：① 检查点携带端侧工具**真实结果**（显式安全点边 `hybridHandoff`：首个工具结果后经 `ToolResultTap` → `runChat(onToolResult)` → `ChatStreamEvent.ToolCallFinished`，经 `CloudToolProjectionGate.forbiddenHits` 清洗/2000 字截断；本地段工具面收窄为只读检索四件套），云端不再为拿端侧发现而重取设备工具——真机 A/B：云端段桥调用 1–3 次 → 0 次；② 回合留痕：端侧段步数以 `hybrid_local_steps` 写进末条消息性能 metadata，性能行渲染「端云协同 · 端侧 N 步 → 云端」标签。**H4 意图预判（2026-12-04）**：路由决策 `FullAgentLoop.deliverables` → `ChatIntentContract.isCloudFavoredDeliverable`（RENDER_RICH_HTML/DRAW_CHART）决定是否进协同；非协同回合走原本地路径零开销；`RemoteChatEngine.hybridAppliesTo` 复用路由 30s 缓存；协同本地段超时在引擎层（25s）经 `onHybridActive` 回调解释为移交。真机：简单浏览 `hybrid=false` 本地出卡无租约；相册精选 `hybrid=true` 云端零桥调用。**会话失效自愈（2026-12-03 真机回归）**：云端段熔断/异常把会话置终态后，同会话再开租约回 409 `session_terminal`——纯云端与协同两条路径同用 `isCloudSessionInvalid`（404 `session_not_found` / 409 `session_terminal`）：丢弃映射、重建云端会话、重试一次（协同路径重建发生在开租约之前，重试仍失败才上屏并带服务端 error 码）。
+
+**收益模型（2026-12-04，受控重测修正）**：场景「本地检索 → 云端规划出卡」的首次对照（纯云端 49.7s vs 协同 ≈6s）经重测**不能归因于运行时位置**。重拆 49.7s：37.8s 是 6 次 `refine_media_search` 的端侧执行（自由文本检索要等 MobileCLIP 语义召回，收窄词不在词表时另走 OPUS-MT 翻译回退），10.3s 是 10 轮云端 LLM；桥协议开销实测每次仅 0.16–0.4s。同一模型（`deepseek-v4-flash`，两端相同）、同一句输入、全新会话的受控重测：纯云端加「只检索一次，拿到结果后直接出卡」引导 3/3 为服务端 6–7s、桥调用 1 次；协同 3/3 为端到端 8.5–9.3s、桥调用 0 次——**两者持平**。协同在本场景的真实价值是把端侧工具调用**结构性封顶在 1 次**（行为约束，可用提示 / skill 规则移植给纯云端），不是位置优势；其固定开销（路由 + 端侧 LLM 轮 + 租约 / 移交）与省下的一次桥调用相抵。重测同时暴露端侧检索的缺陷：日期参数字符串化时静默返回 0 张、空查询全库加载卡到 120s 超时、自由文本检索等语义召回、工具超时后应用停在运行态——各模式共担。其中日期参数容错、全库加载、端侧工具超时与「停止生成」（SSE 取消 + 协同取消通知）已于同日修复；数据、归因、缺陷清单与修复状态见 `docs/reviews/2026-12-04-hybrid-local-cloud-ab-evaluation.md`。
+
 ## 3. 历史与上下文
 
 本地历史采用主从制：Room 是有界长期轨 SSOT，Koog ChatMemory 是短期派生缓存；云端另有服务端事件溯源。

@@ -38,6 +38,7 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
     class FakeCloudAgentApi : CloudAgentApi {
         var v2CallCount = 0
         var cancelRoundCalls = 0
+        var createSessionCalls = 0
         /** 非空时 postMessageV2 先挂起等闸门（供停止/在跑态确定性测试；取消即中断）。 */
         var v2Gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         /** 取消通知探针（停止路径走独立 IO 协程，runTest 虚拟时钟等不到——用真实 latch 等待）。 */
@@ -53,8 +54,10 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         override val agUiEndpointSupported: Boolean = true
         override fun markAgUiEndpointUnsupported() = Unit
 
-        override suspend fun createSession(token: String, channel: String, model: String, byokBaseUrl: String) =
-            Result.success(JSONObject().put("session_id", "s_1"))
+        override suspend fun createSession(token: String, channel: String, model: String, byokBaseUrl: String): Result<JSONObject> {
+            createSessionCalls++
+            return Result.success(JSONObject().put("session_id", "s_$createSessionCalls"))
+        }
         override suspend fun getEvents(token: String, sessionId: String, after: Long, limit: Int) =
             Result.success(emptyList<JSONObject>())
         override suspend fun getFinalProgram(token: String, sessionId: String) = Result.success(JSONObject())
@@ -202,6 +205,34 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         assertEquals(1, rows.size)
         assertEquals("新回答", rows.single().content)
         assertFalse(rows.any { it.content.contains("旧回答") })
+    }
+
+    @Test
+    fun `terminal session 409 drops the dead cloud session and retries once on a fresh one`() = runTest {
+        stubCloudSettings()
+        cloudAgentApi.v2Script = { call, onFrame ->
+            if (call == 1) {
+                // 上一回合云端段熔断/异常已把会话置终态 error，同会话再发直接 409 session_terminal
+                Result.failure(RuntimeException("""HTTP 409: {"error":"session_terminal","status":"error"}"""))
+            } else {
+                textBlock("m1", "新回答").forEach(onFrame)
+                onFrame(runFinished())
+                Result.success(Unit)
+            }
+        }
+        val inserted = captureInserts()
+        val vm = newViewModel()
+        advanceUntilIdle()
+        vm.sendMessage("整理照片")
+        advanceUntilIdle()
+
+        assertEquals("dead session must be replaced, not reused", 2, cloudAgentApi.createSessionCalls)
+        assertEquals("exactly one recreate retry", 2, cloudAgentApi.v2CallCount)
+        assertEquals("terminal is not a round-in-flight, no cancel round-trip", 0, cloudAgentApi.cancelRoundCalls)
+        val rows = assistantRows(inserted)
+        assertEquals(1, rows.size)
+        assertEquals("新回答", rows.single().content)
+        assertFalse(rows.any { it.content.contains("session_terminal") })
     }
 
     @Test

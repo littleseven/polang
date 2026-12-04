@@ -86,7 +86,7 @@ docs/superpowers/
 
 ## 6. 索引（在途/活跃 SSOT 白名单 = 活文档可引用本目录文档的唯一许可集）
 
-- **specs（23 篇，均为在途/活跃 SSOT）**：
+- **specs（24 篇，均为在途/活跃 SSOT）**：
   - `2026-08-08-face-restoration-ondevice-design.md` — 人脸修复方向（未实施，待排期）
   - `2026-08-10-ios-follow-command-design.md` — /ios-follow 六阶段管线设计 SSOT（AGENTS §7 引用）
   - `2026-08-13-ios-chat-rich-features-design.md` — iOS Chat 富交互（批次③沙盒写操作在途）
@@ -111,6 +111,7 @@ docs/superpowers/
   - `2026-11-08-chat-value-domain-ideal-design.md` — chat 消息值域一步到位终态（13 值 4+1 分类 + parts-first 持久化 + legacy 出清；已全量合 main，ADR-016 D1/D2a 实施 spec）
   - `2026-11-24-local-turn-openui-unification-design.md` — 本地回合 OpenUI 统一（L7 合线为 turn-native 唯一产出协议，翻案分层 runtime spec §3 决策 1；回滚闸 `local_turn_openui_enabled`；U1/U2/U4 已合 main，U3 iOS 镜像为后续交付条件）
   - `2026-11-28-ag-ui-migration-design.md` — 云端 Agent 链路 AG-UI 迁移（M1 server encoder + v2 端点 + shared decoder、M2 Android 切换、M3 iOS 均已合 main；M4 语义扩展在途）
+  - `2026-12-03-hybrid-turn-control-plane-design.md` — HYBRID 回合控制面（推理主体所有权移交底层能力：单 Owner 租约 + epoch fencing + 安全点检查点 + 出端闸；H2-core 已交付；§11 H3-min 端云接力回合已交付——`/handoffs/{id}/start` 云端段续跑 + Android `runHybridTurn`；H4 第一刀意图预判已交付；H1 可恢复推理段 / Cloud→Local 回交 / 租约持久化 / iOS 在途；受控重测结论见评估快照《2026-12-04-hybrid-local-cloud-ab-evaluation》）
 - **plans（7 篇）**：`2026-08-13-ios-chat-rich-features.md`（批次③在途，与同名 spec 配套）；`2026-12-02-in-app-browser.md`（手机端内置浏览器实施计划，与同名 spec 配套）；`2026-10-17-cloud-agent-tool-bridge.md`（云端 Agent M2 实施计划，与同名 spec 配套）；`2026-11-07-layered-agent-runtime-m1.md`（分层 runtime M1 实施计划，与同名 spec 配套，已交付）；`2026-11-07-layered-agent-runtime-m15-m2.md`（分层 runtime M1.5+M2 实施计划，与同名 spec 配套，已交付）；`2026-11-08-chat-value-domain-ideal.md`（值域终态 9-Task 实施计划，与同名 spec 配套，已交付）；`2026-11-24-local-turn-openui-unification.md`（本地回合 OpenUI 统一 12 任务实施计划，与同名 spec 配套，已交付）
 
 ---
@@ -143,3 +144,7 @@ docs/superpowers/
 | 2026-11-08 | 索引补录 spec `2026-11-08-chat-value-domain-ideal-design.md` + plan `2026-11-08-chat-value-domain-ideal.md`（chat 消息值域一步到位终态：13 值 4+1 分类 + parts-first 持久化 + Room v28 重置 + legacy 机器全删；9-Task 全量交付，结论落位 ADR-016 D1 / CHAT_CARD_CATALOG §0 / CHAT_PROTOCOL_TECH_SPEC / shared·androidApp AGENTS.md / chat.yaml §3.2） |
 | 2026-11-26 | 索引补录 spec `2026-11-24-local-turn-openui-unification-design.md` + plan `2026-11-24-local-turn-openui-unification.md`（本地回合 OpenUI 统一：L7 合线 turn-native + 回滚闸 + 流式预览 + 工具句柄；12 任务 + T13 修复全量交付，结论落位分层 runtime spec §3 决策 1 / CHAT_PROTOCOL_TECH_SPEC §2.10 / CHAT_CARD_CATALOG / shared·androidApp·server AGENTS.md） |
 | 2026-11-29 | 状态复核：本地 OpenUI 统一 U1/U2/U4 与 AG-UI 迁移 M1~M3 已合 main，索引去除「待合/在途」旧状态；U3 iOS 本地镜像与 AG-UI M4 语义扩展保留在途 |
+| 2026-12-03 | 索引补录 spec `2026-12-03-hybrid-turn-control-plane-design.md` + plan `2026-12-03-hybrid-turn-control-plane.md`（HYBRID 回合控制面 H2-core：shared `domain/chat/hybrid/` 单 Owner 租约 + epoch fencing + 安全点检查点 + 出端闸，server `agent/hybrid/` 内存态托管 + `/agent` lease/handoff 协议面；分层 runtime spec 决策 2 显式翻案为三模式；结论落位 ADR-018 §6 / CHAT_PROTOCOL §2.11 / shared·server AGENTS.md；H1/H3/H4 在途） |
+| 2026-12-03 | spec §11 追加 H3-min 端云接力回合并交付：server `hybridTurnRoute`（`/handoffs/{id}/start` 续跑：confirmReady → `HandoffSeeder` 种子落流 → `[handoff]` 续跑输入 → `runId=turnId:epoch` → 自关租约）+ Android `hybrid_turn_enabled` 开关 / `!hybrid ` 前缀 / `ChatViewModel.runHybridTurn`（本地 `maxLlmRounds=1` 安全点移交，shared `HandoffCheckpointFactory` + `streamChat(maxLlmRoundsOverride)`）；结论落位 CHAT_PROTOCOL §2.11 / shared·server·androidApp AGENTS.md |
+| 2026-12-04 | H3-min 真机回归后两项改进：① 检查点携带端侧工具真实结果（shared `ToolResultTap` 策略边旁路 → `ChatStreamEvent.ToolCallFinished` → VM 回填 → 工厂经出端闸清洗/截断），云端不再重取；② 回合留痕 `hybrid_local_steps` + 性能行「端云协同 · 端侧 N 步 → 云端」标签；会话失效自愈（`isCloudSessionInvalid` 扩 `session_terminal`）同批；结论落位 spec §11 / CHAT_PROTOCOL §2.11 / shared·androidApp AGENTS.md |
+| 2026-12-04 | HYBRID 回合控制面交付合 main（H2-core + H3-min + H4 第一刀）：实施计划清理（结论已落 CHAT_PROTOCOL_TECH_SPEC §2.11 / ADR-018 / 模块 AGENTS.md，设计 spec 保留）；同日受控重测推翻首版归因并修复日期参数 / 全库加载 / 停止生成（评估快照 §7.1） |

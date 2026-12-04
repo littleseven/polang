@@ -142,6 +142,9 @@ class KoogChatAgent(
      */
     private val toolLoopGuard = ToolLoopGuard()
 
+    /** 工具结果旁路：每轮由 [runChat] 的 onToolResult 替换 handler，回合结束 detach（对象身份稳定，不进重建键比对）。 */
+    private val toolResultTap = ToolResultTap()
+
     /**
      * OpenUI 终结程序守卫（turn-native）：flag on 时经 [asCorrector] 挂进策略
      * 纠正节点（非法终结程序带错误清单回环重发，上限 [OpenUiProgramGuard.MAX_CORRECTIONS]）。
@@ -186,6 +189,8 @@ class KoogChatAgent(
     private var builtOpenUiSection: String = ""
     private var builtOpenUiContract: Boolean = true
     private var builtMaxLlmRounds: Int = -1
+    private var builtSystemPromptSuffix: String = ""
+    private var builtHybridHandoff: Boolean = false
     private var builtAgent: AIAgent<String, String>? = null
 
     fun setSessionId(sessionId: String) {
@@ -225,6 +230,12 @@ class KoogChatAgent(
         openUiContract: Boolean = config.openUiTurnNative,
         maxLlmRounds: Int = config.maxIterations,
         onReasoning: (snapshot: String) -> Unit = {},
+        /** 工具结果旁路（HYBRID 端侧段检查点数据源）：每个工具结果在回灌 LLM 前回调一次（toolName, output 文本）。 */
+        onToolResult: (toolName: String, resultText: String) -> Unit = { _, _ -> },
+        /** 每回合系统指令（恒最末；进 agent 重建键）。HYBRID 端侧段用它引导「先检索再移交」。 */
+        systemPromptSuffix: String? = null,
+        /** HYBRID 端侧段：首个工具结果后携哨兵落终点（显式安全点边），识别后抛 [AgentHandoffRequestedException]。 */
+        hybridHandoff: Boolean = false,
     ): Pair<String, AgentExecutionMetrics> {
         running = true
         traceIdHolder.value = traceId
@@ -244,12 +255,13 @@ class KoogChatAgent(
             val summary = runCatching { memoryStoreRef.loadSummary(currentSessionId) }.getOrNull()
             val summaryText = summary?.slots?.render()?.ifBlank { null }
             toolLoopGuard.reset()
+            toolResultTap.attach(onToolResult)
             // per-agent 跨回合复用的回合级状态同点位复位：程序守卫纠正计数、
             // token 用量累加器——不得跨回合残留。
             openUiGuard.reset()
             usageAccumulator.reset()
             val summaryResult = try {
-                agent(summaryText, summary?.version ?: 0, toolSetOverride, openUiContract, maxLlmRounds).run(input, currentSessionId)
+                agent(summaryText, summary?.version ?: 0, toolSetOverride, openUiContract, maxLlmRounds, systemPromptSuffix, hybridHandoff).run(input, currentSessionId)
             } catch (e: AIAgentMaxNumberOfIterationsReachedException) {
                 // Koog 步数硬顶（30 步）统一折叠为熔断语义：UI 按类型映射本地化文案，
                 // 不再把 Koog 英文开发者文案（"consider increasing maxAgentIterations"）原样上屏。
@@ -257,6 +269,10 @@ class KoogChatAgent(
             }
             if (summaryResult == ToolLoopGuard.TRIPPED_SENTINEL) {
                 throw AgentLoopStuckException("tool loop guard tripped (session=$currentSessionId)")
+            }
+            if (summaryResult == HANDOFF_SENTINEL) {
+                // 显式安全点：工具结果已经 tap 旁路给协调器，此处让出控制权
+                throw AgentHandoffRequestedException()
             }
             val latencyMs = Clock.System.now().toEpochMilliseconds() - started
             summaryResult to AgentExecutionMetrics(
@@ -267,6 +283,7 @@ class KoogChatAgent(
             )
         } finally {
             running = false
+            toolResultTap.detach()
             traceIdHolder.value = null
             currentPartialText = null
             currentToolCall = null
@@ -289,6 +306,8 @@ class KoogChatAgent(
         toolSet: ChatToolSetOverride?,
         openUiContract: Boolean,
         maxLlmRounds: Int,
+        systemPromptSuffix: String? = null,
+        hybridHandoff: Boolean = false,
     ): AIAgent<String, String> {
         val snapshot = config.memoryContextProvider?.snapshot()?.trim()?.ifEmpty { null }
         val skillSection = config.skillPromptProvider?.invoke()?.trim()?.ifEmpty { null }
@@ -300,14 +319,15 @@ class KoogChatAgent(
         if (cached != null && snapshot == builtSnapshot && summaryText == builtSummaryText &&
             toolSet?.key == builtToolSetKey && skillSection == builtSkillSection &&
             openUiContractSection == builtOpenUiSection && openUiContract == builtOpenUiContract &&
-            maxLlmRounds == builtMaxLlmRounds
+            maxLlmRounds == builtMaxLlmRounds && systemPromptSuffix.orEmpty() == builtSystemPromptSuffix &&
+            hybridHandoff == builtHybridHandoff
         ) {
             return cached
         }
         val agent = buildAgent(
-            systemPrompt = composeSystemPrompt(snapshot, summaryText, toolSet, skillSection, openUiContract),
+            systemPrompt = composeSystemPrompt(snapshot, summaryText, toolSet, skillSection, openUiContract, systemPromptSuffix),
             registry = toolSet?.registry ?: toolRegistry,
-            strategyConfig = chatReActStrategyConfig(config.openUiTurnNative, openUiGuard, toolLoopGuard, openUiContract),
+            strategyConfig = chatReActStrategyConfig(config.openUiTurnNative, openUiGuard, toolLoopGuard, openUiContract, toolResultTap, hybridHandoff),
             maxLlmRounds = maxLlmRounds,
         )
         builtAgent = agent
@@ -318,6 +338,8 @@ class KoogChatAgent(
         builtOpenUiSection = openUiContractSection
         builtOpenUiContract = openUiContract
         builtMaxLlmRounds = maxLlmRounds
+        builtSystemPromptSuffix = systemPromptSuffix.orEmpty()
+        builtHybridHandoff = hybridHandoff
         Logger.i(
             tag,
             "Built Koog AIAgent: model=${config.modelName}, snapshotLen=${snapshot?.length ?: 0}, " +
@@ -468,10 +490,13 @@ class KoogChatAgent(
         toolSet: ChatToolSetOverride?,
         skillSection: String?,
         openUiContract: Boolean = true,
+        systemPromptSuffix: String? = null,
     ): String {
         val base = composeChatSystemPrompt(toolSet?.systemPrompt ?: config.systemPrompt, snapshot, summaryText, skillSection)
-        if (!openUiContract || openUiContractSection.isEmpty()) return base
-        return base + "\n\n" + openUiContractSection
+        val withContract = if (!openUiContract || openUiContractSection.isEmpty()) base else base + "\n\n" + openUiContractSection
+        // 每回合系统指令（HYBRID 端侧段等）：恒最末，覆盖前文通用规则
+        val suffix = systemPromptSuffix?.trim().orEmpty()
+        return if (suffix.isEmpty()) withContract else "$withContract\n\n$suffix"
     }
 
     /**
@@ -572,8 +597,10 @@ internal fun chatReActStrategyConfig(
     openUiGuard: OpenUiProgramGuard,
     toolLoopGuard: ToolLoopGuard,
     openUiContract: Boolean = true,
+    toolResultTap: ToolResultTap? = null,
+    hybridHandoff: Boolean = false,
 ): PoLangReActStrategyConfig {
-    if (!openUiTurnNative) return PoLangReActStrategyConfig(toolLoopGuard = toolLoopGuard)
+    if (!openUiTurnNative) return PoLangReActStrategyConfig(toolLoopGuard = toolLoopGuard, toolResultTap = toolResultTap, hybridHandoff = hybridHandoff)
     val onStreamingFallback: (Throwable) -> Unit = { error ->
         Logger.w(
             STRATEGY_LOG_TAG,
@@ -585,6 +612,8 @@ internal fun chatReActStrategyConfig(
             streaming = true,
             onStreamingFallback = onStreamingFallback,
             toolLoopGuard = toolLoopGuard,
+            toolResultTap = toolResultTap,
+            hybridHandoff = hybridHandoff,
         )
     }
     return PoLangReActStrategyConfig(
@@ -592,6 +621,8 @@ internal fun chatReActStrategyConfig(
         finalOutputCorrector = openUiGuard.asCorrector(),
         onStreamingFallback = onStreamingFallback,
         toolLoopGuard = toolLoopGuard,
+        toolResultTap = toolResultTap,
+        hybridHandoff = hybridHandoff,
     )
 }
 

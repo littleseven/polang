@@ -48,4 +48,10 @@ sealed interface ChatStreamEvent {
      * 消费方是 turn 装配器（闭合上一轮文本块）。
      */
     data object RoundStarted : ChatStreamEvent
+
+    /**
+     * 工具调用完成（HYBRID 端侧段检查点数据源）：工具名 + 结果文本面（Koog `ReceivedToolResult.output`）。
+     * 与 [ToolCallStarted] 按出现顺序配对；非 HYBRID 消费方忽略即可。
+     */
+    data class ToolCallFinished(val toolName: String, val resultText: String) : ChatStreamEvent
 }

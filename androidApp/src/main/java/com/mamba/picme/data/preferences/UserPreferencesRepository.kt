@@ -177,6 +177,7 @@ class UserPreferencesRepository(private val context: Context) : UserSettingsRepo
 
         // 云端 Agent 编排开关（默认关=本地编排；开=Chat 页回合走云端 SSE 链路，ADR-018 实验线）
         val CLOUD_AGENT_ENABLED = booleanPreferencesKey("cloud_agent_enabled")
+        val HYBRID_TURN_ENABLED = booleanPreferencesKey("hybrid_turn_enabled")
 
         // 本地回合 OpenUI 统一回滚闸（默认开=turn-native 程序卡；关=文本气泡回滚位）
         val LOCAL_TURN_OPENUI_ENABLED = booleanPreferencesKey("local_turn_openui_enabled")
@@ -1358,6 +1359,25 @@ class UserPreferencesRepository(private val context: Context) : UserSettingsRepo
     override suspend fun updateCloudAgentEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.CLOUD_AGENT_ENABLED] = enabled
+        }
+    }
+
+    // ── HYBRID 端云协同回合开关（H3-min）─────────────────────────
+    override val hybridTurnEnabledFlow: Flow<Boolean> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.HYBRID_TURN_ENABLED] ?: false
+        }
+
+    override suspend fun updateHybridTurnEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.HYBRID_TURN_ENABLED] = enabled
         }
     }
 

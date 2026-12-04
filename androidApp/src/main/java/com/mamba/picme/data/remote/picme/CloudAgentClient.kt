@@ -5,17 +5,18 @@ import com.mamba.picme.data.remote.APP_CHANNEL_HEADER
 import com.mamba.picme.data.remote.appChannelValue
 import com.mamba.picme.domain.chat.streaming.AgUiFrame
 import com.mamba.picme.domain.chat.streaming.AgUiSseParser
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /** 云端 Agent SSE 帧（event/done/error + tool_request）。 */
 sealed interface CloudFrame {
@@ -133,6 +134,37 @@ interface CloudAgentApi {
      * 缺省实现供单测 fake 零样板；老服务端无此路由（404）→ Result.failure，调用方按不支持显式取消降级。
      */
     suspend fun cancelRound(token: String): Result<Boolean> = Result.success(false)
+
+    // ── HYBRID 回合控制面（H3-min，spec《2026-12-03-hybrid-turn-control-plane-design》§11）──
+    // 缺省实现：租约类操作失败/无操作，fake 零样板；真实现见 CloudAgentClient。
+
+    /** 开回合租约（`POST /agent/sessions/{id}/lease`，owner = RuntimeOwner.wire）。 */
+    suspend fun openLease(token: String, sessionId: String, turnId: String, owner: String): Result<JSONObject> =
+        Result.failure(UnsupportedOperationException("hybrid lease unsupported"))
+
+    /** 当前 Owner 发起移交（`POST /agent/sessions/{id}/handoff`）；[checkpointJson] 为规范 JSON 文本。 */
+    suspend fun requestHandoff(
+        token: String,
+        sessionId: String,
+        turnId: String,
+        target: String,
+        reason: String,
+        checkpointJson: String,
+    ): Result<JSONObject> = Result.failure(UnsupportedOperationException("hybrid handoff unsupported"))
+
+    /** 云端段续跑（`POST /agent/handoffs/{id}/start`，SSE AG-UI v2 帧）。 */
+    suspend fun startHandoffSegment(
+        token: String,
+        sessionId: String,
+        handoffId: String,
+        byokApiKey: String?,
+        replyLanguage: String?,
+        onFrame: (AgUiFrame) -> Unit,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("hybrid start unsupported"))
+
+    /** 终结租约（服务端在云端段收尾已自关，端侧调用为幂等兜底）。 */
+    suspend fun closeLease(token: String, sessionId: String, turnId: String, owner: String, epoch: Long): Result<JSONObject> =
+        Result.success(JSONObject())
 }
 
 /**
@@ -302,26 +334,39 @@ class CloudAgentClient(
                 .post(body.toRequestBody(jsonMedia))
                 .build()
             val call = sseClient.newCall(req)
-            // readTimeout=0 的 SSE 阻塞读不响应协程取消：协程结束时 cancel 打断 source.read()
-            currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
-            call.execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    throw RuntimeException("HTTP ${resp.code}: ${resp.body?.string().orEmpty()}")
-                }
-                val source = resp.body?.byteStream() ?: throw RuntimeException("empty body")
-                val sb = StringBuilder()
-                val buf = ByteArray(8 * 1024)
-                while (true) {
-                    val n = source.read(buf)
-                    if (n == -1) break
-                    sb.append(String(buf, 0, n))
-                    while (true) {
-                        val idx = sb.indexOf("\n\n")
-                        if (idx == -1) break
-                        val block = sb.substring(0, idx)
-                        sb.delete(0, idx + 2)
-                        parseBlock(block)?.let(onFrame)
+            coroutineScope {
+                // readTimeout=0 的 SSE 阻塞读不响应协程取消：作用域被取消时由旁路协程立刻 call.cancel()
+                // 打断 source.read()。不能用 invokeOnCompletion——它要等作业完成才触发，而完成又依赖读返回。
+                val cancelWatch = launch(Dispatchers.Unconfined) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        call.cancel()
                     }
+                }
+                try {
+                    call.execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            throw RuntimeException("HTTP ${resp.code}: ${resp.body?.string().orEmpty()}")
+                        }
+                        val source = resp.body?.byteStream() ?: throw RuntimeException("empty body")
+                        val sb = StringBuilder()
+                        val buf = ByteArray(8 * 1024)
+                        while (true) {
+                            val n = source.read(buf)
+                            if (n == -1) break
+                            sb.append(String(buf, 0, n))
+                            while (true) {
+                                val idx = sb.indexOf("\n\n")
+                                if (idx == -1) break
+                                val block = sb.substring(0, idx)
+                                sb.delete(0, idx + 2)
+                                parseBlock(block)?.let(onFrame)
+                            }
+                        }
+                    }
+                } finally {
+                    cancelWatch.cancel()
                 }
             }
             Result.success(Unit)
@@ -342,6 +387,53 @@ class CloudAgentClient(
                     .toString()
                 post("$baseUrl/agent/sessions/$sessionId/tool-results", token, body)
                 Unit
+            }
+        }
+
+    override suspend fun openLease(token: String, sessionId: String, turnId: String, owner: String): Result<JSONObject> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                JSONObject(post("$baseUrl/agent/sessions/$sessionId/lease", token, JSONObject().put("turn_id", turnId).put("owner", owner).toString()))
+            }
+        }
+
+    override suspend fun requestHandoff(
+        token: String,
+        sessionId: String,
+        turnId: String,
+        target: String,
+        reason: String,
+        checkpointJson: String,
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        runCatching {
+            // 检查点 JSON 原样内嵌（不经 JSONObject 重序列化：保留 null 字段与键序）
+            val body = """{"turn_id":${JSONObject.quote(turnId)},"target":${JSONObject.quote(target)},""" +
+                """"reason":${JSONObject.quote(reason)},"checkpoint":$checkpointJson}"""
+            JSONObject(post("$baseUrl/agent/sessions/$sessionId/handoff", token, body))
+        }
+    }
+
+    override suspend fun startHandoffSegment(
+        token: String,
+        sessionId: String,
+        handoffId: String,
+        byokApiKey: String?,
+        replyLanguage: String?,
+        onFrame: (AgUiFrame) -> Unit,
+    ): Result<Unit> = postSse(
+        url = "$baseUrl/agent/handoffs/$handoffId/start",
+        token = token,
+        content = "",
+        byokApiKey = byokApiKey,
+        replyLanguage = replyLanguage,
+        parseBlock = AgUiSseParser::parseBlock,
+        onFrame = onFrame,
+    )
+
+    override suspend fun closeLease(token: String, sessionId: String, turnId: String, owner: String, epoch: Long): Result<JSONObject> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                JSONObject(post("$baseUrl/agent/sessions/$sessionId/lease/close", token, JSONObject().put("turn_id", turnId).put("owner", owner).put("epoch", epoch).toString()))
             }
         }
 

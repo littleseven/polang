@@ -92,6 +92,7 @@ ADR-008 红线不变：媒体文件不上云；端侧工具回传的 Observation
 | 服务端实现 M1（`server/agent/` 包 + `agent_session`/`agent_event` 两表 + `/agent/**` REST/SSE + BYOK 透传零留存守卫测试；事件溯源/pending 不变式/投影/决策 1a 元数据落地） | ✅ 完成（299 测试全绿） | 2026-10-17 |
 | 端侧工具桥 + BYOK 授权 UI（+ 最小聊天页，调试入口实验页） | ✅ 完成 | 2026-10-17 |
 | 会话卫生收口：管理后台 stalled 状态列直显（假 running 不再显示 running 徽标）+ 端侧 finish 传播（主聊天 deleteSession/clearChat、调试页 onCleared → `POST /agent/sessions/{id}/finish`） | ✅ 完成 | 2026-11-07 |
+| HYBRID 回合控制面 H2-core：shared `domain/chat/hybrid/` 纯状态机（`OwnershipArbiter`/`RunLease` epoch fencing/安全点检查点/出端闸）+ server `agent/hybrid/` 内存态租约托管 + `/agent` lease/handoff 协议面（spec《2026-12-03-hybrid-turn-control-plane-design》；持久化与推理段接线随 H1/H3） | ✅ 完成 | 2026-12-03 |
 
 > **running 语义注记（2026-11-07）**：`running` = 「会话未被显式关闭」，**不**等于「有回合在跑」。状态机无自动终结——终态仅两个入口：客户端 `/finish`、跑轮非取消异常置 `error`；端断线刻意不置终态（会话可恢复，残留 RUNNING 由下轮 pending 重放兜底）。端侧 cloud sessionId 是内存态（进程重启即丢、无 resume 通路），遗留 running 事实上不可复用；管理后台以 stalled（最后事件 >30min）标注此类假 running。
 

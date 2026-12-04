@@ -81,4 +81,12 @@ class CloudToolProjectionGateTest {
     fun `empty string passes through`() {
         assertEquals("", CloudToolProjectionGate.gate("search_media", ""))
     }
+
+    @Test
+    fun `forbiddenHits lists matched patterns and gate stays fail-closed`() {
+        assertEquals(listOf("content://", "/storage/"), CloudToolProjectionGate.forbiddenHits("content://a /storage/b"))
+        assertEquals(emptyList(), CloudToolProjectionGate.forbiddenHits("12 张照片"))
+        assertEquals("error: projection_blocked:t", CloudToolProjectionGate.gate("t", "see content://x"))
+        assertEquals("12 张照片", CloudToolProjectionGate.gate("t", "12 张照片"))
+    }
 }

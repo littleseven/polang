@@ -224,6 +224,7 @@ fun SettingsScreen(
     val mediaManageSilentTrashEnabled by viewModel.mediaManageSilentTrashEnabled.collectAsState()
     val cloudAgentByokConsent by viewModel.cloudAgentByokConsent.collectAsState()
     val cloudAgentEnabled by viewModel.cloudAgentEnabled.collectAsState()
+    val hybridTurnEnabled by viewModel.hybridTurnEnabled.collectAsState()
     val localTurnOpenUiEnabled by viewModel.localTurnOpenUiEnabled.collectAsState()
     val organizeAiCleanupEnabled by viewModel.organizeAiCleanupEnabled.collectAsState()
     val localAsrModel by viewModel.localAsrModel.collectAsState()
@@ -356,6 +357,8 @@ fun SettingsScreen(
             onCloudAgentByokConsentChange = { viewModel.setCloudAgentByokConsent(it) },
             cloudAgentEnabled = cloudAgentEnabled,
             onCloudAgentEnabledChange = { viewModel.setCloudAgentEnabled(it) },
+            hybridTurnEnabled = hybridTurnEnabled,
+            onHybridTurnEnabledChange = { viewModel.setHybridTurnEnabled(it) },
             localTurnOpenUiEnabled = localTurnOpenUiEnabled,
             onLocalTurnOpenUiEnabledChange = { viewModel.setLocalTurnOpenUiEnabled(it) },
             organizeAiCleanupEnabled = organizeAiCleanupEnabled,
@@ -442,6 +445,8 @@ private fun SettingsContent(
     onCloudAgentByokConsentChange: (Boolean) -> Unit = {},
     cloudAgentEnabled: Boolean = false,
     onCloudAgentEnabledChange: (Boolean) -> Unit = {},
+    hybridTurnEnabled: Boolean = false,
+    onHybridTurnEnabledChange: (Boolean) -> Unit = {},
     localTurnOpenUiEnabled: Boolean = true,
     onLocalTurnOpenUiEnabledChange: (Boolean) -> Unit = {},
     organizeAiCleanupEnabled: Boolean = true,
@@ -572,6 +577,17 @@ private fun SettingsContent(
                         icon = Icons.Rounded.Cloud,
                         iconBlockColor = AppColors.vibrantBlue
                     )
+                    // HYBRID 端云协同回合（H3-min）：依附云端 Agent 开关，云端关着时不显示
+                    if (cloudAgentEnabled) {
+                        DebugOptionRow(
+                            title = stringResource(R.string.hybrid_turn_entry_title),
+                            subtitle = stringResource(R.string.hybrid_turn_entry_subtitle),
+                            checked = hybridTurnEnabled,
+                            onCheckedChange = onHybridTurnEnabledChange,
+                            icon = Icons.Rounded.Cloud,
+                            iconBlockColor = AppColors.vibrantBlue
+                        )
+                    }
                     // 整理首页 AI 清理入口回滚闸：图标复用设置里「相册整理」入口的整理页图标
                     DebugOptionRow(
                         title = stringResource(R.string.dev_organize_ai_cleanup_title),

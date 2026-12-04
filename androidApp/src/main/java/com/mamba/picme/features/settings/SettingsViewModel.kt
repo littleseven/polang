@@ -1143,6 +1143,21 @@ class SettingsViewModel(
         }
     }
 
+    /** HYBRID 端云协同回合开关（H3-min）：仅云端 Agent 开关开着时生效。 */
+    val hybridTurnEnabled: StateFlow<Boolean> = repository.hybridTurnEnabledFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
+    fun setHybridTurnEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            Logger.d("UX", "Hybrid turn changed: $enabled")
+            repository.updateHybridTurnEnabled(enabled)
+        }
+    }
+
     fun setLocalTurnOpenUiEnabled(enabled: Boolean) {
         viewModelScope.launch {
             Logger.d("UX", "Local-turn OpenUI toggle changed: $enabled")

@@ -60,6 +60,7 @@ class AgentStepTimeline {
  * 工具名常量收口 [CloudAgentToolContract]；`server_time` 契约无常量（字面量），同落 null。
  */
 fun agentStepLabelRes(tool: String): Int? = when (tool) {
+    "hybrid_handoff" -> R.string.cloud_agent_step_handoff
     CloudAgentToolContract.TOOL_GET_GALLERY_SUMMARY -> R.string.cloud_agent_step_gallery_summary
     CloudAgentToolContract.TOOL_SEARCH_MEDIA -> R.string.cloud_agent_step_search_media
     CloudAgentToolContract.TOOL_REFINE_MEDIA_SEARCH -> R.string.cloud_agent_step_refine_search

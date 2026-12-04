@@ -645,6 +645,8 @@
     <string name="cloud_agent_byok_consent_subtitle">Envoyée à chaque requête, jamais stockée ni journalisée</string>
     <string name="cloud_agent_entry_title">Agent cloud (expérimental)</string>
     <string name="cloud_agent_chat_toggle_subtitle">Le chat passe par l\'agent cloud : galerie en lecture seule, sans cartes ; les messages avec photo sont envoyés en texte</string>
+    <string name="hybrid_turn_entry_title">Tour hybride appareil–cloud (expérimental)</string>
+    <string name="hybrid_turn_entry_subtitle">Le modèle local exécute un tour puis cède la main à l’agent cloud à un point sûr ; préfixez un message avec « !hybrid  » pour céder immédiatement</string>
     <string name="cloud_agent_login_required">Connectez-vous dans les Réglages avant d\'utiliser l\'agent cloud</string>
     <string name="cloud_agent_consent_required">Le fournisseur choisi utilise votre propre clé API : activez l\'option dans Réglages → Modèle distant d\'abord</string>
     <string name="cloud_agent_title">Agent cloud</string>
@@ -664,6 +666,8 @@
     <string name="cloud_agent_round_in_flight">Le tour précédent est encore en cours, attends un instant et réessaie</string>
     <string name="cloud_agent_step_gallery_summary">Parcours de votre galerie…</string>
     <string name="cloud_agent_step_search_media">Recherche dans vos photos…</string>
+    <string name="cloud_agent_step_handoff">Transfert au cloud…</string>
+    <string name="chat_hybrid_trace">Hybride · %1$d étape(s) locale → cloud</string>
     <string name="cloud_agent_step_refine_search">Affinage de la recherche…</string>
     <string name="cloud_agent_step_run_script">Analyse de votre galerie…</string>
     <string name="cloud_agent_step_compose_card">Création d\'une carte…</string>

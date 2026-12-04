@@ -97,7 +97,9 @@ data class LlmPerformance(
     val decodeTimeMs: Long,
     val prefillSpeed: Float,
     val decodeSpeed: Float,
-    val usedSandbox: Boolean = false
+    val usedSandbox: Boolean = false,
+    /** HYBRID 端云协同回合留痕（spec §11 改进项）：端侧段工具步数；null = 非协同回合。随性能 metadata 持久化。 */
+    val hybridLocalSteps: Int? = null,
 )
 
 /**

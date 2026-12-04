@@ -2,9 +2,10 @@
 
 > **版本**：2.6（治理机制版）  
 > **状态**：生效中  
-> **最后更新**：2026-11-26  
+> **最后更新**：2026-12-04  
 > **维护者**：项目开发者  
 >
+> 2026-12-04 更新：§7 文档索引新增「HYBRID 端云协同重测与归因」快照（在册）。
 > 2026-11-26 更新：§3.5 物理模型绑定同步 GLM-5.4（2026-11-23 发布）——CC 各档（opus/sonnet/haiku/fable）与 kimi secondary 统一绑 `glm-5.4`；智谱端已废弃 `[1m]` 后缀写法，模型 ID 用裸 `glm-5.4`。
 > 2026-09-28 更新：新增 §4.3 活文档×过程文档「单向引用 + 沉淀管线」机制（治理总纲：系统性/结构性/简洁性/准确性 > 兼容性/过程性）；check_doc_sync.py 新增第 5/6 项检查强制执行。
 > 2026-09-27 更新：文档瘦身——删除头部历史更新日志与 §7 架构说明中的模块级细节（模块结构/依赖链由根 `CLAUDE.md` 承载，实现细节由各模块 `AGENTS.md` 与技术专项文档承载）；Koog 远程协议接入坑位移至 `shared/AGENTS.md` §2；删除与 §4.1/§6.2 重复的附录 B。git 历史可查全部被删内容。
@@ -321,6 +322,7 @@ AI 可直接解析 Spec 中的任务标记，生成执行计划：
 | **备份恢复** | `docs/05-DEVELOPMENT/RELEASE_PACKAGE_BACKUP_RESTORE.md`（Release 包数据备份与恢复） |
 | **Google Play 发布自动化** | `docs/05-DEVELOPMENT/GOOGLE_PLAY_RELEASE_AUTOMATION.md`（GPP 4.1.1：internal 自动 + production 人工晋升；文案 SSOT `androidApp/src/main/play/listings/`） |
 | **KMP 最佳实践评估** | `docs/reviews/2026-08-10-kmp-best-practices-architecture-review.md`（KMP 路线评估：方向不修正；行动项 SKIE spike / CrashKiOS / AndroidX KMP 存储收编盘点） |
+| **HYBRID 端云协同重测与归因** | `docs/reviews/2026-12-04-hybrid-local-cloud-ab-evaluation.md`（受控重测：纯云端加引导 6–7s 与协同持平，原 49.7s→≈6s 差距来自多余收窄撞上端侧检索慢路径；含缺陷清单与建议；协议面见 `docs/03-TECHNICAL-SPECS/CHAT_PROTOCOL_TECH_SPEC.md` §2.11） |
 
 > **架构速览（2026-09-27 瘦身：模块级细节下沉到各归属文档，此处只留指针）**：
 > - Agent 框架 = JetBrains Koog（外部依赖）；编排层 = `:shared` KMP 模块（iOS Phase 6.2 chat 全链路已实装）。模块结构与依赖链见根 `CLAUDE.md`，组件明细见 `shared/AGENTS.md`。

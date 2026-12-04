@@ -310,6 +310,8 @@ REVIEWS_WHITELIST = {
         "Muse 日历能力复刻预研快照（端侧日历 provider 路线评估，供后续日历特性排期决策）",
     "2026-11-07-architecture-health-review.md":
         "架构健康审计快照（分层/God class/CI 门禁/技术债全景 + 行动项台账，P0 修复同轮落地）",
+    "2026-12-04-hybrid-local-cloud-ab-evaluation.md":
+        "HYBRID 端云协同受控重测与归因快照（纯云端加引导与协同持平；原差距来自多余收窄；缺陷清单；CHAT_PROTOCOL §2.11 引用）",
 }
 
 PROCESS_REF_PATTERN = re.compile(

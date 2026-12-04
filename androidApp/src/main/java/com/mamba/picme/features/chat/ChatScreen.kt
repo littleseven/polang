@@ -91,6 +91,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.ShortText
 import androidx.compose.material.icons.outlined.Assignment
@@ -2267,6 +2268,28 @@ private fun AgentMessageExtras(
     }
 }
 
+/** 「端云协同 · 端侧 N 步 → 云端」留痕标签：与性能指标同色弱化，挂性能行末尾。 */
+@Composable
+private fun HybridTraceChip(localSteps: Int, tint: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 2.dp)
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(modifier = Modifier.width(3.dp))
+        Text(
+            text = stringResource(R.string.chat_hybrid_trace, localSteps),
+            style = MaterialTheme.typography.labelSmall,
+            color = tint
+        )
+    }
+}
+
 /** 性能指标行（用户=白字@气泡内；AI=onSurface@文本流下，设计稿 PerfRow 11sp 55%）。 */
 @Composable
 private fun MessagePerformanceRow(perf: LlmPerformance, isUser: Boolean) {
@@ -2309,6 +2332,10 @@ private fun MessagePerformanceRow(perf: LlmPerformance, isUser: Boolean) {
             value = "${String.format(Locale.ROOT, "%.1f", perf.decodeSpeed)}",
             tint = metricTint
         )
+        // HYBRID 留痕（spec §11 改进项）：协同回合结束后步骤时间线消失，性能行留一枚标签说明端云接力发生过
+        perf.hybridLocalSteps?.let { localSteps ->
+            HybridTraceChip(localSteps = localSteps, tint = metricTint)
+        }
         if (perf.usedSandbox) {
             // 沙盒标记：与性能指标同风格的 Material 图标（10.dp，无数值标签）。
             // 裸图标比同行指标（图标+文字）矮，需显式垂直居中避免顶对齐错位。

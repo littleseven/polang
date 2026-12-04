@@ -65,6 +65,8 @@ class ChatStreamTurnAdapter {
         is ChatStreamEvent.TextSnapshot -> onTextSnapshot(event.text)
         is ChatStreamEvent.ReasoningSnapshot -> onReasoningSnapshot(event.text)
         is ChatStreamEvent.ToolCallStarted -> onToolCallStarted(event)
+        // 工具结果文本面：turn 装配器无对应 TurnStreamEvent（工具产物走快照差分），HYBRID 协调器经 onEvent 直读
+        is ChatStreamEvent.ToolCallFinished -> emptyList()
         is ChatStreamEvent.RoundStarted -> onRoundStarted()
     }
 

@@ -236,6 +236,27 @@ object ChatIntentContract {
      */
     const val DEFAULT_MAX_LLM_ROUNDS: Int = 10
 
+    /**
+     * HYBRID 端侧段的工具面（spec《2026-12-03-hybrid-turn-control-plane-design》§11.7）：只读检索四件套，
+     * 覆盖意图路由给出的子集——本地段只负责「检索」，写操作与 load_skill 不进（技能正文含 local:// 进不了
+     * 检查点，云端有自己的 skill；2026-12-04 真机 load_skill 在本地段挂起过，工具面收窄同时规避）。
+     * 名字与各 IntentDef.allowedTools 字面量同源。
+     */
+    val HYBRID_LOCAL_SEGMENT_TOOLS: Set<String> =
+        setOf("search_media", "refine_media_search", "get_gallery_summary", "run_gallery_script")
+
+    /**
+     * HYBRID 预判（H4 第一刀，spec §11.8）：只有云端擅长的产出物才进入协同路径——富卡片/图表需要云端 skill 与
+     * 规划；简单浏览（VIEW_PHOTOS/REFINE）本地 OpenUI 直接出 PhotoGrid，走纯本地零租约开销（代码管策略，ADR-015）。
+     * `!hybrid ` 前缀可强制绕过预判。
+     */
+    val CLOUD_FAVORED_DELIVERABLES: Set<IntentId> = setOf(IntentId.RENDER_RICH_HTML, IntentId.DRAW_CHART)
+
+    fun isCloudFavoredDeliverable(deliverables: Set<IntentId>): Boolean = deliverables.any { it in CLOUD_FAVORED_DELIVERABLES }
+
+    /** 协同本地段硬超时（引擎 processChatReAct 的 timeoutMs）：正常一轮 LLM + 检索 ≤ 15s；超时由协调器按移交处理。 */
+    const val HYBRID_LOCAL_SEGMENT_TIMEOUT_MS: Long = 25_000L
+
     private val byId: Map<IntentId, IntentDef> = intents.associateBy { it.id }
 
     fun of(id: IntentId): IntentDef = requireNotNull(byId[id]) { "契约表缺意图 $id" }
