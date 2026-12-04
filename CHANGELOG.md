@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.0.124] - 2026-12-04
+
+### ✨ Features
+- feat(ui): chat 顶导图标同步 Ardot 新字形（back/menu/new_chat 自定义 + 设置/扫描字形更新，启动扫描改播放三角）
+- feat(auth): 多设备同时登录（account_token 设备维度 token）+ 死 token 401 引导重登
+- feat(hybrid): HYBRID 回合控制面 + 端云接力回合 + H4 意图预判；受控重测修复（日期参数容错 / 全库加载改 Room 投影 / 停止生成）——重测结论：协同与纯云端加引导持平，原 49.7s→6s 差距来自多余收窄撞上端侧检索慢路径（评估快照 §7.1）
+- feat(browser): 浏览器工具执行面改为手机内置 WebView 引擎，云端浏览器链路整删
+- feat(nav): 主导航按 Ardot 定稿收敛为四项带标签 + 回忆|人物合并页 + 核心页顶栏大手版
+- feat(server): 管理后台数据概览 v2——用户 KPI（DAU/WAU/MAU/回访/额度用尽）+ 用户构成/平台分布面板 + 趋势图增「新增用户」「活跃用户」指标与 30 天周期，看板式重排与柱状图增强；修 CSS 多余 @media 空壳致侧栏折叠阈值错位
+
+### 🐛 Bug Fixes
+- fix(chat): 端云协同 A/B 回归 6 项修复（路由超时/队列空转/Chart引导/timeline自然月/WebView内联/摘要句柄）
+- fix(nav): 整理页顶部仅留一行「整理 | 扫描」胶囊（两 Tab 一致），撤回标题行方案
+- fix(nav): 聊天页顶栏移除「清空对话」；整理页「整理 | 扫描」胶囊两 Tab 常驻
+- fix(nav): 聊天页顶栏补扫描/设置 action；整理页扫描 Tab 恢复「整理 | 扫描」胶囊
+
+### 🧪 Tests
+- test(chat): 云端回合性能行断言对齐「挂回合末条」（ChatViewModelCloudTurnTest 自 6aabe40dc 起一直红）
+
+### 📚 Documentation
+- docs(readme): 同步近月迭代——HYBRID 端云协同回合 / AI 清理闭环 / 主导航四项带标签 / 云端 Agent 回合与管理后台 v2
+- docs(android): AGENTS §1.2 同步聊天页顶栏扫描/设置与整理页扫描 Tab 胶囊
+
+### 🔧 Others
+- Merge branch 'feat/multi-device-auth'
+- chore(release): bump App 1.0.123(10123) + server 0.9.70（端云协同回合 + 重测修复：日期参数 / 全库加载 / 停止生成）
+- chore(ardot): 刷新画布快照——主导航四项带标签 / 回忆|人物合并 / 顶栏大手版 / 整理 hub 单行胶囊 / 聊天顶栏 ic/scan（structure + 全帧 PNG）
+- chore(release): bump 1.0.110 (10110) — 整理页顶部单行胶囊 OTA 遛狗包
+- chore(release): bump 1.0.109 (10109) — 聊天页顶栏去清空 + 整理页胶囊常驻 OTA 遛狗包
+- chore(release): bump 1.0.108 (10108) — 聊天页顶栏补扫描/设置 + 整理页扫描 Tab 胶囊恢复 OTA 遛狗包
+- Merge branch 'main' into feat/local-browser-use-bridge
+- chore(release): bump 1.0.107 (10107) — 主导航四项带标签 + 回忆|人物合并页 + 核心页顶栏大手版 OTA 遛狗包
+- chore(server): bump 0.9.67（管理后台数据概览 v2 部署）
+- chore(release): App 1.0.106(10106) 正式版 release notes（AI 整理闭环 / OpenUI v16 皮肤 / 长对话稳定性 / 扫描稳定性）
 ## [Unreleased]
 
 ### ✨ Features
