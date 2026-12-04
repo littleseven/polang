@@ -1,5 +1,5 @@
-- AI cleanup: tap "Let AI tidy up" on the Clean-up home, or just ask in chat. Review the plan, approve it, and items move to the Trash in batches
-- Safer cleanup: photos of people you named, and group shots with them, are protected automatically
-- Refined AI cards: clearer hierarchy, softer surfaces and tidier charts
-- Long AI chats are more stable: history is summarized and stuck tool loops are stopped
-- Fewer crashes during tag scanning; fixed screen freezes from face clustering
+- Refreshed chat toolbar icons with a cleaner line style
+- Sign in on multiple devices at once, with guided re-login when a session expires
+- Hybrid AI turns: on-device retrieval hands off to the cloud for faster, more capable answers
+- Bottom navigation now has labeled tabs; Memories and People are merged into one page
+- Stability fixes for chat and scanning

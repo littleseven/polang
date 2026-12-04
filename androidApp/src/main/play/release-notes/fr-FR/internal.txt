@@ -1,0 +1,5 @@
+- Icônes de la barre du chat repensées dans un style linéaire plus épuré
+- Connectez-vous sur plusieurs appareils à la fois, avec reconnexion guidée si la session expire
+- Tours d'IA hybrides : la recherche locale passe le relais au cloud pour des réponses plus rapides et plus capables
+- Navigation inférieure avec onglets étiquetés ; Souvenirs et Personnes réunis sur une seule page
+- Corrections de stabilité pour le chat et l'analyse

@@ -189,7 +189,7 @@ build_release() {
     if [ "$DRY_RUN" = true ]; then
         echo -e "${BLUE}[DRY-RUN] 将执行: ./gradlew :androidApp:assembleRelease${NC}"
         if [ "$BUILD_AAB" = true ]; then
-            echo -e "${BLUE}[DRY-RUN] 将执行: ./gradlew :androidApp:bundleRelease${NC}"
+            echo -e "${BLUE}[DRY-RUN] 将执行: ./gradlew :androidApp:bundleRelease -Ppolang.play.channel=true${NC}"
         fi
         return
     fi
@@ -208,8 +208,8 @@ build_release() {
 
     if [ "$BUILD_AAB" = true ]; then
         echo ""
-        echo "🔨 构建 Release AAB（Google Play 上架格式）..."
-        ./gradlew :androidApp:bundleRelease
+        echo "🔨 构建 Release AAB（Google Play 上架格式，Play 渠道：剥离 REQUEST_INSTALL_PACKAGES）..."
+        ./gradlew :androidApp:bundleRelease -Ppolang.play.channel=true
 
         local aab=$(find "$AAB_OUTPUT_DIR" -name "*.aab" -type f | sort | tail -1)
         if [ -n "$aab" ]; then
