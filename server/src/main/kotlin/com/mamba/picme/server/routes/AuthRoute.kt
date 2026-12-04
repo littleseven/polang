@@ -4,6 +4,7 @@ import com.mamba.picme.server.auth.AccountService
 import com.mamba.picme.server.auth.DEVICE_ID_HEADER
 import com.mamba.picme.server.auth.EmailService
 import com.mamba.picme.server.auth.GuestService
+import com.mamba.picme.server.auth.PLATFORM_HEADER
 import com.mamba.picme.server.config.SettingsService
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -84,9 +85,15 @@ fun Route.authRoute(
             return@post
         }
         // 审核邮箱归一到配置值开户，避免审核员大小写变体重复建号
+        // 多设备（2026-12-04）：设备维度 token 记 X-Device-Id/X-Platform（本端点在 publicRoutes，
+        // 拦截器属性不可用，直接读 header；老客户端缺省为空 = 设备未知）
         val account = AccountService.createOrRefresh(
             if (isReviewEmail(req.email)) playReviewEmail else req.email,
             SettingsService.snapshot().freeLlmQuota,
+            deviceId = call.request.headers[DEVICE_ID_HEADER]?.takeIf { it.isNotBlank() } ?: "",
+            platform = call.request.headers[PLATFORM_HEADER]?.takeIf { it.isNotBlank() },
+            // 审核演示账号维持「每次登录额度清零」（审核员重复登录不可被额度卡死）；普通账号重登不重置
+            resetQuota = isReviewEmail(req.email),
         )
         call.respond(
             TokenResponse(

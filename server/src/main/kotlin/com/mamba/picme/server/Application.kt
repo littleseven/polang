@@ -176,6 +176,15 @@ fun Application.module(config: AppConfig) {
             return@intercept
         }
 
+        // 带了 X-App-Token 但校验失败（被多设备重登替换/注销/软删）：
+        // 不再静默落访客通道烧访客额度（单槽时代旧设备表现为「已登录却 403 guest quota used up」），
+        // 直接 401 invalid_token，客户端据此清登录态并引导重新登录
+        if (!rawToken.isNullOrBlank()) {
+            call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "invalid_token"))
+            finish()
+            return@intercept
+        }
+
         // 无有效账号 token → 仅在 LLM 代理路径上允许设备级访客试用
         // （/v1/web-search 是主聊天 web_search 工具的上游，与聊天同口径放行访客；
         //  /v1/skills 是端侧 load_skill 执行器的资产源（0.9.44 放行）——skill 是全局公共资产

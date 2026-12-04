@@ -1,9 +1,11 @@
 package com.mamba.picme.server.auth
 
+import com.mamba.picme.server.db.AccountTokens
 import com.mamba.picme.server.db.Accounts
 import com.mamba.picme.server.db.AiEngineerWhitelists
 import com.mamba.picme.server.db.Db
 import kotlinx.coroutines.Dispatchers
+import org.jetbrains.exposed.sql.JoinType
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.deleteWhere
@@ -29,10 +31,16 @@ object AiEngineerWhitelistService {
             .firstOrNull() != null
     }
 
-    /** tokenHash 对应的账号是否在白名单内；找不到账号 → false。 */
+    /** tokenHash 对应的账号是否在白名单内；找不到账号 → false。多设备：先查 account_token 再兜底 Accounts 展示位。 */
     suspend fun isAllowedByTokenHash(tokenHash: String): Boolean = newSuspendedTransaction(Dispatchers.IO, Db.instance) {
-        val email = Accounts.selectAll().where { Accounts.tokenHash eq tokenHash }
-            .firstOrNull()?.let { it[Accounts.email] }
+        val email = (
+            AccountTokens
+                .join(Accounts, JoinType.INNER, additionalConstraint = { AccountTokens.accountId eq Accounts.id })
+                .selectAll()
+                .where { AccountTokens.tokenHash eq tokenHash }
+                .firstOrNull()
+                ?: Accounts.selectAll().where { Accounts.tokenHash eq tokenHash }.firstOrNull()
+            )?.let { it[Accounts.email] }
             ?: return@newSuspendedTransaction false
         AiEngineerWhitelists.selectAll()
             .where { AiEngineerWhitelists.email eq email.lowercase().trim() }

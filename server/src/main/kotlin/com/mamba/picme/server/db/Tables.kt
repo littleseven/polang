@@ -71,6 +71,30 @@ object Accounts : Table("account") {
     }
 }
 
+/**
+ * 设备级登录 token（多设备同时在线，2026-12-04）。
+ * 一次邮箱验证登录签发一行；同账号多设备各行其是、互不踢出。
+ * 额度仍计在 account.llm_calls_used（账号级共享），本表只管「谁能证明自己是这个账号」。
+ * account.token_hash/token_plain 保留为「最近签发」的展示位（后台用户列表掩码/复制），
+ * 鉴权一律以本表为准（join account 判 status）。
+ */
+object AccountTokens : Table("account_token") {
+    val id = integer("id").autoIncrement()
+    val accountId = integer("account_id")
+    val tokenHash = varchar("token_hash", 64)          // SHA-256(token)
+    val tokenPlain = varchar("token_plain", 128).default("") // 明文（管理员后台可见）
+    val deviceId = varchar("device_id", 128).default("") // 签发时 X-Device-Id；空=老客户端未上报
+    val platform = varchar("platform", 16).nullable()  // android | ios | null
+    val createdAt = long("created_at")
+    val lastSeenAt = long("last_seen_at")
+    override val primaryKey = PrimaryKey(id)
+
+    init {
+        uniqueIndex(tokenHash)
+        index(isUnique = false, accountId)
+    }
+}
+
 object EmailVerifications : Table("email_verification") {
     val id = integer("id").autoIncrement()
     val email = varchar("email", 256)

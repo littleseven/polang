@@ -14,6 +14,8 @@ import java.util.concurrent.TimeUnit
 
 class PoLangAuthClient(
     private val baseUrl: String = DEFAULT_BASE_URL,
+    /** 登录验证请求携带 X-Device-Id（服务端多设备 token 按设备签发/替换，2026-12-04）；空 = 设备未知 */
+    private val deviceIdProvider: () -> String = { "" },
 ) {
 
     private val client = OkHttpClient.Builder()
@@ -63,6 +65,10 @@ class PoLangAuthClient(
                 .toString()
             val req = Request.Builder()
                 .url("$baseUrl/auth/email/verify")
+                .apply {
+                    deviceIdProvider().takeIf { it.isNotBlank() }
+                        ?.let { addHeader("X-Device-Id", it) }
+                }
                 .post(body.toRequestBody(jsonMedia))
                 .build()
             val resp = client.newCall(req).execute()

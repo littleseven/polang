@@ -2207,6 +2207,7 @@ class ChatViewModel(
                         val isGuestQuota = isGuestMode.value &&
                             errorBody.contains("quota_exceeded", ignoreCase = true)
                         when {
+                            handleInvalidTokenIfNeeded(sessionId, errorBody) -> Unit
                             isGuestQuota -> {
                                 // 访客试用额度用完 → 友好提示 + 打开注册引导（软引导，非硬阻断）
                                 insertAgentMessage(
@@ -2447,6 +2448,8 @@ class ChatViewModel(
         val session = ensureCloudSession(api, token, sessionId, choice)
         if (session == null) {
             _streamingMessage.value = null
+            // 建会话即被 401 invalid_token 拒（死 token）→ 清登录态 + 重登引导，不再报「未知错误」
+            if (handleInvalidTokenIfNeeded(sessionId, lastCloudSessionCreateError?.message)) return null
             insertAgentMessage(
                 sessionId,
                 stringContext().getString(
@@ -2482,6 +2485,27 @@ class ChatViewModel(
         _openUiStreamProgram.value = null
     }
 
+    /**
+     * 401 invalid_token（token 被同设备重登替换/账号注销或删除；2026-12-04 服务端多设备改造后
+     * 死 token 不再落访客通道）→ 清本地登录态（设置页回落未登录）、上屏重登引导并弹注册层。
+     * 本地 Koog 错误体（"Status code: 401 Error body: {...}"）与云端 RuntimeException("HTTP 401: {...}"）
+     * 均含 "invalid_token" 服务端稳定错误码。访客（无登录态）不适用，返回 false。
+     * @return true = 已按登录失效处理，调用方不再上屏通用错误
+     */
+    private suspend fun handleInvalidTokenIfNeeded(sessionId: String, message: String?): Boolean {
+        if (message?.contains("invalid_token", ignoreCase = true) != true) return false
+        if (userSettingsRepository.serverAuthTokenFlow.first().isBlank()) return false
+        Logger.w(TAG, "invalid_token from server: clearing auth and prompting re-login")
+        userSettingsRepository.clearServerAuth()
+        insertAgentMessage(
+            sessionId,
+            stringContext().getString(R.string.chat_session_expired_relogin),
+            "error",
+        )
+        _showRegistrationSheet.value = true
+        return true
+    }
+
     /** 云端回合终态错误收尾；成功正文已由 shared Projection 持久化。 */
     private suspend fun finishCloudTurn(
         sessionId: String,
@@ -2494,6 +2518,7 @@ class ChatViewModel(
                 stringContext().getString(R.string.cloud_agent_round_in_flight),
                 "error"
             )
+            result.isFailure && handleInvalidTokenIfNeeded(sessionId, result.exceptionOrNull()?.message) -> Unit
             result.isFailure -> insertAgentMessage(
                 sessionId,
                 stringContext().getString(
@@ -2518,6 +2543,9 @@ class ChatViewModel(
 
     /** 云端回合异常兜底上屏（CloudAgentClient 非 2xx 直抛路径）。 */
     private suspend fun handleCloudTurnException(sessionId: String, error: Exception) {
+        if (handleInvalidTokenIfNeeded(sessionId, error.message)) {
+            return
+        }
         if (isCloudRoundInFlight(error)) {
             insertAgentMessage(
                 sessionId,
@@ -2857,10 +2885,20 @@ class ChatViewModel(
             }
             CloudAgentChannelChoice.NeedConsent -> return null // 调用方已拦截，防御兜底
         }
-        val sessionId = api.createSession(token, channel, model, baseUrl).getOrNull()
-            ?.optString("session_id")?.takeIf { it.isNotBlank() } ?: return null
+        val createResult = api.createSession(token, channel, model, baseUrl)
+        val sessionId = createResult.getOrNull()
+            ?.optString("session_id")?.takeIf { it.isNotBlank() }
+        if (sessionId == null) {
+            // 记录原始失败供调用方识别 401 invalid_token（其余原因走调用方通用文案）
+            lastCloudSessionCreateError = createResult.exceptionOrNull()
+            return null
+        }
+        lastCloudSessionCreateError = null
         return CloudSession(sessionId, channel, key).also { cloudSessions[localSessionId] = it }
     }
+
+    /** ensureCloudSession 最近一次建会话失败的原始异常（瞬态；供 401 invalid_token 识别）。 */
+    private var lastCloudSessionCreateError: Throwable? = null
 
     /**
      * 终结本地会话对应的云端会话（若有）并从缓存摘除（会话卫生）：

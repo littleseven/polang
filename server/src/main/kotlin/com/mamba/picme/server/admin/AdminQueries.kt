@@ -7,6 +7,7 @@ import com.mamba.picme.server.agent.AgentSessions
 import com.mamba.picme.server.analytics.Price
 import com.mamba.picme.server.analytics.defaultPrices
 import com.mamba.picme.server.db.AnonymousDevices
+import com.mamba.picme.server.db.AccountTokens
 import com.mamba.picme.server.db.Accounts
 import com.mamba.picme.server.db.ApkUploads
 import com.mamba.picme.server.db.Db
@@ -485,6 +486,10 @@ object AdminQueries {
             idByTokenHash[a[Accounts.tokenHash]] = id
             if (id in liveIds) platformUsers.bump(platformKey(a[Accounts.lastPlatform]))
         }
+        // 多设备（2026-12-04）：agent_session.token_hash 可能命中任一设备 token，并集回查
+        AccountTokens.selectAll().forEach { t ->
+            idByTokenHash[t[AccountTokens.tokenHash]] = t[AccountTokens.accountId]
+        }
 
         val todaySet = HashSet<Int>()
         val yestSet = HashSet<Int>()
@@ -594,6 +599,10 @@ object AdminQueries {
             if (a[Accounts.status] == "active" || a[Accounts.status] == "revoked") liveIds += id
             idByTokenHash[a[Accounts.tokenHash]] = id
             dayAcc[epochDay(a[Accounts.createdAt])]?.let { it.newUsers += 1L }
+        }
+        // 多设备（2026-12-04）：agent_session.token_hash 可能命中任一设备 token，并集回查
+        AccountTokens.selectAll().forEach { t ->
+            idByTokenHash[t[AccountTokens.tokenHash]] = t[AccountTokens.accountId]
         }
         LlmCallLogs.selectAll().where { LlmCallLogs.createdAt greaterEq since }.forEach { r ->
             val t = r[LlmCallLogs.createdAt]
@@ -1218,20 +1227,25 @@ object AdminQueries {
 
     /**
      * Agent 会话列表，seq 倒序游标分页（beforeSeq = 严格小于；传 null 取最新页）。
-     * accountId 经 Accounts.tokenHash 过滤（账号不存在 → 空列表）。
+     * accountId 经该账号全部 tokenHash 过滤（多设备：account_token 全量 + Accounts.tokenHash 展示位并集；
+     * 账号不存在 → 空列表）。
      * userLabel：tokenHash 能关联到未注销账号 → 脱敏邮箱，否则 tokenHash 前 8 位。
      */
     suspend fun agentSessions(beforeSeq: Long?, limit: Int = 50, accountId: Int? = null): List<AgentSessionRow> =
         newSuspendedTransaction(Dispatchers.IO, Db.instance) {
-            val tokenHashFilter = if (accountId != null) {
-                Accounts.selectAll().where { Accounts.id eq accountId }
-                    .firstOrNull()?.get(Accounts.tokenHash) ?: return@newSuspendedTransaction emptyList()
+            val tokenHashFilter: List<String>? = if (accountId != null) {
+                val accountRow = Accounts.selectAll().where { Accounts.id eq accountId }.firstOrNull()
+                    ?: return@newSuspendedTransaction emptyList()
+                val hashes = AccountTokens.selectAll().where { AccountTokens.accountId eq accountId }
+                    .map { it[AccountTokens.tokenHash] }.toMutableSet()
+                hashes += accountRow[Accounts.tokenHash]
+                hashes.toList()
             } else null
             val rows = AgentSessions.selectAll()
                 .where {
                     var cond: Op<Boolean> = Op.TRUE
                     beforeSeq?.let { cond = cond and (AgentSessions.seq less it) }
-                    tokenHashFilter?.let { cond = cond and (AgentSessions.tokenHash eq it) }
+                    tokenHashFilter?.let { cond = cond and (AgentSessions.tokenHash inList it) }
                     cond
                 }
                 .orderBy(AgentSessions.seq to SortOrder.DESC)
@@ -1359,9 +1373,16 @@ object AdminQueries {
             .groupBy(AgentEvents.sessionId)
             .associate { it[AgentEvents.sessionId] to (it[eventCountExpr] to it[lastEventExpr]) }
         val hashes = rows.map { it[AgentSessions.tokenHash] }.distinct()
-        val accountsByHash = Accounts.selectAll()
+        // 多设备（2026-12-04）：tokenHash 可能命中 Accounts 展示位或任一 account_token 设备行
+        val accountsByHash = HashMap<String, Pair<String, Long?>>()
+        Accounts.selectAll()
             .where { Accounts.tokenHash inList hashes }
-            .associate { it[Accounts.tokenHash] to (it[Accounts.email] to it[Accounts.deletedAt]) }
+            .forEach { accountsByHash[it[Accounts.tokenHash]] = it[Accounts.email] to it[Accounts.deletedAt] }
+        AccountTokens
+            .join(Accounts, JoinType.INNER, additionalConstraint = { AccountTokens.accountId eq Accounts.id })
+            .selectAll()
+            .where { AccountTokens.tokenHash inList hashes }
+            .forEach { accountsByHash[it[AccountTokens.tokenHash]] = it[Accounts.email] to it[Accounts.deletedAt] }
         return rows.map { r ->
             val uuid = r[AgentSessions.id]
             val hash = r[AgentSessions.tokenHash]

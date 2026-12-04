@@ -1,12 +1,16 @@
 package com.mamba.picme.server.auth
 
+import com.mamba.picme.server.db.AccountTokens
 import com.mamba.picme.server.db.Accounts
 import com.mamba.picme.server.db.Db
 import com.mamba.picme.server.db.EmailVerifications
 import com.mamba.picme.server.db.LlmCallLogs
 import kotlinx.coroutines.Dispatchers
+import org.jetbrains.exposed.sql.JoinType
+import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
+import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
@@ -96,23 +100,57 @@ object AccountService {
         val llmCallsLimit: Int,
     )
 
-    suspend fun createOrRefresh(email: String, freeQuota: Int): AccountInfo {
+    /**
+     * tokenHash → 所属 account 行（事务内）。
+     * 优先查 account_token（多设备 SSOT），未命中再兜底 account.token_hash 单槽
+     * （兼容回填前的瞬态窗口与直接写单槽的老路径）。
+     */
+    private fun Transaction.accountRowForTokenHash(tokenHash: String): ResultRow? {
+        val joined = AccountTokens
+            .join(Accounts, JoinType.INNER, additionalConstraint = { AccountTokens.accountId eq Accounts.id })
+            .selectAll()
+            .where { AccountTokens.tokenHash eq tokenHash }
+            .firstOrNull()
+        if (joined != null) return joined
+        return Accounts.selectAll().where { Accounts.tokenHash eq tokenHash }.firstOrNull()
+    }
+
+    /**
+     * 邮箱验证登录：签发设备级 token（多设备并存，2026-12-04）。
+     * - 每次登录新插一行 account_token；同设备（X-Device-Id）重登先删旧行再插，每设备至多一条
+     * - account.token_hash/token_plain 同步更新为「最近签发」展示位（后台用户列表掩码/复制用）
+     * - 重登录**不再重置** llmCallsUsed（单槽时代「重登=刷新额度」是刷额度漏洞），
+     *   也不覆盖 llmCallsLimit（保住管理员手工提额；freeQuota 仅首次开户写入）
+     * - resetQuota=true 仅用于 Play 审核演示账号（审核员重复登录不可被额度卡死，见 AuthRoute）
+     */
+    suspend fun createOrRefresh(
+        email: String,
+        freeQuota: Int,
+        deviceId: String = "",
+        platform: String? = null,
+        resetQuota: Boolean = false,
+    ): AccountInfo {
         val token = generateToken()
         val tokenHash = sha256(token)
         val now = Instant.now().toEpochMilli()
 
-        newSuspendedTransaction(Dispatchers.IO, Db.instance) {
+        val (used, limit) = newSuspendedTransaction(Dispatchers.IO, Db.instance) {
             val existing = Accounts.selectAll().where { Accounts.email eq email }.firstOrNull()
+            val accountId: Int
+            val usedNow: Int
+            val limitNow: Int
             if (existing != null) {
-                Accounts.update({ Accounts.id eq existing[Accounts.id] }) {
+                accountId = existing[Accounts.id]
+                usedNow = if (resetQuota) 0 else existing[Accounts.llmCallsUsed]
+                limitNow = existing[Accounts.llmCallsLimit]
+                Accounts.update({ Accounts.id eq accountId }) {
                     it[Accounts.tokenHash] = tokenHash
                     it[Accounts.tokenPlain] = token
                     it[Accounts.status] = "active"
-                    it[llmCallsUsed] = 0
-                    it[llmCallsLimit] = freeQuota
+                    if (resetQuota) it[llmCallsUsed] = 0
                 }
             } else {
-                Accounts.insert {
+                accountId = Accounts.insert {
                     it[Accounts.email] = email
                     it[Accounts.tokenHash] = tokenHash
                     it[Accounts.tokenPlain] = token
@@ -120,10 +158,29 @@ object AccountService {
                     it[llmCallsUsed] = 0
                     it[llmCallsLimit] = freeQuota
                     it[createdAt] = now
+                }[Accounts.id]
+                usedNow = 0
+                limitNow = freeQuota
+            }
+            if (deviceId.isNotBlank()) {
+                AccountTokens.deleteWhere {
+                    with(SqlExpressionBuilder) {
+                        (AccountTokens.accountId eq accountId) and (AccountTokens.deviceId eq deviceId)
+                    }
                 }
             }
+            AccountTokens.insert {
+                it[AccountTokens.accountId] = accountId
+                it[AccountTokens.tokenHash] = tokenHash
+                it[AccountTokens.tokenPlain] = token
+                it[AccountTokens.deviceId] = deviceId
+                it[AccountTokens.platform] = platform
+                it[AccountTokens.createdAt] = now
+                it[AccountTokens.lastSeenAt] = now
+            }
+            usedNow to limitNow
         }
-        return AccountInfo(token, email, 0, freeQuota)
+        return AccountInfo(token, email, used, limit)
     }
 
     // ── Account deletion（软删除 + 保留期清理）──
@@ -142,9 +199,9 @@ object AccountService {
     suspend fun softDelete(tokenHash: String): Boolean {
         val now = Instant.now().toEpochMilli()
         return newSuspendedTransaction(Dispatchers.IO, Db.instance) {
-            val row = Accounts.selectAll().where {
-                Accounts.tokenHash eq tokenHash and (Accounts.status eq "active")
-            }.firstOrNull() ?: return@newSuspendedTransaction false
+            val row = accountRowForTokenHash(tokenHash)
+                ?: return@newSuspendedTransaction false
+            if (row[Accounts.status] != "active") return@newSuspendedTransaction false
             val id = row[Accounts.id]
             val origEmail = row[Accounts.email]
             Accounts.update({ Accounts.id eq id }) {
@@ -153,6 +210,8 @@ object AccountService {
                 it[tokenPlain] = ""
                 it[email] = "deleted_${id}__${origEmail}"
             }
+            // 该账号全部设备 token 一并失效（多设备）
+            AccountTokens.deleteWhere { with(SqlExpressionBuilder) { AccountTokens.accountId eq id } }
             true
         }
     }
@@ -170,6 +229,7 @@ object AccountService {
             // deleteWhere lambda 内需显式 SqlExpressionBuilder scope（见 ChannelRepository 既有写法）
             ids.forEach { id ->
                 LlmCallLogs.deleteWhere { with(SqlExpressionBuilder) { LlmCallLogs.accountId eq id } }
+                AccountTokens.deleteWhere { with(SqlExpressionBuilder) { AccountTokens.accountId eq id } }
                 Accounts.deleteWhere { with(SqlExpressionBuilder) { Accounts.id eq id } }
             }
             ids.size
@@ -184,10 +244,9 @@ object AccountService {
         if (!isTokenFormat(rawToken)) return AuthResult(false)
         val hash = sha256(rawToken)
         val row = newSuspendedTransaction(Dispatchers.IO, Db.instance) {
-            Accounts.selectAll().where {
-                Accounts.tokenHash eq hash and (Accounts.status eq "active")
-            }.firstOrNull()
+            accountRowForTokenHash(hash)
         } ?: return AuthResult(false)
+        if (row[Accounts.status] != "active") return AuthResult(false)
         return AuthResult(true, hash, row[Accounts.email])
     }
 
@@ -196,7 +255,11 @@ object AccountService {
      * 背景：主聊天走云端 Agent 不写 llm_call_log，后台用户列表平台列无法从调用流水推导，
      * 故在账号维度直接维护「最后所见平台」。
      */
+    /** token 行 last_seen_at 写频控制：间隔小于该值且 platform 未变化时不落库。 */
+    private const val TOKEN_SEEN_WRITE_THROTTLE_MS = 60 * 60 * 1000L
+
     suspend fun touchLastPlatform(tokenHash: String, platform: String) {
+        val now = Instant.now().toEpochMilli()
         newSuspendedTransaction(Dispatchers.IO, Db.instance) {
             Accounts.update({
                 Accounts.tokenHash eq tokenHash and
@@ -204,14 +267,23 @@ object AccountService {
             }) {
                 it[Accounts.lastPlatform] = platform
             }
+            // 设备 token 行：platform 回填/变化，或 last_seen_at 超写频窗口才写（逐请求调用的热路径）
+            AccountTokens.update({
+                AccountTokens.tokenHash eq tokenHash and (
+                    (AccountTokens.lastSeenAt less (now - TOKEN_SEEN_WRITE_THROTTLE_MS)) or
+                        (AccountTokens.platform.isNull() or (AccountTokens.platform neq platform))
+                    )
+            }) {
+                it[AccountTokens.lastSeenAt] = now
+                it[AccountTokens.platform] = platform
+            }
         }
     }
 
     /** tokenHash → account.id；用于 llm_call_log 写入归属。 */
     suspend fun idForTokenHash(tokenHash: String): Int? {
         return newSuspendedTransaction(Dispatchers.IO, Db.instance) {
-            Accounts.selectAll().where { Accounts.tokenHash eq tokenHash }
-                .firstOrNull()?.let { it[Accounts.id] }
+            accountRowForTokenHash(tokenHash)?.let { it[Accounts.id] }
         }
     }
 
@@ -254,6 +326,7 @@ object AccountService {
             }.firstOrNull() ?: return@newSuspendedTransaction false
             val origEmail = row[Accounts.email]
             LlmCallLogs.deleteWhere { with(SqlExpressionBuilder) { LlmCallLogs.accountId eq id } }
+            AccountTokens.deleteWhere { with(SqlExpressionBuilder) { AccountTokens.accountId eq id } }
             Accounts.update({ Accounts.id eq id }) {
                 it[status] = "deleted"
                 it[deletedAt] = now
@@ -273,6 +346,7 @@ object AccountService {
             val exists = Accounts.selectAll().where { Accounts.id eq id }.firstOrNull() != null
             if (!exists) return@newSuspendedTransaction false
             LlmCallLogs.deleteWhere { with(SqlExpressionBuilder) { LlmCallLogs.accountId eq id } }
+            AccountTokens.deleteWhere { with(SqlExpressionBuilder) { AccountTokens.accountId eq id } }
             Accounts.deleteWhere { with(SqlExpressionBuilder) { Accounts.id eq id } }
             true
         }
@@ -284,7 +358,7 @@ object AccountService {
 
     suspend fun getQuota(tokenHash: String): QuotaInfo? {
         return newSuspendedTransaction(Dispatchers.IO, Db.instance) {
-            Accounts.selectAll().where { Accounts.tokenHash eq tokenHash }.firstOrNull()?.let {
+            accountRowForTokenHash(tokenHash)?.let {
                 QuotaInfo(
                     email = it[Accounts.email],
                     llmCallsUsed = it[Accounts.llmCallsUsed],
@@ -296,9 +370,9 @@ object AccountService {
 
     suspend fun checkAndIncrementQuota(tokenHash: String): Boolean {
         return newSuspendedTransaction(Dispatchers.IO, Db.instance) {
-            val row = Accounts.selectAll().where {
-                Accounts.tokenHash eq tokenHash and (Accounts.status eq "active")
-            }.firstOrNull() ?: return@newSuspendedTransaction false
+            val row = accountRowForTokenHash(tokenHash)
+                ?: return@newSuspendedTransaction false
+            if (row[Accounts.status] != "active") return@newSuspendedTransaction false
 
             if (row[Accounts.llmCallsUsed] >= row[Accounts.llmCallsLimit]) {
                 return@newSuspendedTransaction false
@@ -315,7 +389,7 @@ object AccountService {
 
     suspend fun revertQuota(tokenHash: String) {
         newSuspendedTransaction(Dispatchers.IO, Db.instance) {
-            val row = Accounts.selectAll().where { Accounts.tokenHash eq tokenHash }.firstOrNull() ?: return@newSuspendedTransaction
+            val row = accountRowForTokenHash(tokenHash) ?: return@newSuspendedTransaction
             if (row[Accounts.llmCallsUsed] > 0) {
                 Accounts.update({ Accounts.id eq row[Accounts.id] }) {
                     with(SqlExpressionBuilder) {
