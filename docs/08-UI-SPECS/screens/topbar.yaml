@@ -8,6 +8,9 @@
 #         ic/search|filter|settings|scan（Android `features/common/topbar/TopBarIcons.kt`）；
 #         回忆+人物合并页顶栏末位设置 action；整理页「整理 | 扫描」胶囊改标题行「整理」+ 扫描 + 设置。
 #         2026-12-03 晚：整理页定稿撤回标题行，顶部仅一行「整理 | 扫描」胶囊（两 Tab 一致）；聊天页图标行 = 任务中心 / 新对话 / 扫描 / 设置。
+#         2026-12-04：chat 页顶导 nav/back|menu|new_chat 换 IconSet 自定义线性（TopBarIcons.Back/Menu/NewChat，
+#         替代 Material ArrowBack/Menu/AddComment），ic/settings 齿轮与 ic/scan（四角框+中线）字形同步更新；
+#         「开始扫描」动作用播放三角 TopBarIcons.Play + 扫描中 Material Pause（ic/scan 四角框只表扫描语义，不作启动动作）。
 # 设计依据：2026-08-18 顶栏图标统一设计（spec 已随交付清理，见 git 历史；本文件即现行 SSOT）
 #
 # 双端 SSOT：
@@ -43,7 +46,7 @@ topbar:
     color: { default: "onSurface", secondary: "onSurfaceVariant@0.8" }
     touch: 36                      # 热区；glyph 居中
     platforms:
-      android: "IconSet 自定义线性：底栏 `features/main/MainNavIcons.kt`、顶栏 `features/common/topbar/TopBarIcons.kt`（search / filter / settings / scan；22×22 路径由 Ardot SVG 平移，描边 1.6 转轮廓）；无稿对应的功能钮仍用 Material Outlined w400（模型中心 / 暂停 / 全选 / 分享 / 删除 / 评分 / 重聚类）"
+      android: "IconSet 自定义线性：底栏 `features/main/MainNavIcons.kt`、顶栏 `features/common/topbar/TopBarIcons.kt`（search / filter / settings / scan + chat 顶导 nav/back|menu|new_chat（2026-12-04）；路径由 Ardot SVG 平移，描边 1.6 转轮廓）；无稿对应的功能钮仍用 Material Outlined w400（模型中心 / 暂停 / 全选 / 分享 / 删除 / 评分 / 重聚类 / 任务中心）"
       ios: "Material Icons Outlined（mat_o_* SVG 资产，24px @22pt，template 渲染，字面名回退加载）；SF Symbols 仅为语义参考名"
     rule: 字形允许平台差异（平台材质项免检），笔画视觉重量必须对齐
 
@@ -62,7 +65,7 @@ topbar:
       # 代码真值（Android TopBarTokens / iOS TopBarTokens.swift）：栏高 56、水平 padding 8、钮 36/26、间距 2
     applies: [gallery/grid, gallery/empty]
   home_actions:                     # 2026-12-03 v3 各核心页 actions（左→右，功能钮按既有逻辑）
-    gallery: "[模型中心 CloudDownload] [扫描 ic/scan / 暂停 Pause（扫描中，primary tint）] ic/search → 搜索 | ic/filter → 分组菜单 | ic/settings → 设置"
+    gallery: "[模型中心 CloudDownload] [开始扫描 ic/play 播放三角 / 暂停 Pause（扫描中，primary tint）] ic/search → 搜索 | ic/filter → 分组菜单 | ic/settings → 设置"
     memories_people: "回忆分段：ic/settings → 设置；人物分段：ic/filter → 显示全部 / 隐藏单张（FilterListOff）| 评分 AutoAwesome | 重聚类 Autorenew | ic/settings → 设置（稿上 ic/filter 在回忆段无既定语义，暂不实现）"
     organize: "无（2026-12-03 用户定稿：整理页顶部仅一行「整理 | 扫描」胶囊，两 Tab 一致；Ardot hub 帧的标题行——扫描 / 筛选 / 设置——不采用，扫描经相册 / 聊天顶栏或扫描 Tab，设置经其它根页顶栏）"
   # ── 变体 B2：整理页标题行（2026-12-03 曾按 Ardot organize/hub titleRow 落地，同日用户定稿撤回）────
@@ -90,7 +93,7 @@ topbar:
   variant_iconrow:
     spacing: 8                     # 2026-12-03 用户反馈：返回/侧栏组与右侧 actions 组统一按钮间距 8（36dp 钮 / 26dp 字形 → 字形间距 18；token topBar.iconRowSpacing）；Ardot chat 帧仍标 gap 10（更密），以本行为准
     leading: ["ic/back", "ic/menu"]   # chat 常态双钮（返回+抽屉）
-    trailing: "chat（2026-12-03 用户要求补齐）：任务中心（带角标）| 新对话 | ic/scan 开始/暂停打标扫描（经后台扫描守卫，扫描中显示暂停 + primary）| ic/settings → 设置；Ardot chat 帧仅画 back / menu / new_chat / settings 四枚，任务中心 / 清空为产品必需功能钮"
+    trailing: "chat（2026-12-03 用户要求补齐）：任务中心（带角标）| 新对话 nav/new_chat | 开始/暂停打标扫描（ic/play 播放三角 / 扫描中 Material Pause + primary，经后台扫描守卫；四角框 ic/scan 只表扫描语义不作启动动作，2026-12-04 用户裁定）| ic/settings → 设置；Ardot chat 帧仅画 back / menu / new_chat / settings 四枚，任务中心 / 清空为产品必需功能钮"
     # 画布几何（chat 393 宽）：trailing 三钮 x = 303/333/363（末钮迄 385 = 393−8）
     spacer: fill_container         # 中部弹性
     applies: [chat/conversation, chat/empty-v2-guest]   # chat/empty 2026-09-21 删除（被 empty-v2-guest 取代）；light 三帧 2026-08-19 已删——全站统一 dark 正稿 + mode override 预览

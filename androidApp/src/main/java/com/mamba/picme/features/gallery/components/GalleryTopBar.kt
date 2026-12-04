@@ -91,7 +91,7 @@ fun GalleryTopBar(
                     onClick = onNavigateToModelCenter
                 )
                 AppTopBarAction(
-                    icon = if (isScanning) Icons.Outlined.Pause else TopBarIcons.Scan,
+                    icon = if (isScanning) Icons.Outlined.Pause else TopBarIcons.Play,
                     contentDescription = if (isScanning) {
                         stringResource(R.string.pause)
                     } else {

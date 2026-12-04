@@ -1451,7 +1451,7 @@ private fun ChatTopBar(
     onNavigateToTaskCenter: () -> Unit = {},
     /** 打标扫描进行中（扫描 action 显示暂停并 primary 着色，同相册页顶栏） */
     isScanning: Boolean = false,
-    /** 扫描 action：开始增量扫描 / 暂停（Ardot ic/scan） */
+    /** 扫描 action：开始增量扫描（播放三角 TopBarIcons.Play）/ 暂停 */
     onToggleScan: () -> Unit = {},
     /** 设置 action（Ardot ic/settings）→ 设置页 */
     onNavigateToSettings: () -> Unit = {},
@@ -1465,9 +1465,9 @@ private fun ChatTopBar(
         actionSpacing = TopBarTokens.iconRowSpacing,
         navigationIcon = {
             Row(horizontalArrangement = Arrangement.spacedBy(TopBarTokens.iconRowSpacing)) {
-                AppTopBarNavBack(onClick = onNavigateBack, enabled = isActivePage)
+                AppTopBarNavBack(onClick = onNavigateBack, enabled = isActivePage, icon = TopBarIcons.Back)
                 AppTopBarAction(
-                    icon = Icons.Outlined.Menu,
+                    icon = TopBarIcons.Menu,
                     contentDescription = stringResource(R.string.cd_open_sidebar),
                     onClick = onOpenSidebar
                 )
@@ -1499,10 +1499,10 @@ private fun ChatTopBar(
                     onClick = onNavigateToTaskCenter
                 )
             }
-            AppTopBarAction(Icons.Outlined.AddComment, stringResource(R.string.new_chat), onNewChat)
-            // Ardot chat 顶栏（2026-12-03）：ic/scan 开始/暂停打标扫描 + ic/settings 设置
+            AppTopBarAction(TopBarIcons.NewChat, stringResource(R.string.new_chat), onNewChat)
+            // chat 顶栏扫描 action：播放三角开始 / Pause 暂停打标扫描 + ic/settings 设置
             AppTopBarAction(
-                icon = if (isScanning) Icons.Outlined.Pause else TopBarIcons.Scan,
+                icon = if (isScanning) Icons.Outlined.Pause else TopBarIcons.Play,
                 contentDescription = if (isScanning) {
                     stringResource(R.string.pause)
                 } else {

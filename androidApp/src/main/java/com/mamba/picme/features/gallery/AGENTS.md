@@ -161,7 +161,7 @@
 - 位置：底部居中，底部 padding 16.dp，悬浮于媒体网格之上；相册详情态（`selectedMediaIndex != null`）隐藏；胶囊固定 300×56，每项图标 24（2026-12-03 大手版，自 22）+ 10sp 标签（`BottomTabTokens`）；点击经 `switchMainPage` 瞬时切页（无滑动动画）
 
 **顶栏 actions（Ardot 2026-12-03 定稿，`topbar.yaml` v3）**:
-- 图标：搜索 / 分组菜单 / 设置换 IconSet 自定义线性 `ic/search` / `ic/filter` / `ic/settings`（`features/common/topbar/TopBarIcons.kt`，构造 helper `features/common/components/LineIcons.kt` 与底栏 `MainNavIcons` 共用）；扫描按钮播放态用 `ic/scan`，模型中心 / 暂停等无稿对应的功能钮仍用 Material Outlined
+- 图标：搜索 / 分组菜单 / 设置换 IconSet 自定义线性 `ic/search` / `ic/filter` / `ic/settings`（`features/common/topbar/TopBarIcons.kt`，构造 helper `features/common/components/LineIcons.kt` 与底栏 `MainNavIcons` 共用）；「开始扫描」动作用 `TopBarIcons.Play` 播放三角（与扫描中 Material Pause 配对——2026-12-04 起不再用 ic/scan 四角框表启动语义），模型中心 / 暂停等无稿对应的功能钮仍用 Material Outlined
 - 大手版（2026-12-03）：顶栏高 48 → 56、图标 22 → 26、`TopBarTokens.spacing` 0 → 2（36dp 钮内 26dp 字形 → 字形间距 12，同稿）；底栏图标 22 → 24；图标按 Ardot 新实例尺寸重导出（描边保持 1.6）
 
 **设置与模型中心入口**:

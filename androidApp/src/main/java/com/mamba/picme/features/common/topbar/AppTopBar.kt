@@ -178,12 +178,14 @@ fun AppTopBarAction(
 fun AppTopBarNavBack(
     onClick: () -> Unit,
     enabled: Boolean = true,
-    contentDescription: String = stringResource(R.string.back)
+    contentDescription: String = stringResource(R.string.back),
+    /** 返回键字形（默认 Material ArrowBack；chat 页传 Ardot `nav/back` 自定义 chevron） */
+    icon: ImageVector = Icons.AutoMirrored.Outlined.ArrowBack
 ) {
     BackHandler(enabled = enabled, onBack = onClick)
     IconButton(onClick = onClick, modifier = Modifier.size(TopBarButtonSize)) {
         Icon(
-            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+            imageVector = icon,
             contentDescription = contentDescription,
             tint = LocalContentColor.current,
             modifier = Modifier.size(TopBarIconSize)
