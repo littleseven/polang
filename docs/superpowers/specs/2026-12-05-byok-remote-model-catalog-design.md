@@ -8,7 +8,7 @@
 
 BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVIDERS`，新增或调整推荐模型必须发布客户端。此次改造将**公共 BYOK 目录**改为服务端下发，端侧按目录渲染，并保留缓存与随包快照兜底。
 
-首版同时接入智谱 GLM 与 Google Gemini。两者均使用现有 OpenAI Chat Completions 协议，不新增 `RemoteProtocol`。
+首版同时接入智谱 GLM 与 Google Gemini，并加入国内主流厂商 Token/Coding Plan 独立入口。它们均使用现有 OpenAI Chat Completions 协议，不新增 `RemoteProtocol`。
 
 成功标准：
 
@@ -28,6 +28,7 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
 - 本地 Agent 编排 / 云端 Agent 编排的默认模型共用、独立覆盖与 BYOK 优先解析策略。
 - Android / iOS 设置页从目录仓库读取供应商与模型。
 - GLM、Gemini 初始目录与双端品牌展示。
+- 国内主流 Token/Coding Plan 独立目录项、套餐类型提示与本地/云端使用边界。
 - OpenAI 兼容端点的统一规范化，支持带路径的 Base URL。
 - 单元测试与双端编译验证。
 
@@ -68,6 +69,8 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
       "displayName": "智谱 GLM",
       "baseUrl": "https://open.bigmodel.cn/api/paas/v4/",
       "protocol": "OPENAI",
+      "planKind": "STANDARD",
+      "cloudAgentAllowed": true,
       "models": ["glm-5.4", "glm-5.3", "glm-5.3-flash"],
       "isVisible": true,
       "apiKeyUrl": "https://open.bigmodel.cn/"
@@ -77,6 +80,8 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
       "displayName": "Google Gemini",
       "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai/",
       "protocol": "OPENAI",
+      "planKind": "STANDARD",
+      "cloudAgentAllowed": true,
       "models": ["gemini-2.5-flash", "gemini-2.5-pro"],
       "isVisible": true,
       "apiKeyUrl": "https://aistudio.google.com/app/apikey"
@@ -94,6 +99,8 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
 - `providerId` 在目录内唯一；模型 ID 在供应商内唯一且非空。
 - 服务端预置供应商的 `baseUrl` 与 `apiKeyUrl` 仅允许 HTTPS。
 - `protocol` 使用 shared 现有枚举名；客户端忽略含未知协议的供应商。
+- `planKind` 为 `STANDARD` / `TOKEN_PLAN` / `CODING_PLAN`，缺省按 `STANDARD` 兼容旧目录；客户端据此显示五语套餐提示，不直接渲染服务端下发的长文案。
+- `cloudAgentAllowed` 缺省为 true；受套餐条款限制的首版预置套餐均为 false，保存为用户配置的持久属性，云端选择 fail-closed。
 - `isVisible=false` 的条目保留在缓存但不进入添加页。
 
 ### 3.3 初始供应商接入
@@ -112,11 +119,42 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
 - 不注入 DeepSeek 系定制参数，使用通用推理参数。
 - 后续新增模型只改目录；如遇协议差异，再通过客户端版本增加显式适配，不在目录中开放任意请求参数注入。
 
+### 3.4 国内 Token / Coding Plan 首批目录
+
+套餐与标准 API 使用独立 providerId，即使模型 ID 相同也不混用。以下均为 OpenAI Chat Completions，`cloudAgentAllowed=false`，首版仅用于本地 Agent 直连：
+
+| 目录项 | providerId | Base URL | 首批模型 |
+|---|---|---|---|
+| 智谱 GLM Coding Plan | `zhipu-glm-coding` | `https://open.bigmodel.cn/api/coding/paas/v4/` | `glm-5.4`、`glm-5.3`、`glm-5.3-flash` |
+| Kimi Code | `kimi-code-plan` | `https://api.kimi.com/coding/v1/` | `k3.1-pro`、`k3.1-pro-highspeed`、`k3`、`k3-256k`、`kimi-for-coding`、`kimi-for-coding-highspeed` |
+| 阿里云百炼 Token Plan | `aliyun-token-plan` | `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/` | `auto`、`qwen4-max`、`qwen3.8-max` |
+| 阿里云百炼 Coding Plan | `aliyun-coding-plan` | `https://coding.dashscope.aliyuncs.com/v1/` | `qwen3.7-plus`、`qwen3.6-plus`、`qwen3.5-plus`、`kimi-k2.5`、`glm-5`、`MiniMax-M2.5` |
+| 火山方舟 Coding Plan | `volcengine-ark-coding` | `https://ark.cn-beijing.volces.com/api/coding/v3/` | `ark-code-latest`、`doubao-seed-evolving`、`glm-5.4`、`deepseek-v4.1-flash`、`kimi-k3.1-pro` |
+| 百度千帆 Token Plan 个人版 | `baidu-qianfan-token-plan` | `https://qianfan.baidubce.com/v2/tokenplan/personal/` | `qianfan-code-latest`、`ernie-5.5-flash-preview`、`deepseek-v4.1-flash-1017`、`glm-5.3`、`glm-5.3-flash` |
+| 腾讯云 TokenHub Coding Plan | `tencent-tokenhub-coding` | `https://api.lkeap.cloud.tencent.com/coding/v3/` | `tc-code-latest`、`minimax-m2.5`、`kimi-k2.5`、`glm-5` |
+| MiniMax Token Plan | `minimax-token-plan` | `https://api.minimax.cn/v1/` | `MiniMax-M4`、`MiniMax-M3.1-Flash`、`MiniMax-M3` |
+
+标准智谱 GLM `zhipu-glm` 保留，与 `zhipu-glm-coding` 并列；现有 Kimi、TokenHub 标准项同样保留。后续厂商只需提供公开兼容端点即可通过目录增加，没有公开套餐接口的厂商不伪造预设，用户仍可使用自定义供应商。
+
+官方依据：
+
+- 智谱 Key 分类与套餐端点：`https://docs.bigmodel.cn/cn/coding-plan/notice/api-key-management`。
+- Kimi Code 端点、模型与真实客户端身份要求：`https://www.kimi.com/code/docs/en/`。
+- 阿里云 Base URL / Coding Plan：`https://www.alibabacloud.com/help/zh/model-studio/base-url`、`https://help.aliyun.com/zh/model-studio/coding-plan`。
+- 火山方舟：`https://docs.volcengine.com/docs/ark/coding-plan-personal-ai-other-tools`。
+- 百度千帆：`https://cloud.baidu.com/doc/qianfan/s/Dmrabu8b6`。
+- 腾讯云：`https://cloud.tencent.com/document/product/1823/130094`。
+- MiniMax：`https://platform.minimaxi.com/docs/token-plan/cursor`、`https://platform.minimaxi.com/docs/api-reference/text-openai-api`。
+
+**套餐使用边界**：预置仅表示端点与协议兼容，不表示厂商已认证 PoLang。界面显示通用提示：“套餐 Key 与标准 API Key 可能不通用，请确认套餐允许在当前工具与场景中使用。”不篡改 User-Agent、不冒充 Claude Code/Codex、不绕过工具白名单或套餐限制。厂商不允许当前交互场景时，把上游错误原样映射为现有错误提示，不做规避性重试。
+
+MiniMax 系列 temperature 固定为 1；`RemoteModelFactory.clampTemperature` 对 `minimax` 模型 ID 统一钳到 1.0。不得对其强制关闭 thinking；新增套餐 provider 不加入 DeepSeek thinking-disabled 白名单。
+
 ## 4. shared 目录与运行时设计
 
 ### 4.1 保留内置快照
 
-`RemoteModelConfig.PROVIDERS` 迁移为首版**内置 BYOK 快照**，加入 GLM 与 Gemini。现有 `PICME_SERVER_DEFAULT` 保持原值且不属于 BYOK 目录。
+`RemoteModelConfig.PROVIDERS` 迁移为首版**内置 BYOK 快照**，加入 GLM、Gemini 与国内套餐。现有 `PICME_SERVER_DEFAULT` 保持原值且不属于 BYOK 目录。
 
 保留 `getProvider`、`defaultConfig` 等兼容入口供存量代码使用，但设置页不再直接读取静态 `PROVIDERS`；它们统一观察目录仓库。
 
@@ -144,6 +182,7 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
 目录只影响「新添加配置」和展示名称。保存仍走现有 `RemoteModelConfigs.addConfig` 与本地持久化：
 
 - `uniqueKey = providerId:modelId` 保持稳定。
+- `RemoteModelProvider.planKind` 用于目录展示；`cloudAgentAllowed` 在新建配置时复制到 `RemoteModelConfig` 并随本地 JSON 持久化。旧配置缺省 true，套餐新配置为 false，后续目录刷新不改写它。
 - 用户 API Key、Base URL、协议和自定义模型 ID 不被目录刷新覆盖。
 - 已保存模型从新目录消失时继续显示和运行，不自动删除。
 - 自定义供应商不进入服务端目录，入口始终保留。
@@ -160,9 +199,10 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
 
 解析顺序：
 
-1. 当前运行位置的 override 非空且仍指向 `isConfigured` 的 BYOK：使用 override。
-2. override 为空、已删除或已失效：解析默认模型；默认项有效则使用。
-3. 两者都没有有效 BYOK：本地使用 `PICME_SERVER_DEFAULT`，云端使用 gateway，模型名不向用户展示。
+1. 解析云端位置时，候选配置必须 `cloudAgentAllowed=true`；本地位置不受此字段限制。
+2. 当前运行位置的 override 非空、允许当前位置且仍指向 `isConfigured` 的 BYOK：使用 override。
+3. override 为空、已删除、已失效或不允许当前位置：解析默认模型；默认项有效且允许当前位置则使用。
+4. 两者都没有可用 BYOK：本地使用 `PICME_SERVER_DEFAULT`，云端使用 gateway，模型名不向用户展示。
 
 | 默认模型 | 本地 override | 云端 override | 本地实际 | 云端实际 |
 |---|---|---|---|---|
@@ -172,8 +212,9 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
 | A | B | C | B | C（需授权） |
 | A | 已删除的 B | 空 | A | A（需授权） |
 | 无 | 空 | C | PoLang 默认 | C（需授权） |
+| 本地专用套餐 D | 空 | 空 | D | PoLang gateway |
 
-**新增 BYOK 的行为**：双端所有添加路径保存成功后，都把新配置设为默认模型，使未设置 override 的本地与云端立即优先使用 BYOK。已有显式 override 不被新添加强行覆盖，因为用户明确指定的模型优先于自动默认；新添加项会出现在两个 override 的可选清单中。
+**新增 BYOK 的行为**：双端所有添加路径保存成功后，都把新配置设为默认模型，使未设置 override 且允许该配置的运行位置优先使用 BYOK。已有显式 override 不被新添加强行覆盖，因为用户明确指定的模型优先于自动默认；新添加项会出现在其允许运行位置的 override 可选清单中。本地专用套餐成为默认模型后，云端仍使用有效云端 override 或 gateway，并在界面明确显示原因。
 
 **其他操作**：
 
@@ -211,9 +252,10 @@ Koog 使用 `baseUrl + chatCompletionsPath`。现有部分 BYOK Base URL 已包�
 - `AppContainer` 懒加载并暴露唯一 `ByokCatalogRepository`。
 - `SettingsViewModel` 暴露目录 StateFlow，并在远程模型添加入口打开时触发 refresh；ViewModel 不直接发起网络。
 - `AddRemoteProviderScreen`、`ProviderConfigScreen` 通过参数接收当前供应商列表，不再读取静态 `PROVIDERS`。
-- 远程模型设置保留默认模型卡列表，新增“本地编排模型”“云端编排模型”两个选择项；两者默认值均为“跟随默认模型”，候选只显示已配置 BYOK 与跟随项，不显示 PoLang 内部模型名。
-- 新添加 BYOK 保存后同时写默认模型键；两个 override 仅在用户显式操作时修改。
-- GLM、Gemini 从「更多供应商」静态预告移到「已接入」；Qwen、xAI、Mistral、OpenRouter 保持预告。
+- 远程模型设置保留默认模型卡列表，新增“本地编排模型”“云端编排模型”两个选择项；两者默认值均为“跟随默认模型”。本地候选显示全部已配置 BYOK，云端候选只显示 `cloudAgentAllowed=true` 的 BYOK，均不显示 PoLang 内部模型名。
+- 套餐目录项显示“Token Plan”或“Coding Plan”标识及五语通用提示；`cloudAgentAllowed=false` 项显示“仅本地编排”，云端选择器不提供该项。
+- 新添加 BYOK 保存后同时写默认模型键与 `cloudAgentAllowed`；两个 override 仅在用户显式操作时修改。
+- GLM、Gemini 与国内套餐从「更多供应商」静态预告移到「已接入」；尚未接入的 xAI、Mistral、OpenRouter 保持预告。
 - 品牌徽章按稳定 `providerId` 映射；目录文本仍按数据渲染。
 - 已配置模型列表的供应商名称与预置标记改读同一目录；找不到目录项时按用户本地配置兜底。
 
@@ -241,7 +283,8 @@ Koog 使用 `baseUrl + chatCompletionsPath`。现有部分 BYOK Base URL 已包�
 
 ### 9.1 server
 
-- 目录包含 GLM、Gemini 及全部存量供应商，revision/schemaVersion 合法。
+- 目录包含 GLM、Gemini、国内首批套餐及全部存量供应商，revision/schemaVersion 合法。
+- 套餐 providerId 与标准 API 分离，planKind 正确，首版套餐均 `cloudAgentAllowed=false`。
 - 响应不含内部渠道字段或敏感值；路由无需账号 token。
 - ETag 命中返回 304；资产损坏返回 503，不读取 ChannelRegistry。
 
@@ -251,16 +294,19 @@ Koog 使用 `baseUrl + chatCompletionsPath`。现有部分 BYOK Base URL 已包�
 - 非法 JSON、未知 schema、未知协议、重复 ID、空模型、非 HTTPS 地址降级。
 - GLM/Gemini 内置快照字段与协议。
 - OpenAI 端点拆分覆盖纯源点、`/v1/`、GLM、Gemini、完整 chat completions URL、显式 path 不变。
-- GLM/Gemini 不注入 DeepSeek thinking 参数。
+- GLM/Gemini 与国内套餐不注入 DeepSeek thinking 参数；MiniMax temperature 钳到 1.0。
+- `cloudAgentAllowed` 网络/内置目录解析与本地配置 JSON 往返，旧配置缺省 true。
 - 默认模型与本地/云端 override 的完整解析矩阵、失效回退、旧 modelId 兼容匹配。
-- 新增 BYOK 只改默认模型、不覆盖显式 override；无 BYOK 时分别回退本地默认与云端 gateway。
+- 新增 BYOK 只改默认模型、不覆盖显式 override；无可用 BYOK 时分别回退本地默认与云端 gateway。
+- 本地专用套餐只用于本地；即使它是默认模型，云端也不能选中或透传其 Key。
 
 ### 9.3 Android / iOS
 
-- 添加页由仓库数据驱动，GLM/Gemini 可点击且不再出现在「更多供应商」。
+- 添加页由仓库数据驱动，GLM、Gemini 与国内套餐可点击且不再出现在「更多供应商」。
+- 套餐提示五语齐全，独立 providerId 保存正确；云端列表不出现本地专用套餐。
 - 保存后 `RemoteModelConfig` 的 providerId、modelId、Base URL、协议与 API Key 正确，重启后仍在。
 - 目录刷新不修改已保存配置；缓存损坏和离线时仍显示内置目录。
-- 未分别设置时本地/云端使用同一 BYOK；分别设置后各用各的；新增 BYOK 自动成为默认模型且不清空 override。
+- 未分别设置时，本地/云端使用同一可用 BYOK；分别设置后各用各的；新增 BYOK 自动成为默认模型且不清空 override。本地专用套餐是唯一例外，云端回退有效云端 override 或 gateway。
 - 云端未授权仍进入授权引导；云端模型变化后后续回合重建会话，HYBRID 两段分别使用本地/云端解析结果。
 - 双端品牌、供应商顺序与模型顺序一致。
 
