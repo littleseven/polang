@@ -17,6 +17,7 @@ import com.mamba.picme.server.auth.APP_CHANNEL_HEADER
 import com.mamba.picme.server.auth.APP_TOKEN_HEADER
 import com.mamba.picme.server.auth.DEVICE_ID_HEADER
 import com.mamba.picme.server.auth.EmailService
+import com.mamba.picme.server.byok.ByokCatalogCenter
 import com.mamba.picme.server.auth.PLATFORM_HEADER
 import com.mamba.picme.server.config.AppConfig
 import com.mamba.picme.server.config.SettingsService
@@ -40,6 +41,7 @@ import com.mamba.picme.server.routes.accountDeletionRoute
 import com.mamba.picme.server.routes.appLatestRoute
 import com.mamba.picme.server.routes.guestDeletionRoute
 import com.mamba.picme.server.routes.authRoute
+import com.mamba.picme.server.routes.byokCatalogRoute
 import com.mamba.picme.server.routes.skillRoute
 import com.mamba.picme.server.routes.claudeChatRoute
 import com.mamba.picme.server.routes.claudeDeliverRoute
@@ -69,6 +71,7 @@ import io.ktor.server.plugins.defaultheaders.DefaultHeaders
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
 import io.ktor.server.routing.routing
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
@@ -121,6 +124,7 @@ private val publicRoutes = setOf(
     "/auth/email/send",
     "/auth/email/verify",
     "/api/app/latest",
+    "/v1/byok/catalog",
     "/download",
     "/download/ios",
     "/download/ios/manifest.plist",
@@ -270,6 +274,7 @@ fun Application.module(config: AppConfig) {
         iosDownloadRoute(cosService)
         appLatestRoute(cosService)
         healthzRoute()
+        byokCatalogRoute(ByokCatalogCenter(File("byok-catalog.json")))
         authRoute(emailService, config.playReviewEmail, config.playReviewCode)
 
         // Protected (auth interceptor above enforces token)

@@ -80,6 +80,7 @@ distributions {
     main {
         contents {
             from("skills") { into("skills") }
+            from("byok-catalog.json") { into("") }
         }
     }
 }

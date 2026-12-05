@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "revision": "2026-12-05-01",
+  "providers": [
+    {
+      "providerId": "tencent-tokenhub",
+      "displayName": "腾讯云 TokenHub",
+      "baseUrl": "https://tokenhub.tencentmaas.com/v1/",
+      "protocol": "OPENAI",
+      "models": ["deepseek-v4-flash", "kimi-k2.6", "kimi-k2.7-code"],
+      "isVisible": true,
+      "apiKeyUrl": "https://tokenhub.tencentmaas.com/"
+    },
+    {
+      "providerId": "kimi-official",
+      "displayName": "Kimi 官方",
+      "baseUrl": "https://api.moonshot.cn/v1/",
+      "protocol": "OPENAI",
+      "models": ["kimi-k2.6", "kimi-k2.5", "kimi-k2.7"],
+      "isVisible": true,
+      "apiKeyUrl": "https://platform.moonshot.cn/console/api-keys"
+    },
+    {
+      "providerId": "deepseek-official",
+      "displayName": "DeepSeek 官方",
+      "baseUrl": "https://api.deepseek.com/",
+      "protocol": "OPENAI",
+      "models": ["deepseek-v4-flash", "deepseek-v4-pro", "deepseek-chat"],
+      "isVisible": true,
+      "apiKeyUrl": "https://platform.deepseek.com/api_keys"
+    },
+    {
+      "providerId": "openai-official",
+      "displayName": "OpenAI 官方",
+      "baseUrl": "https://api.openai.com/v1/",
+      "protocol": "OPENAI",
+      "models": ["gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-4o"],
+      "isVisible": true,
+      "apiKeyUrl": "https://platform.openai.com/api-keys"
+    },
+    {
+      "providerId": "anthropic-official",
+      "displayName": "Anthropic 官方",
+      "baseUrl": "https://api.anthropic.com",
+      "protocol": "CLAUDE",
+      "models": ["claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-4-1"],
+      "isVisible": true,
+      "apiKeyUrl": "https://console.anthropic.com/settings/keys"
+    },
+    {
+      "providerId": "zhipu-glm",
+      "displayName": "智谱 GLM",
+      "baseUrl": "https://open.bigmodel.cn/api/paas/v4/",
+      "protocol": "OPENAI",
+      "planKind": "STANDARD",
+      "cloudAgentAllowed": true,
+      "models": ["glm-5.4", "glm-5.3", "glm-5.3-flash"],
+      "isVisible": true,
+      "apiKeyUrl": "https://open.bigmodel.cn/"
+    },
+    {
+      "providerId": "google-gemini",
+      "displayName": "Google Gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai/",
+      "protocol": "OPENAI",
+      "planKind": "STANDARD",
+      "cloudAgentAllowed": true,
+      "models": ["gemini-2.5-flash", "gemini-2.5-pro"],
+      "isVisible": true,
+      "apiKeyUrl": "https://aistudio.google.com/app/apikey"
+    },
+    {
+      "providerId": "zhipu-glm-coding",
+      "displayName": "智谱 GLM Coding Plan",
+      "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4/",
+      "protocol": "OPENAI",
+      "planKind": "CODING_PLAN",
+      "cloudAgentAllowed": false,
+      "models": ["glm-5.4", "glm-5.3", "glm-5.3-flash"],
+      "isVisible": true,
+      "apiKeyUrl": "https://docs.bigmodel.cn/cn/coding-plan/quick-start"
+    },
+    {
+      "providerId": "kimi-code-plan",
+      "displayName": "Kimi Code",
+      "baseUrl": "https://api.kimi.com/coding/v1/",
+      "protocol": "OPENAI",
+      "planKind": "CODING_PLAN",
+      "cloudAgentAllowed": false,
+      "models": ["k3.1-pro", "k3.1-pro-highspeed", "k3", "k3-256k", "kimi-for-coding", "kimi-for-coding-highspeed"],
+      "isVisible": true,
+      "apiKeyUrl": "https://www.kimi.com/code/docs/en/"
+    },
+    {
+      "providerId": "aliyun-token-plan",
+      "displayName": "阿里云百炼 Token Plan",
+      "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/",
+      "protocol": "OPENAI",
+      "planKind": "TOKEN_PLAN",
+      "cloudAgentAllowed": false,
+      "models": ["auto", "qwen4-max", "qwen3.8-max"],
+      "isVisible": true,
+      "apiKeyUrl": "https://www.aliyun.com/benefit/scene/tokenplan"
+    },
+    {
+      "providerId": "aliyun-coding-plan",
+      "displayName": "阿里云百炼 Coding Plan",
+      "baseUrl": "https://coding.dashscope.aliyuncs.com/v1/",
+      "protocol": "OPENAI",
+      "planKind": "CODING_PLAN",
+      "cloudAgentAllowed": false,
+      "models": ["qwen3.7-plus", "qwen3.6-plus", "qwen3.5-plus", "kimi-k2.5", "glm-5", "MiniMax-M2.5"],
+      "isVisible": true,
+      "apiKeyUrl": "https://help.aliyun.com/zh/model-studio/coding-plan"
+    },
+    {
+      "providerId": "volcengine-ark-coding",
+      "displayName": "火山方舟 Coding Plan",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/coding/v3/",
+      "protocol": "OPENAI",
+      "planKind": "CODING_PLAN",
+      "cloudAgentAllowed": false,
+      "models": ["ark-code-latest", "doubao-seed-evolving", "glm-5.4", "deepseek-v4.1-flash", "kimi-k3.1-pro"],
+      "isVisible": true,
+      "apiKeyUrl": "https://www.volcengine.com/activity/codingplan"
+    },
+    {
+      "providerId": "baidu-qianfan-token-plan",
+      "displayName": "百度千帆 Token Plan 个人版",
+      "baseUrl": "https://qianfan.baidubce.com/v2/tokenplan/personal/",
+      "protocol": "OPENAI",
+      "planKind": "TOKEN_PLAN",
+      "cloudAgentAllowed": false,
+      "models": ["qianfan-code-latest", "ernie-5.5-flash-preview", "deepseek-v4.1-flash-1017", "glm-5.3", "glm-5.3-flash"],
+      "isVisible": true,
+      "apiKeyUrl": "https://cloud.baidu.com/product/qianfan_home/token_plan_personal.html"
+    },
+    {
+      "providerId": "tencent-tokenhub-coding",
+      "displayName": "腾讯云 TokenHub Coding Plan",
+      "baseUrl": "https://api.lkeap.cloud.tencent.com/coding/v3/",
+      "protocol": "OPENAI",
+      "planKind": "CODING_PLAN",
+      "cloudAgentAllowed": false,
+      "models": ["tc-code-latest", "minimax-m2.5", "kimi-k2.5", "glm-5"],
+      "isVisible": true,
+      "apiKeyUrl": "https://cloud.tencent.com/document/product/1823/130094"
+    },
+    {
+      "providerId": "minimax-token-plan",
+      "displayName": "MiniMax Token Plan",
+      "baseUrl": "https://api.minimax.cn/v1/",
+      "protocol": "OPENAI",
+      "planKind": "TOKEN_PLAN",
+      "cloudAgentAllowed": false,
+      "models": ["MiniMax-M4", "MiniMax-M3.1-Flash", "MiniMax-M3"],
+      "isVisible": true,
+      "apiKeyUrl": "https://platform.minimaxi.com/docs/token-plan/cursor"
+    }
+  ]
+}
