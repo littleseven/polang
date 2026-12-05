@@ -174,16 +174,6 @@ struct AddRemoteProviderView: View {
             if isProviderConfigured(provider.providerId) {
                 configuredPill
             }
-            if let label = planLabel(for: provider) {
-                Text(label)
-                    .font(.system(size: 11))
-                    .foregroundColor(s.primary)
-            }
-            if !provider.cloudAgentAllowed {
-                Text(L("Local agent only"))
-                    .font(.system(size: 11))
-                    .foregroundColor(s.onSurfaceVariant)
-            }
             Image(matIcon: "arrow_forward")
                 .font(.system(size: SettingsTokens.rowChevronSize))
                 .foregroundColor(s.onSurfaceVariant.opacity(SettingsTokens.rowChevronAlpha))
@@ -204,10 +194,16 @@ struct AddRemoteProviderView: View {
     /// 预置模型摘要：前两个模型 + 总数（「GPT-5 · GPT-4.1 等 4 个预置模型」动态生成）
     private func presetSummary(for provider: RemoteModelProvider) -> String {
         let models = provider.models as? [String] ?? []
+        let summary: String
         if models.count <= 2 {
-            return models.joined(separator: " · ")
+            summary = models.joined(separator: " · ")
+        } else {
+            summary = String(format: L("%1$@ · %2$@ · %3$d preset models"), models[0], models[1], models.count)
         }
-        return String(format: L("%1$@ · %2$@ · %3$d preset models"), models[0], models[1], models.count)
+        if let label = planLabel(for: provider) {
+            return "\(label) · \(summary)"
+        }
+        return summary
     }
 
     /// 该 providerId 下已有 isConfigured 配置 → 显示 Configured 胶囊（#0B9E4A @ 12%）

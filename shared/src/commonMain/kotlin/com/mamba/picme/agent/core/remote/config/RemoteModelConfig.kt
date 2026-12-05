@@ -153,7 +153,7 @@ data class RemoteModelConfig(
                 models = listOf("glm-5.4", "glm-5.3", "glm-5.3-flash"),
                 apiKeyUrl = "https://docs.bigmodel.cn/cn/coding-plan/quick-start",
                 planKind = RemotePlanKind.CODING_PLAN,
-                cloudAgentAllowed = false
+                cloudAgentAllowed = true
             ),
             RemoteModelProvider(
                 providerId = "kimi-code-plan",
@@ -166,7 +166,7 @@ data class RemoteModelConfig(
                 ),
                 apiKeyUrl = "https://www.kimi.com/code/docs/en/",
                 planKind = RemotePlanKind.CODING_PLAN,
-                cloudAgentAllowed = false
+                cloudAgentAllowed = true
             ),
             RemoteModelProvider(
                 providerId = "aliyun-token-plan",
@@ -176,7 +176,7 @@ data class RemoteModelConfig(
                 models = listOf("auto", "qwen4-max", "qwen3.8-max"),
                 apiKeyUrl = "https://www.aliyun.com/benefit/scene/tokenplan",
                 planKind = RemotePlanKind.TOKEN_PLAN,
-                cloudAgentAllowed = false
+                cloudAgentAllowed = true
             ),
             RemoteModelProvider(
                 providerId = "aliyun-coding-plan",
@@ -189,7 +189,7 @@ data class RemoteModelConfig(
                 ),
                 apiKeyUrl = "https://help.aliyun.com/zh/model-studio/coding-plan",
                 planKind = RemotePlanKind.CODING_PLAN,
-                cloudAgentAllowed = false
+                cloudAgentAllowed = true
             ),
             RemoteModelProvider(
                 providerId = "volcengine-ark-coding",
@@ -202,7 +202,7 @@ data class RemoteModelConfig(
                 ),
                 apiKeyUrl = "https://www.volcengine.com/activity/codingplan",
                 planKind = RemotePlanKind.CODING_PLAN,
-                cloudAgentAllowed = false
+                cloudAgentAllowed = true
             ),
             RemoteModelProvider(
                 providerId = "baidu-qianfan-token-plan",
@@ -215,7 +215,7 @@ data class RemoteModelConfig(
                 ),
                 apiKeyUrl = "https://cloud.baidu.com/product/qianfan_home/token_plan_personal.html",
                 planKind = RemotePlanKind.TOKEN_PLAN,
-                cloudAgentAllowed = false
+                cloudAgentAllowed = true
             ),
             RemoteModelProvider(
                 providerId = "tencent-tokenhub-coding",
@@ -225,7 +225,7 @@ data class RemoteModelConfig(
                 models = listOf("tc-code-latest", "minimax-m2.5", "kimi-k2.5", "glm-5"),
                 apiKeyUrl = "https://cloud.tencent.com/document/product/1823/130094",
                 planKind = RemotePlanKind.CODING_PLAN,
-                cloudAgentAllowed = false
+                cloudAgentAllowed = true
             ),
             RemoteModelProvider(
                 providerId = "minimax-token-plan",
@@ -235,7 +235,7 @@ data class RemoteModelConfig(
                 models = listOf("MiniMax-M4", "MiniMax-M3.1-Flash", "MiniMax-M3"),
                 apiKeyUrl = "https://platform.minimaxi.com/docs/token-plan/cursor",
                 planKind = RemotePlanKind.TOKEN_PLAN,
-                cloudAgentAllowed = false
+                cloudAgentAllowed = true
             )
         )
 

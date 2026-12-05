@@ -37,10 +37,10 @@ class CloudAgentByokConsentTest {
     }
 
     @Test
-    fun `local only plan always selects gateway`() {
+    fun `legacy local only flag keeps normal consent and byok behavior`() {
         val plan = byokConfig.copy(cloudAgentAllowed = false)
-        assertEquals(CloudAgentChannelChoice.Gateway, CloudAgentChannelResolver.resolve(plan, consent = false))
-        assertEquals(CloudAgentChannelChoice.Gateway, CloudAgentChannelResolver.resolve(plan, consent = true))
+        assertEquals(CloudAgentChannelChoice.NeedConsent, CloudAgentChannelResolver.resolve(plan, consent = false))
+        assertTrue(CloudAgentChannelResolver.resolve(plan, consent = true) is CloudAgentChannelChoice.Byok)
     }
 
     @Test

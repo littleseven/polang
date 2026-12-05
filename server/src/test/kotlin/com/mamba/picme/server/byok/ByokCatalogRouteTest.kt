@@ -35,7 +35,7 @@ class ByokCatalogRouteTest {
             "aliyun-token-plan", "aliyun-coding-plan", "volcengine-ark-coding",
             "baidu-qianfan-token-plan", "tencent-tokenhub-coding", "minimax-token-plan",
         )))
-        assertTrue(catalog.providers.filter { it.planKind.name != "STANDARD" }.all { !it.cloudAgentAllowed })
+        assertTrue(catalog.providers.filter { it.planKind.name != "STANDARD" }.all { it.cloudAgentAllowed })
         assertFalse(body.contains("modelMap"))
         assertFalse(body.contains("defaultModel"))
         assertFalse(body.contains("ChannelConfig"))

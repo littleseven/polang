@@ -128,7 +128,7 @@ struct ModelCenterView: View {
                 set: { store.setCloudOverride(uniqueKey: $0) },
             )) {
                 Text(L("Follow default model")).tag("")
-                ForEach(configuredModels.filter { $0.cloudAgentAllowed }, id: \.uniqueKey) { config in
+                ForEach(configuredModels, id: \.uniqueKey) { config in
                     Text(config.modelId).tag(config.uniqueKey)
                 }
             }

@@ -755,7 +755,6 @@
     <string name="provider_plan_token">Token Plan</string>
     <string name="provider_plan_coding">Coding Plan</string>
     <string name="provider_plan_key_hint">Plan and standard API keys may not be interchangeable. Confirm your plan allows this tool and use case.</string>
-    <string name="provider_local_only">Local agent only</string>
     <string name="local_agent_model_title">Local agent model</string>
     <string name="cloud_agent_model_title">Cloud agent model</string>
     <string name="follow_default_model">Follow default model</string>

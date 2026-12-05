@@ -738,7 +738,6 @@
     <string name="provider_plan_token">Token Plan</string>
     <string name="provider_plan_coding">Coding Plan</string>
     <string name="provider_plan_key_hint">Les clés du forfait et de l’API standard peuvent ne pas être interchangeables. Vérifiez que votre forfait autorise cet outil et cet usage.</string>
-    <string name="provider_local_only">Agent local uniquement</string>
     <string name="local_agent_model_title">Modèle de l’agent local</string>
     <string name="cloud_agent_model_title">Modèle de l’agent cloud</string>
     <string name="follow_default_model">Suivre le modèle par défaut</string>

@@ -20,7 +20,7 @@ object CloudAgentChannelResolver {
      * @param consent DataStore `cloud_agent_byok_consent`
      */
     fun resolve(config: RemoteModelConfig?, consent: Boolean): CloudAgentChannelChoice = when {
-        config == null || config.apiKey.isBlank() || !config.cloudAgentAllowed -> CloudAgentChannelChoice.Gateway
+        config == null || config.apiKey.isBlank() -> CloudAgentChannelChoice.Gateway
         consent -> CloudAgentChannelChoice.Byok(config.modelId, config.baseUrl, config.apiKey)
         else -> CloudAgentChannelChoice.NeedConsent
     }

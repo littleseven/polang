@@ -10,7 +10,6 @@ import com.mamba.picme.data.preferences.UserPreferencesRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,7 +36,7 @@ class RemoteModelSelectionRepositoryTest {
     }
 
     @Test
-    fun `local only plan is blocked from cloud`() = runTest {
+    fun `legacy local only flag does not block cloud`() = runTest {
         val repository = UserPreferencesRepository(ApplicationProvider.getApplicationContext<Context>())
         val plan = config("plan", cloudAllowed = false)
         repository.updateAiAgentRemoteModelConfigs(RemoteModelConfigs.toJson(RemoteModelConfigs(listOf(plan))))
@@ -45,7 +44,7 @@ class RemoteModelSelectionRepositoryTest {
         repository.updateCloudAgentModelOverride(plan.uniqueKey)
 
         assertEquals("plan", repository.resolveAgentModel(AgentRuntimeModelTarget.LOCAL)?.modelId)
-        assertNull(repository.resolveAgentModel(AgentRuntimeModelTarget.CLOUD))
+        assertEquals("plan", repository.resolveAgentModel(AgentRuntimeModelTarget.CLOUD)?.modelId)
     }
 
     private fun config(id: String, cloudAllowed: Boolean = true) = RemoteModelConfig(

@@ -139,11 +139,6 @@ struct ProviderConfigView: View {
                         .font(.system(size: 11))
                         .foregroundColor(s.onSurfaceVariant)
                 }
-                if provider?.cloudAgentAllowed == false {
-                    Text(L("Local agent only"))
-                        .font(.system(size: 11))
-                        .foregroundColor(s.onSurfaceVariant)
-                }
                 consoleLink
             }
         }

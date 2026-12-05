@@ -524,9 +524,9 @@ final class ChatViewModel: ObservableObject {
         let model: String
         let baseUrl: String
         let apiKey: String
-        if let config, !config.apiKey.isEmpty, config.cloudAgentAllowed, consent {
+        if let config, !config.apiKey.isEmpty, consent {
             channel = "byok"; model = config.modelId; baseUrl = config.baseUrl; apiKey = config.apiKey
-        } else if let config, !config.apiKey.isEmpty, config.cloudAgentAllowed {
+        } else if let config, !config.apiKey.isEmpty {
             throw CloudTurnGate.consentRequired
         } else {
             channel = "gateway"; model = ""; baseUrl = ""; apiKey = ""

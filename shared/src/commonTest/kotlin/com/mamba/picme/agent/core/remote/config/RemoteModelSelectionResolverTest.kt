@@ -31,7 +31,7 @@ class RemoteModelSelectionResolverTest {
     }
 
     @Test
-    fun `local only plan is never selected for cloud`() {
+    fun `legacy local only flag never blocks plan from cloud`() {
         val plan = config("plan", cloudAllowed = false)
         val standard = config("standard")
         val configs = configs(plan, standard)
@@ -40,12 +40,12 @@ class RemoteModelSelectionResolverTest {
             RemoteModelSelectionKeys(defaultKey = "p:plan"),
             configs,
         )?.modelId)
-        assertNull(resolve(
+        assertEquals("plan", resolve(
             AgentRuntimeModelTarget.CLOUD,
             RemoteModelSelectionKeys(defaultKey = "p:plan", cloudOverrideKey = "p:plan"),
             configs,
-        ))
-        assertEquals("standard", resolve(
+        )?.modelId)
+        assertEquals("plan", resolve(
             AgentRuntimeModelTarget.CLOUD,
             RemoteModelSelectionKeys(defaultKey = "p:standard", cloudOverrideKey = "p:plan"),
             configs,

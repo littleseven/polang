@@ -113,6 +113,6 @@ final class ModelConfigStoreTest: XCTestCase {
         store.setLocalOverride(uniqueKey: "")
         store.setCloudOverride(uniqueKey: "minimax-token-plan:MiniMax-M4")
         XCTAssertEqual(store.activeConfig().modelId, "MiniMax-M4")
-        XCTAssertNil(store.cloudConfig())
+        XCTAssertEqual(store.cloudConfig()?.modelId, "MiniMax-M4")
     }
 }

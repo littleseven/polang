@@ -46,7 +46,7 @@ internal fun RuntimeModelSelectionSection(
         RuntimeModelOverrideRow(
             title = stringResource(R.string.cloud_agent_model_title),
             selectedKey = cloudOverrideKey,
-            configs = configs.filter { it.cloudAgentAllowed },
+            configs = configs,
             onSelected = onCloudOverrideChange,
         )
     }

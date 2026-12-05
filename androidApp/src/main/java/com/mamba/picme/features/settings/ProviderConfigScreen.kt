@@ -225,13 +225,6 @@ fun ProviderConfigScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (provider?.cloudAgentAllowed == false) {
-                        Text(
-                            text = stringResource(R.string.provider_local_only),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     if (provider != null && provider.apiKeyUrl.isNotBlank()) {
                         Text(
                             text = stringResource(R.string.provider_console_link, provider.displayName),

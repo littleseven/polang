@@ -31,8 +31,6 @@ object RemoteModelSelectionResolver {
     ): RemoteModelConfig? {
         if (key.isBlank()) return null
         val config = configs.getConfig(key) ?: configs.getConfigByModelId(key)
-        return config?.takeIf {
-            it.isConfigured && (target == AgentRuntimeModelTarget.LOCAL || it.cloudAgentAllowed)
-        }
+        return config?.takeIf { it.isConfigured }
     }
 }

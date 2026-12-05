@@ -738,7 +738,6 @@
     <string name="provider_plan_token">Token Plan</string>
     <string name="provider_plan_coding">Coding Plan</string>
     <string name="provider_plan_key_hint">Las claves del plan y de la API estándar pueden no ser intercambiables. Confirma que tu plan permita esta herramienta y este uso.</string>
-    <string name="provider_local_only">Solo agente local</string>
     <string name="local_agent_model_title">Modelo del agente local</string>
     <string name="cloud_agent_model_title">Modelo del agente en la nube</string>
     <string name="follow_default_model">Seguir modelo predeterminado</string>

@@ -169,12 +169,18 @@ private fun ConnectedProviderRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            val modelSummary = stringResource(
+                R.string.provider_preset_models_summary,
+                provider.models.take(2).joinToString(" · "),
+                provider.models.size
+            )
+            val planLabel = when (provider.planKind) {
+                RemotePlanKind.STANDARD -> null
+                RemotePlanKind.TOKEN_PLAN -> stringResource(R.string.provider_plan_token)
+                RemotePlanKind.CODING_PLAN -> stringResource(R.string.provider_plan_coding)
+            }
             Text(
-                text = stringResource(
-                    R.string.provider_preset_models_summary,
-                    provider.models.take(2).joinToString(" · "),
-                    provider.models.size
-                ),
+                text = listOfNotNull(planLabel, modelSummary).joinToString(" · "),
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -186,26 +192,6 @@ private fun ConnectedProviderRow(
                 text = stringResource(R.string.remote_model_configured),
                 textColor = ConfiguredGreen,
                 backgroundColor = ConfiguredGreen.copy(alpha = 0.12f)
-            )
-        }
-        if (provider.planKind != RemotePlanKind.STANDARD) {
-            ProviderTag(
-                text = stringResource(
-                    if (provider.planKind == RemotePlanKind.TOKEN_PLAN) {
-                        R.string.provider_plan_token
-                    } else {
-                        R.string.provider_plan_coding
-                    }
-                ),
-                textColor = MaterialTheme.colorScheme.primary,
-                backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-            )
-        }
-        if (!provider.cloudAgentAllowed) {
-            ProviderTag(
-                text = stringResource(R.string.provider_local_only),
-                textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                backgroundColor = MaterialTheme.colorScheme.surfaceVariant
             )
         }
         Icon(

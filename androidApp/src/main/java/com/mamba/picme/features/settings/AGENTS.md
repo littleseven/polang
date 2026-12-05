@@ -192,8 +192,8 @@
 **导航实现**
 - 主菜单路由：`Screen.Settings.route = "settings"`
 - 二级页路由：`Screen.SettingsCategory.route = "settings/{category}"`
-- 添加远程模型页：`Screen.AddRemoteProvider.route = "settings/add_remote_provider"`（精确路由，优先于 `settings/{category}` 占位匹配）；供应商配置页：`Screen.ProviderConfig.route = "settings/provider_config/{providerId}"`。2026-12-05 起两页统一观察 `AppContainer.byokCatalogRepository.providers`（服务端公共目录 + 文件缓存 + shared 内置快照），不再直读静态 `PROVIDERS`；保存经 `UserSettingsRepository.addRemoteModelConfig` 单次 DataStore 写入同时 upsert 配置并把新 BYOK 设为默认，`custom` 仍走自定义 Base URL。目录项 `planKind` 区分标准/Token/Coding Plan，`cloudAgentAllowed=false` 持久化到用户配置且仅本地编排，不进入云端候选。
-- 默认模型与双运行位置选模：默认项沿用 `ai_agent_selected_remote_model` uniqueKey；`local_agent_model_override` / `cloud_agent_model_override` 空串=跟随默认。`RuntimeModelSelectionSection` 双下拉候选为已配置 BYOK（云端再过滤 `cloudAgentAllowed`）；新增 BYOK 只改默认、不覆盖显式 override，删除失效 override 回默认。实际推理由 shared `RemoteModelSelectionResolver` 解析，本地/云端/HYBRID 各自按运行位置读取。
+- 添加远程模型页：`Screen.AddRemoteProvider.route = "settings/add_remote_provider"`（精确路由，优先于 `settings/{category}` 占位匹配）；供应商配置页：`Screen.ProviderConfig.route = "settings/provider_config/{providerId}"`。2026-12-05 起两页统一观察 `AppContainer.byokCatalogRepository.providers`（服务端公共目录 + 文件缓存 + shared 内置快照），不再直读静态 `PROVIDERS`；保存经 `UserSettingsRepository.addRemoteModelConfig` 单次 DataStore 写入同时 upsert 配置并把新 BYOK 设为默认，`custom` 仍走自定义 Base URL。目录项 `planKind` 区分标准/Token/Coding Plan，套餐与标准 API 均可用于本地和云端；旧配置中的 `cloudAgentAllowed` 仅作 JSON 兼容，不参与限制。
+- 默认模型与双运行位置选模：默认项沿用 `ai_agent_selected_remote_model` uniqueKey；`local_agent_model_override` / `cloud_agent_model_override` 空串=跟随默认。`RuntimeModelSelectionSection` 双下拉候选均为全部已配置 BYOK；新增 BYOK 只改默认、不覆盖显式 override，删除失效 override 回默认。实际推理由 shared `RemoteModelSelectionResolver` 解析，本地/云端/HYBRID 各自按运行位置读取。
 - `MainActivity.kt` 解析 `category` 参数并映射到 `SettingsCategory`
 - 主菜单点击卡片后 `onNavigateToCategory` 调用 `navController.navigate(Screen.SettingsCategory.createRoute(category.name.lowercase()))`
 - 所有二级页共用同一个 `SettingsScreen` Composable，通过 `category` 条件渲染对应区块

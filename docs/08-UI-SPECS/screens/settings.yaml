@@ -126,8 +126,8 @@ remote_model:
         default: "Follow default model（空 override）"
         rows:
           - { title: local_agent_model_title, persistence: "local_agent_model_override", candidates: "全部已配置 BYOK" }
-          - { title: cloud_agent_model_title, persistence: "cloud_agent_model_override", candidates: "仅 cloudAgentAllowed=true 的已配置 BYOK" }
-        behavior: "override 有效且允许当前位置时优先，否则回默认；新增 BYOK 自动成为默认但不覆盖显式 override；本地专用套餐不进入云端列表"
+          - { title: cloud_agent_model_title, persistence: "cloud_agent_model_override", candidates: "全部已配置 BYOK" }
+        behavior: "override 有效时优先，否则回默认；新增 BYOK 自动成为默认但不覆盖显式 override；套餐与标准 API 均可用于本地/云端"
     - assistant_persona:                     # 助手性格（SettingsSection 带组标题）
         type: option_chips                   # 单选 chips（FlowLayout capsule），maxLines=2
         title: "Assistant Personality"
@@ -284,7 +284,7 @@ add_remote_provider:
               font: { size: 11 }
               color: "#0B9E4A"
               background: "#0B9E4A @ 12%"
-            plan_tag: "planKind=TOKEN_PLAN/CODING_PLAN 时显示 Token Plan/Coding Plan；cloudAgentAllowed=false 同时显示「仅本地 Agent 编排」，五语"
+            plan_tag: "planKind=TOKEN_PLAN/CODING_PLAN 时把 Token Plan/Coding Plan 并入模型摘要行，不占独立胶囊位；无「仅本地」标签，五语"
             chevron: true
           click: "→ provider_config/{providerId}"
     - more_providers:                  # 「更多供应商」（provider_section_more）

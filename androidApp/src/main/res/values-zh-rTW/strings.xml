@@ -739,7 +739,6 @@
     <string name="provider_plan_token">Token Plan</string>
     <string name="provider_plan_coding">Coding Plan</string>
     <string name="provider_plan_key_hint">套餐 Key 與標準 API Key 可能不通用，請確認套餐允許在目前工具與情境中使用。</string>
-    <string name="provider_local_only">僅本機 Agent 編排</string>
     <string name="local_agent_model_title">本機 Agent 模型</string>
     <string name="cloud_agent_model_title">雲端 Agent 模型</string>
     <string name="follow_default_model">跟隨預設模型</string>
