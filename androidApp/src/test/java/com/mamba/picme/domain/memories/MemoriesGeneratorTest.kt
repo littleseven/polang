@@ -228,7 +228,7 @@ class MemoriesGeneratorTest {
             add(photo("null-old", at(2021, 1, 1), city = "Rome"))
             add(photo("null-new", at(2021, 6, 1), city = "Rome"))
         }
-        val memory = generate(inputs).single()
+        val memory = generate(inputs).single { memory -> memory.type == MemoryType.CITY }
         assertEquals(MemoriesGenerator.DETAIL_LIMIT, memory.itemUris.size)
         assertEquals("high-new", memory.itemUris[0])
         assertEquals("high-old", memory.itemUris[1])
@@ -281,17 +281,82 @@ class MemoriesGeneratorTest {
     }
 
     @Test
+    fun `past highlights fallback fires on all-time scored photos when no recent window hits`() {
+        // 全量已评分照片（老照片，近 30 天窗口外）≥6 → 兜底卡生成；未评分不进命中
+        val inputs = (1..6).map { index ->
+            photo("p$index", at(2023, 5, index), score = 5f + index)
+        } + listOf(photo("unscored", at(2024, 1, 1)))
+        val memories = generate(inputs)
+        assertEquals(1, memories.size)
+        val memory = memories.single()
+        assertEquals(MemoryType.PAST_HIGHLIGHTS, memory.type)
+        assertEquals("past_highlights", memory.id)
+        assertNull(memory.label)
+        assertNull(memory.monthDay)
+        assertNull(memory.latestYear)
+        assertEquals(6, memory.hitCount)
+        assertEquals(at(2023, 5, 1), memory.earliestCaptureDate)
+        assertEquals(at(2023, 5, 6), memory.latestCaptureDate)
+        assertEquals("p6", memory.coverUri)
+        assertTrue("unscored" !in memory.itemUris)
+    }
+
+    @Test
+    fun `past highlights suppressed when recent highlights fires`() {
+        // 互斥：近期高光已生成时，往期精选不补位（避免同分区内容重复）
+        val recent = (1..6).map { index ->
+            photo("r$index", at(2026, 8, 20) + index, score = 7f)
+        }
+        val old = (1..8).map { index ->
+            photo("old$index", at(2023, 3, 1) + index, score = 9f)
+        }
+        assertEquals(
+            listOf(MemoryType.RECENT_HIGHLIGHTS),
+            generate(recent + old).map { memory -> memory.type },
+        )
+    }
+
+    @Test
+    fun `past highlights not generated below min group`() {
+        val inputs = (1..5).map { index ->
+            photo("p$index", at(2023, 5, index), score = 5f)
+        }
+        assertTrue(generate(inputs).isEmpty())
+    }
+
+    @Test
+    fun `output ordered on this day, past, person, city when recent absent`() {
+        val persons = listOf(NamedPerson(personId = "p1", name = "Ann", isSelf = false))
+        val inputs = buildList {
+            repeat(4) { index -> add(photo("otd$index", at(2020 + index, 9, 5))) }
+            repeat(6) { index -> add(photo("past$index", at(2023, 8, 1) + index, score = 7f)) }
+            repeat(6) { index -> add(photo("person$index", at(2023, 5, 1) + index, personId = "p1")) }
+            repeat(6) { index -> add(photo("city$index", at(2022, 4, 1) + index, city = "Tokyo")) }
+        }
+        val memories = generate(inputs, persons)
+        assertEquals(
+            listOf(
+                MemoryType.ON_THIS_DAY,
+                MemoryType.PAST_HIGHLIGHTS,
+                MemoryType.PERSON,
+                MemoryType.CITY,
+            ),
+            memories.map { memory -> memory.type },
+        )
+    }
+
+    @Test
     fun `empty input yields empty list`() {
         assertTrue(generate(emptyList()).isEmpty())
     }
 
     @Test
     fun `memory carries all hits while best shots stay capped`() {
-        // 同城 15 张照片：精选截 12，allItemUris 全量 15
+        // 同城 15 张照片：精选截 12，allItemUris 全量 15（同期 PAST_HIGHLIGHTS 也会命中，按类型选取 CITY）
         val inputs = (1..15).map { index ->
             photo("city$index", at(2025, 5, 1, index), city = "北京", score = index.toFloat())
         }
-        val memory = generate(inputs).single()
+        val memory = generate(inputs).single { memory -> memory.type == MemoryType.CITY }
         assertEquals(15, memory.hitCount)
         assertEquals(12, memory.itemUris.size)
         assertEquals(15, memory.allItemUris.size)

@@ -299,12 +299,12 @@ python3 scripts/ui_driver.py dump
 
 **页面结构（`features/gallery/memories/MemoryScreen.kt`）**:
 - 顶栏：由合并页宿主统一渲染（标准 `AppTopBar` 标题「回忆」`memory_title`，内置状态栏避让），紧接「回忆 | 人物」胶囊分段；本页从分段条之下开始，不画顶栏
-- 三分区 feed（`buildSections`）：时光（ON_THIS_DAY + RECENT_HIGHLIGHTS，`memory_section_time`）→ 旅程（CITY，`memory_section_journey`）→ 人物（PERSON，`memory_section_people`）；空分区剔除不占位，三分区全空显示整页空态 `memory_empty_page`；LazyColumn 底部 contentPadding 96.dp 预留底 bar 悬浮遮挡
+- 三分区 feed（`buildSections`）：时光（ON_THIS_DAY + RECENT_HIGHLIGHTS + PAST_HIGHLIGHTS，`memory_section_time`）→ 旅程（CITY，`memory_section_journey`）→ 人物（PERSON，`memory_section_people`）；空分区剔除不占位，三分区全空显示整页空态 `memory_empty_page`；LazyColumn 底部 contentPadding 96.dp 预留底 bar 悬浮遮挡
 - 竖版大卡（`MemoryBigCard`）：168×224 dp 圆角 16（`MemoryPageTokens`：cardWidth/cardHeight/cardCornerRadius/cardSpacing/sectionHorizontalPadding/sectionTitleSpacing，经 `design-tokens.json` SSOT codegen 双端同步）；封面 Coil size(512) crossfade(false)（recycled bitmap 红线）；底部渐变蒙层 + 左下 17sp Bold 白字标题 + 12sp 80% 副行；`contentDescription = "title · subtitle"`；点击进详情页、长按弹隐藏确认
 - 底 bar：由合并页宿主持有（共享 `MainFloatingBottomBar`，四项与 Pager 页序 1:1，口径见 `androidApp/AGENTS.md` §1.2）；回忆项（`MainNavIcons.Memories`）selected 高亮（图标 + 标签着色 primary，点击空操作）；其他页经 `onSwitchMainPage` → `switchMainPage(index)` 瞬时切页
 
 **生成规则（`domain/memories/MemoriesGenerator.kt` 纯函数，now/zoneId 注入确定性，JVM 可测）**:
-- 四类回忆：ON_THIS_DAY（与 now 同月同日的往年 ≥4 张，year < now 未来年份排除）、RECENT_HIGHLIGHTS（近 30 天已评分 ≥6 张）、PERSON（已命名非本人人物 ≥6 张，前 3）、CITY（同城 ≥6 张，前 2，仅 CITY 填 `earliestCaptureDate`/`latestCaptureDate` 供旅程日期范围）；总量截 `MAX_CAROUSEL`(10)
+- 五类回忆：ON_THIS_DAY（与 now 同月同日的往年 ≥4 张，year < now 未来年份排除）、RECENT_HIGHLIGHTS（近 30 天已评分 ≥6 张）、PAST_HIGHLIGHTS（全量已评分 ≥6 张，RECENT 兜底——recent 生成时互斥不补位，防止老图库只剩单卡）、PERSON（已命名非本人人物 ≥6 张，前 3）、CITY（同城 ≥6 张，前 2）；CITY 与 PAST_HIGHLIGHTS 填 `earliestCaptureDate`/`latestCaptureDate` 供日期范围副行；总量截 `MAX_CAROUSEL`(10)
 - 精选排序：美学分降序（null 排最后）→ 拍摄时间新的在前，截 `DETAIL_LIMIT`(12) 张，封面取首张；`Memory.allItemUris` = 全部命中按拍摄时间降序不截断（详情页「全部」开关与分享全集用）
 - 仅 `MediaType.PHOTO` 参与；`MemoryInput.personId` = 媒体 `faceId`（`media_assets.faceId` 为 personId 的 TEXT 形态）
 - **结构化文案（I18N 红线）**：`Memory` 只携带结构化字段（type + label（人物/城市名）+ hitCount + latestYear + monthDay（`java.time.MonthDay`）+ 旅程日期范围字段）；UI 层 `features/gallery/memories/MemoryTexts.kt`（`memoryTitle`/`memorySubtitle`）经 stringResource 还原（`memory_on_this_day`/`memory_recent_highlights`/`memory_person_title`/`memory_photo_count` 等键，五语同步），月日按 skeleton "MMMd" 取当前 Locale 最佳 pattern 本地化（不硬编码英文 pattern）

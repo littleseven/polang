@@ -25,6 +25,7 @@ enum MemoryTexts {
         switch memory.type {
         case .onThisDay: return L("memory_on_this_day")
         case .recentHighlights: return L("memory_recent_highlights")
+        case .pastHighlights: return L("memory_past_highlights")
         case .person: return String(format: L("memory_person_title"), memory.label ?? "")
         case .city: return memory.label ?? ""
         }
@@ -38,6 +39,8 @@ enum MemoryTexts {
                           localizedMonthDay(memory.monthDay), memory.latestYear ?? 0)
         case .recentHighlights:
             return L("memory_recent_highlights_subtitle")
+        case .pastHighlights:
+            return cityDateRange(memory)
         case .person:
             return String(format: L("memory_photo_count"), memory.hitCount)
         case .city:
@@ -162,7 +165,9 @@ struct MemoriesView: View {
     }
 
     private var sections: [MemorySection] {
-        let time = vm.memories.filter { $0.type == .onThisDay || $0.type == .recentHighlights }
+        let time = vm.memories.filter {
+            $0.type == .onThisDay || $0.type == .recentHighlights || $0.type == .pastHighlights
+        }
         let journey = vm.memories.filter { $0.type == .city }
         let people = vm.memories.filter { $0.type == .person }
         var out: [MemorySection] = []

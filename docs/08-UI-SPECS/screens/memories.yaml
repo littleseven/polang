@@ -5,7 +5,7 @@
 #        + domain/memories/{MemoriesGenerator,MemoriesModels,MemoryHiddenStore}.kt
 #        + features/gallery/memories/MemoriesViewModel.kt
 # 用途：iOS 实现的唯一输入，不读 Android 源码（[PARITY] 红线）
-# 版本：v1.1（2026-09-16 反向提取固化；2026-12-03 根页并入「回忆+人物」合并页作「回忆」分段，顶栏/分段/底 bar 归 main-nav.yaml §0.1）
+# 版本：v1.2（2026-09-16 反向提取固化；2026-12-03 根页并入「回忆+人物」合并页作「回忆」分段，顶栏/分段/底 bar 归 main-nav.yaml §0.1；2026-12-05 新增 PAST_HIGHLIGHTS 兜底类型——全量已评分照片 ≥6 生成，与 RECENT_HIGHLIGHTS 互斥，修复老图库只剩单卡的稀疏 feed）
 # 覆盖两屏：回忆 feed（§2，合并页「回忆」分段，Pager 页 1）/ 回忆详情页（§3，路由 memory_detail/{memoryId}）
 # 导航框架（页序/底 bar/页面身份）见 main-nav.yaml
 
@@ -35,8 +35,8 @@ domain:
     fields: [personId, name, isSelf]
   output_model:                        # Memory：稳定 id + 结构化展示参数（不含文案串，I18N 红线）
     fields:
-      id: "类型前缀稳定 id：on_this_day:MM-DD / recent:yyyy-MM / person:{personId} / city:{cityName}"
-      type: "ON_THIS_DAY | RECENT_HIGHLIGHTS | PERSON | CITY"
+      id: "类型前缀稳定 id：on_this_day:MM-DD / recent:yyyy-MM / past_highlights / person:{personId} / city:{cityName}"
+      type: "ON_THIS_DAY | RECENT_HIGHLIGHTS | PAST_HIGHLIGHTS | PERSON | CITY"
       label: "人物名(PERSON)/城市名(CITY)；其余 null"
       hitCount: "命中总张数（精选截断后 itemUris 可能小于它）"
       latestYear: "仅 ON_THIS_DAY：命中照片最大年份"
@@ -44,14 +44,15 @@ domain:
       coverUri: "精选首张"
       itemUris: "精选 URI：美学分降序（null 排最后）→ 同分拍摄时间新在前，截 12"
       allItemUris: "全部命中 URI，拍摄时间降序不截断（详情页「全部」开关与分享全集用）"
-      earliestCaptureDate: "仅 CITY：命中最早拍摄 epochMs（旅程日期范围副行）"
-      latestCaptureDate: "仅 CITY：命中最晚拍摄 epochMs"
+      earliestCaptureDate: "仅 CITY / PAST_HIGHLIGHTS：命中最早拍摄 epochMs（日期范围副行用）"
+      latestCaptureDate: "仅 CITY / PAST_HIGHLIGHTS：命中最晚拍摄 epochMs"
   rules:
     on_this_day: "与 now 同月同日的往年照片（year < now，未来年份排除）跨年聚合，≥4 张生成，至多 1 条"
     recent_highlights: "近 30 天（captureDate ∈ (now-30d, now]）且 aestheticScore 非 null，≥6 张生成，至多 1 条"
+    past_highlights: "全量已评分照片（不限时间窗）≥6 张生成，至多 1 条；RECENT_HIGHLIGHTS 兜底——recent 生成时互斥不补位，防止老图库 feed 只剩单卡甚至空态"
     person: "已命名非本人人物，命中 ≥6 张，按命中数降序取前 3"
     city: "city 非空白同城聚合，≥6 张，按张数降序取前 2"
-    output_order: "ON_THIS_DAY > RECENT_HIGHLIGHTS > PERSON(媒体数降序) > CITY(媒体数降序)；总量截 10（MAX_CAROUSEL）"
+    output_order: "ON_THIS_DAY > RECENT_HIGHLIGHTS > PAST_HIGHLIGHTS > PERSON(媒体数降序) > CITY(媒体数降序)；总量截 10（MAX_CAROUSEL）"
   constants: { MAX_CAROUSEL: 10, DETAIL_LIMIT: 12, MIN_ON_THIS_DAY: 4, MIN_GROUP: 6, MAX_PERSON: 3, MAX_CITY: 2, RECENT_WINDOW_MS: 2592000000 }
   hidden_store:
     semantics: "隐藏集 = Memory.id 字符串集合，整体读写，幂等 hide；展示层过滤（生成全集不过滤——详情页直达/已隐藏条目可复原）"
@@ -76,7 +77,7 @@ root_page:
     title: { key: memory_title, style: headlineMedium, weight: SemiBold }   # "回忆"
     subtitle: { key: memory_privacy_note, style: labelSmall, color: onSurfaceVariant } # "端侧生成 · 私密"
   sections:                             # buildSections：空分区剔除不占位
-    order: [time, journey, people]      # time=ON_THIS_DAY+RECENT_HIGHLIGHTS；journey=CITY；people=PERSON
+    order: [time, journey, people]      # time=ON_THIS_DAY+RECENT_HIGHLIGHTS+PAST_HIGHLIGHTS；journey=CITY；people=PERSON
     title_keys: { time: memory_section_time, journey: memory_section_journey, people: memory_section_people } # 时光/旅程/人物
     section_title: { style: titleMedium, weight: SemiBold, padding_horizontal: token.memoryPage.sectionHorizontalPadding, spacing_top: token.memoryPage.sectionTitleSpacing }
     card_row: horizontal_scroll         # LazyRow/ScrollView+LazyHStack，内容两侧 16 内边距，垂直 8
@@ -127,6 +128,7 @@ detail_page:
     subtitle_suffix:
       ON_THIS_DAY: " · {memorySubtitle}"          # 本地化月日 · 最晚年份
       RECENT_HIGHLIGHTS: " · {memorySubtitle}"    # "近 30 天"
+      PAST_HIGHLIGHTS: " · {cityDateRange}"       # 日期范围（全量命中最早~最晚）
       CITY: " · {cityDateRange}"                  # 旅程日期范围
       PERSON: null                                # 不接（与 hitCount 重复计数）
     tap: open_preview_at_cover          # 按 coverUri 在预览集合定位初始页
@@ -170,11 +172,13 @@ texts:
   title_by_type:
     ON_THIS_DAY: { key: memory_on_this_day }                    # "那年今日"
     RECENT_HIGHLIGHTS: { key: memory_recent_highlights }        # "近期高光"
+    PAST_HIGHLIGHTS: { key: memory_past_highlights }            # "往期精选"
     PERSON: { key: memory_person_title, args: [label] }         # "与 %1$s 的时刻"
     CITY: { literal: label }                                    # 城市名直出
   subtitle_by_type:
     ON_THIS_DAY: { key: memory_on_this_day_subtitle, args: [localizedMonthDay, latestYear] } # "%1$s · %2$d"
     RECENT_HIGHLIGHTS: { key: memory_recent_highlights_subtitle } # "近 30 天"
+    PAST_HIGHLIGHTS: { computed: cityDateRange }                # 日期范围（earliest/latest，同 CITY 口径）
     PERSON: { key: memory_photo_count, args: [hitCount] }       # "%1$d 张照片"
     CITY: { computed: cityDateRange }                           # 见下
   cityDateRange: "同年月 → 本地化年月（skeleton yMMMM 取 Locale 最佳 pattern：en 'May 2025'、zh '2025年5月'；iOS 用 DateFormatter 带 locale 的 'yyyy年M月'/'MMMM yyyy' 等效模板）；跨月/跨年 → \"{startYear} · {endYear}\"；字段缺失（非 CITY）容错返回空串"
@@ -215,6 +219,7 @@ platform_differences:
 acceptance:
   - "空库/不足阈值：整页空态文案 memory_empty_page"
   - "那年今日 ≥4 张往年同月同日照片 → 时光分区出现 ON_THIS_DAY 卡，标题本地化"
+  - "往期精选兜底：全量已评分 ≥6 且近期高光未生成 → 时光分区出现 PAST_HIGHLIGHTS 卡（副行日期范围）；近期高光生成时不补位"
   - "三分区顺序 时光→旅程→人物，空分区不占位"
   - "长按大卡 → 隐藏确认 → 确认后卡片从展示集消失且冷启动不复发"
   - "详情页整页一条竖向滚动长列表：16:9 头图（宽撑满、高=屏宽×9/16）随内容滚动不钉顶"

@@ -22,6 +22,7 @@ import java.time.format.DateTimeFormatter
 fun memoryTitle(memory: Memory): String = when (memory.type) {
     MemoryType.ON_THIS_DAY -> stringResource(R.string.memory_on_this_day)
     MemoryType.RECENT_HIGHLIGHTS -> stringResource(R.string.memory_recent_highlights)
+    MemoryType.PAST_HIGHLIGHTS -> stringResource(R.string.memory_past_highlights)
     MemoryType.PERSON -> stringResource(R.string.memory_person_title, memory.label.orEmpty())
     MemoryType.CITY -> memory.label.orEmpty()
 }
@@ -34,6 +35,7 @@ fun memorySubtitle(memory: Memory): String = when (memory.type) {
         memory.latestYear ?: 0,
     )
     MemoryType.RECENT_HIGHLIGHTS -> stringResource(R.string.memory_recent_highlights_subtitle)
+    MemoryType.PAST_HIGHLIGHTS -> cityDateRange(memory)
     MemoryType.PERSON -> stringResource(R.string.memory_photo_count, memory.hitCount)
     MemoryType.CITY -> cityDateRange(memory)
 }

@@ -11,8 +11,11 @@ import java.time.ZoneId
  * 输入契约：所有 [MemoryInput] 视为照片——视频由上游（数据源查询）过滤，生成器不再判定类型。
  * 确定性：`now` 与 `zoneId` 由调用方注入，测试可固定；生产默认 [ZoneId.systemDefault]。
  *
- * 输出顺序：ON_THIS_DAY > RECENT_HIGHLIGHTS > PERSON（媒体数降序）> CITY（媒体数降序），
+ * 输出顺序：ON_THIS_DAY > RECENT_HIGHLIGHTS > PAST_HIGHLIGHTS > PERSON（媒体数降序）> CITY（媒体数降序），
  * 总量截 [maxCarousel]（默认 [MAX_CAROUSEL]；当前各类型上限合计 7 条，该上限为未来类型扩展预留）。
+ *
+ * PAST_HIGHLIGHTS 为 RECENT_HIGHLIGHTS 的兜底：近 30 天无已评分照片（老图库）时，feed 不至于只剩
+ * 「那年今日」一张卡甚至空态——全量已评分照片（不限时间窗）达阈值即补位；RECENT_HIGHLIGHTS 生成时互斥不补。
  */
 object MemoriesGenerator {
 
@@ -47,7 +50,9 @@ object MemoriesGenerator {
         val nowDate = Instant.ofEpochMilli(now).atZone(zoneId).toLocalDate()
         val memories = mutableListOf<Memory>()
         onThisDay(inputs, nowDate, zoneId)?.let { memory -> memories += memory }
-        recentHighlights(inputs, now, nowDate)?.let { memory -> memories += memory }
+        val recent = recentHighlights(inputs, now, nowDate)?.also { memory -> memories += memory }
+        // 往期精选兜底：仅在近期高光未生成时补位（内容与其互斥，避免同分区重复卡）
+        if (recent == null) pastHighlights(inputs)?.let { memory -> memories += memory }
         memories += personMemories(inputs, persons)
         memories += cityMemories(inputs)
         return memories.take(maxCarousel)
@@ -81,6 +86,19 @@ object MemoriesGenerator {
             id = "recent:${nowDate.year}-${twoDigit(nowDate.monthValue)}",
             type = MemoryType.RECENT_HIGHLIGHTS,
             hits = hits,
+        )
+    }
+
+    /** 往期精选：全量已评分照片（不限时间窗）达 [MIN_GROUP] 生成，至多 1 条；仅作近期高光兜底（调用方互斥）。 */
+    private fun pastHighlights(inputs: List<MemoryInput>): Memory? {
+        val hits = inputs.filter { input -> input.aestheticScore != null }
+        if (hits.size < MIN_GROUP) return null
+        return buildMemory(
+            id = "past_highlights",
+            type = MemoryType.PAST_HIGHLIGHTS,
+            hits = hits,
+            earliestCaptureDate = hits.minOf { input -> input.captureDate },
+            latestCaptureDate = hits.maxOf { input -> input.captureDate },
         )
     }
 

@@ -156,7 +156,7 @@ struct MemoryDetailView: View {
         switch memory.type {
         case .onThisDay, .recentHighlights:
             return " · " + MemoryTexts.subtitle(for: memory)
-        case .city:
+        case .city, .pastHighlights:
             return " · " + MemoryTexts.cityDateRange(memory)
         case .person:
             return ""

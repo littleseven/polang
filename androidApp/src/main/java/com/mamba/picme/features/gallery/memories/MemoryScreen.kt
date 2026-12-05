@@ -56,12 +56,14 @@ private data class MemorySection(
     val memories: List<Memory>,
 )
 
-/** 按类型分区：时光（ON_THIS_DAY + RECENT_HIGHLIGHTS）→ 旅程（CITY）→ 人物（PERSON）；空分区剔除。 */
+/** 按类型分区：时光（ON_THIS_DAY + RECENT_HIGHLIGHTS + PAST_HIGHLIGHTS）→ 旅程（CITY）→ 人物（PERSON）；空分区剔除。 */
 private fun buildSections(memories: List<Memory>): List<MemorySection> = listOf(
     MemorySection(
         R.string.memory_section_time,
         memories.filter { memory ->
-            memory.type == MemoryType.ON_THIS_DAY || memory.type == MemoryType.RECENT_HIGHLIGHTS
+            memory.type == MemoryType.ON_THIS_DAY ||
+                memory.type == MemoryType.RECENT_HIGHLIGHTS ||
+                memory.type == MemoryType.PAST_HIGHLIGHTS
         },
     ),
     MemorySection(

@@ -9,6 +9,7 @@ import Foundation
 enum MemoryType: Equatable {
     case onThisDay
     case recentHighlights
+    case pastHighlights
     case person
     case city
 }
@@ -77,9 +78,10 @@ enum MemoryConstants {
 /// 回忆生成规则（spec §1 rules，纯函数）：
 /// - on_this_day：与 now 同月同日的往年照片（year < now，未来年份排除）跨年聚合，≥4 张生成，至多 1 条
 /// - recent_highlights：captureDate ∈ (now-30d, now] 且 aestheticScore 非 nil，≥6 张生成，至多 1 条
+/// - past_highlights：全量已评分照片（不限时间窗）≥6 张生成，至多 1 条；仅作 recent 兜底（recent 生成时互斥不补位）
 /// - person：已命名非本人人物命中 ≥6 张，按命中数降序取前 3
 /// - city：city 非空白同城聚合 ≥6 张，按张数降序取前 2
-/// - 输出顺序 ON_THIS_DAY > RECENT_HIGHLIGHTS > PERSON(媒体数降序) > CITY(张数降序)，总量截 maxCarousel
+/// - 输出顺序 ON_THIS_DAY > RECENT_HIGHLIGHTS > PAST_HIGHLIGHTS > PERSON(媒体数降序) > CITY(张数降序)，总量截 maxCarousel
 enum MemoriesGenerator {
 
     static func generate(
@@ -97,8 +99,13 @@ enum MemoriesGenerator {
         var out: [Memory] = []
         out.append(contentsOf: onThisDay(
             inputs, nowComps: nowComps, calendar: cal))
-        out.append(contentsOf: recentHighlights(
-            inputs, nowMs: nowMs, nowComps: nowComps, calendar: cal))
+        let recent = recentHighlights(
+            inputs, nowMs: nowMs, nowComps: nowComps, calendar: cal)
+        out.append(contentsOf: recent)
+        // 往期精选兜底：仅在近期高光未生成时补位（内容互斥，避免同分区重复卡）
+        if recent.isEmpty {
+            out.append(contentsOf: pastHighlights(inputs))
+        }
         out.append(contentsOf: personMemories(inputs, persons: persons))
         out.append(contentsOf: cityMemories(inputs))
         return Array(out.prefix(maxCarousel))
@@ -146,6 +153,19 @@ enum MemoriesGenerator {
         return [makeMemory(id: id, type: .recentHighlights, label: nil, hits: hits,
                            latestYear: nil, monthDay: nil,
                            earliest: nil, latest: nil)]
+    }
+
+    // MARK: PAST_HIGHLIGHTS
+
+    /// 往期精选：全量已评分照片（不限时间窗）≥ minGroup，至多 1 条；仅作 recent 兜底（调用方互斥）。
+    /// 与 CITY 同口径带最早/最晚拍摄时间（日期范围副行用）。
+    private static func pastHighlights(_ inputs: [MemoryInput]) -> [Memory] {
+        let hits = inputs.filter { $0.aestheticScore != nil }
+        guard hits.count >= MemoryConstants.minGroup else { return [] }
+        return [makeMemory(id: "past_highlights", type: .pastHighlights, label: nil, hits: hits,
+                           latestYear: nil, monthDay: nil,
+                           earliest: hits.map(\.captureDate).min(),
+                           latest: hits.map(\.captureDate).max())]
     }
 
     // MARK: PERSON

@@ -294,11 +294,11 @@ fun MemoryDetailScreen(
 @Composable
 private fun MemoryCover(memory: Memory, onClick: () -> Unit) {
     val title = memoryTitle(memory)
-    // 副行后缀：ON_THIS_DAY/RECENT_HIGHLIGHTS 接原 subtitle；CITY 接旅程日期范围；
+    // 副行后缀：ON_THIS_DAY/RECENT_HIGHLIGHTS 接原 subtitle；CITY/PAST_HIGHLIGHTS 接日期范围；
     // PERSON 不接（hitCount 与「N 张照片」重复计数）
     val subtitleSuffix = when (memory.type) {
         MemoryType.ON_THIS_DAY, MemoryType.RECENT_HIGHLIGHTS -> memorySubtitle(memory)
-        MemoryType.CITY -> cityDateRange(memory)
+        MemoryType.CITY, MemoryType.PAST_HIGHLIGHTS -> cityDateRange(memory)
         MemoryType.PERSON -> null
     }
     Box(

@@ -2,7 +2,7 @@ import XCTest
 @testable import PoLang
 
 /// 回忆生成器规则测试（spec memories.yaml §1 domain）：
-/// 四类型阈值边界 / 窗口与年份排除 / 人物与城市截断 / 精选排序与封面 /
+/// 五类型阈值边界（含 PAST_HIGHLIGHTS 兜底互斥）/ 窗口与年份排除 / 人物与城市截断 / 精选排序与封面 /
 /// 输出顺序 / maxCarousel 截断 / 空输入。固定 now 与 UTC 时区保证确定性。
 final class MemoriesGeneratorTests: XCTestCase {
 
@@ -121,7 +121,41 @@ final class MemoriesGeneratorTests: XCTestCase {
             input("f3", date: nowMs - 300, score: 5.0),
             input("f4", date: nowMs - 400, score: 5.0),
         ]
-        // 有效 = edgeNow + f1..f4 = 5 张 < 6（边界项全部排除后不足阈值）
+        // 有效 = edgeNow + f1..f4 = 5 张 < 6（边界项全部排除后不足阈值）→ RECENT 不生成；
+        // PAST_HIGHLIGHTS 兜底会命中全部 8 张已评分照片（此处只断言 RECENT 缺席）
+        XCTAssertFalse(generate(inputs).contains { $0.type == .recentHighlights })
+    }
+
+    // MARK: - PAST_HIGHLIGHTS
+
+    func testPastHighlightsFallbackFiresWhenNoRecentHits() {
+        // 全量已评分照片（窗口外老照片）≥6 → 兜底卡生成；无分不进命中
+        let inputs = (0..<6).map { input("p\($0)", date: ms(2023, 5, 1 + $0), score: Float(5 + $0)) }
+            + [input("unscored", date: ms(2024, 1, 1))]
+        let out = generate(inputs)
+        XCTAssertEqual(1, out.count)
+        let m = out[0]
+        XCTAssertEqual(.pastHighlights, m.type)
+        XCTAssertEqual("past_highlights", m.id)
+        XCTAssertNil(m.label)
+        XCTAssertNil(m.monthDay)
+        XCTAssertNil(m.latestYear)
+        XCTAssertEqual(6, m.hitCount)
+        XCTAssertEqual(ms(2023, 5, 1), m.earliestCaptureDate)
+        XCTAssertEqual(ms(2023, 5, 6), m.latestCaptureDate)
+        XCTAssertEqual("p5", m.coverUri)  // 最高分 = 封面
+        XCTAssertFalse(m.itemUris.contains("unscored"))
+    }
+
+    func testPastHighlightsSuppressedWhenRecentFires() {
+        // 互斥：近期高光已生成时往期精选不补位（避免同分区重复卡）
+        let recent = (0..<6).map { input("r\($0)", date: nowMs - 1_000_000, score: Float(7.0)) }
+        let old = (0..<8).map { input("old\($0)", date: ms(2023, 3, 1 + $0), score: Float(9.0)) }
+        XCTAssertEqual([.recentHighlights], generate(recent + old).map(\.type))
+    }
+
+    func testPastHighlightsBelowMinNotGenerated() {
+        let inputs = (0..<5).map { input("p\($0)", date: ms(2023, 5, 1 + $0), score: Float(5.0)) }
         XCTAssertTrue(generate(inputs).isEmpty)
     }
 
