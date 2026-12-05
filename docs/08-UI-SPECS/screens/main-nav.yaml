@@ -1,11 +1,11 @@
 # ============================================================================
-# 主导航统一规格书（Main Navigation Spec，四页一面 · 回忆+人物合并 · 聊天沉浸 · 相机路由化）
+# 主导航统一规格书（Main Navigation Spec，四页一面 · 故事+人物合并 · 聊天沉浸 · 相机路由化）
 # ============================================================================
 # 基准端：Android features/main/{MainPagerHost,MainFloatingBottomBar,MainNavIcons}.kt + MainActivity.kt
 #        + features/gallery/memories/MemoriesHomeRoute.kt + navigation/Screen.kt
 #        + features/common/avatar/AvatarCaptureController.kt
 # 用途：iOS 实现的唯一输入，不读 Android 源码（[PARITY] 红线）
-# 版本：v2（2026-12-03 按 Ardot `polang-ui-spec` 定稿反向固化：底 bar 四项带标签、回忆与人物合并为一页
+# 版本：v2（2026-12-03 按 Ardot `polang-ui-spec` 定稿反向固化：底 bar 四项带标签、故事与人物合并为一页
 #        顶部分段切换）；v1（2026-09-16 五页纯图标版）已被本版整体取代，git 历史可查
 # 设计稿：Ardot `floating_tab` 组件（300×56 胶囊）+ `gallery/grid`(105:45) / `people/grid`(171:3) /
 #        `memory/feed`(297:7) 帧；图标 IconSet `ic/gallery` `ic/gallery_sel` `ic/memories` `ic/chat` `ic/tidy`
@@ -18,7 +18,7 @@ pager:
   page_count: 4
   order:                               # 页索引线性、无循环回绕；底 bar 四项与页序 1:1
     - { index: 0, page: gallery,        identity: root }      # 相册（默认首页）
-    - { index: 1, page: memories_people, identity: root }    # 回忆+人物融合页（顶栏「回忆」+ 单 feed，2026-12-05 去分段）
+    - { index: 1, page: memories_people, identity: root }    # 故事+人物融合页（顶栏「故事」+ 单 feed，2026-12-05 去分段）
     - { index: 2, page: chat,          identity: immersive }  # 聊天：沉浸二级身份
     - { index: 3, page: organize,      identity: root }      # 整理+扫描合并页（胶囊分段 整理/扫描）
   resident: all_pages_composed         # 全部常驻组合（Android beyondViewportPageCount=3；iOS TabView(.page) 常驻）
@@ -42,13 +42,13 @@ back_stack:
   inner_page_handlers_guard: active_page_only    # 各页内部返回处理（预览/多选）仅激活页消费，防跨页 LIFO 抢占
 
 # ============================================================================
-# 0.1 回忆+人物融合页（memories_people，Pager 页 1；2026-12-05 融合定稿：去分段，人物降为 feed 末段 section）
+# 0.1 故事+人物融合页（memories_people，Pager 页 1；2026-12-05 融合定稿：去分段，人物降为 feed 末段 section）
 # ============================================================================
 memories_people_page:
   form: single_root_box                # HorizontalPager 页单根铁律：顶栏 + 内容 + 底 bar 全在一个 Box 内
   order: [top_bar, content, floating_bar]
   top_bar:
-    title: "回忆（memory_title）"
+    title: "故事（memory_title）"
     title_style: "AppTopBar 标准（titleLarge，与各页统一）"
     hairline: true
     actions:                             # 图标体系与间距见 topbar.yaml v3（ic/* 自定义线性，36dp 钮 / 0 间距）
@@ -56,14 +56,14 @@ memories_people_page:
       - "ic/settings → 设置页（MainPagerHost openSettings）"
     removed_actions_2026_12_05: "美学评分（AutoAwesome）/ 重新聚类（Autorenew）顶栏入口随融合定稿移除；能力保留——评分在人物详情页 onRescore，重聚类 FGS 服务保留（如需入口另挂设置页）"
     status_bar: "AppTopBar 内置避让"
-  content: "回忆+人物单 feed（memories.yaml §2）：时光 / 旅程 / 人物（人脸聚类卡轮播，person.yaml §1）三分区 LazyColumn，空分区剔除；整页空态仅当回忆分区与人物全空"
+  content: "故事+人物单 feed（memories.yaml §2）：时光 / 旅程 / 人物（人脸聚类卡轮播，person.yaml §1）三分区 LazyColumn，空分区剔除；整页空态仅当故事分区与人物全空"
   overlays: "SnackbarHost（BottomCenter + bottom 96）；PersonInfoScreen 全屏覆盖层挂单根 Box"
   entries:                               # 2026-12-05 起不再预选分段，全部直达融合页（Pager 页 1）
     - settings_people: "设置页「人物」列表行 → 切页 1"
     - gallery_person_filter_back: "相册人物过滤态关闭搜索 → 切页 1（isPersonFilter 守卫）"
     - scan_tab_open_people: "整理页 SCAN tab「查看人物」→ 切页 1"
     - openui_people_memory: "OpenUI @Navigate(people) / @Navigate(memory) → 切页 1（两目的地同页，OpenUI 目的地枚举保持不变）"
-  bottom_bar_gating: always_show      # 融合页无自带底部 CTA，bar 恒显（回忆项高亮）
+  bottom_bar_gating: always_show      # 融合页无自带底部 CTA，bar 恒显（故事项高亮）
   removed_2026_12_05: "胶囊分段 MemoriesTabSwitch / MemoriesTab 枚举 / memoriesTabRequest 预选通道 / people 分段 meta 行全删（git 历史可查）；iOS 仍旧五页结构，跟随缺口见 memories.yaml §5"
 
 # ============================================================================
@@ -79,7 +79,7 @@ bottom_bar:
     elevation: { tonal: 3, shadow: 6 } # 悬浮感；设计稿无阴影，双端既有 token 保留
   items:                               # 表驱动；四项等分（每项 72×56，weight=1，无内边距）；选中项高亮且点击空操作
     - { page: 0, icon: nav_gallery,          selected_icon: nav_gallery_selected, label_key: tab_gallery,   a11y: label }   # 相册
-    - { page: 1, icon: nav_memories,         label_key: tab_memories,                                   a11y: label }   # 回忆（→ 合并页）
+    - { page: 1, icon: nav_memories,         label_key: tab_memories,                                   a11y: label }   # 故事（→ 合并页）
     - { page: 2, icon: nav_chat,             label_key: tab_chat,                                       a11y: label }   # 对话
     - { page: 3, icon: nav_tidy,             label_key: tab_organize,                                   a11y: label }   # 整理
   item_layout: { icon_size: 24, icon_label_gap: 3, label: "labelSmall 10sp / 行高 12 / Medium，maxLines 1，居中", vertical: center }
@@ -89,15 +89,15 @@ bottom_bar:
     nav_memories: "圆角方框 + 时钟圆 + 指针"
     nav_chat: "带左下尾角的对话气泡"
     nav_tidy: "扫帚：菱形帚头 + 内芯 + 帚柄横线"
-    normalization: "设计稿中未选中图标颜色不一致（相册/回忆/整理 #ECECEF，对话 #9A9AA0）且回忆/整理选中态仅子元素变绿——实现按单色归一：图标与标签同 tint，不按设计稿逐项复刻双色"
+    normalization: "设计稿中未选中图标颜色不一致（相册/故事/整理 #ECECEF，对话 #9A9AA0）且故事/整理选中态仅子元素变绿——实现按单色归一：图标与标签同 tint，不按设计稿逐项复刻双色"
   selected_style: "图标 + 标签着色 primary（#07C160）；无背景块"
   unselected_style: "图标 + 标签 onSurfaceVariant"
-  removed_items: [camera, tag_sell, people_tab]   # 相机路由化；打标并入整理页 SCAN tab；人物 Tab 并入回忆页（v2 分段 → 2026-12-05 融合为 feed 末段 section）
+  removed_items: [camera, tag_sell, people_tab]   # 相机路由化；打标并入整理页 SCAN tab；人物 Tab 并入故事页（v2 分段 → 2026-12-05 融合为 feed 末段 section）
   special_routing: |
     点击整理项（2026-09-30 优化）：页内 tab 由宿主 rememberSaveable 记住上次选择、不强制重置；
-    扫描进行中（isScanning，暂停不算）智能落 SCAN tab（高频意图=查进度）。点击回忆项：无分段态，纯切页。
-    深链走一次性请求机制 organizeTabRequest（消费后清零）；回忆融合页无请求通道（2026-12-05 memoriesTabRequest 随分段删除）
-  visibility: "渲染于三个根页（相册/回忆+人物/整理，各自高亮自身项）；聊天页不渲染；页面自身底部 UI/全屏态门控隐藏"
+    扫描进行中（isScanning，暂停不算）智能落 SCAN tab（高频意图=查进度）。点击故事项：无分段态，纯切页。
+    深链走一次性请求机制 organizeTabRequest（消费后清零）；故事融合页无请求通道（2026-12-05 memoriesTabRequest 随分段删除）
+  visibility: "渲染于三个根页（相册/故事+人物/整理，各自高亮自身项）；聊天页不渲染；页面自身底部 UI/全屏态门控隐藏"
 
 # ============================================================================
 # 2. 场景映射（SceneManager：chat 工具按场景路由，不同步不会被入队不执行）
@@ -127,7 +127,7 @@ avatar_capture:
     android: "AvatarCaptureFinisher 轮询 Room getLatestCapturedAfter(快门下界) 10×200ms → PersonRepository.updateCover(personId, mediaId)"
     ios: "CaptureFlow.onSaved 后主线程查 Photos（creationDate ≥ 快门时刻最新资产）→ localIdentifier 反查 TagDatabase media_assets.id → PersonRepository.updateCover → TagDatabase.updatePersonCover"
   entries_ui:
-    people_page: "回忆+人物融合页人物 section → 人物信息编辑页头像相机角标（origin 仍为 PEOPLE_PAGE）# Android MemoriesHomeRoute onCaptureAvatar；iOS PersonInfoView avatarHeader 相机角标（person_avatar_capture）"
+    people_page: "故事+人物融合页人物 section → 人物信息编辑页头像相机角标（origin 仍为 PEOPLE_PAGE）# Android MemoriesHomeRoute onCaptureAvatar；iOS PersonInfoView avatarHeader 相机角标（person_avatar_capture）"
     settings_hero: 设置页账号 Hero 卡头像相机角标 # iOS 2026-09-17 补齐（settings_avatar_capture，target=selfTarget）
 
 # ============================================================================
@@ -142,8 +142,8 @@ agent_navigation:
     model_center: { android: "Screen.ModelCenter（别名 llm_model_manager/asr_model_manager 与中文别名归一）", ios: "模型中心 fullScreenCover（2026-09-17 补齐；别名在 Swift 桥层归一映射）" }
     debug:    { android: Screen.Debug, ios: N/A（无 Debug 页 → 返回不支持错误；正式平台差异，非技术债） }
   openui_navigate:                    # OpenUI 卡 @Navigate 出口（MainPagerHost onOpenUiNavigate）
-    PEOPLE: "回忆+人物融合页（经 onOpenPeople，同设置页/扫描页出口；2026-12-05 起与 MEMORY 同页）"
-    MEMORY: "回忆+人物融合页"
+    PEOPLE: "故事+人物融合页（经 onOpenPeople，同设置页/扫描页出口；2026-12-05 起与 MEMORY 同页）"
+    MEMORY: "故事+人物融合页"
     GALLERY: 切页 0
     GALLERY_SEARCH: "相册页搜索（gallerySearchRequest）"
     ORGANIZE: "切页 3，param=scan 落 SCAN 分段否则保持上次选择"
@@ -163,10 +163,10 @@ platform_differences:
       android: "HorizontalPager（Compose），返回键 BackHandler 切相册页"
       ios: "TabView(.page, indexDisplayMode:.never)，无系统返回键——根页回相册出路 = 底 bar 相册项"
       shared_semantics: "4 页线性无回绕、常驻组合、瞬时切页"
-    - feature: 回忆+人物融合页
-      android: "MemoriesHomeRoute：AppTopBar（filter + settings）+ 单 feed（回忆分区 + 人物 section 轮播）+ PersonInfoScreen 覆盖层；2026-12-05 去分段"
+    - feature: 故事+人物融合页
+      android: "MemoriesHomeRoute：AppTopBar（filter + settings）+ 单 feed（故事分区 + 人物 section 轮播）+ PersonInfoScreen 覆盖层；2026-12-05 去分段"
       ios: "待 /ios-follow 跟随（读本 spec §0.1 + §1，不读 Android 源码）；现仍为旧五页独立 PersonView/MemoriesView"
-      shared_semantics: "顶栏标题恒「回忆」；feed 分区顺序 时光 | 旅程 | 人物；人物 section = 人脸聚类卡横滑轮播"
+      shared_semantics: "顶栏标题恒「故事」；feed 分区顺序 时光 | 旅程 | 人物；人物 section = 人脸聚类卡横滑轮播"
     - feature: 相机全出血
       android: "edge-to-edge 路由页"
       ios: "fullScreenCover + 自身 ignoresSafeArea(.all)；Pager 容器不再为相机页保留底部出血例外（原 tag0 例外删除）"
@@ -191,12 +191,12 @@ allowed_differences:
 # 6. 验收口径
 # ============================================================================
 acceptance:
-  - "Pager 恰 4 页且页序 = 相册/回忆+人物/聊天/整理；底 bar 四项 1:1 高亮，图标下有文字标签"
-  - "回忆+人物融合页：顶栏标题恒「回忆」，无分段胶囊；顶栏 actions = 筛选（显示全部/隐藏单人）+ 设置；feed 末段为人物聚类卡横滑轮播，无 meta 行"
-  - "设置页「人物」、相册人物过滤返回、扫描页「查看人物」、OpenUI PEOPLE/MEMORY 入口均落回忆+人物融合页（不再预选分段）"
+  - "Pager 恰 4 页且页序 = 相册/故事+人物/聊天/整理；底 bar 四项 1:1 高亮，图标下有文字标签"
+  - "故事+人物融合页：顶栏标题恒「故事」，无分段胶囊；顶栏 actions = 筛选（显示全部/隐藏单人）+ 设置；feed 末段为人物聚类卡横滑轮播，无 meta 行"
+  - "设置页「人物」、相册人物过滤返回、扫描页「查看人物」、OpenUI PEOPLE/MEMORY 入口均落故事+人物融合页（不再预选分段）"
   - "相机不出现在 Pager 与底 bar；仅能经头像拍摄或 Agent 指令全屏进入；dismiss 后落回来源页"
   - "聊天页不渲染底 bar；三个根页渲染且自身项高亮、点击空操作"
   - "根页横滑跟手、线性无回绕；相册详情/多选态外层滑动禁用"
   - "头像拍摄：人物编辑页入口 → 相机默认前置 + 顶部提示 → 拍照落库 → 该人物封面更新 → 返回来源页"
   - "Agent navigate_to(camera/gallery/settings) 在 iOS 真实切页/弹出；debug 返回不支持"
-  - "SceneManager 页→场景映射：相册/整理/回忆+人物=GALLERY、聊天=CHAT"
+  - "SceneManager 页→场景映射：相册/整理/故事+人物=GALLERY、聊天=CHAT"

@@ -3,7 +3,7 @@ import Photos
 import SharedKit
 import SwiftUI
 
-/// 回忆页 VM（spec memories.yaml §1 data_chain.ios + §2/§3 数据口径）。
+/// 故事页 VM（spec memories.yaml §1 data_chain.ios + §2/§3 数据口径）。
 ///
 /// 数据链：TagDatabase.media_assets（type=IMAGE，PHAsset 存活集过滤回收站）+ persons 表
 /// → MemoriesGenerator.generate（后台 utility 队列）→ 主线程发布。
@@ -19,7 +19,7 @@ final class MemoriesViewModel: ObservableObject {
     @Published var memories: [Memory] = []
     /// 未过滤全集（observeMemory(id) 数据源）。
     @Published private(set) var allGenerated: [Memory] = []
-    /// uri → SharedKit MediaAsset 反查索引（详情页预览用；仅覆盖回忆引用的 uri）。
+    /// uri → SharedKit MediaAsset 反查索引（详情页预览用；仅覆盖故事引用的 uri）。
     @Published var assetsByUri: [String: MediaAsset] = [:]
 
     /// 时钟注入点（测试可固定 now）。
@@ -75,7 +75,7 @@ final class MemoriesViewModel: ObservableObject {
                 }
                 let memories = MemoriesGenerator.generate(
                     inputs: inputs, persons: persons, now: now, timeZone: timeZone)
-                // assetsByUri 仅覆盖回忆引用的 uri（详情页预览反查；未解析项由消费侧剔除）
+                // assetsByUri 仅覆盖故事引用的 uri（详情页预览反查；未解析项由消费侧剔除）
                 var assets: [String: MediaAsset] = [:]
                 for uri in Set(memories.flatMap(\.allItemUris)) {
                     guard let row = rowsByUri[uri] else { continue }
@@ -126,7 +126,7 @@ final class MemoriesViewModel: ObservableObject {
 
     // MARK: - 隐藏（spec §1 hidden_store：整体读写、幂等 hide、展示层过滤）
 
-    /// 隐藏一条回忆：幂等；写失败不崩溃（UserDefaults set 无异常，隐藏集为内存兜底）。
+    /// 隐藏一条故事：幂等；写失败不崩溃（UserDefaults set 无异常，隐藏集为内存兜底）。
     func hideMemory(id: String) {
         guard !hiddenIds.contains(id) else { return }
         hiddenIds.insert(id)

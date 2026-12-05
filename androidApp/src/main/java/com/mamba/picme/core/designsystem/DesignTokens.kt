@@ -80,7 +80,7 @@ object AppElevation {
     val sheet = 16.dp
 }
 
-/** AppTopBar 通用顶栏（Gallery/Settings/Editor 共享）。titleFontSize 17sp 为非 M3 标准定制值。2026-12-03 Ardot 核心页顶栏定稿（大手版）：高 56（自 48）、图标 26（自 22）、actions 字形间距 12 → 36dp 按钮间 spacing 2；标题字号 2026-12-05 晚三轮复核=17sp（gallery top_bar title_album $2:114 解析值），回忆页标题 22sp 为页级覆盖（memoryPage.pageTitleFontSize）；图标 IconSet 自定义线性。2026-12-05 晚四轮修正：chat top_bar gap 10 是字形间距——36dp 钮内边 5+5 已含 10，按钮间 spacing 应为 0（此前误把字形间距当按钮间距，实际渲染成 20）。  */
+/** AppTopBar 通用顶栏（Gallery/Settings/Editor 共享）。titleFontSize 17sp 为非 M3 标准定制值。2026-12-03 Ardot 核心页顶栏定稿（大手版）：高 56（自 48）、图标 26（自 22）、actions 字形间距 12 → 36dp 按钮间 spacing 2；标题字号 2026-12-05 晚三轮复核=17sp（gallery top_bar title_album $2:114 解析值），故事页标题 22sp 为页级覆盖（memoryPage.pageTitleFontSize）；图标 IconSet 自定义线性。2026-12-05 晚四轮修正：chat top_bar gap 10 是字形间距——36dp 钮内边 5+5 已含 10，按钮间 spacing 应为 0（此前误把字形间距当按钮间距，实际渲染成 20）。  */
 object TopBarTokens {
     val height = 56.dp
     val buttonSize = 36.dp
@@ -127,7 +127,7 @@ object AppSliderTokens {
     val animDurationMs = 150
 }
 
-/** 悬浮胶囊底栏（2026-12-03 Ardot 四项带标签版：相册/回忆/对话/整理；容器 300×56 圆角 28、四项等分无内边距、图标 24（大手版，自 22 放大）、标签 labelSmall 行高 12；配色保留微信系 primary/onSurfaceVariant） */
+/** 悬浮胶囊底栏（2026-12-03 Ardot 四项带标签版：相册/故事/对话/整理；容器 300×56 圆角 28、四项等分无内边距、图标 24（大手版，自 22 放大）、标签 labelSmall 行高 12；配色保留微信系 primary/onSurfaceVariant） */
 object BottomTabTokens {
     val cornerRadius = 28.dp
     val tonalElevation = 3.dp
@@ -273,7 +273,7 @@ object ChatBubbleTokens {
     val messageGap = 14.dp
 }
 
-/** 回忆融合页 feed（2026-12-05 晚三轮 Ardot memory/feed 297:7）：时光=全出血 hero（宽=屏宽 393 参考值，实现 fillMaxWidth）×221 无圆角，底部渐变蒙层（高 131，黑 0→72%）回归，无分区标题；pager dots 居中（active 24×4/dot 8×4 r2 gap6）；旅程=194×110 r8 卡横滑 gap4 贴边（无两侧 padding），蒙层高 66（0→70%），分区头右侧「全部」（12sp）；人物=双列竖排 wrap 网格（卡宽 =(行宽-12)/2，gap 12），卡 r16 + y2/blur10/8% 投影，分区头右侧「全部」；页标题 22sp（页级覆盖，全局顶栏标题 17sp）；段顶间距 20，标题→内容 gap 10。旧 168×224 竖版大卡退役。 */
+/** 故事融合页 feed（2026-12-05 晚三轮 Ardot memory/feed 297:7）：时光=全出血 hero（宽=屏宽 393 参考值，实现 fillMaxWidth）×221 无圆角，底部渐变蒙层（高 131，黑 0→72%）回归，无分区标题；pager dots 居中（active 24×4/dot 8×4 r2 gap6）；旅程=194×110 r8 卡横滑 gap4 贴边（无两侧 padding），蒙层高 66（0→70%），分区头右侧「全部」（12sp）；人物=双列竖排 wrap 网格（卡宽 =(行宽-12)/2，gap 12），卡 r16 + y2/blur10/8% 投影，分区头右侧「全部」；页标题 22sp（页级覆盖，全局顶栏标题 17sp）；段顶间距 20，标题→内容 gap 10。旧 168×224 竖版大卡退役。 */
 object MemoryPageTokens {
     val pageTitleFontSize = 22.dp
     val heroCardWidth = 393.dp

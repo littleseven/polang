@@ -353,7 +353,7 @@ class SwipeReviewViewModelFactory(
     }
 }
 
-/** 回忆 carousel（F3）VM 工厂：媒体/人物 DAO + 隐藏集存储，VM 内 combine 生成。 */
+/** 故事 carousel（F3）VM 工厂：媒体/人物 DAO + 隐藏集存储，VM 内 combine 生成。 */
 class MemoriesViewModelFactory(
     private val mediaDao: MediaDao,
     private val personDao: PersonDao,
@@ -556,7 +556,7 @@ interface AppContainer {
     /** 手势快速整理（F2）ViewModel 工厂（monthStartMs 非 null = 按月回顾建队；-1L 为路由「无月份」哨兵，负值月份起点合法——东八区 1970-01 起点为负） */
     fun createSwipeReviewViewModelFactory(monthStartMs: Long? = null): ViewModelProvider.Factory
 
-    /** 回忆 carousel（F3）ViewModel 工厂（无参数：数据源与隐藏集由容器注入） */
+    /** 故事 carousel（F3）ViewModel 工厂（无参数：数据源与隐藏集由容器注入） */
     fun createMemoriesViewModelFactory(): ViewModelProvider.Factory
 
     /** 任务中心页 ViewModel 工厂（无参数：跨会话任务卡聚合，DAO 由容器注入） */

@@ -172,7 +172,7 @@ chat_topbar_task_entry:
 # ── §6.1 挂账：Ardot 任务中心重设计 + 底部浮动 pill 导航（2026-12-05 登记，另行跟进）─────
 # Ardot chat/task_center 435:80 画有任务中心新稿：进行中分区 task_card（icon_block 32 r10 +
 # 状态 chip r8 + stage/meta/进度条 4px）+ 历史 task_row（状态点 + 标题 + meta + ›），
-# 以及底部浮动导航 component/tabbar/chat 586:93（300×56 r28 四项：相册/回忆/对话/整理）。
+# 以及底部浮动导航 component/tabbar/chat 586:93（300×56 r28 四项：相册/故事/对话/整理）。
 # 裁定（2026-12-05）：浮动 pill 导航与 2026-12-03 定稿的 MainFloatingBottomBar（300×56 四项，
 # main-nav.yaml）形制一致，疑似设计稿同源已对齐，本批不动；任务中心卡片重设计属本 spec 范畴，
 # 另行排期跟进（需先核对 MainFloatingBottomBar 与 tabbar/chat 帧逐项差异）。

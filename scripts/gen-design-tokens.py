@@ -347,7 +347,7 @@ MARK_NAMES = {
     "appSlider": "App Slider（全 app 统一滑杆）", "bottomTab": "Bottom Tab（悬浮胶囊导航）",
     "bottomSheet": "Bottom Sheet（相机/编辑器共享面板外壳）", "chip": "Chip", "badge": "Badge",
     "camera": "Camera（强制深色 overlay）", "chatBubble": "Chat Bubble",
-    "memoryPage": "Memory Page（回忆独立页分区大卡）", "chatContext": "Chat Context（上下文附件暂存区）",
+    "memoryPage": "Story Page（故事独立页分区大卡）", "chatContext": "Chat Context（上下文附件暂存区）",
     "chatSidebar": "Chat Sidebar（侧栏抽屉）",
     "settings": "Settings", "editor": "Editor", "grid": "Grid", "gallery": "Gallery（相册页结构）",
     "searchField": "SearchField（SearchTopBar 内嵌胶囊搜索框）", "pager": "Pager",

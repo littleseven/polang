@@ -7,7 +7,7 @@ import SharedKit
 /// 与 AvatarCaptureController（头像拍摄入口）从视图层外驱动。
 @MainActor
 final class MainNavigationRouter: ObservableObject {
-    /// 主 Pager 页索引：0=相册/1=整理/2=聊天/3=人物/4=回忆（与 Android MainPagerHost 1:1）
+    /// 主 Pager 页索引：0=相册/1=整理/2=聊天/3=人物/4=故事（与 Android MainPagerHost 1:1）
     @Published var currentPage: Int
     /// 相机 fullScreenCover（路由化：仅头像拍摄与 Agent navigate_to(camera) 进入）
     @Published var showCamera = false
@@ -49,12 +49,12 @@ final class MainNavigationRouter: ObservableObject {
     }
 }
 
-/// iOS 主页面 5 页 Pager：相册(0)/整理+扫描(1)/聊天(2)/人物(3)/回忆(4)，相册为初始页。
+/// iOS 主页面 5 页 Pager：相册(0)/整理+扫描(1)/聊天(2)/人物(3)/故事(4)，相册为初始页。
 /// 页序与 Android MainPagerHost 1:1 对位（2026-09-16 导航统一）：
 /// - 相机不在 Pager：fullScreenCover 路由，仅头像拍摄（AvatarCaptureController pending）
 ///   与 Agent navigate_to(camera) 进入，dismiss 落回来源页
-/// - 页面身份：根页（相册/整理/人物/回忆）挂悬浮底 bar；聊天沉浸二级页不挂（返回键可出）
-/// - 场景同步：相册/整理/回忆→GALLERY，聊天→CHAT，人物沿用进入前场景（shared 侧不 transition）
+/// - 页面身份：根页（相册/整理/人物/故事）挂悬浮底 bar；聊天沉浸二级页不挂（返回键可出）
+/// - 场景同步：相册/整理/故事→GALLERY，聊天→CHAT，人物沿用进入前场景（shared 侧不 transition）
 struct MainTabView: View {
     @StateObject private var router = MainNavigationRouter()
     @EnvironmentObject private var container: AppContainer
@@ -98,7 +98,7 @@ struct MainTabView: View {
                 PersonView(onBack: { switchPage(0) })
                     .environmentObject(container)
                     .tag(3)
-                // 回忆页（spec memories.yaml §2；详情页由其内部 fullScreenCover 承载）
+                // 故事页（spec memories.yaml §2；详情页由其内部 fullScreenCover 承载）
                 MemoriesView()
                     .environmentObject(container)
                     .tag(4)
@@ -170,7 +170,7 @@ struct MainTabView: View {
             router.showSettings = false
             switchPage((note.object as? NSNumber)?.intValue ?? 1)
         }
-        // 悬浮 Tab：根页（相册/整理/人物/回忆）显示；聊天页（沉浸式，避免遮挡输入栏）隐藏
+        // 悬浮 Tab：根页（相册/整理/人物/故事）显示；聊天页（沉浸式，避免遮挡输入栏）隐藏
         // 2026-09-26 形态回退：悬浮胶囊恢复（配色保留微信系）
         .overlay(alignment: .bottom) {
             if router.currentPage != 2 && !gallerySelecting {

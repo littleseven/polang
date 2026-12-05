@@ -30,7 +30,7 @@ import com.mamba.picme.data.repository.RelationDisplayItem
 import com.mamba.picme.features.person.PersonCover
 
 /**
- * 「人物」section（回忆融合页 feed 末尾分区，2026-12-05 Ardot `sec_people`；spec person.yaml §1/§2）：
+ * 「人物」section（故事融合页 feed 末尾分区，2026-12-05 Ardot `sec_people`；spec person.yaml §1/§2）：
  * 分区头（标题 `memory_section_people` 17sp SemiBold + 右侧「全部」入口 → 全部人物列表页）
  * + 人脸聚类卡**双列竖排网格**（Ardot carousel 为 wrap 布局——卡随整页上下滚动，非横滑）。
  * 卡片复用 [PersonListItem]（1:1 封面 + 张数角标 + 名称行内改名 + 关系胶囊 + 更多入口），

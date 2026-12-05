@@ -37,7 +37,7 @@ enum class OpenUiNavigateTarget(val wireName: String, val takesParam: Boolean) {
     /** 人物聚类页（Pager 页 3）。 */
     PEOPLE("people", takesParam = false),
 
-    /** 回忆页（Pager 页 4）。 */
+    /** 故事页（Pager 页 4）。 */
     MEMORY("memory", takesParam = false),
 
     /** 聊天照片全量翻页浏览（param = scan 句柄 id，照片浏览卡「查看全部」专用出口）：

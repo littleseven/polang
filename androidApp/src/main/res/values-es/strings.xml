@@ -583,26 +583,26 @@
         <item quantity="other">%d fotos</item>
     </plurals>
 
-    <!-- Memories（F3 相册首页回忆 carousel） -->
-    <string name="memory_title">Recuerdos</string>
-    <string name="memory_hide">Ocultar este recuerdo</string>
-    <string name="memory_hide_confirm">¿Ocultar este recuerdo? Ya no se mostrará.</string>
+    <!-- Stories（F3 相册首页故事 carousel） -->
+    <string name="memory_title">Historia</string>
+    <string name="memory_hide">Ocultar esta historia</string>
+    <string name="memory_hide_confirm">¿Ocultar esta historia? Ya no se mostrará.</string>
     <string name="memory_hide_cancel">Cancelar</string>
-    <string name="memory_share">Compartir recuerdo</string>
-    <string name="memory_detail_empty">Este recuerdo ya no está disponible</string>
+    <string name="memory_share">Compartir historia</string>
+    <string name="memory_detail_empty">Esta historia ya no está disponible</string>
     <string name="memory_section_time">Momentos</string>
     <string name="memory_section_journey">Viajes</string>
     <string name="memory_section_people">Personas</string>
     <string name="memory_view_all">Todo</string>
-    <string name="memory_empty_page">Los recuerdos aparecerán a medida que crezca tu fototeca</string>
+    <string name="memory_empty_page">Las historias aparecerán a medida que crezca tu fototeca</string>
     <string name="memory_detail_best">Destacadas</string>
     <string name="memory_detail_all">Todas</string>
     <string name="memory_items_count">%1$d elementos</string>
     <string name="tab_gallery">Galería</string>
-    <string name="tab_memories">Recuerdos</string>
+    <string name="tab_memories">Historia</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_organize">Organizar</string>
-    <string name="memory_photo_cd">Foto del recuerdo %1$d</string>
+    <string name="memory_photo_cd">Foto de la historia %1$d</string>
     <string name="memory_on_this_day">Un día como hoy</string>
     <string name="memory_on_this_day_subtitle">%1$s · %2$d</string>
     <string name="memory_recent_highlights">Momentos destacados recientes</string>

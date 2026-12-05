@@ -28,7 +28,7 @@ import com.mamba.picme.features.common.topbar.AppTopBar
 /**
  * 全部旅程列表页（路由 `trip_list`，2026-12-05 晚三轮 Ardot `sec_more` 入口，无独立设计帧——
  * 轻量自建：顶栏「旅程」+ 双列网格，格卡复用 [MemoryTripCard] 等比撑满格宽）：
- * 列全部 CITY 类型回忆（融合页旅程分区只横滑浏览，本页为全量出口）；点卡进回忆详情。
+ * 列全部 CITY 类型故事（融合页旅程分区只横滑浏览，本页为全量出口）；点卡进故事详情。
  * VM 为本路由自持有实例（与融合页 Activity 级实例并存，同源 Room 流，数据一致）。
  */
 @Composable

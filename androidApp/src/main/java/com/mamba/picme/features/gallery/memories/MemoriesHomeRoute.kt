@@ -45,8 +45,8 @@ import com.mamba.picme.features.person.components.PersonInfoScreen
 import com.mamba.picme.features.person.components.PersonSection
 
 /**
- * 回忆融合页（主页面 Pager 页 1，Ardot `memory/feed` 297:7，2026-12-05 融合改版）：
- * 人物与回忆合并为单页 feed，不再分段——顶栏（标题「回忆」+ 筛选 + 设置）→ 回忆分区
+ * 故事融合页（主页面 Pager 页 1，Ardot `memory/feed` 297:7，2026-12-05 融合改版）：
+ * 人物与故事合并为单页 feed，不再分段——顶栏（标题「故事」+ 筛选 + 设置）→ 故事分区
  * 大卡 feed（`MemoryScreen`）→ 末尾人物 section（`PersonSection` 人脸聚类卡轮播）。
  *
  * - 顶栏 actions：筛选（显示全部 / 隐藏未命名单人分组，作用于人物数据源）+ 设置；
@@ -55,20 +55,20 @@ import com.mamba.picme.features.person.components.PersonSection
  *   [PersonViewModel] 为数据源；外部入口（设置页「人物」/ 相册人物过滤返回 / 扫描页
  *   「查看人物」/ OpenUI PEOPLE/MEMORY）统一直达本页
  * - 单根 Box：HorizontalPager 会把 page 多根节点沿主轴平铺到屏外（Pager 页单根铁律）
- * - 根页挂悬浮底 bar（回忆项高亮，四项与 Pager 页序 1:1）
+ * - 根页挂悬浮底 bar（故事项高亮，四项与 Pager 页序 1:1）
  */
 @Suppress("LongMethod", "LongParameterList")
 @Composable
 fun MemoriesHomeRoute(
     memoriesViewModel: MemoriesViewModel,
     personViewModel: PersonViewModel,
-    /** Memory 页大卡点击 → 回忆详情页（memory_detail/{memoryId} 路由）。 */
+    /** Memory 页大卡点击 → 故事详情页（memory_detail/{memoryId} 路由）。 */
     onNavigateToMemoryDetail: (String) -> Unit,
     /** 人物封面点击 → 相册页按该人物过滤。 */
     onNavigateToGallery: (Long) -> Unit,
     /** 人物编辑页相机角标：登记 pending 头像拍摄后切到相机页。 */
     onNavigateToCamera: () -> Unit,
-    /** 底 bar 页切换出口（回忆项=本页，高亮且点击空操作）。 */
+    /** 底 bar 页切换出口（故事项=本页，高亮且点击空操作）。 */
     onSwitchMainPage: (Int) -> Unit,
     /** 顶栏设置 action（Ardot `ic/settings`）→ 设置页。 */
     onOpenSettings: () -> Unit,
@@ -143,7 +143,7 @@ fun MemoriesHomeRoute(
         Column(modifier = Modifier.fillMaxSize()) {
             AppTopBar(
                 title = { Text(stringResource(R.string.memory_title)) },
-                // 回忆页标题 22sp 页级覆盖（Ardot memory/feed page_title；全局顶栏标题 17sp）
+                // 故事页标题 22sp 页级覆盖（Ardot memory/feed page_title；全局顶栏标题 17sp）
                 titleFontSize = MemoryPageTokens.pageTitleFontSize.value.sp,
                 actions = {
                     // 显示全部 / 隐藏未命名单人分组（作用于人物 section 数据源）
@@ -227,7 +227,7 @@ fun MemoriesHomeRoute(
             )
         }
 
-        // 悬浮底 bar：回忆项 selected 高亮（共享组件，四项与 Pager 页序 1:1）
+        // 悬浮底 bar：故事项 selected 高亮（共享组件，四项与 Pager 页序 1:1）
         MainFloatingBottomBar(
             selectedMainPage = MAIN_PAGE_MEMORY,
             onSwitchPage = onSwitchMainPage,

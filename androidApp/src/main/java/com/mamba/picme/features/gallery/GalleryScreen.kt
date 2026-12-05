@@ -135,9 +135,9 @@ fun GalleryScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToModelCenter: () -> Unit,
     onNavigateToDebug: () -> Unit,
-    /** 底 bar 页切换出口（整理/聊天/回忆；相册为本页，选中项空操作） */
+    /** 底 bar 页切换出口（整理/聊天/故事；相册为本页，选中项空操作） */
     onSwitchMainPage: (Int) -> Unit = {},
-    /** 人物过滤态关闭搜索 → 回回忆+人物页「人物」分段（MainPagerHost 持有分段请求）。 */
+    /** 人物过滤态关闭搜索 → 回故事+人物页「人物」分段（MainPagerHost 持有分段请求）。 */
     onOpenPeople: () -> Unit = {},
     /** 外部搜索/人物过滤请求：(query, personId)，来自 Chat 搜索结果跳转或人物页跳转 */
     searchRequest: Pair<String, Long>? = null,
@@ -958,7 +958,7 @@ fun GalleryScreen(
             val activeMedia = selectedMediaIndex?.let { previewMediaList.getOrNull(it) }
             val rect by remember { derivedStateOf { activeMedia?.let { thumbnailPositions[it.id] } } }
 
-            // 悬浮底 bar — 相册/回忆/对话/整理（图标+标签，与 Pager 页序 1:1；详情态隐藏）
+            // 悬浮底 bar — 相册/故事/对话/整理（图标+标签，与 Pager 页序 1:1；详情态隐藏）
             // 相册项（本页高亮）；打标图标已并入整理页 SCAN tab
             if (selectedMediaIndex == null) {
                 MainFloatingBottomBar(

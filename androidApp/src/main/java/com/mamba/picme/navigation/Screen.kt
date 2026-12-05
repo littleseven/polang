@@ -55,7 +55,7 @@ sealed class Screen(val route: String) {
         fun createRoute(monthStart: Long = -1L): String = "swipe_review?monthStart=$monthStart"
     }
 
-    /** 回忆详情（F3）：封面大图 + 精选网格 + 分享；路由段为 Memory.id（Uri.encode，Navigation 自动解码一次） */
+    /** 故事详情（F3）：封面大图 + 精选网格 + 分享；路由段为 Memory.id（Uri.encode，Navigation 自动解码一次） */
     data object MemoryDetail : Screen("memory_detail/{memoryId}") {
         fun createRoute(memoryId: String): String {
             val encoded = Uri.encode(memoryId)
@@ -63,10 +63,10 @@ sealed class Screen(val route: String) {
         }
     }
 
-    /** 全部旅程列表页（2026-12-05 晚三轮 Ardot sec_more）：回忆融合页旅程分区「全部」入口，网格列全部 CITY 回忆 */
+    /** 全部旅程列表页（2026-12-05 晚三轮 Ardot sec_more）：故事融合页旅程分区「全部」入口，网格列全部 CITY 故事 */
     data object TripList : Screen("trip_list")
 
-    /** 全部人物列表页（2026-12-05 晚三轮 Ardot sec_more）：回忆融合页人物分区「全部」入口，双列网格列全部人物 */
+    /** 全部人物列表页（2026-12-05 晚三轮 Ardot sec_more）：故事融合页人物分区「全部」入口，双列网格列全部人物 */
     data object PersonList : Screen("person_list")
 
     data object ModelCenter : Screen("model_center/{categoryTag}") {

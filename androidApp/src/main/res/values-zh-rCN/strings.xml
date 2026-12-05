@@ -575,26 +575,26 @@
         <item quantity="other">%d 张</item>
     </plurals>
 
-    <!-- Memories（F3 相册首页回忆 carousel） -->
-    <string name="memory_title">回忆</string>
-    <string name="memory_hide">隐藏这条回忆</string>
-    <string name="memory_hide_confirm">隐藏这条回忆？隐藏后将不再显示。</string>
+    <!-- Stories（F3 相册首页故事 carousel） -->
+    <string name="memory_title">故事</string>
+    <string name="memory_hide">隐藏这个故事</string>
+    <string name="memory_hide_confirm">隐藏这个故事？隐藏后将不再显示。</string>
     <string name="memory_hide_cancel">取消</string>
-    <string name="memory_share">分享回忆</string>
-    <string name="memory_detail_empty">这条回忆已不可用</string>
+    <string name="memory_share">分享故事</string>
+    <string name="memory_detail_empty">这个故事已不可用</string>
     <string name="memory_section_time">时光</string>
     <string name="memory_section_journey">旅程</string>
     <string name="memory_section_people">人物</string>
     <string name="memory_view_all">全部</string>
-    <string name="memory_empty_page">照片积累后会自动生成回忆</string>
+    <string name="memory_empty_page">照片积累后会自动生成故事</string>
     <string name="memory_detail_best">精选</string>
     <string name="memory_detail_all">全部</string>
     <string name="memory_items_count">%1$d 项</string>
     <string name="tab_gallery">相册</string>
-    <string name="tab_memories">回忆</string>
+    <string name="tab_memories">故事</string>
     <string name="tab_chat">对话</string>
     <string name="tab_organize">整理</string>
-    <string name="memory_photo_cd">回忆照片 %1$d</string>
+    <string name="memory_photo_cd">故事照片 %1$d</string>
     <string name="memory_on_this_day">那年今日</string>
     <string name="memory_on_this_day_subtitle">%1$s · %2$d</string>
     <string name="memory_recent_highlights">近期高光</string>

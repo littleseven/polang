@@ -1,11 +1,11 @@
 import Foundation
 
-// MARK: - 回忆领域模型（spec memories.yaml §1 domain）
+// MARK: - 故事领域模型（spec memories.yaml §1 domain）
 //
 // 纯函数确定性生成器：零平台依赖（无 UI / Photos / DB），now/timeZone 注入，
 // 单测可固定时钟。所有输入视为照片——视频由上游数据源过滤，生成器不判定类型。
 
-/// 回忆类型（spec §1 output_model.type）。
+/// 故事类型（spec §1 output_model.type）。
 enum MemoryType: Equatable {
     case onThisDay
     case recentHighlights
@@ -49,7 +49,7 @@ struct MemoryInput {
     }
 }
 
-/// 仅已命名人物参与（name 非空白）；isSelf 本人不进人物回忆。
+/// 仅已命名人物参与（name 非空白）；isSelf 本人不进人物故事。
 struct NamedPerson: Equatable {
     let personId: String
     let name: String
@@ -62,7 +62,7 @@ struct MemoryMonthDay: Equatable {
     let day: Int
 }
 
-/// 一条回忆：稳定 id + 结构化展示参数（不含文案串，[I18N] 红线——文案由 UI 层按类型还原）。
+/// 一条故事：稳定 id + 结构化展示参数（不含文案串，[I18N] 红线——文案由 UI 层按类型还原）。
 struct Memory: Identifiable, Equatable {
     let id: String
     let type: MemoryType
@@ -101,7 +101,7 @@ enum MemoryConstants {
 
 // MARK: - 生成器
 
-/// 回忆生成规则（spec §1 rules，纯函数）：
+/// 故事生成规则（spec §1 rules，纯函数）：
 /// - on_this_day：与 now 同月同日的往年照片（year < now，未来年份排除）跨年聚合，≥4 张生成，至多 1 条
 /// - recent_highlights：captureDate ∈ (now-30d, now] 且 aestheticScore 非 nil，≥6 张生成，至多 1 条
 /// - past_highlights：全量已评分照片（不限时间窗）≥6 张生成，至多 1 条；仅作 recent 兜底（recent 生成时互斥不补位）

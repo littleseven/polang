@@ -59,7 +59,7 @@ import com.mamba.picme.domain.memories.MemoryType
 /** 分区类型：时光（hero 卡 + pager dots）/ 旅程（小卡横滑）；卡片形态随分区不同（Ardot memory/feed 297:7）。 */
 private enum class MemorySectionKind { TIME, TRIP }
 
-/** 分区枚举 → 展示模型（内部）：分区类型 + 标题资源 + 该分区回忆列表。 */
+/** 分区枚举 → 展示模型（内部）：分区类型 + 标题资源 + 该分区故事列表。 */
 private data class MemorySection(
     val kind: MemorySectionKind,
     val titleRes: Int,
@@ -85,13 +85,13 @@ private fun buildSections(memories: List<Memory>): List<MemorySection> = listOf(
 ).filter { section -> section.memories.isNotEmpty() }
 
 /**
- * 回忆融合页 feed（`MemoriesHomeRoute` 的内容区，2026-12-05 晚三轮 Ardot `memory/feed` 297:7）：
+ * 故事融合页 feed（`MemoriesHomeRoute` 的内容区，2026-12-05 晚三轮 Ardot `memory/feed` 297:7）：
  * 顶栏由宿主统一渲染，本页画分区 feed——时光分区 = 全出血 hero（屏宽 × heroCardHeight，无圆角，
  * 底部渐变蒙层）横滑吸附 + 居中 pager dots（>1 张时，无分区标题），旅程分区 = 分区头（标题 +
  * 右侧「全部」）+ trip 卡横滑（贴边无 inset、蒙层）——+ 末尾人物 section（[peopleSection]
  * slot，宿主在有人物时挂 `PersonSection` 双列网格）→ 整页空态（两内容皆空时）；
  * 长按卡片弹隐藏确认。悬浮底 bar 与 snackbar 由宿主持有。
- * PERSON 类型回忆的 feed 分区已于 2026-12-05 随融合改版下线（生成器保留）。
+ * PERSON 类型故事的 feed 分区已于 2026-12-05 随融合改版下线（生成器保留）。
  */
 @Suppress("LongMethod") // 待重构：分区 feed / 隐藏弹窗可抽子组合函数
 @Composable

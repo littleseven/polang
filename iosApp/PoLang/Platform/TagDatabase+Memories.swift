@@ -1,9 +1,9 @@
 import Foundation
 import SQLite3
 
-// MARK: - TagDatabase · 回忆域查询（spec memories.yaml §1 data_chain.ios）
+// MARK: - TagDatabase · 故事域查询（spec memories.yaml §1 data_chain.ios）
 //
-// 回忆生成数据源：media_assets 照片投影（type='IMAGE'；uri = localIdentifier）+
+// 故事生成数据源：media_assets 照片投影（type='IMAGE'；uri = localIdentifier）+
 // persons 表已命名人物（name 非空白）。回收站排除不经 SQL——iOS 废纸篓状态在 PHAsset
 // （PHAsset.fetchAssets 默认排除 trashed，同 organize 批 fetchOrganizeAssetMeta 口径），
 // 由 MemoriesViewModel 以「存活 lid 集」过滤 DB 行（全集以 PHAsset 枚举为准）。
@@ -11,7 +11,7 @@ extension TagDatabase {
 
     // MARK: - 行模型
 
-    /// 回忆生成的照片投影（MemoryInput 基础字段 + 人脸/标签选图信号 + MediaAsset 反查字段）。
+    /// 故事生成的照片投影（MemoryInput 基础字段 + 人脸/标签选图信号 + MediaAsset 反查字段）。
     struct MemoryDbRow {
         let uri: String              // = localIdentifier
         let captureDate: Int64       // epoch ms

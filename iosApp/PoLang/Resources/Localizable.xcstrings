@@ -21244,31 +21244,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This memory is no longer available"
+            "value": "This story is no longer available"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este recuerdo ya no está disponible"
+            "value": "Esta historia ya no está disponible"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce souvenir n'est plus disponible"
+            "value": "Cette histoire n'est plus disponible"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这条回忆已不可用"
+            "value": "这个故事已不可用"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這則回憶已不可用"
+            "value": "這個故事已不可用"
           }
         }
       }
@@ -21278,31 +21278,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memories will appear as your photo library grows"
+            "value": "Stories will appear as your photo library grows"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los recuerdos aparecerán a medida que crezca tu fototeca"
+            "value": "Las historias aparecerán a medida que crezca tu fototeca"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les souvenirs apparaîtront au fur et à mesure de votre photothèque"
+            "value": "Des histoires apparaîtront à mesure que votre photothèque s'enrichit"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "照片积累后会自动生成回忆"
+            "value": "照片积累后会自动生成故事"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "照片累積後會自動生成回憶"
+            "value": "照片累積後會自動生成故事"
           }
         }
       }
@@ -21312,31 +21312,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide this memory"
+            "value": "Hide this story"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ocultar este recuerdo"
+            "value": "Ocultar esta historia"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Masquer ce souvenir"
+            "value": "Masquer cette histoire"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "隐藏这条回忆"
+            "value": "隐藏这个故事"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "隱藏這則回憶"
+            "value": "隱藏這個故事"
           }
         }
       }
@@ -21380,31 +21380,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide this memory? It will no longer be shown."
+            "value": "Hide this story? It will no longer be shown."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Ocultar este recuerdo? Ya no se mostrará."
+            "value": "¿Ocultar esta historia? Ya no se mostrará."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Masquer ce souvenir ? Il ne sera plus affiché."
+            "value": "Masquer cette histoire ? Elle ne sera plus affichée."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "隐藏这条回忆？隐藏后将不再显示。"
+            "value": "隐藏这个故事？隐藏后将不再显示。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "隱藏這則回憶？隱藏後將不再顯示。"
+            "value": "隱藏這個故事？隱藏後將不再顯示。"
           }
         }
       }
@@ -21584,31 +21584,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memory photo %1$d"
+            "value": "Story photo %1$d"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Foto del recuerdo %1$d"
+            "value": "Foto de la historia %1$d"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photo du souvenir %1$d"
+            "value": "Photo de l'histoire %1$d"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "回忆照片 %1$d"
+            "value": "故事照片 %1$d"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "回憶照片 %1$d"
+            "value": "故事照片 %1$d"
           }
         }
       }
@@ -21856,31 +21856,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share memory"
+            "value": "Share story"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compartir recuerdo"
+            "value": "Compartir historia"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partager le souvenir"
+            "value": "Partager l'histoire"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "分享回忆"
+            "value": "分享故事"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "分享回憶"
+            "value": "分享故事"
           }
         }
       }
@@ -21890,31 +21890,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memories"
+            "value": "Story"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recuerdos"
+            "value": "Historia"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Souvenirs"
+            "value": "Histoire"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "回忆"
+            "value": "故事"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "回憶"
+            "value": "故事"
           }
         }
       }
@@ -26487,31 +26487,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memories"
+            "value": "Story"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recuerdos"
+            "value": "Historia"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Souvenirs"
+            "value": "Histoire"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "回忆"
+            "value": "故事"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "回憶"
+            "value": "故事"
           }
         }
       }

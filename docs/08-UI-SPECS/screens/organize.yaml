@@ -17,7 +17,7 @@
 # 0. 页面定位与入口
 # ============================================================================
 root:
-  position: main_pager_page_3          # 主页面 Pager 页 3（2026-12-03 v2：相册(0)/回忆+人物(1)/聊天(2)/整理+扫描(3)）
+  position: main_pager_page_3          # 主页面 Pager 页 3（2026-12-03 v2：相册(0)/故事+人物(1)/聊天(2)/整理+扫描(3)）
   container: organize_home_route       # 整理+扫描合并页（双 Tab 容器）；顶部仅一行「整理 / 扫描」胶囊分段开关（capsule_switch，圆角 24 / 6 / 24/10，状态栏避让 + 上下 8），两 Tab 一致（2026-12-03 用户定稿，Ardot hub 帧标题行不采用）；子页各自顶栏保留在胶囊之下；扫描页「稍后」回整理
   tab_organize: dedup_home_route       # 本 spec 覆盖「整理」Tab 内嵌内容
   entries:

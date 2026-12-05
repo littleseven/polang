@@ -2,7 +2,7 @@ import SwiftUI
 import Photos
 import SharedKit
 
-// MARK: - 回忆详情页（spec memories.yaml §3 detail_page，路由 memory_detail/{memoryId}）
+// MARK: - 故事详情页（spec memories.yaml §3 detail_page，路由 memory_detail/{memoryId}）
 
 /// 详情页：顶栏（返回/标题/分享）→ 约屏高 55% 封面 → 3 列方图网格 → 底部居中
 /// 「精选/全部」胶囊分段开关；封面/网格点击进全屏 MediaPagerView 预览。
@@ -64,7 +64,7 @@ struct MemoryDetailView: View {
             }
         }
         .accessibilityIdentifier("memory_detail_root")
-        // showAll 按 memory.id 记忆——切回忆时重置回精选
+        // showAll 按 memory.id 记忆——切故事时重置回精选
         .onChange(of: memory?.id) { _ in
             showAll = false
         }
@@ -319,7 +319,7 @@ private struct MemoryPreview: Identifiable {
     var id: String { uri }
 }
 
-/// 回忆分享载体（文件 URL 版；sheet(item:) 需 Identifiable）：tmp 导出子目录内文件 URL 列表 +
+/// 故事分享载体（文件 URL 版；sheet(item:) 需 Identifiable）：tmp 导出子目录内文件 URL 列表 +
 /// sheet 关闭后的目录清理闭包。与 Gallery 侧 SharePayload(images:) 位图通路相互独立、互不影响。
 private struct MemorySharePayload: Identifiable {
     let id = UUID()

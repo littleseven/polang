@@ -583,26 +583,26 @@
         <item quantity="other">%d photos</item>
     </plurals>
 
-    <!-- Memories（F3 相册首页回忆 carousel） -->
-    <string name="memory_title">Souvenirs</string>
-    <string name="memory_hide">Masquer ce souvenir</string>
-    <string name="memory_hide_confirm">Masquer ce souvenir ? Il ne sera plus affiché.</string>
+    <!-- Stories（F3 相册首页故事 carousel） -->
+    <string name="memory_title">Histoire</string>
+    <string name="memory_hide">Masquer cette histoire</string>
+    <string name="memory_hide_confirm">Masquer cette histoire ? Elle ne sera plus affichée.</string>
     <string name="memory_hide_cancel">Annuler</string>
-    <string name="memory_share">Partager le souvenir</string>
-    <string name="memory_detail_empty">Ce souvenir n\'est plus disponible</string>
+    <string name="memory_share">Partager l\'histoire</string>
+    <string name="memory_detail_empty">Cette histoire n\'est plus disponible</string>
     <string name="memory_section_time">Temps</string>
     <string name="memory_section_journey">Voyages</string>
     <string name="memory_section_people">Personnes</string>
     <string name="memory_view_all">Tout</string>
-    <string name="memory_empty_page">Les souvenirs apparaîtront au fur et à mesure de votre photothèque</string>
+    <string name="memory_empty_page">Des histoires apparaîtront à mesure que votre photothèque s\'enrichit</string>
     <string name="memory_detail_best">Sélection</string>
     <string name="memory_detail_all">Toutes</string>
     <string name="memory_items_count">%1$d éléments</string>
     <string name="tab_gallery">Galerie</string>
-    <string name="tab_memories">Souvenirs</string>
+    <string name="tab_memories">Histoire</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_organize">Organiser</string>
-    <string name="memory_photo_cd">Photo du souvenir %1$d</string>
+    <string name="memory_photo_cd">Photo de l\'histoire %1$d</string>
     <string name="memory_on_this_day">Ce jour-là</string>
     <string name="memory_on_this_day_subtitle">%1$s · %2$d</string>
     <string name="memory_recent_highlights">Temps forts récents</string>

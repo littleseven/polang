@@ -26,7 +26,7 @@
 | 10 | **iOS 版本号未同步** | `iosApp/project.yml:34-35` MARKETING_VERSION 0.1.0 / CURRENT_PROJECT_VERSION 1（Android 已 1.0.41/10041） | 发布前必改 |
 | 11 | **聚类质量真机终验**（观察项，非阻塞） | ONNX embedder 已规避 MNN3.5 bug（`Platform/ORTFaceEmbedder.swift`）；全量重扫后聚类质量待真机观察（`scripts/ios_face_sim_diag.py`） | 真机任务 |
 | 12 | **iOS 测试跑批受宿主限制** | MNN.framework arm64-only 无 simulator slice → Intel 宿主模拟器链接失败；XCTest/UITest 全量+深浅双跑 SSIM 依赖真机（两篇 2026-09-16 报告「待真机终验」清单） | 流程项：真机在线后补跑 |
-| 16 | **顶栏标题左对齐未跟** | Android `8d0fc581a`（AppTopBar 删 centered 机制）+ `c1eaeb8d5`（回忆页统一左对齐、副标移除）；iOS `Features/Gallery/Components/AppTopBar.swift:27-28` 仍 `.frame(maxWidth: .infinity)` 默认居中（phase4 微信式） | UI 跟随小项；Ardot 设计稿已左对齐终态（2026-09-26） |
+| 16 | **顶栏标题左对齐未跟** | Android `8d0fc581a`（AppTopBar 删 centered 机制）+ `c1eaeb8d5`（故事页统一左对齐、副标移除）；iOS `Features/Gallery/Components/AppTopBar.swift:27-28` 仍 `.frame(maxWidth: .infinity)` 默认居中（phase4 微信式） | UI 跟随小项；Ardot 设计稿已左对齐终态（2026-09-26） |
 | 17 | **ChatSmokeTest 禁用债** | `PoLangTests/ChatSmokeTest.swift.disabled`（0078c4b7b：M5 B2 onStreamEvent 三参 API 漂移，待 chat 域改写 + 真机后端）；同批删 ChatMessageTypeTests（覆盖已由 Kotlin `ChatHistoryStoreCodec` iosTest 承接） | 测试债；随下轮 chat 批次或真机终验批改写恢复 |
 | 18 | **AI 清理闭环（M2）iOS 全线未做**（2026-11-29 登记） | Android 已落地页面路径 + 对话路径 + D5（2026-11-30 合入 main）：整理首页 Hero「让 AI 整理」/「方案详情 ›」/ 建议行单类方案 → `cleanup_plan/{planId}` 方案详情审批页（唯一批准闸门）→ `CLEANUP_EXECUTE` 任务 → 战报卡回联。iOS 证据：`Features/Organize/Hub/OrganizeHubView.swift` 无 AI 入口；shared `ChatToolManifest`（10 工具）不含 `prepare_cleanup_plan` / `execute_cleanup_plan` / `get_storage_story`；`Features/Chat/ChatView.swift:845 partBody` 的 switch 无 `cleanup_report` / `cleanup_plan` 分支 → 两张卡走 `default: EmptyView()`（`ChatHistoryStoreCodec` 判型防御性落文本，历史文件里有则不丢、只是不显示）；`Features/TaskCenter/UserTaskCardView.swift:41-50` 标题 / 图标仍是 `tagScan ? … : model_download` 二分——`CLEANUP_EXECUTE`（与存量 `DEDUP_SCAN`）会被显示成「Model download」+ download 图标（存量问题，本批顺带登记）；`Features/Main/MainTabView.swift:236` `case .organizeHub, .cleanupPlan:` 已落位整理页（shared 枚举自动生效） | 契约：`docs/08-UI-SPECS/screens/organize.yaml` §2c + `task-center.yaml` + `CHAT_CARD_CATALOG.md` §4.11/§4.12 + `CAPABILITY_REGISTRY.md` §16；**依赖**：方案页要逐张明细与回收站执行（`PHAssetChangeRequest.deleteAssets` 最近删除，系统强制确认、无静默通路——见 §2「删除静默化」）；重复照片组依赖 §1-2 T8 dedup_hash 扫描器（Android 方案里的重复类目在 iOS 上只能空着或等 T8）。**产品待决（非 iOS 任务，云端）**：云端 Agent 会话至今只读、没有清理设备工具——Android 把清理类请求强制留在端侧（`ChatLocalOnlyRequests`）；「首个写类设备工具入云端」属 ADR-018 决策 1a 层面的产品决定，未做。iOS 走 `/ios-follow` |
 
@@ -41,7 +41,7 @@
 
 ## §3 下一步任务（建议顺序）
 
-1. **真机终验批**（无代码风险，先清）：§1-11 聚类观察 + §1-12 全量测试/截图 SSIM 双跑 + 两篇 09-16 报告「待真机终验」全清单（cover 叠 cover/相机 dismiss 手感/回忆生成观感/AvatarCapture 链路/model_center 链路）。
+1. **真机终验批**（无代码风险，先清）：§1-11 聚类观察 + §1-12 全量测试/截图 SSIM 双跑 + 两篇 09-16 报告「待真机终验」全清单（cover 叠 cover/相机 dismiss 手感/故事生成观感/AvatarCapture 链路/model_center 链路）。
 2. **端侧 VLM 落地**（§1-1）：选型（ORT GenAI / CoreML）→ 替换 stub → 解锁 chat UNDERSTAND/FIND_SIMILAR 与修图理解工具注册。价值最高、解锁面最大。
 3. **T8 dedup_hash 扫描器**（§1-2）→ DUPLICATES 类目启用（扫描器 + hub 展开卡，契约 organize.yaml §8）。
 4. **小项批次**（§1-8/9/10/16）：refine_template、settings_menu_entry、版本号同步、顶栏左对齐——可凑一个发布准备批。

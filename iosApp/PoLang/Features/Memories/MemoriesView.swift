@@ -89,9 +89,9 @@ enum MemoryTexts {
     }
 }
 
-// MARK: - 回忆根页（spec memories.yaml §2 root_page，主 Pager 页 4）
+// MARK: - 故事根页（spec memories.yaml §2 root_page，主 Pager 页 4）
 
-/// 回忆根页：顶栏（大标题 + 端侧私密副标）→ 三分区（时光/旅程/人物，空分区剔除）
+/// 故事根页：顶栏（大标题 + 端侧私密副标）→ 三分区（时光/旅程/人物，空分区剔除）
 /// → 整页空态。底 bar 由宿主 MainTabView 渲染，本 View 不渲染 bar（底部 96 预留遮挡）。
 /// 详情页经 fullScreenCover 二级弹出（路由 memory_detail/{memoryId}）。
 struct MemoriesView: View {

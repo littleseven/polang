@@ -57,7 +57,7 @@ object TopBarIcons {
         }
     }
 
-    /** 筛选：三条递减横线（相册分组菜单 / 人物显示全部 / 整理与回忆页预留；Ardot `ic/filter` 132:49，2026-12-05 按组件源重导出——方头线）。 */
+    /** 筛选：三条递减横线（相册分组菜单 / 人物显示全部 / 整理与故事页预留；Ardot `ic/filter` 132:49，2026-12-05 按组件源重导出——方头线）。 */
     val Filter: ImageVector by lazy {
         lineIcon("ic/filter", 22.dp) {
             fillPath("M4 6.2 h14 v1.6 h-14 Z")
@@ -143,7 +143,7 @@ object TopBarIcons {
     }
 
     /**
-     * 筛选（漏斗）：回忆融合页顶栏「显示全部人物」开关（Ardot `nav/filter` 586:234，2026-12-05）；
+     * 筛选（漏斗）：故事融合页顶栏「显示全部人物」开关（Ardot `nav/filter` 586:234，2026-12-05）；
      * 与 [Filter]（三条递减横线，相册分组菜单）是两个字形。组件视口 22（实例 26 渲染时整体放大）。
      */
     val FilterFunnel: ImageVector by lazy {

@@ -2381,8 +2381,8 @@
    "ardotId": "267:1"
   },
   "memory.title": {
-   "zh": "回忆",
-   "en": "Memories",
+   "zh": "故事",
+   "en": "Story",
    "status": "created",
    "ardotId": "343:1",
    "key": "memory_title"
@@ -2416,8 +2416,8 @@
    "key": "memory_detail_best"
   },
   "store.memories.title": {
-   "zh": "回忆",
-   "en": "Memories",
+   "zh": "故事",
+   "en": "Story",
    "status": "created",
    "ardotId": "343:6"
   },
