@@ -11,6 +11,8 @@ final class ModelConfigStoreTest: XCTestCase {
         // 清理 UserDefaults + 清空 store 单例
         UserDefaults.standard.removeObject(forKey: "model_configs")
         UserDefaults.standard.removeObject(forKey: "selected_model_id")
+        UserDefaults.standard.removeObject(forKey: "local_agent_model_override")
+        UserDefaults.standard.removeObject(forKey: "cloud_agent_model_override")
         // 清空 shared store 中残留的配置（跨测试隔离）
         let store = ModelConfigStore.shared
         for c in store.configs {
@@ -43,7 +45,7 @@ final class ModelConfigStoreTest: XCTestCase {
         XCTAssertEqual(store.configs.count, 1)
         XCTAssertTrue(store.configs.first!.isConfigured)
 
-        store.select(modelId: modelId)
+        store.select(uniqueKey: store.configs.first!.uniqueKey)
         let active = store.activeConfig()
         XCTAssertEqual(active.modelId, modelId)
         XCTAssertEqual(active.apiKey, "sk-test-123")
@@ -87,5 +89,30 @@ final class ModelConfigStoreTest: XCTestCase {
         XCTAssertTrue(providers.contains { $0.providerId == "deepseek-official" })
         XCTAssertTrue(providers.contains { $0.providerId == "kimi-official" })
         XCTAssertTrue(providers.contains { $0.providerId == "tencent-tokenhub" })
+        XCTAssertTrue(providers.contains { $0.providerId == "google-gemini" })
+        XCTAssertTrue(providers.contains { $0.providerId == "minimax-token-plan" })
+    }
+
+    func testNewByokBecomesDefaultAndRuntimeOverridesStayIndependent() {
+        let store = ModelConfigStore.shared
+        for c in store.configs { store.remove(uniqueKey: c.uniqueKey) }
+        let providers = RemoteModelConfig.companion.PROVIDERS as? [RemoteModelProvider] ?? []
+        let standard = providers.first { $0.providerId == "deepseek-official" }!
+        let plan = providers.first { $0.providerId == "minimax-token-plan" }!
+
+        store.add(provider: standard, modelId: "deepseek-v4-flash", apiKey: "standard-key")
+        XCTAssertEqual(store.selectedModelId, "deepseek-official:deepseek-v4-flash")
+        store.setLocalOverride(uniqueKey: "deepseek-official:deepseek-v4-flash")
+        store.setCloudOverride(uniqueKey: "deepseek-official:deepseek-v4-flash")
+
+        store.add(provider: plan, modelId: "MiniMax-M4", apiKey: "plan-key")
+        XCTAssertEqual(store.selectedModelId, "minimax-token-plan:MiniMax-M4")
+        XCTAssertEqual(store.activeConfig().modelId, "deepseek-v4-flash")
+        XCTAssertEqual(store.cloudConfig()?.modelId, "deepseek-v4-flash")
+
+        store.setLocalOverride(uniqueKey: "")
+        store.setCloudOverride(uniqueKey: "minimax-token-plan:MiniMax-M4")
+        XCTAssertEqual(store.activeConfig().modelId, "MiniMax-M4")
+        XCTAssertNil(store.cloudConfig())
     }
 }

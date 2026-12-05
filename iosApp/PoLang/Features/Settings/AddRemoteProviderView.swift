@@ -32,16 +32,11 @@ struct AddRemoteProviderView: View {
 
     /// 已接入供应商（SSOT：shared PROVIDERS，filter isVisible）
     private var providers: [RemoteModelProvider] {
-        (RemoteModelConfig.companion.PROVIDERS as? [RemoteModelProvider])?
-            .filter { $0.isVisible } ?? []
+        store.providers.filter { $0.isVisible }
     }
 
     /// 更多供应商（静态预告，未接入；名称/副题走 L() 供三语翻译）
     private let futureProviders: [(name: String, subtitle: String, letter: String, fontSize: CGFloat, colors: [Color])] = [
-        (L("Google Gemini"), L("Gemini 2.5 Pro · Flash"), "G", 14,
-         [Color(hex: "FF4B8BF5"), Color(hex: "FF9B72F2")]),
-        (L("Qwen"), L("Qwen3 Max · Qwen Plus"), "Q", 14, [Color(hex: "FF7147E8")]),
-        (L("Zhipu AI"), L("GLM-5 · GLM-4.6 Series"), "Z", 14, [Color(hex: "FF3B5BFD")]),
         (L("xAI"), L("Grok 4 · Grok Code"), "X", 14, [Color(hex: "FF202124")]),
         (L("Mistral AI"), L("Mistral Large · Codestral"), "M", 14, [Color(hex: "FFFF7000")]),
         (L("OpenRouter"), L("200+ Models · OpenAI Compatible"), "OR", 9, [Color(hex: "FF6566F1")]),
@@ -67,6 +62,7 @@ struct AddRemoteProviderView: View {
         .background(s.background.ignoresSafeArea())
         .navigationTitle(L("Add Remote Model"))
         .navigationBarTitleDisplayMode(.inline)
+        .task { await store.refreshCatalog() }
     }
 
     // MARK: - Section Labels / Cards
@@ -178,6 +174,16 @@ struct AddRemoteProviderView: View {
             if isProviderConfigured(provider.providerId) {
                 configuredPill
             }
+            if let label = planLabel(for: provider) {
+                Text(label)
+                    .font(.system(size: 11))
+                    .foregroundColor(s.primary)
+            }
+            if !provider.cloudAgentAllowed {
+                Text(L("Local agent only"))
+                    .font(.system(size: 11))
+                    .foregroundColor(s.onSurfaceVariant)
+            }
             Image(matIcon: "arrow_forward")
                 .font(.system(size: SettingsTokens.rowChevronSize))
                 .foregroundColor(s.onSurfaceVariant.opacity(SettingsTokens.rowChevronAlpha))
@@ -185,6 +191,14 @@ struct AddRemoteProviderView: View {
         .padding(.horizontal, 16)
         .frame(minHeight: SettingsTokens.rowHeightWithSubtitle)
         .contentShape(Rectangle())
+    }
+
+    private func planLabel(for provider: RemoteModelProvider) -> String? {
+        switch provider.planKind {
+        case .tokenPlan: return L("Token Plan")
+        case .codingPlan: return L("Coding Plan")
+        default: return nil
+        }
     }
 
     /// 预置模型摘要：前两个模型 + 总数（「GPT-5 · GPT-4.1 等 4 个预置模型」动态生成）

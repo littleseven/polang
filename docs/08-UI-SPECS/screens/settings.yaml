@@ -112,7 +112,7 @@ remote_model:
           text: "双行：行1 = 模型名 + 可选「使用中」胶囊（selected 时，primary 底 onPrimary 小胶囊）；行2 = 供应商·已配置（onSurfaceVariant 12sp）"
           trailing: "⋯ 图标 → 动作弹层"
           tap: "设为当前模型（onSelectedModelChange(uniqueKey)）"
-        data: "shared RemoteModelConfigs.fromJson(configsJson)，filter isConfigured；SSOT RemoteModelConfig.PROVIDERS"
+        data: "shared RemoteModelConfigs.fromJson(configsJson)，filter isConfigured；选择/显示使用 uniqueKey=providerId:modelId，目录刷新不覆盖用户配置"
         action_sheet:                        # ⋯ → SettingsOptionSheetShell（标题=模型名，副题=供应商 displayName）
           options:
             - { label: remote_model_set_current, selected_when: "uniqueKey == selectedModelId" }
@@ -121,6 +121,13 @@ remote_model:
           icon: "白色 + 于 vibrantGreen 圆形块"
           title: add_model
           target: add_remote_provider
+    - runtime_model_selection:               # RuntimeModelSelectionSection / iOS Picker 双行
+        type: dropdown_pair
+        default: "Follow default model（空 override）"
+        rows:
+          - { title: local_agent_model_title, persistence: "local_agent_model_override", candidates: "全部已配置 BYOK" }
+          - { title: cloud_agent_model_title, persistence: "cloud_agent_model_override", candidates: "仅 cloudAgentAllowed=true 的已配置 BYOK" }
+        behavior: "override 有效且允许当前位置时优先，否则回默认；新增 BYOK 自动成为默认但不覆盖显式 override；本地专用套餐不进入云端列表"
     - assistant_persona:                     # 助手性格（SettingsSection 带组标题）
         type: option_chips                   # 单选 chips（FlowLayout capsule），maxLines=2
         title: "Assistant Personality"
@@ -257,7 +264,7 @@ add_remote_provider:
   sections:
     - connected_providers:             # 「已接入」（provider_section_connected）
         label_font: { size: 13, color: "onSurfaceVariant" }
-        source: "shared RemoteModelConfig.PROVIDERS（SSOT，双端共享，filter isVisible）"
+        source: "shared ByokCatalogRepository.providers（server /v1/byok/catalog + 本地缓存 + 内置快照，filter isVisible；双端同序）"
         card_style:
           background: "surfaceContainerHighest"
           shape: { corner_radius: 12 }
@@ -277,15 +284,13 @@ add_remote_provider:
               font: { size: 11 }
               color: "#0B9E4A"
               background: "#0B9E4A @ 12%"
+            plan_tag: "planKind=TOKEN_PLAN/CODING_PLAN 时显示 Token Plan/Coding Plan；cloudAgentAllowed=false 同时显示「仅本地 Agent 编排」，五语"
             chevron: true
           click: "→ provider_config/{providerId}"
     - more_providers:                  # 「更多供应商」（provider_section_more）
         label_font: { size: 13, color: "onSurfaceVariant" }
         note: "静态列表，不可点击、无 chevron，右侧灰色「即将支持」胶囊"
         rows:
-          - { name: "Google Gemini", subtitle: "Gemini 2.5 Pro · Flash", badge: "G 渐变蓝紫" }
-          - { name: "通义千问", subtitle: "Qwen3 Max · Qwen Plus", badge: "Q #7147E8" }
-          - { name: "智谱 AI", subtitle: "GLM-5 · GLM-4.6 系列", badge: "Z #3B5BFD" }
           - { name: "xAI", subtitle: "Grok 4 · Grok Code", badge: "X #202124" }
           - { name: "Mistral AI", subtitle: "Mistral Large · Codestral", badge: "M #FF7000" }
           - { name: "OpenRouter", subtitle: "200+ 模型聚合 · OpenAI 兼容", badge: "OR 9sp #6566F1" }

@@ -66,7 +66,7 @@ final class CloudAgentChatStore: ObservableObject {
 
     /// 无配置/无 apiKey → Gateway；有配置+授权 → Byok；未授权 → NeedConsent（不静默回退）。
     private static func resolveChannel(config: RemoteModelConfig?, consent: Bool) -> ChannelChoice {
-        guard let config, !config.apiKey.isEmpty else { return .gateway }
+        guard let config, !config.apiKey.isEmpty, config.cloudAgentAllowed else { return .gateway }
         return consent
             ? .byok(model: config.modelId, baseUrl: config.baseUrl, apiKey: config.apiKey)
             : .needConsent
@@ -77,7 +77,7 @@ final class CloudAgentChatStore: ObservableObject {
     private static func selectedConfig() -> RemoteModelConfig? {
         let store = ModelConfigStore.shared
         store.load()
-        return store.configs.first { $0.modelId == store.selectedModelId }
+        return store.cloudConfig()
     }
 
     // MARK: - 入口

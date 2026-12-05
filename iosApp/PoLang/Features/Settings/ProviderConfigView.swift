@@ -134,6 +134,16 @@ struct ProviderConfigView: View {
                 Text(L("API Key is stored only on this device and never uploaded to our servers."))
                     .font(.system(size: 11))
                     .foregroundColor(s.onSurfaceVariant)
+                if provider?.planKind != RemotePlanKind.standard, provider != nil {
+                    Text(L("Plan and standard API keys may not be interchangeable. Confirm your plan allows this tool and use case."))
+                        .font(.system(size: 11))
+                        .foregroundColor(s.onSurfaceVariant)
+                }
+                if provider?.cloudAgentAllowed == false {
+                    Text(L("Local agent only"))
+                        .font(.system(size: 11))
+                        .foregroundColor(s.onSurfaceVariant)
+                }
                 consoleLink
             }
         }
@@ -284,17 +294,11 @@ struct ProviderConfigView: View {
         if let provider {
             store.add(provider: provider, modelId: effectiveModelId, apiKey: trimmedKey)
         } else {
-            // 自定义供应商：合成 provider 走同一 add 路径（uniqueKey=custom:modelId upsert）
-            let customProvider = RemoteModelProvider(
-                providerId: "custom",
-                displayName: L("Custom Provider"),
+            store.addCustom(
+                modelId: effectiveModelId,
+                apiKey: trimmedKey,
                 baseUrl: baseUrl.trimmingCharacters(in: .whitespaces),
-                protocol: RemoteProtocol.openai,
-                models: [],
-                isVisible: false,
-                apiKeyUrl: ""
             )
-            store.add(provider: customProvider, modelId: effectiveModelId, apiKey: trimmedKey)
         }
         onSaved()
     }

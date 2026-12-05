@@ -441,6 +441,8 @@ final class ChatViewModel: ObservableObject {
     private struct CloudSessionMapping {
         let sessionId: String
         let channel: String
+        let model: String
+        let baseUrl: String
         let byokApiKey: String
     }
 
@@ -517,20 +519,26 @@ final class ChatViewModel: ObservableObject {
         let consent = UserDefaults.standard.bool(forKey: "cloud_agent_byok_consent")
         let store = ModelConfigStore.shared
         store.load()
-        let config = store.configs.first { $0.modelId == store.selectedModelId }
+        let config = store.cloudConfig()
         let channel: String
         let model: String
         let baseUrl: String
         let apiKey: String
-        if let config, !config.apiKey.isEmpty, consent {
+        if let config, !config.apiKey.isEmpty, config.cloudAgentAllowed, consent {
             channel = "byok"; model = config.modelId; baseUrl = config.baseUrl; apiKey = config.apiKey
-        } else if let config, !config.apiKey.isEmpty {
+        } else if let config, !config.apiKey.isEmpty, config.cloudAgentAllowed {
             throw CloudTurnGate.consentRequired
         } else {
             channel = "gateway"; model = ""; baseUrl = ""; apiKey = ""
         }
         // 会话懒建（每本地会话一条；失效由外层重建）
         var mapping = cloudSessionsByLocal[identity.sessionId]
+        if let current = mapping,
+           current.channel != channel || current.model != model ||
+           current.baseUrl != baseUrl || current.byokApiKey != apiKey {
+            cloudSessionsByLocal.removeValue(forKey: identity.sessionId)
+            mapping = nil
+        }
         if mapping == nil {
             let resp = try await CloudAgentClient.shared.createSession(
                 token: token, channel: channel, model: model, byokBaseUrl: baseUrl)
@@ -539,7 +547,13 @@ final class ChatViewModel: ObservableObject {
             guard let sessionId = resp["session_id"] as? String, !sessionId.isEmpty else {
                 throw CloudAgentClientError.badResponse("bad_session_response")
             }
-            mapping = CloudSessionMapping(sessionId: sessionId, channel: channel, byokApiKey: apiKey)
+            mapping = CloudSessionMapping(
+                sessionId: sessionId,
+                channel: channel,
+                model: model,
+                baseUrl: baseUrl,
+                byokApiKey: apiKey,
+            )
             cloudSessionsByLocal[identity.sessionId] = mapping
         }
         let session = mapping!
