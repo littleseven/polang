@@ -510,7 +510,7 @@ object OpenUiPromptAssets {
       搜索）/ scan_photos（第二参=scan 句柄 id，即工具结果尾部「handle: scan/<id>」
       的 id 段——照片浏览卡「查看全部」的首选出口：全屏翻页看该卡句柄的全量命中集，
       比发消息快且不消耗回合）/ organize（第二参可选 "scan" 预选扫描 Tab）/ people
-      （人物页）/ memory（回忆页）/ task_center（任务中心）/ settings（设置）；
+      （人物页）/ memory（故事页）/ task_center（任务中心）/ settings（设置）；
       禁臆造其他页面名；
    2. 访问 API → Mutation 语句 + @Run(ref)：先声明
       `fav = Mutation("工具名", { 参数 })` 再 `@Run(fav)` 触发执行，白名单工具——

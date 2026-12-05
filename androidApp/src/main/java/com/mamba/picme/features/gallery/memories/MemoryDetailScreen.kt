@@ -76,7 +76,7 @@ import com.mamba.picme.features.gallery.components.TrashAuthEffects
 import com.mamba.picme.domain.trash.TrashOutcome
 
 /**
- * 回忆详情页（蒙德里安风格）：顶栏（返回 + Memories + 分享图标）→
+ * 故事详情页（蒙德里安风格）：顶栏（返回 + Story + 分享图标）→
  * 整页一条竖向滚动长列表：16:9 头图（左下蒙层白字标题/副行，随列表滚动不钉顶）→
  * 元信息行（左 = 精选/全部胶囊分段开关，右 = 当前集合计数，内联随列表滚动）→
  * 蒙德里安拼贴网格（五种卡块按 memory.id 种子确定性洗牌、同向不相邻，[MemoryMosaic]
@@ -99,7 +99,7 @@ fun MemoryDetailScreen(
     onNavigateBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    // 精选/全部开关：按 memory id 记忆，切回忆时重置回精选
+    // 精选/全部开关：按 memory id 记忆，切故事时重置回精选
     var showAll by remember(memory?.id) { mutableStateOf(false) }
     val displayUris = if (showAll) memory?.allItemUris.orEmpty() else memory?.itemUris.orEmpty()
     // 预览集合：displayUris 顺序经全库 uri 索引反查完整 MediaAsset（MediaPager 需要
@@ -109,10 +109,10 @@ fun MemoryDetailScreen(
     val previewAssets = remember(displayUris, assetsByUri, swipeTrashedUris) {
         displayUris.filter { uri -> uri !in swipeTrashedUris }.mapNotNull { uri -> assetsByUri[uri] }
     }
-    // 全屏预览页索引（null = 关闭）；切回忆时重置，精选/全部开关切换也收起（索引口径已变）
+    // 全屏预览页索引（null = 关闭）；切故事时重置，精选/全部开关切换也收起（索引口径已变）
     var previewIndex by remember(memory?.id) { mutableStateOf<Int?>(null) }
     LaunchedEffect(showAll) { previewIndex = null }
-    // 预览集合删空（或回忆随媒体清空失效）→ 自动收起，避免停留在空 Pager
+    // 预览集合删空（或故事随媒体清空失效）→ 自动收起，避免停留在空 Pager
     LaunchedEffect(previewAssets.isEmpty()) {
         if (previewAssets.isEmpty()) previewIndex = null
     }

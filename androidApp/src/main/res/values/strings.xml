@@ -596,26 +596,26 @@
         <item quantity="other">%d photos</item>
     </plurals>
 
-    <!-- Memories（F3 相册首页回忆 carousel） -->
-    <string name="memory_title">Memories</string>
-    <string name="memory_hide">Hide this memory</string>
-    <string name="memory_hide_confirm">Hide this memory? It will no longer be shown.</string>
+    <!-- Stories（F3 相册首页故事 carousel） -->
+    <string name="memory_title">Story</string>
+    <string name="memory_hide">Hide this story</string>
+    <string name="memory_hide_confirm">Hide this story? It will no longer be shown.</string>
     <string name="memory_hide_cancel">Cancel</string>
-    <string name="memory_share">Share memory</string>
-    <string name="memory_detail_empty">This memory is no longer available</string>
+    <string name="memory_share">Share story</string>
+    <string name="memory_detail_empty">This story is no longer available</string>
     <string name="memory_section_time">Time</string>
     <string name="memory_section_journey">Journeys</string>
     <string name="memory_section_people">People</string>
     <string name="memory_view_all">All</string>
-    <string name="memory_empty_page">Memories will appear as your photo library grows</string>
+    <string name="memory_empty_page">Stories will appear as your photo library grows</string>
     <string name="memory_detail_best">Best</string>
     <string name="memory_detail_all">All</string>
     <string name="memory_items_count">%1$d items</string>
     <string name="tab_gallery">Gallery</string>
-    <string name="tab_memories">Memories</string>
+    <string name="tab_memories">Story</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_organize">Organize</string>
-    <string name="memory_photo_cd">Memory photo %1$d</string>
+    <string name="memory_photo_cd">Story photo %1$d</string>
     <string name="memory_on_this_day">On this day</string>
     <string name="memory_on_this_day_subtitle">%1$s · %2$d</string>
     <string name="memory_recent_highlights">Recent highlights</string>

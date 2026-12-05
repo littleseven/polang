@@ -1,23 +1,23 @@
 # ============================================================================
-# 回忆 Memories 完整产品规格书（Memories Screen Spec）
+# 故事 Story 完整产品规格书（Story Screen Spec）
 # ============================================================================
 # 基准端：Android features/gallery/memories/{MemoryScreen,MemoryDetailScreen,MemoryTexts}.kt
 #        + domain/memories/{MemoriesGenerator,MemoriesModels,MemoryHiddenStore}.kt
 #        + features/gallery/memories/MemoriesViewModel.kt
 # 用途：iOS 实现的唯一输入，不读 Android 源码（[PARITY] 红线）
 # 版本：v1.4（2026-12-05 精选过滤与控制：截图生成前排除；人物/景色内容档优先于美学分；此前 v1.3 融合定稿与 PAST_HIGHLIGHTS 兜底）
-# 覆盖两屏：回忆 feed（§2，回忆+人物融合页，Pager 页 1）/ 回忆详情页（§3，路由 memory_detail/{memoryId}）
+# 覆盖两屏：故事 feed（§2，故事+人物融合页，Pager 页 1）/ 故事详情页（§3，路由 memory_detail/{memoryId}）
 # 导航框架（页序/底 bar/页面身份）见 main-nav.yaml
 
 # ============================================================================
 # 0. 页面定位与红线
 # ============================================================================
 root:
-  position: memories_people_fused_page   # 回忆+人物融合页（Pager 页 1，相册0/回忆+人物1/聊天2/整理3；2026-12-05 去分段）
+  position: memories_people_fused_page   # 故事+人物融合页（Pager 页 1，相册0/故事+人物1/聊天2/整理3；2026-12-05 去分段）
   entries:
-    - floating_bottom_bar_memories     # 悬浮底栏回忆项（nav_memories 图标）→ 切页 1
+    - floating_bottom_bar_memories     # 悬浮底栏故事项（nav_memories 图标）→ 切页 1
     - gallery_right_swipe              # 相册页右滑一页即达（无循环回绕）
-  bottom_bar: main_floating_bottom_bar # 由融合页宿主持有（回忆项高亮选中、点击空操作）
+  bottom_bar: main_floating_bottom_bar # 由融合页宿主持有（故事项高亮选中、点击空操作）
   back_behavior: switch_to_gallery_page # 系统返回/回退出路切回相册页，不弹栈（根页无顶栏返回箭头）
   privacy: all_on_device               # [PRIVACY] 纯端侧规则生成，零推理零上传
   detail_route: memory_detail/{memoryId} # 详情页为二级路由（iOS：fullScreenCover），id 经 URI 编解码一次
@@ -30,7 +30,7 @@ root:
 domain:
   input_model:                         # MemoryInput：单条媒体最小投影
     fields: [uri, "captureDate(epochMs)", "aestheticScore(Float?)", "city(String?)", "personId(String?)", "hasPerson(Bool)", "hasScenery(Bool)", "isScreenshot(Bool)"] # personId=媒体 faceId；后三项为上游既有本地元数据投影
-  person_model:                        # NamedPerson：仅已命名人物参与（name 非空白）；isSelf 本人不进人物回忆
+  person_model:                        # NamedPerson：仅已命名人物参与（name 非空白）；isSelf 本人不进人物故事
     fields: [personId, name, isSelf]
   output_model:                        # Memory：稳定 id + 结构化展示参数（不含文案串，I18N 红线）
     fields:
@@ -64,10 +64,10 @@ domain:
     ios: "TagDatabase.media_assets（type=PHOTO 且非回收站）+ persons 表（name 非空）轮询/观察 → generate（后台队列）→ 主线程发布；隐藏集变更即时重发"
   hidden_filter_display_only: "allGenerated（未过滤全集）为 observeMemory(id) 数据源；memories 展示集剔除隐藏 id"
   assets_by_uri: "详情页预览需 uri→完整媒体资产反查索引（Memory 只存 uri）；媒体库变化随流重发、预览集合自动收缩"
-  v1_no_table: "回忆不落表/快照，每次由媒体+人物流实时生成；隐藏集仅存偏好存储"
+  v1_no_table: "故事不落表/快照，每次由媒体+人物流实时生成；隐藏集仅存偏好存储"
 
 # ============================================================================
-# 2. 回忆 feed（回忆+人物融合页主体；顶栏由宿主提供——filter + settings，见 main-nav.yaml §0.1；对标小米相册分区 feed）
+# 2. 故事 feed（故事+人物融合页主体；顶栏由宿主提供——filter + settings，见 main-nav.yaml §0.1；对标小米相册分区 feed）
 # ============================================================================
 root_page:
   layout: vertical
@@ -75,10 +75,10 @@ root_page:
   top_bar:
     safe_area: status_bar_avoid         # 状态栏避让（edge-to-edge 防标题被压）
     padding: { horizontal: 16, vertical: 12 }
-    title: { key: memory_title, fontSize: token.memoryPage.pageTitleFontSize, weight: SemiBold }   # "回忆" 22sp 页级覆盖（2026-12-05 晚三轮；全局顶栏标题 17sp）
+    title: { key: memory_title, fontSize: token.memoryPage.pageTitleFontSize, weight: SemiBold }   # "故事" 22sp 页级覆盖（2026-12-05 晚三轮；全局顶栏标题 17sp）
     subtitle: { key: memory_privacy_note, style: labelSmall, color: onSurfaceVariant } # "端侧生成 · 私密"
   sections:                             # buildSections：空分区剔除不占位
-    order: [time, journey, people]      # time=ON_THIS_DAY+RECENT_HIGHLIGHTS+PAST_HIGHLIGHTS；journey=CITY；people=人脸聚类卡双列网格（2026-12-05 起，非 PERSON 回忆）
+    order: [time, journey, people]      # time=ON_THIS_DAY+RECENT_HIGHLIGHTS+PAST_HIGHLIGHTS；journey=CITY；people=人脸聚类卡双列网格（2026-12-05 起，非 PERSON 故事）
     title_keys: { journey: memory_section_journey, people: memory_section_people } # 旅程/人物（时光分区 2026-12-05 晚三轮起无标题）
     section_title: { fontSize: 17, weight: SemiBold, color: onSurface, padding_horizontal: token.memoryPage.sectionHorizontalPadding, spacing_top: token.memoryPage.sectionTopSpacing }  # 段顶 20
     section_more: { key: memory_view_all, fontSize: token.memoryPage.sectionMoreFontSize, color: onSurfaceVariant, position: header_end }  # 2026-12-05 晚三轮：分区头右侧「全部」（旅程→trip_list、人物→person_list）
@@ -99,7 +99,7 @@ root_page:
     layout: "wrap_grid_2col             # Ardot sec_people carousel = wrap 布局：双列竖排随整页滚动（非横滑！）；卡宽 = (行宽-12)/2（393 画布 ≈ 174），横纵 gap 12，两侧 16"
     content: "人物封面卡（person.yaml §1 list_item 同构：1:1 封面 + 张数角标 + 名称行 + 关系胶囊/「+ 添加关系」+ more_vert 32；r16 + y2/blur10/8% 投影 ≈ M3 2dp 海拔）"
     interactions: "点封面 → 相册按人物过滤；点名称行内改名；more_vert/关系胶囊 → PersonInfoScreen 编辑覆盖层（person.yaml §4）；「全部」→ person_list 全部人物列表页"
-    removed_person_memories: "PERSON 类型回忆（「与某人的时刻」大卡）自本版从 feed 下线——人物分区由聚类卡替代；MemoriesGenerator 仍生成 PERSON 类型（详情页直达不受影响），feed 不再渲染该分区"
+    removed_person_memories: "PERSON 类型故事（「与某人的时刻」大卡）自本版从 feed 下线——人物分区由聚类卡替代；MemoriesGenerator 仍生成 PERSON 类型（详情页直达不受影响），feed 不再渲染该分区"
   hero_card:                            # MemoryHeroCard 时光大卡（Ardot hero_time；2026-12-05 晚三轮全出血无圆角）
     size: { width: screen_width, height: token.memoryPage.heroCardHeight } # 宽=屏宽（token 393 为画布参考值），高 221
     corner_radius: token.memoryPage.heroCardCornerRadius # 0（全出血无圆角）
@@ -127,17 +127,17 @@ root_page:
     structure: "AppTopBar（返回 + 标题 memory_section_people）→ LazyVerticalGrid 2 列（padding 16，间距 12）：格卡复用 PersonListItem（行内改名/详情编辑覆盖层/头像拍摄/换封面/重新评分与融合页同一套交互）"
     data: "本路由自持有 PersonViewModel 实例（同源 Room 流）；点封面 → 弹栈回主页面 + 相册按人物过滤"
   empty_state:                          # 三分区全空 → 整页空态
-    key: memory_empty_page              # "照片积累后会自动生成回忆"
+    key: memory_empty_page              # "照片积累后会自动生成故事"
     style: { bodyMedium, onSurfaceVariant, center }
   feed_bottom_padding: 96               # LazyColumn contentPadding bottom=96dp 预留底 bar 悬浮遮挡
   hide_dialog:                          # 长按大卡确认（v1 无恢复入口，文案不承诺恢复）
-    title_key: memory_hide              # "隐藏这条回忆"
-    text_key: memory_hide_confirm       # "隐藏这条回忆？隐藏后将不再显示。"
+    title_key: memory_hide              # "隐藏这条故事"
+    text_key: memory_hide_confirm       # "隐藏这条故事？隐藏后将不再显示。"
     confirm_key: memory_hide            # 确认执行 hideMemory(id)，失败静默置错误标志不崩溃
     dismiss_key: memory_hide_cancel     # "取消"
 
 # ============================================================================
-# 3. 回忆详情页（memory_detail/{memoryId}，对标小米）
+# 3. 故事详情页（memory_detail/{memoryId}，对标小米）
 # ============================================================================
 detail_page:
   container: single_root_stack          # 单根容器承载 内容列 + 预览覆盖层（Pager 多根平铺事故铁律同构）
@@ -146,12 +146,12 @@ detail_page:
   data_source: "observeMemory(id) 未过滤全集 Flow（已隐藏条目可复原、冷恢复不闪空态）；id 失效 → 空态"
   top_bar:
     back: navigate_back                 # 返回键/返回箭头弹栈（iOS dismiss）
-    title_key: memory_title             # "回忆"
+    title_key: memory_title             # "故事"
     action_share:                       # 仅 memory 非 null 时显示
       icon: mat_share                   # Icons.Outlined.Share / mat_share
-      cd_key: memory_share              # "分享回忆"
+      cd_key: memory_share              # "分享故事"
       behavior: "分享当前展示集合 displayUris（跟随精选/全部开关）；Android ACTION_SEND_MULTIPLE+读授权 / iOS UIActivityViewController"
-  empty_state: { key: memory_detail_empty, style: [bodyMedium, onSurfaceVariant, center] } # "这条回忆已不可用"
+  empty_state: { key: memory_detail_empty, style: [bodyMedium, onSurfaceVariant, center] } # "这条故事已不可用"
   cover:                                # 16:9 头图（宽撑满屏宽，高 = screenWidth * 9/16；2026-09-18 起废弃 55% 屏高大头图）
     aspect_ratio: "16:9"
     height: "screenWidth * 9 / 16"
@@ -176,7 +176,7 @@ detail_page:
     spacing: 4
     padding: { horizontal: 16 }         # 垂直间距由长列表统一承担（元信息行下 gap 12，列表底 padding 预留安全区）
     image: "裁切填满（大卡 Coil size(720) / 方卡 size(360) / iOS 等效缩略图）；占位/失败 = surface 色块；禁交叉淡入"
-    cd_key: memory_photo_cd             # "回忆照片 %1$d"（序号 1 起）
+    cd_key: memory_photo_cd             # "故事照片 %1$d"（序号 1 起）
     tap: open_preview_at_index          # 按 uri 定位初始页；未解析项剔除
     items_source: displayUris           # 跟随分段开关
   segmented_toggle:                     # 精选/全部胶囊分段开关（内联在网格区顶部元信息行，随列表滚动；2026-09-18 起废弃底部悬浮）
@@ -191,13 +191,13 @@ detail_page:
     option_padding: { horizontal: 24, vertical: 10 }
     text_style: labelLarge
     a11y: "role=Button + selected 语义"
-    state_reset: "showAll 按 memory.id 记忆——切回忆时重置回精选；开关切换收起预览（索引口径已变）"
+    state_reset: "showAll 按 memory.id 记忆——切故事时重置回精选；开关切换收起预览（索引口径已变）"
     display_semantics: "displayUris = showAll ? allItemUris : itemUris；分享集合同步跟随"
   preview_overlay:                      # 全屏 MediaPager 预览（内嵌 overlay，非路由）
     host_pattern: same_as_gallery_chat  # 同 Gallery/Chat 宿主范式；iOS 复用 MediaPagerView(items:initial:)
     initial_position: "按点击 uri 在 previewAssets（displayUris 经 assetsByUri 反查、剔除未解析）中定位"
     capabilities: [delete_with_system_auth, swipe_up_trash_delete, ocr, navigate_editor, ai_optimize, id_photo] # 全量复用宿主级媒体能力
-    auto_collapse: "预览集合删空（或回忆随媒体清空失效）→ 自动收起；返回键优先关预览再弹栈"
+    auto_collapse: "预览集合删空（或故事随媒体清空失效）→ 自动收起；返回键优先关预览再弹栈"
 
 # ============================================================================
 # 4. 文案口径（I18N 红线：Memory 只带结构化字段，UI 层按类型还原）
@@ -255,20 +255,20 @@ platform_differences:
 # 6. 验收口径
 # ============================================================================
 acceptance:
-  - "截图/应用截图即使美学分最高也不进入任何回忆；过滤后不足成卡阈值则不生成，不用截图凑数；详情全部与分享同样无截图"
+  - "截图/应用截图即使美学分最高也不进入任何故事；过滤后不足成卡阈值则不生成，不用截图凑数；详情全部与分享同样无截图"
   - "精选与封面：兼具人物+景色 > 仅人物或仅景色 > 其他/未打标；同档按美学分降序、拍摄时间降序，其他照片仍可入选"
   - "空库/不足阈值：整页空态文案 memory_empty_page"
   - "那年今日 ≥4 张往年同月同日照片 → 时光分区出现 ON_THIS_DAY 卡，标题本地化"
   - "往期精选兜底：全量已评分 ≥6 且近期高光未生成 → 时光分区出现 PAST_HIGHLIGHTS 卡（副行日期范围）；近期高光生成时不补位"
-  - "回忆 feed 分区顺序 时光→旅程（PERSON 类型回忆 feed 已于 2026-12-05 下线，生成器保留）；空分区不占位"
+  - "故事 feed 分区顺序 时光→旅程（PERSON 类型故事 feed 已于 2026-12-05 下线，生成器保留）；空分区不占位"
   - "人物 section（2026-12-05 融合）：feed 末尾分区头（标题 memory_section_people + 右侧「全部」→ person_list 页）+ 双列竖排网格（卡宽 = (行宽-12)/2 ≈174，横纵 gap 12，随整页滚动非横滑）；persons 为空时整个 section 不渲染"
   - "时光分区（2026-12-05 晚三轮）：无分区标题；hero 卡全出血（宽=屏宽 ×221，无圆角）横滑吸附翻页，底部渐变蒙层（黑 0→72%，高 131）；>1 张时卡行下 pager dots 水平居中（激活 24×4 主色 / 未激活 8×4 r2，gap 6）"
   - "旅程分区（2026-12-05 晚三轮）：分区头（标题 + 右侧「全部」→ trip_list 页）；194×110 r8 卡横滑（贴边无 inset，gap 4），无 dots；卡底渐变蒙层（黑 0→70%，高 66），标题白字 SemiBold 带 1px 60% 黑投影"
-  - "trip_list / person_list 页（2026-12-05 晚三轮）：顶栏返回 + 分区同名标题，双列网格（trip 卡等比 194:110 / PersonListItem 同构），点卡进回忆详情 / 相册人物过滤"
-  - "顶栏恒为 标题「回忆」（22sp 页级覆盖，其余页 17sp）+ filter（toggleShowAll，漏斗形 nav/filter）+ settings，无分段控件/无返回箭头"
+  - "trip_list / person_list 页（2026-12-05 晚三轮）：顶栏返回 + 分区同名标题，双列网格（trip 卡等比 194:110 / PersonListItem 同构），点卡进故事详情 / 相册人物过滤"
+  - "顶栏恒为 标题「故事」（22sp 页级覆盖，其余页 17sp）+ filter（toggleShowAll，漏斗形 nav/filter）+ settings，无分段控件/无返回箭头"
   - "长按大卡 → 隐藏确认 → 确认后卡片从展示集消失且冷启动不复发"
   - "详情页整页一条竖向滚动长列表：16:9 头图（宽撑满、高=屏宽×9/16）随内容滚动不钉顶"
-  - "详情页网格为蒙德里安拼贴：五种卡块按 memory.id 种子确定性洗牌（同向不相邻），同 id 输出恒定、不同回忆序列各异"
+  - "详情页网格为蒙德里安拼贴：五种卡块按 memory.id 种子确定性洗牌（同向不相邻），同 id 输出恒定、不同故事序列各异"
   - "详情页精选(默认)/全部开关内联于网格区顶部（左开关右计数），切集合 + 分享跟随开关"
   - "网格/封面点击 → 全屏预览按点击项定位；预览内删除后集合收缩、删空自动收起"
   - "id 失效（媒体清空）→ 详情页空态不崩溃"

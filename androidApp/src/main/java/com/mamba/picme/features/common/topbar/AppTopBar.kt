@@ -69,7 +69,7 @@ fun AppTopBar(
      *  图标行顶栏（chat）传 [TopBarTokens.iconRowSpacing]（=0：字形间距 10 已由钮内边 5+5 承载，
      *  2026-12-05 晚四轮修正——误当按钮间距会渲染成 20） */
     actionSpacing: androidx.compose.ui.unit.Dp = TopBarTokens.spacing,
-    /** 标题字号页级覆盖（sp；默认 [TopBarTokens.titleFontSize]）——回忆页 22sp（Ardot memory/feed page_title） */
+    /** 标题字号页级覆盖（sp；默认 [TopBarTokens.titleFontSize]）——故事页 22sp（Ardot memory/feed page_title） */
     titleFontSize: androidx.compose.ui.unit.TextUnit = TopBarTokens.titleFontSize.value.sp,
 ) {
     val titleStyle = MaterialTheme.typography.titleLarge.copy(

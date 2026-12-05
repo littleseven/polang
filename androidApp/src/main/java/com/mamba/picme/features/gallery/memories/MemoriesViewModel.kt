@@ -33,11 +33,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 首页「回忆」carousel VM（F3）：combine 媒体流 + 人物流 + 隐藏集 → [MemoriesGenerator] 纯函数。
+ * 首页「故事」carousel VM（F3）：combine 媒体流 + 人物流 + 隐藏集 → [MemoriesGenerator] 纯函数。
  *
  * - 生成链路不含隐藏过滤（[allGenerated] 为未过滤全集）：隐藏只作用于 [memories] 展示层，
  *   [getMemory] 基于全集查询，保证详情页直达/刷新后 id 稳定可复原（含已隐藏条目）。
- * - 生成计算在 [ioDispatcher] 执行；人物映射只取已命名人物（未命名不参与人物回忆）。
+ * - 生成计算在 [ioDispatcher] 执行；人物映射只取已命名人物（未命名不参与人物故事）。
  */
 class MemoriesViewModel(
     private val mediaDao: MediaDao,
@@ -89,7 +89,7 @@ class MemoriesViewModel(
 
     val hideError: StateFlow<Boolean> = _hideError
 
-    /** 隐藏一条回忆（幂等持久化；展示层经 [memories] 重发自动消失）。DataStore 写入失败置位 [hideError]，不崩溃。 */
+    /** 隐藏一条故事（幂等持久化；展示层经 [memories] 重发自动消失）。DataStore 写入失败置位 [hideError]，不崩溃。 */
     fun hideMemory(id: String) {
         scope.launch(ioDispatcher) {
             runCatching { hiddenStore.hide(id) }
@@ -106,16 +106,16 @@ class MemoriesViewModel(
         _hideError.value = false
     }
 
-    /** 按 id 查回忆（未过滤全集：已隐藏条目仍可查，供详情页直达复原）。 */
+    /** 按 id 查故事（未过滤全集：已隐藏条目仍可查，供详情页直达复原）。 */
     fun getMemory(id: String): Memory? = allGenerated.value.firstOrNull { memory -> memory.id == id }
 
-    /** 按 id 观察单条回忆（未过滤全集 Flow：详情页随媒体库变化重组复原，列表刷新不 stale、冷恢复不依赖列表 remember 反查）。 */
+    /** 按 id 观察单条故事（未过滤全集 Flow：详情页随媒体库变化重组复原，列表刷新不 stale、冷恢复不依赖列表 remember 反查）。 */
     fun observeMemory(id: String): Flow<Memory?> =
         allGenerated
             .map { generated -> generated.firstOrNull { memory -> memory.id == id } }
             .distinctUntilChanged()
 
-    /** 仅照片参与回忆；personId = 媒体 faceId（人物聚类归属）。 */
+    /** 仅照片参与故事；personId = 媒体 faceId（人物聚类归属）。 */
     private fun MediaEntity.toMemoryInput(): MemoryInput? {
         if (type != MediaType.PHOTO) return null
         return MemoryInput(
@@ -131,7 +131,7 @@ class MemoriesViewModel(
         )
     }
 
-    /** 只取已命名人物（未命名人物不进回忆）；personId 转 String 与 faceId 对齐。 */
+    /** 只取已命名人物（未命名人物不进故事）；personId 转 String 与 faceId 对齐。 */
     private fun PersonEntity.toNamedPerson(): NamedPerson? {
         val personName = name?.takeIf { value -> value.isNotBlank() } ?: return null
         return NamedPerson(personId = personId.toString(), name = personName, isSelf = isSelf)

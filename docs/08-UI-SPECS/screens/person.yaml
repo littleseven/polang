@@ -1,7 +1,7 @@
 # ============================================================================
 # 人物屏完整产品规格书（Person Screen Spec）—— 融合页 section + 详情
 # ============================================================================
-# 2026-12-05 融合改版：人物不再是独立屏/分段，而是「回忆」融合页 feed 的
+# 2026-12-05 融合改版：人物不再是独立屏/分段，而是「故事」融合页 feed 的
 # 一个 section（Ardot memory/feed 297:7 sec_people，component/person_card 387:160）。
 # 原 PersonScreen 整页（top_bar/meta_row/双列网格/页级 actions）已于 2026-12-05 下线，
 # 卡片视觉（§3）、详情页（§4）、关系/封面/保存逻辑（§5~§8）不变。
@@ -19,21 +19,21 @@
 # 1. 人物 section（融合页 feed 内，2026-12-05 起）
 # ============================================================================
 person_list:
-  type: feed_section                            # 非独立屏：嵌入「回忆」融合页 LazyColumn 末尾（memories.yaml sections.people_section）
+  type: feed_section                            # 非独立屏：嵌入「故事」融合页 LazyColumn 末尾（memories.yaml sections.people_section）
   background: "colorScheme.background"          # 随宿主（融合页）
   entry_points:                                # 不再有自己的页面态；入口全部直达融合页（main-nav.yaml §0.1）
-    - memories_people_fused_page                # Pager 页 1（底 bar 回忆项）→ feed 滚至人物 section
+    - memories_people_fused_page                # Pager 页 1（底 bar 故事项）→ feed 滚至人物 section
     - settings_people_row                       # 设置主菜单「人物」列表行 → 切页 1（融合页）
     - gallery_person_filter_back                # 相册人物过滤态关闭搜索 → 回融合页
     - scan_tab_open_people                      # 整理页 SCAN tab「查看人物」→ 回融合页
   on_enter: "reconcileAndLoad()"                # 修复孤儿/悬空封面→聚类维护→load（幂等；宿主页进入时触发）
 
   section_header:
-    text: "memory_section_people(人物)"          # 与回忆 feed 其他分区同款 section 标题
+    text: "memory_section_people(人物)"          # 与故事 feed 其他分区同款 section 标题
     style: "typography.titleMedium / SemiBold"
     padding: { horizontal: 16, top: 16 }
 
-# ── 顶栏：由融合页宿主统一渲染（Android MemoriesHomeRoute；标题恒「回忆」）──
+# ── 顶栏：由融合页宿主统一渲染（Android MemoriesHomeRoute；标题恒「故事」）──
   top_bar:
     hosted_by: memories_people_fused_page        # 见 main-nav.yaml §0.1 / memories.yaml §0
     actions:                                     # 宿主顶栏右侧，作用于人物数据源

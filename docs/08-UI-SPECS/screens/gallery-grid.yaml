@@ -479,8 +479,8 @@ grid_page:
     item_layout: { equal_weight: true, icon_size: 24, label: "10sp/12 labelSmall", icon_label_gap: 3 }   # 2026-12-03 大手版 icon 22→24
 
     items:                                  # 四项等分，与主页面 Pager 1:1；点击瞬时切页
-      # 2026-12-03 v2（Ardot floating_tab）：相册(0)/回忆(1)/对话(2)/整理(3)，图标 + 文字标签。
-      # 人物 Tab 并入回忆页「回忆 | 人物」分段；打标早已并入整理页 SCAN tab。
+      # 2026-12-03 v2（Ardot floating_tab）：相册(0)/故事(1)/对话(2)/整理(3)，图标 + 文字标签。
+      # 人物 Tab 并入故事页「故事 | 人物」分段；打标早已并入整理页 SCAN tab。
       - id: gallery_tab
         icon: nav_gallery                    # Ardot ic/gallery（未选中：单张照片+太阳+山）
         selected_icon: nav_gallery_selected  # Ardot ic/gallery_sel（叠放照片，唯一选中换形项）
@@ -489,7 +489,7 @@ grid_page:
       - id: memories_tab
         icon: nav_memories                   # Ardot ic/memories（方框+时钟）
         label_key: tab_memories
-        behavior: switch_main_page          # 切 Pager 页 1（回忆+人物合并页，保持上次分段）
+        behavior: switch_main_page          # 切 Pager 页 1（故事+人物合并页，保持上次分段）
       - id: chat_tab
         icon: nav_chat                       # Ardot ic/chat（带尾角气泡）
         label_key: tab_chat
@@ -568,7 +568,7 @@ media_pager:
   swipe_up_delete:
     gesture: swipe_up                      # 向上拖动跟手上移（只跟向上，向下钳制不跟手）
     available_when:                        # 全部满足才响应，否则行为与无手势一致
-      - callback_attached                  # 宿主传入 onSwipeUpDelete（三宿主均传：相册/Chat 搜图/回忆详情）
+      - callback_attached                  # 宿主传入 onSwipeUpDelete（三宿主均传：相册/Chat 搜图/故事详情）
       - not_zoomed                         # 放大态（scale > 1.02）不响应
       - is_photo                           # 仅照片页（与底栏删除按钮可见条件一致；视频不响应）
       - vertical_dominant                  # 竖直位移主导（abs(dy) > abs(dx)）才 consume，不抢横向翻页
@@ -608,7 +608,7 @@ media_pager:
       成功/目标已不在库 → 记录结清移除。list_shrink 对 iOS 不再适用
       （无逐张授权 outcome）。DEBUG 测试钩子：-clearPendingDeletes 启动清空标记。
       宿主覆盖（2026-09-16）：本批仅相册大图页（MediaPagerView）接入；Chat 搜图预览与
-      回忆详情两宿主缺整层预览，随宿主层落地接入同一手势组件。
+      故事详情两宿主缺整层预览，随宿主层落地接入同一手势组件。
 
   # ── 16c. 网格 trashed 过滤与乐观移除（2026-09-15 补节，Android f249da1e2 + 4ed758d55）──
   grid_trashed_filter:

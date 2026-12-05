@@ -3,10 +3,10 @@ package com.mamba.picme.domain.memories
 import java.time.MonthDay
 import java.util.Locale
 
-/** 回忆类型：那年今日 / 近期高光 / 往期精选 / 人物合集 / 地点足迹。 */
+/** 故事类型：那年今日 / 近期高光 / 往期精选 / 人物合集 / 地点足迹。 */
 enum class MemoryType { ON_THIS_DAY, RECENT_HIGHLIGHTS, PAST_HIGHLIGHTS, PERSON, CITY }
 
-/** 生成器输入：单条媒体的最小投影（仅照片参与回忆）。 */
+/** 生成器输入：单条媒体的最小投影（仅照片参与故事）。 */
 data class MemoryInput(
     val uri: String,
     val captureDate: Long,
@@ -29,7 +29,7 @@ data class NamedPerson(
 )
 
 /**
- * 一条回忆：稳定 id + 类型化展示参数 + 精选内容（封面在首）。
+ * 一条故事：稳定 id + 类型化展示参数 + 精选内容（封面在首）。
  * 文案不在此层拼接（I18N 红线）：UI 按 [type] + 参数经 stringResource 还原本地化 title/subtitle。
  */
 data class Memory(
@@ -54,7 +54,7 @@ data class Memory(
     val latestCaptureDate: Long? = null,
 )
 
-/** 回忆选图所需的本地元数据信号；只解析既有文件名/标签，不触发推理。 */
+/** 故事选图所需的本地元数据信号；只解析既有文件名/标签，不触发推理。 */
 internal object MemoryMediaSignals {
     private val LABEL_TOKEN_REGEX = Regex("[a-z0-9_]+")
     private val SCREENSHOT_NAME_PREFIXES = listOf(

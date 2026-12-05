@@ -89,7 +89,7 @@ fun OrganizeHomeRoute(
     onNavigateToTagViewer: () -> Unit,
     /** 扫描 Tab v3 确定性相册视图出口（已打标/含人脸/最佳照片） */
     onRequestGalleryView: (GalleryViewRequest) -> Unit = {},
-    /** 扫描页「查看人物」出口：切回忆+人物页并落「人物」分段（MainPagerHost 持有分段请求）。 */
+    /** 扫描页「查看人物」出口：切故事+人物页并落「人物」分段（MainPagerHost 持有分段请求）。 */
     onOpenPeople: () -> Unit = {},
     /** 底 bar 页切换出口（整理项=本页，高亮且点击空操作） */
     onSwitchMainPage: (Int) -> Unit,

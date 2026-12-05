@@ -49,14 +49,14 @@ const val MAIN_PAGE_DEDUP = 3
 const val MAIN_PAGE_COUNT = 4
 
 /**
- * 主页面容器：以 HorizontalPager 承载 相册/回忆+人物/聊天/整理+扫描 4 页。
+ * 主页面容器：以 HorizontalPager 承载 相册/故事+人物/聊天/整理+扫描 4 页。
  *
- * - 拖动跟手：横滑实时跟随手指，松手物理吸附；相册页左滑即达回忆+人物合并页（页 1）
+ * - 拖动跟手：横滑实时跟随手指，松手物理吸附；相册页左滑即达故事+人物合并页（页 1）
  * - 页面常驻：beyondViewportPageCount = 3，4 页全部常驻组合，相册滚动/搜索状态滑走不丢
  * - 相机不在 Pager：相机走 NavHost 全屏路由（Screen.Camera），
  *   仅头像拍摄与 Agent 指令进入，相机会话按路由生命周期门控
  * - 横滑使能：相册（详情/多选）与聊天（全屏预览）通过回调上报，局部禁用外层滑动
- * - 回忆融合页（页 1，2026-12-05）：顶栏「回忆」+ 回忆 feed + 人物 section（`MemoriesHomeRoute`），
+ * - 故事融合页（页 1，2026-12-05）：顶栏「故事」+ 故事 feed + 人物 section（`MemoriesHomeRoute`），
  *   无分段；外部入口（设置页「人物」/ 扫描页「查看人物」/ OpenUI）直接切页
  * - 整理+扫描合并页（页 3）：OrganizeHomeRoute 双 Tab 容器（整理/扫描），
  *   页内 Tab 选择由本宿主持有（rememberSaveable）；外部入口（设置页等 NavHost 路由）
@@ -93,7 +93,7 @@ fun MainPagerHost(
     onOpenSource: (AppSource) -> Unit = {},
     /** hub「空间去哪了」卡「立即分析」手动入口（透传 OrganizeHomeRoute）。 */
     onAnalyzeNow: () -> Unit = {},
-    /** Memory 页大卡点击 → 回忆详情页（memory_detail/{memoryId} 路由）。 */
+    /** Memory 页大卡点击 → 故事详情页（memory_detail/{memoryId} 路由）。 */
     onNavigateToMemoryDetail: (String) -> Unit = {},
     /** 整理+扫描合并页扫描 Tab 内「查看标签」出口（tag_viewer 路由）。 */
     onNavigateToTagViewer: () -> Unit = {},
@@ -127,11 +127,11 @@ fun MainPagerHost(
             onOrganizeTabRequestConsumed()
         }
     }
-    // 回忆融合页顶栏设置 action → 设置页
+    // 故事融合页顶栏设置 action → 设置页
     val openSettings: () -> Unit = {
         navController.navigate(Screen.Settings.route, navOptions { launchSingleTop = true })
     }
-    // 整理页 / 扫描页「查看人物」：切回忆融合页（人物为 feed 末尾 section，2026-12-05 起无分段）
+    // 整理页 / 扫描页「查看人物」：切故事融合页（人物为 feed 末尾 section，2026-12-05 起无分段）
     val onOpenPeople: () -> Unit = {
         onSwitchPage(MAIN_PAGE_MEMORY)
     }
@@ -139,7 +139,7 @@ fun MainPagerHost(
     // 底 bar 页切换（导航统一；入口优化）：目标为整理页时不再
     // 强制重置 tab——organizeTab 为 rememberSaveable，自然记住上次选择；扫描进行中
     // （isScanning，暂停不算）智能落 SCAN tab——此刻点整理的高频意图是查进度。
-    // 回忆融合页无分段态；深链走 organizeTabRequest
+    // 故事融合页无分段态；深链走 organizeTabRequest
     val onBarSwitchPage: (Int) -> Unit = { index ->
         if (index == MAIN_PAGE_DEDUP && TagGenerationService.isScanning.value) {
             organizeTab = OrganizeTab.SCAN
@@ -147,7 +147,7 @@ fun MainPagerHost(
         onSwitchPage(index)
     }
 
-    // 场景管理：跟随 Pager 稳定页切换（相册/整理/回忆+人物页沿用相册场景）
+    // 场景管理：跟随 Pager 稳定页切换（相册/整理/故事+人物页沿用相册场景）
     LaunchedEffect(pagerState.settledPage) {
         val scene = when (pagerState.settledPage) {
             MAIN_PAGE_GALLERY, MAIN_PAGE_MEMORY, MAIN_PAGE_DEDUP -> SceneManager.Scene.GALLERY
@@ -195,7 +195,7 @@ fun MainPagerHost(
                     navController.navigate(Screen.Debug.route, navOptions { launchSingleTop = true })
                 },
                 onSwitchMainPage = onBarSwitchPage,
-                // 人物过滤态关闭搜索 → 回回忆+人物页「人物」分段
+                // 人物过滤态关闭搜索 → 回故事+人物页「人物」分段
                 onOpenPeople = onOpenPeople,
                 searchRequest = gallerySearchRequest,
                 onSearchRequestConsumed = onGallerySearchRequestConsumed,
@@ -231,7 +231,7 @@ fun MainPagerHost(
                 onOpenPlan = onOpenPlan,
                 onNavigateToTagViewer = onNavigateToTagViewer,
                 onRequestGalleryView = onRequestGalleryView,
-                // 扫描页「查看人物」→ 回忆+人物页「人物」分段
+                // 扫描页「查看人物」→ 故事+人物页「人物」分段
                 onOpenPeople = onOpenPeople,
                 onSwitchMainPage = onBarSwitchPage
             )
@@ -301,7 +301,7 @@ fun MainPagerHost(
                 cleanupPlanFlow = cleanupPlanFlow
             )
 
-            // 回忆融合页（页 1，2026-12-05）：顶栏「回忆」+ 回忆 feed + 人物 section 轮播（无分段）；
+            // 故事融合页（页 1，2026-12-05）：顶栏「故事」+ 故事 feed + 人物 section 轮播（无分段）；
             // 返回（系统返回键由外层 BackHandler 兜底）切回相册页，不弹栈
             MAIN_PAGE_MEMORY -> MemoriesHomeRoute(
                 memoriesViewModel = memoriesViewModel,

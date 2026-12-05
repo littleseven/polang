@@ -58,7 +58,7 @@ object MainNavIcons {
         }
     }
 
-    /** 回忆：圆角方框 + 时钟圆 + 指针。 */
+    /** 故事：圆角方框 + 时钟圆 + 指针。 */
     val Memories: ImageVector by lazy {
         lineIcon("ic/memories", BottomTabTokens.iconSize) {
             fillPath(

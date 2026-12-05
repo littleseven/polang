@@ -26,7 +26,7 @@ iOS 主 target（`iosApp/PoLang`）总量见规模锚点（188 文件 / 43373 �
 | Features/Organize（整理 v2） | 17 | 2973 | 🔄（DUPLICATES 卡降档） |
 | Features/IdPhoto（证件照） | 9 | 1836 | ✅ |
 | Features/Person（人物） | 4 | 1283 | ✅ |
-| Features/Memories（回忆） | 4 | 1050 | ✅ |
+| Features/Memories（故事） | 4 | 1050 | ✅ |
 | Features/TagScan（扫描控制页） | 3 | 923 | ✅ |
 | Features/Main（主 Pager 宿主） | 1 | 242 | ✅ |
 | Features/Common | 2 | 191 | — |
@@ -52,7 +52,7 @@ iOS 主 target（`iosApp/PoLang`）总量见规模锚点（188 文件 / 43373 �
 
 ## §2 导航结构（iOS 现状 5 页 Pager；Android 已于 2026-12-03 收敛为 4 页，待 `/ios-follow` 跟随）
 
-> 🔴 **待跟随（2026-12-03）**：Android 主导航按 Ardot 定稿改为 **4 页 / 四项带标签底栏**（相册 0 / 回忆+人物 1 / 对话 2 / 整理 3），人物并入回忆页顶部分段「回忆 | 人物」。iOS 现状仍为下表 5 页纯图标版；跟随时读 `docs/08-UI-SPECS/screens/main-nav.yaml` **v2**（§0.1 合并页 / §1 底栏 / §4 OpenUI 目标 / §6 验收），不读 Android 源码。Android 分支 `feat/main-nav-4tabs`。
+> 🔴 **待跟随（2026-12-03）**：Android 主导航按 Ardot 定稿改为 **4 页 / 四项带标签底栏**（相册 0 / 故事+人物 1 / 对话 2 / 整理 3），人物并入故事页顶部分段「故事 | 人物」。iOS 现状仍为下表 5 页纯图标版；跟随时读 `docs/08-UI-SPECS/screens/main-nav.yaml` **v2**（§0.1 合并页 / §1 底栏 / §4 OpenUI 目标 / §6 验收），不读 Android 源码。Android 分支 `feat/main-nav-4tabs`。
 
 ### 2.1 主 Pager（`Features/Main/MainTabView.swift`）
 
@@ -64,11 +64,11 @@ iOS 主 target（`iosApp/PoLang`）总量见规模锚点（188 文件 / 43373 �
 | 1 | 整理+扫描合并页 | `OrganizeHomeView`（双 Tab：整理/扫描，organize.yaml §0） |
 | 2 | 聊天 | `ChatView`（沉浸二级页，不挂悬浮底 bar） |
 | 3 | 人物 | `PersonView` |
-| 4 | 回忆 | `MemoriesView`（详情页由内部 fullScreenCover 承载） |
+| 4 | 故事 | `MemoriesView`（详情页由内部 fullScreenCover 承载） |
 
 - **相机不在 Pager**（2026-09-16 导航统一，`1e5bd5275`）：改 fullScreenCover 路由，仅两条入口——头像拍摄（`AvatarCaptureController` pending）与 Agent `navigate_to(camera)`；dismiss 落回来源页。UI 自动化经 launch arg `-openCamera` 直弹相机。
-- **悬浮底 bar**：五项（相册/整理/聊天/人物/回忆），根页显示；聊天页与相册多选态隐藏（main-nav.yaml §0 hide_bar_when）。
-- **场景同步**：翻页/cover 开合实时上报 `IosAgentComposition.onMainPageChanged/onCameraRouteChanged`（相册/整理/回忆→GALLERY，聊天→CHAT，相机 cover→CAMERA），chat 工具按场景路由。
+- **悬浮底 bar**：五项（相册/整理/聊天/人物/故事），根页显示；聊天页与相册多选态隐藏（main-nav.yaml §0 hide_bar_when）。
+- **场景同步**：翻页/cover 开合实时上报 `IosAgentComposition.onMainPageChanged/onCameraRouteChanged`（相册/整理/故事→GALLERY，聊天→CHAT，相机 cover→CAMERA），chat 工具按场景路由。
 - **全屏路由**：相机 / 设置 / 模型中心 / 图片编辑四个 fullScreenCover 挂 MainTabView，同视图互斥（开一个前复位其余）。
 
 ### 2.2 Agent navigate_to 路由表（`NavigationBridge` → `MainNavigationRouter`）
@@ -129,7 +129,7 @@ Phase 6.2 已实装：SharedKit `ChatAgentBridge` 流式远程推理 + tool_call
 - 存储：`PersonRepository` + `TagDatabase+Person.swift`（含 person_relations 表 + `deleteAllRelationsOfPerson`）。
 - 待真机项：无人脸聚类数据时 e2e 用例 XCTSkip（`person_avatar_capture`）。
 
-### 3.5 回忆 Memories（4 文件 / 1050 行）✅
+### 3.5 故事 Story（4 文件 / 1050 行）✅
 
 2026-09 落地（`cd2e5f102` 独立页 + `1e5bd5275` 入主 Pager，契约 memories.yaml）：
 
@@ -233,7 +233,7 @@ shared KMP 模块编译为 **SharedKit XCFramework**（`:shared:assembleSharedDe
 
 | 能力域 | Android | iOS | 备注 |
 |---|---|---|---|
-| 主导航 Pager | ✅ Android 4 页 v2（相册/回忆+人物/对话/整理，四项带标签） | ⚠️ iOS 5 页 v1（相册/整理/聊天/人物/回忆，纯图标） | 待 `/ios-follow` 按 main-nav.yaml v2 跟随；相机双端均为全屏路由 |
+| 主导航 Pager | ✅ Android 4 页 v2（相册/故事+人物/对话/整理，四项带标签） | ⚠️ iOS 5 页 v1（相册/整理/聊天/人物/故事，纯图标） | 待 `/ios-follow` 按 main-nav.yaml v2 跟随；相机双端均为全屏路由 |
 | 相册浏览/大图/多选/删除 | ✅ | ✅ | iOS 删除必弹系统确认窗（平台差异） |
 | 自然语言搜索 | ✅ | ✅ | iOS `bb1839de` 全链路 |
 | 整理 v2（hub/详情/cleaned/swipe） | ✅ | 🔄 | iOS DUPLICATES 卡降档（dedup_hash 未扫） |
@@ -246,7 +246,7 @@ shared KMP 模块编译为 **SharedKit XCFramework**（`:shared:assembleSharedDe
 | Chat JS 沙盒 | ✅（读+写） | 🔄 只读 12/12 | 写操作（capability.dispatch+确认弹窗）未实现；前置 App Store 2.5.2 结论 |
 | AI 优化抽卡 | ✅ | ✅ | chat+editor 双入口（验收 PASS） |
 | 人物页 | ✅ | ✅ | 含关系/封面/头像拍摄；关系保存单次写入+结果透传+错误引导（person.yaml §7，2026-09-29 `67a495409`） |
-| 回忆页 | ✅ | ✅ | iOS `cd2e5f102`+`1e5bd5275` |
+| 故事页 | ✅ | ✅ | iOS `cd2e5f102`+`1e5bd5275` |
 | 编辑器（crop/adjust/filter/markup） | ✅ | 🔄 | iOS 去背景未接线、BEAUTY 渲染 DEFER |
 | 证件照 | ✅ | ✅ | iOS MattingEngine FUSION |
 | 相机（美颜/滤镜/关键点） | ✅ | ❄️ 冻结 | 双端同步冻结（2026-08-16） |

@@ -15,7 +15,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * 回忆文案还原（I18N 红线）：[Memory] 只携带结构化字段，title/subtitle 由本层按
+ * 故事文案还原（I18N 红线）：[Memory] 只携带结构化字段，title/subtitle 由本层按
  * [MemoryType] + 参数经 stringResource 拼装；月日按当前 Locale 取最佳 pattern 本地化。
  */
 @Composable

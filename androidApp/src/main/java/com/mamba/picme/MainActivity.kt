@@ -247,7 +247,7 @@ class MainActivity : ComponentActivity() {
                     var galleryViewRequest by remember { mutableStateOf<GalleryViewRequest?>(null) }
                     // 整理+扫描合并页（Pager 页 3）Tab 一次性请求：设置页等 NavHost 路由入口经此预选 Tab
                     var organizeTabRequest by remember { mutableStateOf<OrganizeTab?>(null) }
-                    // 回忆融合页（Pager 页 1，2026-12-05 起无分段）：设置页「人物」等入口直接切页
+                    // 故事融合页（Pager 页 1，2026-12-05 起无分段）：设置页「人物」等入口直接切页
                     // 任务中心回锚一次性请求（US-15）：任务中心点击/继续/重试 → 切 chat 页 + 锚定任务卡
                     var chatTaskAnchor by remember { mutableStateOf<ChatTaskAnchor?>(null) }
 
@@ -689,7 +689,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             ) { navController.popBackStack() }
-                            // 全部旅程列表页（2026-12-05 晚三轮，回忆融合页旅程分区「全部」入口）
+                            // 全部旅程列表页（2026-12-05 晚三轮，故事融合页旅程分区「全部」入口）
                             composable(Screen.TripList.route) {
                                 TripListScreen(
                                     memoriesViewModel = memoriesViewModel,
@@ -701,7 +701,7 @@ class MainActivity : ComponentActivity() {
                                     onBack = { navController.popBackStack() },
                                 )
                             }
-                            // 全部人物列表页（2026-12-05 晚三轮，回忆融合页人物分区「全部」入口）
+                            // 全部人物列表页（2026-12-05 晚三轮，故事融合页人物分区「全部」入口）
                             composable(Screen.PersonList.route) {
                                 PersonListScreen(
                                     personViewModel = personViewModel,
@@ -773,7 +773,7 @@ class MainActivity : ComponentActivity() {
                                         navController.navigate(Screen.CommunicationChannel.route, navOptions { launchSingleTop = true })
                                     },
                                     onNavigateToPeople = {
-                                        // 人物已是回忆融合页（Pager 页 1）的 feed section：切页并弹回 Main
+                                        // 人物已是故事融合页（Pager 页 1）的 feed section：切页并弹回 Main
                                         switchMainPage(MAIN_PAGE_MEMORY)
                                     },
                                     onNavigateToDedupHome = {
@@ -859,7 +859,7 @@ class MainActivity : ComponentActivity() {
                                         navController.navigate(Screen.CommunicationChannel.route, navOptions { launchSingleTop = true })
                                     },
                                     onNavigateToPeople = {
-                                        // 人物已是回忆融合页（Pager 页 1）的 feed section：切页并弹回 Main
+                                        // 人物已是故事融合页（Pager 页 1）的 feed section：切页并弹回 Main
                                         switchMainPage(MAIN_PAGE_MEMORY)
                                     },
                                     onNavigateToDedupHome = {
@@ -1109,7 +1109,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * 回忆详情（F3）路由注册：数据取自 Activity 级 [MemoriesViewModel.observeMemory] 未过滤全集
+ * 故事详情（F3）路由注册：数据取自 Activity 级 [MemoriesViewModel.observeMemory] 未过滤全集
  * Flow（已隐藏条目直达也可复原；冷恢复/列表刷新随流更新，取代 remember 反查）；id 失效
  * （媒体清空等）→ 空态。[MemoriesViewModel.assetsByUri] 供详情页网格/封面点击进 MediaPager
  * 全屏预览时按 uri 反查完整 MediaAsset；预览内删除/OCR/跳编辑器与证件照经 [mediaViewModel]

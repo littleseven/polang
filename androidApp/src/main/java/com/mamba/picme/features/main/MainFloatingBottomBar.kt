@@ -9,13 +9,13 @@ import com.mamba.picme.features.common.components.FloatingBottomTab
 import com.mamba.picme.features.common.components.FloatingBottomTabItem
 
 /**
- * 主页面悬浮底 bar：四项与 Pager 页序 1:1——相册/回忆/对话/整理（Ardot 2026-12-03 版：图标 + 文字标签，
+ * 主页面悬浮底 bar：四项与 Pager 页序 1:1——相册/故事/对话/整理（Ardot 2026-12-03 版：图标 + 文字标签，
  * 自定义线性图标见 [MainNavIcons]；相册项选中态为异形「叠放照片」）。渲染于三个根页
- * （相册 / 回忆+人物合并页 / 整理，各自高亮自身项）；聊天页沉浸式不渲染。
+ * （相册 / 故事+人物合并页 / 整理，各自高亮自身项）；聊天页沉浸式不渲染。
  *
  * - 表驱动：icon + selectedIcon? + label + 页索引；选中项高亮且点击空操作
- * - 目标为整理页（[MAIN_PAGE_DEDUP]）或回忆页（[MAIN_PAGE_MEMORY]）时由调用方包装回调处理页内
- *   Tab 落点（整理：扫描进行中落 SCAN 否则保持上次选择；回忆：保持上次分段，见 MainPagerHost）
+ * - 目标为整理页（[MAIN_PAGE_DEDUP]）或故事页（[MAIN_PAGE_MEMORY]）时由调用方包装回调处理页内
+ *   Tab 落点（整理：扫描进行中落 SCAN 否则保持上次选择；故事：保持上次分段，见 MainPagerHost）
  */
 @Composable
 fun MainFloatingBottomBar(

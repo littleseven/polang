@@ -106,7 +106,7 @@ class MemoriesGeneratorTest {
 
     /**
      * Documenting test（记录现状，非断言理想行为）：2月29日照片仅在闰年 2月29日 当天命中
-     * 「那年今日」；非闰年（如 2026-02-28）不做 2月29日 → 2月28日 的兜底映射，当天不会出现闰日回忆。
+     * 「那年今日」；非闰年（如 2026-02-28）不做 2月29日 → 2月28日 的兜底映射，当天不会出现闰日故事。
      */
     @Test
     fun `leap day photos surface only on leap day of leap years`() {

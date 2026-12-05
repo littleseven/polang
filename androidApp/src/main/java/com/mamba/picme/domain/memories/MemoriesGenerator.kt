@@ -6,7 +6,7 @@ import java.time.MonthDay
 import java.time.ZoneId
 
 /**
- * Memory 页「回忆」生成器（纯函数，零 Android 依赖、零推理，可 JVM 单测）。
+ * Memory 页「故事」生成器（纯函数，零 Android 依赖、零推理，可 JVM 单测）。
  *
  * 输入契约：所有 [MemoryInput] 视为照片——视频由上游（数据源查询）过滤，生成器不再判定类型。
  * 确定性：`now` 与 `zoneId` 由调用方注入，测试可固定；生产默认 [ZoneId.systemDefault]。
@@ -22,7 +22,7 @@ object MemoriesGenerator {
     /** carousel 最大条数。 */
     const val MAX_CAROUSEL = 10
 
-    /** 单条回忆精选张数上限。 */
+    /** 单条故事精选张数上限。 */
     const val DETAIL_LIMIT = 12
 
     /** 那年今日最少命中张数。 */
@@ -31,10 +31,10 @@ object MemoriesGenerator {
     /** 人物/城市分组最少命中张数；近期高光同阈值。 */
     const val MIN_GROUP = 6
 
-    /** 人物回忆最大条数。 */
+    /** 人物故事最大条数。 */
     const val MAX_PERSON = 3
 
-    /** 城市回忆最大条数。 */
+    /** 城市故事最大条数。 */
     const val MAX_CITY = 2
 
     /** 近期高光窗口：30 天。 */

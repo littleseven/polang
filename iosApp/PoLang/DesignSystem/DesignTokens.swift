@@ -505,7 +505,7 @@ enum ChatBubbleTokens {
     static let messageGap: CGFloat = 14
 }
 
-// MARK: - Memory Page（回忆独立页分区大卡）
+// MARK: - Story Page（故事独立页分区大卡）
 
 enum MemoryPageTokens {
     static let pageTitleFontSize: CGFloat = 22

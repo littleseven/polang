@@ -1,7 +1,7 @@
 package com.mamba.picme.domain.memories
 
 /**
- * 回忆详情页蒙德里安拼贴布局（纯函数，JVM 可测）。
+ * 故事详情页蒙德里安拼贴布局（纯函数，JVM 可测）。
  * spec：`docs/08-UI-SPECS/screens/memories.yaml` §3 detail_page.grid。
  *
  * 五种卡块按 memory.id 种子确定性洗牌排布，同向（左/右）不相邻：
