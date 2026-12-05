@@ -16,6 +16,7 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
 2. GLM、Gemini 在双端可从「添加远程模型」进入，输入用户自己的 API Key 后保存并用于现有 Agent 链路。
 3. 离线、接口失败或新配置不兼容时，已有 BYOK 配置与 PoLang 访客默认链路不受影响。
 4. PoLang 服务端内部渠道、模型映射和默认模型不出现在接口、日志或客户端目录中。
+5. 默认模型由本地 Agent 编排与云端 Agent 编排共用；两者可分别覆盖。未分别设置时使用同一模型，有可用 BYOK 时优先于内置默认链路。
 
 ## 2. 范围边界
 
@@ -24,6 +25,7 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
 - 独立、公开的 `GET /v1/byok/catalog` 只读接口。
 - 服务端独立 JSON 资产作为 BYOK 目录 SSOT；首版不做数据库表和管理后台。
 - shared 目录 DTO、编解码、校验、缓存仓库与内置快照。
+- 本地 Agent 编排 / 云端 Agent 编排的默认模型共用、独立覆盖与 BYOK 优先解析策略。
 - Android / iOS 设置页从目录仓库读取供应商与模型。
 - GLM、Gemini 初始目录与双端品牌展示。
 - OpenAI 兼容端点的统一规范化，支持带路径的 Base URL。
@@ -37,6 +39,8 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
 - 不动用户已保存的 `RemoteModelConfigs`，不自动替换其 Base URL、协议或模型。
 - 不新增 Gemini 原生协议、GLM Anthropic 协议或 OpenAI Responses 协议。
 - 不做按用户账号动态拉取供应商 `/models`；自定义模型 ID 入口继续保留。
+
+本文的「本地推理」特指 **Agent 编排在端侧、LLM 仍为远程调用**，与端侧 VLM 打标无关；「云端推理」特指云端 Agent 编排。PoLang 内部网关模型在这两个位置都只显示为“PoLang 默认”，不暴露模型名。
 
 ## 3. 服务端设计
 
@@ -144,6 +148,48 @@ BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVID
 - 已保存模型从新目录消失时继续显示和运行，不自动删除。
 - 自定义供应商不进入服务端目录，入口始终保留。
 
+### 4.4 默认模型、本地/云端覆盖与 BYOK 优先级
+
+保留现有选中项作为**默认模型**，新增两个可空覆盖键：
+
+- `selectedModelKey`：现有默认模型选择，继续使用 `providerId:modelId`；空或指向未配置项表示无 BYOK。
+- `localModelOverrideKey`：本地 Agent 编排专用模型；空 = 跟随默认模型。
+- `cloudModelOverrideKey`：云端 Agent 编排专用模型；空 = 跟随默认模型。
+
+新增 shared 纯函数 `RemoteModelSelectionResolver`，输入三个键与本地 `RemoteModelConfigs`，按运行位置输出用户 BYOK 配置或 `null`（内置默认链路）。Android DataStore、iOS UserDefaults 只负责存取，聊天、相机、悬浮窗、IM、云端会话与 HYBRID 不得各自实现优先级。
+
+解析顺序：
+
+1. 当前运行位置的 override 非空且仍指向 `isConfigured` 的 BYOK：使用 override。
+2. override 为空、已删除或已失效：解析默认模型；默认项有效则使用。
+3. 两者都没有有效 BYOK：本地使用 `PICME_SERVER_DEFAULT`，云端使用 gateway，模型名不向用户展示。
+
+| 默认模型 | 本地 override | 云端 override | 本地实际 | 云端实际 |
+|---|---|---|---|---|
+| 无 | 空 | 空 | PoLang 默认 | PoLang gateway |
+| A | 空 | 空 | A | A（需云端 BYOK 授权） |
+| A | B | 空 | B | A（需授权） |
+| A | B | C | B | C（需授权） |
+| A | 已删除的 B | 空 | A | A（需授权） |
+| 无 | 空 | C | PoLang 默认 | C（需授权） |
+
+**新增 BYOK 的行为**：双端所有添加路径保存成功后，都把新配置设为默认模型，使未设置 override 的本地与云端立即优先使用 BYOK。已有显式 override 不被新添加强行覆盖，因为用户明确指定的模型优先于自动默认；新添加项会出现在两个 override 的可选清单中。
+
+**其他操作**：
+
+- 用户在模型卡上重新选择默认模型，只改默认项，不改两个 override。
+- 删除默认模型时，默认项自动改选下一个可用 BYOK；没有则回到内置默认链路。
+- 删除 override 对应模型时，该 override 视为失效并跟随默认模型；存储层可惰性清理旧键。
+- 旧版本仅保存 `modelId` 的 iOS 选择值先按 uniqueKey 精确匹配，再按 modelId 兼容匹配；保存时迁移为 uniqueKey。
+- 云端 BYOK 授权仍是独立安全闸门：解析出 BYOK 但未授权时显示授权引导，绝不因“BYOK 优先”静默改用 gateway，也不把 Key 发给服务端。
+
+**运行时生效边界**：
+
+- 本地模型变化更新 `AgentOrchestrator` 的远程配置，下一回合重建执行器；正在运行的回合并发安全地沿用旧配置直到结束。
+- 云端会话创建时固化 channel/model/baseUrl。后续回合检测到云端解析结果变化（channel/model/baseUrl，或内存中的 API Key 已更新），必须丢弃本地会话映射并重建云端会话；不能复用旧 BYOK 会话。Key 只参与内存相等性判断，不进入指纹日志、持久化或遥测。
+- HYBRID 的本地段使用本地解析结果，云端段使用云端解析结果；同一会话内允许两段使用不同 BYOK。
+- 云端调试页与主聊天页消费同一 resolver，iOS 同样收口，禁止保留另一份“选第一个配置”的逻辑。
+
 ## 5. OpenAI 端点规范化
 
 Koog 使用 `baseUrl + chatCompletionsPath`。现有部分 BYOK Base URL 已包含 `/v1/`，若直接依赖默认路径可能出现 `/v1/v1/chat/completions`；GLM 与 Gemini 也有各自路径前缀。
@@ -165,6 +211,8 @@ Koog 使用 `baseUrl + chatCompletionsPath`。现有部分 BYOK Base URL 已包�
 - `AppContainer` 懒加载并暴露唯一 `ByokCatalogRepository`。
 - `SettingsViewModel` 暴露目录 StateFlow，并在远程模型添加入口打开时触发 refresh；ViewModel 不直接发起网络。
 - `AddRemoteProviderScreen`、`ProviderConfigScreen` 通过参数接收当前供应商列表，不再读取静态 `PROVIDERS`。
+- 远程模型设置保留默认模型卡列表，新增“本地编排模型”“云端编排模型”两个选择项；两者默认值均为“跟随默认模型”，候选只显示已配置 BYOK 与跟随项，不显示 PoLang 内部模型名。
+- 新添加 BYOK 保存后同时写默认模型键；两个 override 仅在用户显式操作时修改。
 - GLM、Gemini 从「更多供应商」静态预告移到「已接入」；Qwen、xAI、Mistral、OpenRouter 保持预告。
 - 品牌徽章按稳定 `providerId` 映射；目录文本仍按数据渲染。
 - 已配置模型列表的供应商名称与预置标记改读同一目录；找不到目录项时按用户本地配置兜底。
@@ -176,6 +224,8 @@ Koog 使用 `baseUrl + chatCompletionsPath`。现有部分 BYOK Base URL 已包�
 - iosMain 提供 BYOK transport/cache 桥协议、适配器与 `createByokCatalogRepository` 工厂。
 - Swift 使用 URLSession 请求公共目录并处理 ETag；缓存写入应用私有 JSON 文件。
 - `ModelConfigStore` 持有目录仓库并发布当前 providers，页面出现时触发 refresh。
+- `ModelConfigStore` 持久化默认模型、本地 override、云端 override 三键，通过 shared resolver 输出本地/云端实际配置；新增 BYOK 后更新默认模型，不覆盖显式 override。
+- 远程模型设置提供与 Android 相同的“跟随默认模型”及双运行位置选择；主聊天和云端调试页都按运行位置取配置。
 - `AddRemoteProviderView` 与 `ProviderConfigView` 改读 store 的目录状态，移除 GLM、Gemini 静态预告。
 - `selectedDisplayName` 优先读当前目录，找不到时使用用户配置中的 providerId 兜底，不回退到 PoLang 内部模型信息。
 
@@ -202,12 +252,16 @@ Koog 使用 `baseUrl + chatCompletionsPath`。现有部分 BYOK Base URL 已包�
 - GLM/Gemini 内置快照字段与协议。
 - OpenAI 端点拆分覆盖纯源点、`/v1/`、GLM、Gemini、完整 chat completions URL、显式 path 不变。
 - GLM/Gemini 不注入 DeepSeek thinking 参数。
+- 默认模型与本地/云端 override 的完整解析矩阵、失效回退、旧 modelId 兼容匹配。
+- 新增 BYOK 只改默认模型、不覆盖显式 override；无 BYOK 时分别回退本地默认与云端 gateway。
 
 ### 9.3 Android / iOS
 
 - 添加页由仓库数据驱动，GLM/Gemini 可点击且不再出现在「更多供应商」。
 - 保存后 `RemoteModelConfig` 的 providerId、modelId、Base URL、协议与 API Key 正确，重启后仍在。
 - 目录刷新不修改已保存配置；缓存损坏和离线时仍显示内置目录。
+- 未分别设置时本地/云端使用同一 BYOK；分别设置后各用各的；新增 BYOK 自动成为默认模型且不清空 override。
+- 云端未授权仍进入授权引导；云端模型变化后后续回合重建会话，HYBRID 两段分别使用本地/云端解析结果。
 - 双端品牌、供应商顺序与模型顺序一致。
 
 ### 9.4 验证命令
