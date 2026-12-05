@@ -48,7 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mamba.picme.R
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfig
-import com.mamba.picme.agent.core.remote.config.RemoteModelConfigs
+import com.mamba.picme.agent.core.remote.config.RemoteModelProvider
+import com.mamba.picme.agent.core.remote.config.RemotePlanKind
 import com.mamba.picme.agent.core.remote.config.RemoteProtocol
 import com.mamba.picme.core.designsystem.AppColors
 import com.mamba.picme.core.designsystem.SettingsTokens
@@ -68,13 +69,13 @@ import com.mamba.picme.navigation.Screen
 @Suppress("LongMethod")
 fun ProviderConfigScreen(
     providerId: String,
-    configsJson: String,
-    onConfigsChange: (String) -> Unit,
+    providers: List<RemoteModelProvider>,
+    onAddRemoteModel: (RemoteModelConfig) -> Unit,
     onSaved: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val provider = remember(providerId) { RemoteModelConfig.getProvider(providerId) }
+    val provider = remember(providerId, providers) { providers.find { it.providerId == providerId } }
     val isCustomProvider = provider == null
 
     var apiKey by remember { mutableStateOf("") }
@@ -107,19 +108,15 @@ fun ProviderConfigScreen(
             ) {
                 Button(
                     onClick = {
-                        val configs = if (configsJson.isBlank()) {
-                            RemoteModelConfigs()
-                        } else {
-                            RemoteModelConfigs.fromJson(configsJson)
-                        }
                         val newConfig = RemoteModelConfig(
                             modelId = effectiveModelId,
                             providerId = provider?.providerId ?: Screen.ProviderConfig.CUSTOM_PROVIDER_ID,
                             protocol = provider?.protocol ?: RemoteProtocol.OPENAI,
                             baseUrl = provider?.baseUrl ?: baseUrl.trim(),
-                            apiKey = apiKey.trim()
+                            apiKey = apiKey.trim(),
+                            cloudAgentAllowed = provider?.cloudAgentAllowed ?: true
                         )
-                        onConfigsChange(RemoteModelConfigs.toJson(configs.addConfig(newConfig)))
+                        onAddRemoteModel(newConfig)
                         onSaved()
                     },
                     enabled = canSubmit,
@@ -221,6 +218,20 @@ fun ProviderConfigScreen(
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (provider != null && provider.planKind != RemotePlanKind.STANDARD) {
+                        Text(
+                            text = stringResource(R.string.provider_plan_key_hint),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (provider?.cloudAgentAllowed == false) {
+                        Text(
+                            text = stringResource(R.string.provider_local_only),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (provider != null && provider.apiKeyUrl.isNotBlank()) {
                         Text(
                             text = stringResource(R.string.provider_console_link, provider.displayName),

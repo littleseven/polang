@@ -2,12 +2,16 @@ package com.mamba.picme.features.cloudagent
 
 import com.mamba.picme.BuildConfig
 import com.mamba.picme.R
+import com.mamba.picme.agent.core.remote.config.RemoteModelConfigs
+import com.mamba.picme.agent.core.remote.config.RemoteModelSelectionKeys
+import com.mamba.picme.agent.core.remote.config.RemoteModelSelectionResolver
 import com.mamba.picme.core.agenttools.DeviceToolExecutor
 import com.mamba.picme.data.remote.picme.CloudAgentApi
 import com.mamba.picme.data.remote.picme.CloudFrame
 import com.mamba.picme.domain.chat.AgentStepStatus
 import com.mamba.picme.domain.model.AppLanguage
 import com.mamba.picme.domain.repository.UserSettingsRepository
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -40,6 +44,13 @@ class CloudAgentChatViewModelTest {
         every { serverAuthTokenFlow } answers { tokenFlow }
         every { aiAgentRemoteModelConfigsFlow } answers { configsFlow }
         every { aiAgentSelectedRemoteModelFlow } answers { selectedFlow }
+        coEvery { resolveAgentModel(any()) } answers {
+            RemoteModelSelectionResolver.resolve(
+                firstArg(),
+                RemoteModelSelectionKeys(defaultKey = selectedFlow.value),
+                RemoteModelConfigs.fromJson(configsFlow.value),
+            )
+        }
         every { cloudAgentByokConsentFlow } answers { consentFlow }
         // send() 现读界面语言上报 X-App-Language（2026-11-22 OpenUI 多语言批次）
         every { appLanguageFlow } answers { MutableStateFlow(AppLanguage.SYSTEM) }

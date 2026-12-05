@@ -8,6 +8,12 @@ enum class RemoteProtocol {
     OPENAI
 }
 
+enum class RemotePlanKind {
+    STANDARD,
+    TOKEN_PLAN,
+    CODING_PLAN,
+}
+
 /**
  * 远程模型供应商定义
  */
@@ -22,7 +28,9 @@ data class RemoteModelProvider(
      * 官方控制台/API Key 申请页 URL（供「前往控制台获取」入口在系统浏览器打开）；
      * 为空表示无官方申请入口（如自定义供应商）。
      */
-    val apiKeyUrl: String = ""
+    val apiKeyUrl: String = "",
+    val planKind: RemotePlanKind = RemotePlanKind.STANDARD,
+    val cloudAgentAllowed: Boolean = true,
 )
 
 /**
@@ -45,6 +53,7 @@ data class RemoteModelConfig(
      *（Cloudflare AIG 等带前缀路径的上游必须显式，默认路径会拼出 404）。
      */
     val chatCompletionsPath: String = "",
+    val cloudAgentAllowed: Boolean = true,
 ) {
     /**
      * 是否已配置
@@ -119,6 +128,114 @@ data class RemoteModelConfig(
                 protocol = RemoteProtocol.CLAUDE,
                 models = listOf("claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-4-1"),
                 apiKeyUrl = "https://console.anthropic.com/settings/keys"
+            ),
+            RemoteModelProvider(
+                providerId = "zhipu-glm",
+                displayName = "智谱 GLM",
+                baseUrl = "https://open.bigmodel.cn/api/paas/v4/",
+                protocol = RemoteProtocol.OPENAI,
+                models = listOf("glm-5.4", "glm-5.3", "glm-5.3-flash"),
+                apiKeyUrl = "https://open.bigmodel.cn/"
+            ),
+            RemoteModelProvider(
+                providerId = "google-gemini",
+                displayName = "Google Gemini",
+                baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai/",
+                protocol = RemoteProtocol.OPENAI,
+                models = listOf("gemini-2.5-flash", "gemini-2.5-pro"),
+                apiKeyUrl = "https://aistudio.google.com/app/apikey"
+            ),
+            RemoteModelProvider(
+                providerId = "zhipu-glm-coding",
+                displayName = "智谱 GLM Coding Plan",
+                baseUrl = "https://open.bigmodel.cn/api/coding/paas/v4/",
+                protocol = RemoteProtocol.OPENAI,
+                models = listOf("glm-5.4", "glm-5.3", "glm-5.3-flash"),
+                apiKeyUrl = "https://docs.bigmodel.cn/cn/coding-plan/quick-start",
+                planKind = RemotePlanKind.CODING_PLAN,
+                cloudAgentAllowed = false
+            ),
+            RemoteModelProvider(
+                providerId = "kimi-code-plan",
+                displayName = "Kimi Code",
+                baseUrl = "https://api.kimi.com/coding/v1/",
+                protocol = RemoteProtocol.OPENAI,
+                models = listOf(
+                    "k3.1-pro", "k3.1-pro-highspeed", "k3", "k3-256k",
+                    "kimi-for-coding", "kimi-for-coding-highspeed"
+                ),
+                apiKeyUrl = "https://www.kimi.com/code/docs/en/",
+                planKind = RemotePlanKind.CODING_PLAN,
+                cloudAgentAllowed = false
+            ),
+            RemoteModelProvider(
+                providerId = "aliyun-token-plan",
+                displayName = "阿里云百炼 Token Plan",
+                baseUrl = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/",
+                protocol = RemoteProtocol.OPENAI,
+                models = listOf("auto", "qwen4-max", "qwen3.8-max"),
+                apiKeyUrl = "https://www.aliyun.com/benefit/scene/tokenplan",
+                planKind = RemotePlanKind.TOKEN_PLAN,
+                cloudAgentAllowed = false
+            ),
+            RemoteModelProvider(
+                providerId = "aliyun-coding-plan",
+                displayName = "阿里云百炼 Coding Plan",
+                baseUrl = "https://coding.dashscope.aliyuncs.com/v1/",
+                protocol = RemoteProtocol.OPENAI,
+                models = listOf(
+                    "qwen3.7-plus", "qwen3.6-plus", "qwen3.5-plus",
+                    "kimi-k2.5", "glm-5", "MiniMax-M2.5"
+                ),
+                apiKeyUrl = "https://help.aliyun.com/zh/model-studio/coding-plan",
+                planKind = RemotePlanKind.CODING_PLAN,
+                cloudAgentAllowed = false
+            ),
+            RemoteModelProvider(
+                providerId = "volcengine-ark-coding",
+                displayName = "火山方舟 Coding Plan",
+                baseUrl = "https://ark.cn-beijing.volces.com/api/coding/v3/",
+                protocol = RemoteProtocol.OPENAI,
+                models = listOf(
+                    "ark-code-latest", "doubao-seed-evolving", "glm-5.4",
+                    "deepseek-v4.1-flash", "kimi-k3.1-pro"
+                ),
+                apiKeyUrl = "https://www.volcengine.com/activity/codingplan",
+                planKind = RemotePlanKind.CODING_PLAN,
+                cloudAgentAllowed = false
+            ),
+            RemoteModelProvider(
+                providerId = "baidu-qianfan-token-plan",
+                displayName = "百度千帆 Token Plan 个人版",
+                baseUrl = "https://qianfan.baidubce.com/v2/tokenplan/personal/",
+                protocol = RemoteProtocol.OPENAI,
+                models = listOf(
+                    "qianfan-code-latest", "ernie-5.5-flash-preview",
+                    "deepseek-v4.1-flash-1017", "glm-5.3", "glm-5.3-flash"
+                ),
+                apiKeyUrl = "https://cloud.baidu.com/product/qianfan_home/token_plan_personal.html",
+                planKind = RemotePlanKind.TOKEN_PLAN,
+                cloudAgentAllowed = false
+            ),
+            RemoteModelProvider(
+                providerId = "tencent-tokenhub-coding",
+                displayName = "腾讯云 TokenHub Coding Plan",
+                baseUrl = "https://api.lkeap.cloud.tencent.com/coding/v3/",
+                protocol = RemoteProtocol.OPENAI,
+                models = listOf("tc-code-latest", "minimax-m2.5", "kimi-k2.5", "glm-5"),
+                apiKeyUrl = "https://cloud.tencent.com/document/product/1823/130094",
+                planKind = RemotePlanKind.CODING_PLAN,
+                cloudAgentAllowed = false
+            ),
+            RemoteModelProvider(
+                providerId = "minimax-token-plan",
+                displayName = "MiniMax Token Plan",
+                baseUrl = "https://api.minimax.cn/v1/",
+                protocol = RemoteProtocol.OPENAI,
+                models = listOf("MiniMax-M4", "MiniMax-M3.1-Flash", "MiniMax-M3"),
+                apiKeyUrl = "https://platform.minimaxi.com/docs/token-plan/cursor",
+                planKind = RemotePlanKind.TOKEN_PLAN,
+                cloudAgentAllowed = false
             )
         )
 
@@ -132,7 +249,8 @@ data class RemoteModelConfig(
                         modelId = modelId,
                         providerId = provider.providerId,
                         protocol = provider.protocol,
-                        baseUrl = provider.baseUrl
+                        baseUrl = provider.baseUrl,
+                        cloudAgentAllowed = provider.cloudAgentAllowed
                     )
                 }
             }
@@ -217,6 +335,7 @@ data class RemoteModelConfigs(
                     val baseUrl = extractField(obj, "baseUrl") ?: ""
                     val gatewayToken = extractField(obj, "gatewayToken") ?: ""
                     val providerId = extractField(obj, "providerId") ?: ""
+                    val cloudAgentAllowed = extractBoolean(obj, "cloudAgentAllowed") ?: true
                     configs.add(
                         RemoteModelConfig(
                             modelId = modelId,
@@ -224,7 +343,8 @@ data class RemoteModelConfigs(
                             protocol = protocol ?: RemoteProtocol.OPENAI,
                             apiKey = apiKey,
                             baseUrl = baseUrl,
-                            gatewayToken = gatewayToken
+                            gatewayToken = gatewayToken,
+                            cloudAgentAllowed = cloudAgentAllowed
                         )
                     )
                 }
@@ -242,7 +362,7 @@ data class RemoteModelConfigs(
             val sb = StringBuilder("[")
             configs.configs.forEachIndexed { index, config ->
                 if (index > 0) sb.append(",")
-                sb.append("{\"modelId\":\"${config.modelId}\",\"providerId\":\"${config.providerId}\",\"protocol\":\"${config.protocol.name}\",\"apiKey\":\"${config.apiKey}\",\"baseUrl\":\"${config.baseUrl}\",\"gatewayToken\":\"${config.gatewayToken}\"}")
+                sb.append("{\"modelId\":\"${config.modelId}\",\"providerId\":\"${config.providerId}\",\"protocol\":\"${config.protocol.name}\",\"apiKey\":\"${config.apiKey}\",\"baseUrl\":\"${config.baseUrl}\",\"gatewayToken\":\"${config.gatewayToken}\",\"cloudAgentAllowed\":${config.cloudAgentAllowed}}")
             }
             sb.append("]")
             return sb.toString()
@@ -251,6 +371,11 @@ data class RemoteModelConfigs(
         private fun extractField(obj: String, field: String): String? {
             val regex = "\"$field\"\\s*:\\s*\"([^\"]*)\"".toRegex()
             return regex.find(obj)?.groupValues?.get(1)
+        }
+
+        private fun extractBoolean(obj: String, field: String): Boolean? {
+            val regex = "\"$field\"\\s*:\\s*(true|false)".toRegex()
+            return regex.find(obj)?.groupValues?.get(1)?.toBooleanStrictOrNull()
         }
     }
 }

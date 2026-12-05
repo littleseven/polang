@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import com.mamba.picme.domain.model.LogModuleConfig
+import com.mamba.picme.agent.core.remote.config.RemoteModelConfig
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfigs
 
 // 枚举已迁移至 domain.model.UserPreferences，调用方请从 com.mamba.picme.domain.model 导入
@@ -93,6 +94,8 @@ class UserPreferencesRepository(private val context: Context) : UserSettingsRepo
         // 远程模型配置（供应商维度 JSON + 当前选中模型ID）
         val AI_AGENT_REMOTE_MODEL_CONFIGS = stringPreferencesKey("ai_agent_remote_model_configs_v2")
         val AI_AGENT_SELECTED_REMOTE_MODEL = stringPreferencesKey("ai_agent_selected_remote_model")
+        val LOCAL_AGENT_MODEL_OVERRIDE = stringPreferencesKey("local_agent_model_override")
+        val CLOUD_AGENT_MODEL_OVERRIDE = stringPreferencesKey("cloud_agent_model_override")
 
         // 端侧文本 LLM（qwen3_5_2b）一次性清理标志：删除 filesDir/llm_models/qwen3_5_2b/ 后置位
         val LOCAL_TEXT_LLM_CLEANED = booleanPreferencesKey("local_text_llm_cleaned")
@@ -837,6 +840,35 @@ class UserPreferencesRepository(private val context: Context) : UserSettingsRepo
     override suspend fun updateAiAgentSelectedRemoteModel(modelId: String) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.AI_AGENT_SELECTED_REMOTE_MODEL] = modelId
+        }
+    }
+
+    override val localAgentModelOverrideFlow: Flow<String> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.LOCAL_AGENT_MODEL_OVERRIDE].orEmpty() }
+
+    override suspend fun updateLocalAgentModelOverride(uniqueKey: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.LOCAL_AGENT_MODEL_OVERRIDE] = uniqueKey
+        }
+    }
+
+    override val cloudAgentModelOverrideFlow: Flow<String> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.CLOUD_AGENT_MODEL_OVERRIDE].orEmpty() }
+
+    override suspend fun updateCloudAgentModelOverride(uniqueKey: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.CLOUD_AGENT_MODEL_OVERRIDE] = uniqueKey
+        }
+    }
+
+    override suspend fun addRemoteModelConfig(config: RemoteModelConfig) {
+        context.dataStore.edit { preferences ->
+            val current = RemoteModelConfigs.fromJson(
+                preferences[PreferencesKeys.AI_AGENT_REMOTE_MODEL_CONFIGS].orEmpty()
+            )
+            preferences[PreferencesKeys.AI_AGENT_REMOTE_MODEL_CONFIGS] =
+                RemoteModelConfigs.toJson(current.addConfig(config))
+            preferences[PreferencesKeys.AI_AGENT_SELECTED_REMOTE_MODEL] = config.uniqueKey
         }
     }
 

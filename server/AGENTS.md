@@ -13,9 +13,9 @@
 
 **阅读对象**：RD、CR、AI Agent
 
-**版本**：0.9.71
+**版本**：0.9.72
 
-**最后更新**：2026-12-04
+**最后更新**：2026-12-05
 
 **状态**：生效中 / 已上线
 
@@ -127,6 +127,7 @@ server/
 │       ├── Db.kt                 # HikariCP + Exposed 数据库连接
 │       ├── Tables.kt             # Exposed Table 定义（含 ReportedIssues）
 │       └── Migrations.kt         # Schema 创建 + seed 幂等加载
+├── byok-catalog.json               # 公共 BYOK 目录 SSOT（独立第三方供应商/套餐公开信息；进 installDist 根目录，禁止写入内部渠道/密钥）
 ├── skills/                       # Skill 中心技能资产（2026-11-07）：<skill-name>/SKILL.md（frontmatter name+description + markdown 正文）；进 installDist 分发包，生产 SSOT
 │   ├── html-card/SKILL.md        # Html 组件自包含 HTML 沙箱卡撰写规范
 │   ├── album-maker/SKILL.md      # 卡内翻页精选相册卡工作流（3×3 网格 + @Set 翻页）；2026-12-04 规则修订：检索成功直接出卡、不 refine「精选」，N=0 先查日期最多重搜 2 次，「去年」= 当前年份减 1（线上经管理后台同步）
@@ -170,6 +171,7 @@ server/
 | 方法 | 路径 | 优先级 | 状态 | Auth | 说明 |
 |------|------|--------|------|------|------|
 | GET | `/healthz` | P0 | ✅ | 无 | 存活探活 |
+| GET | `/v1/byok/catalog` | P1 | ✅ | 无 | 公共 BYOK 目录（`byok-catalog.json` 独立资产，GLM/Gemini/国内套餐；ETag/304，损坏 503；与 `ChannelRegistry`/内部模型配置零关联） |
 | POST | `/recommend` | P0 | ✅ | X-App-Token | 场景标签 → 参数包 |
 | POST | `/telemetry` | P0 | ✅ | X-App-Token 或访客 X-Device-Id | 批量匿名遥测（模型下载/就绪/扫描漏斗事件） |
 | POST | `/v1/chat/completions` | P0 | ✅ | X-App-Token | LLM 代理（流式 SSE） |

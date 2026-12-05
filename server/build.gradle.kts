@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.mamba.picme"
-version = "0.9.71"
+version = "0.9.72"
 
 repositories { mavenCentral() }
 
@@ -80,6 +80,7 @@ distributions {
     main {
         contents {
             from("skills") { into("skills") }
+            from("byok-catalog.json") { into("") }
         }
     }
 }

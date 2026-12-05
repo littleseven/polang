@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mamba.picme.BuildConfig
 import com.mamba.picme.agent.core.model.context.toReplyLanguage
-import com.mamba.picme.agent.core.remote.config.RemoteModelConfigs
+import com.mamba.picme.agent.core.remote.config.AgentRuntimeModelTarget
 import com.mamba.picme.core.agenttools.DeviceToolExecutor
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.data.remote.picme.CloudAgentApi
@@ -103,15 +103,7 @@ class CloudAgentChatViewModel(
                 return@launch
             }
             appToken = token
-            val configsJson = settingsRepository.aiAgentRemoteModelConfigsFlow.first()
-            val selectedKey = settingsRepository.aiAgentSelectedRemoteModelFlow.first()
-            val config = if (configsJson.isBlank()) {
-                null
-            } else {
-                val configs = RemoteModelConfigs.fromJson(configsJson)
-                configs.configs.find { c -> c.uniqueKey == selectedKey }
-                    ?: configs.getConfigByModelId(selectedKey)
-            }
+            val config = settingsRepository.resolveAgentModel(AgentRuntimeModelTarget.CLOUD)
             val consent = settingsRepository.cloudAgentByokConsentFlow.first()
             when (val choice = CloudAgentChannelResolver.resolve(config, consent)) {
                 CloudAgentChannelChoice.Gateway -> createAndEnter("gateway", model = "", byokBaseUrl = "", key = "")

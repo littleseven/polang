@@ -24,6 +24,7 @@ struct ModelCenterView: View {
         ScrollView {
             VStack(spacing: SettingsTokens.listSectionSpacing) {
                 remoteModelsSection
+                runtimeSelectionSection
                 AssistantPersonaSection()
                 CloudAgentMainChatSection()
                 CloudAgentByokSection()
@@ -43,9 +44,9 @@ struct ModelCenterView: View {
             presenting: actionTarget
         ) { config in
             Button(L("Set as current")) {
-                store.select(modelId: config.modelId)
+                store.select(uniqueKey: config.uniqueKey)
             }
-            .disabled(config.modelId == store.selectedModelId)
+            .disabled(config.uniqueKey == store.selectedModelId)
             Button(L("Delete"), role: .destructive) {
                 store.remove(uniqueKey: config.uniqueKey)
             }
@@ -66,8 +67,8 @@ struct ModelCenterView: View {
                     RemoteModelRow(
                         config: config,
                         providerDisplayName: providerName(for: config),
-                        isSelected: config.modelId == store.selectedModelId,
-                        onTap: { store.select(modelId: config.modelId) },
+                        isSelected: config.uniqueKey == store.selectedModelId,
+                        onTap: { store.select(uniqueKey: config.uniqueKey) },
                         onMore: { actionTarget = config }
                     )
                     if index < configuredModels.count - 1 {
@@ -110,10 +111,34 @@ struct ModelCenterView: View {
         .buttonStyle(.plain)
     }
 
+    private var runtimeSelectionSection: some View {
+        SettingsListSection {
+            Picker(L("Local agent model"), selection: Binding(
+                get: { store.localModelOverride },
+                set: { store.setLocalOverride(uniqueKey: $0) },
+            )) {
+                Text(L("Follow default model")).tag("")
+                ForEach(configuredModels, id: \.uniqueKey) { config in
+                    Text(config.modelId).tag(config.uniqueKey)
+                }
+            }
+            SettingsListDivider()
+            Picker(L("Cloud agent model"), selection: Binding(
+                get: { store.cloudModelOverride },
+                set: { store.setCloudOverride(uniqueKey: $0) },
+            )) {
+                Text(L("Follow default model")).tag("")
+                ForEach(configuredModels.filter { $0.cloudAgentAllowed }, id: \.uniqueKey) { config in
+                    Text(config.modelId).tag(config.uniqueKey)
+                }
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func providerName(for config: RemoteModelConfig) -> String {
-        RemoteModelConfig.companion.getProvider(providerId: config.providerId)?.displayName
+        store.providers.first { $0.providerId == config.providerId }?.displayName
             ?? (config.baseUrl.isEmpty ? "PoLang Server" : config.baseUrl)
     }
 }

@@ -39,8 +39,11 @@ import com.mamba.picme.di.AppContainerImpl
 import com.mamba.picme.service.organize.PreAnalysisScheduler
 import com.mamba.picme.domain.memory.MemoryContextProviderImpl
 import com.mamba.picme.agent.core.remote.config.LatestLlmWireTap
+import com.mamba.picme.agent.core.remote.config.AgentRuntimeModelTarget
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfig
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfigs
+import com.mamba.picme.agent.core.remote.config.RemoteModelSelectionKeys
+import com.mamba.picme.agent.core.remote.config.RemoteModelSelectionResolver
 import com.mamba.picme.agent.core.remote.config.RemoteModelFactory
 import com.mamba.picme.agent.core.skill.LoadSkillCapability
 import com.mamba.picme.agent.core.skill.SkillRepository
@@ -664,24 +667,24 @@ class PoLangApplication : Application(), ImageLoaderFactory {
                 combine(
                     repository.aiAgentRemoteModelConfigsFlow,
                     repository.aiAgentSelectedRemoteModelFlow,
+                    repository.localAgentModelOverrideFlow,
                     repository.serverAuthTokenFlow
-                ) { configsJson, selectedModelId, serverToken ->
-                    Triple(configsJson, selectedModelId, serverToken)
+                ) { configsJson, selectedModelId, localOverride, serverToken ->
+                    Triple(RemoteModelSelectionKeys(selectedModelId, localOverride), configsJson, serverToken)
                     // distinctUntilChanged：无关 DataStore 写入（如相机持久化预览比例）会触发
                     // 重放射；值未变时跳过——此前每次重放射都无条件 clearFeishuAgent()，
                     // 会把正在执行多轮工具调用的飞书 agent 直接 shutdown（"Task cancelled"）
-                }.distinctUntilChanged().collect { (configsJson, selectedModelId, serverToken) ->
+                }.distinctUntilChanged().collect { (selectionKeys, configsJson, serverToken) ->
                     val orchestrator = AgentOrchestrator.getInstance()
                     // deviceId 独立注入 AgentConfigurator，不受后续 remoteConfig 覆盖影响（访客试用 X-Device-Id）
                     orchestrator.setDeviceId(deviceIdProvider.get())
 
                     val remoteConfigs = RemoteModelConfigs.fromJson(configsJson)
-                    // selectedModelId 实为 uniqueKey（"providerId:modelId"），兼容按 modelId 匹配旧值
-                    val selectedRemoteConfig = remoteConfigs.getConfig(selectedModelId)
-                        ?.takeIf { it.isConfigured }
-                        ?: remoteConfigs.getConfigByModelId(selectedModelId)
-                            ?.takeIf { it.isConfigured }
-                        ?: remoteConfigs.configs.firstOrNull { it.isConfigured }
+                    val selectedRemoteConfig = RemoteModelSelectionResolver.resolve(
+                        AgentRuntimeModelTarget.LOCAL,
+                        selectionKeys,
+                        remoteConfigs,
+                    )
 
                     if (selectedRemoteConfig != null) {
                         // BYOK 模式：用户配置了自己的 API Key，直连 provider

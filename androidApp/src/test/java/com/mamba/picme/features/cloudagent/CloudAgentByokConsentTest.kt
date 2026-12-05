@@ -37,6 +37,13 @@ class CloudAgentByokConsentTest {
     }
 
     @Test
+    fun `local only plan always selects gateway`() {
+        val plan = byokConfig.copy(cloudAgentAllowed = false)
+        assertEquals(CloudAgentChannelChoice.Gateway, CloudAgentChannelResolver.resolve(plan, consent = false))
+        assertEquals(CloudAgentChannelChoice.Gateway, CloudAgentChannelResolver.resolve(plan, consent = true))
+    }
+
+    @Test
     fun `byok config without consent requires consent dialog`() {
         assertEquals(CloudAgentChannelChoice.NeedConsent, CloudAgentChannelResolver.resolve(byokConfig, consent = false))
     }

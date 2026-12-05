@@ -3,6 +3,11 @@ package com.mamba.picme.domain.repository
 import com.mamba.picme.agent.core.model.config.AiAgentMode
 import com.mamba.picme.agent.core.model.config.AiAgentPrivacyLevel
 import com.mamba.picme.agent.core.model.config.AssistantPersona
+import com.mamba.picme.agent.core.remote.config.AgentRuntimeModelTarget
+import com.mamba.picme.agent.core.remote.config.RemoteModelConfig
+import com.mamba.picme.agent.core.remote.config.RemoteModelConfigs
+import com.mamba.picme.agent.core.remote.config.RemoteModelSelectionKeys
+import com.mamba.picme.agent.core.remote.config.RemoteModelSelectionResolver
 import com.mamba.picme.domain.model.AppLanguage
 import com.mamba.picme.domain.model.BeautyStrategy
 import com.mamba.picme.domain.model.CameraMemoryState
@@ -12,6 +17,7 @@ import com.mamba.picme.domain.model.StageConfig
 import com.mamba.picme.domain.model.ThemeMode
 import com.mamba.picme.domain.model.VoiceCommandMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import com.mamba.picme.domain.model.LogModuleConfig
 
@@ -117,6 +123,30 @@ interface UserSettingsRepository {
 
     val aiAgentSelectedRemoteModelFlow: Flow<String>
     suspend fun updateAiAgentSelectedRemoteModel(modelId: String)
+
+    val localAgentModelOverrideFlow: Flow<String> get() = flowOf("")
+    suspend fun updateLocalAgentModelOverride(uniqueKey: String) = Unit
+    val cloudAgentModelOverrideFlow: Flow<String> get() = flowOf("")
+    suspend fun updateCloudAgentModelOverride(uniqueKey: String) = Unit
+
+    suspend fun addRemoteModelConfig(config: RemoteModelConfig) {
+        val current = RemoteModelConfigs.fromJson(aiAgentRemoteModelConfigsFlow.first())
+        updateAiAgentRemoteModelConfigs(RemoteModelConfigs.toJson(current.addConfig(config)))
+        updateAiAgentSelectedRemoteModel(config.uniqueKey)
+    }
+
+    suspend fun resolveAgentModel(target: AgentRuntimeModelTarget): RemoteModelConfig? {
+        val keys = RemoteModelSelectionKeys(
+            defaultKey = aiAgentSelectedRemoteModelFlow.first(),
+            localOverrideKey = localAgentModelOverrideFlow.first(),
+            cloudOverrideKey = cloudAgentModelOverrideFlow.first(),
+        )
+        return RemoteModelSelectionResolver.resolve(
+            target,
+            keys,
+            RemoteModelConfigs.fromJson(aiAgentRemoteModelConfigsFlow.first()),
+        )
+    }
 
     // ── 自动执行计划开关（仅持久化，chat 层暂未消费） ────────
     val autoExecutePlansEnabledFlow: Flow<Boolean>

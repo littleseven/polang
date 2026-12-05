@@ -1,40 +1,44 @@
 import Foundation
 import SharedKit
 
-/// 模型配置持久化（UserDefaults）+ 应用到 AgentOrchestrator 的桥。
-///
-/// 对齐 Android 的 `UserSettingsRepository` 两个 key：
-/// - `model_configs` — RemoteModelConfigs JSON（与 Android 互通格式）
-/// - `selected_model_id` — 当前选中模型 id
-///
-/// 直接复用 SharedKit 的 `RemoteModelConfigs.companion.fromJson/toJson` 编解码，
-/// 保证双端 JSON 格式一致（commonMain 手写 regex JSON，不走 Codable）。
 @MainActor
 final class ModelConfigStore: ObservableObject {
     static let shared = ModelConfigStore()
 
     private let configsKey = "model_configs"
     private let selectedKey = "selected_model_id"
+    private let localOverrideKey = "local_agent_model_override"
+    private let cloudOverrideKey = "cloud_agent_model_override"
 
-    /// 已配置的模型列表（含 apiKey 非空的）
     @Published private(set) var configs: [RemoteModelConfig] = []
-
-    /// 当前选中的模型 id
     @Published private(set) var selectedModelId: String = "deepseek-v4-flash"
+    @Published private(set) var localModelOverride: String = ""
+    @Published private(set) var cloudModelOverride: String = ""
+    @Published private(set) var providers: [RemoteModelProvider]
+
+    private let catalogRepository: ByokCatalogRepository
+    private var catalogWatch: Task<Void, Never>?
 
     private init() {
+        let bundled = RemoteModelConfig.companion.PROVIDERS as? [RemoteModelProvider] ?? []
+        providers = bundled
+        catalogRepository = createByokCatalogRepository(
+            transportBridge: ByokCatalogTransportBridge(),
+            cacheBridge: ByokCatalogCacheBridge(),
+        )
         load()
+        catalogWatch = Task { @MainActor [weak self, catalogRepository] in
+            for await value in catalogRepository.providers {
+                self?.providers = value
+            }
+        }
     }
-
-    // MARK: - Load / Save
 
     func load() {
         let defaults = UserDefaults.standard
-
-        // 选中的模型 id
         selectedModelId = defaults.string(forKey: selectedKey) ?? "deepseek-v4-flash"
-
-        // 配置列表
+        localModelOverride = defaults.string(forKey: localOverrideKey) ?? ""
+        cloudModelOverride = defaults.string(forKey: cloudOverrideKey) ?? ""
         if let json = defaults.string(forKey: configsKey), !json.isEmpty {
             let parsed = RemoteModelConfigs.companion.fromJson(json: json)
             configs = parsed.configs as? [RemoteModelConfig] ?? []
@@ -46,14 +50,16 @@ final class ModelConfigStore: ObservableObject {
     private func save() {
         let defaults = UserDefaults.standard
         let collection = RemoteModelConfigs(configs: configs)
-        let json = RemoteModelConfigs.companion.toJson(configs: collection)
-        defaults.set(json, forKey: configsKey)
+        defaults.set(RemoteModelConfigs.companion.toJson(configs: collection), forKey: configsKey)
         defaults.set(selectedModelId, forKey: selectedKey)
+        defaults.set(localModelOverride, forKey: localOverrideKey)
+        defaults.set(cloudModelOverride, forKey: cloudOverrideKey)
     }
 
-    // MARK: - CRUD
+    func refreshCatalog() async {
+        try? await catalogRepository.refresh(force: false)
+    }
 
-    /// 添加模型（供应商 + 模型 + API Key）
     func add(provider: RemoteModelProvider, modelId: String, apiKey: String) {
         let config = RemoteModelConfig(
             modelId: modelId,
@@ -62,40 +68,66 @@ final class ModelConfigStore: ObservableObject {
             apiKey: apiKey,
             baseUrl: provider.baseUrl,
             gatewayToken: "", deviceId: "",
-            chatCompletionsPath: ""
+            chatCompletionsPath: "",
+            cloudAgentAllowed: provider.cloudAgentAllowed,
         )
-        // RemoteModelConfigs.addConfig 是 immutable（返回新实例），这里直接操作数组
-        let uniqueKey = config.uniqueKey
-        configs.removeAll { $0.uniqueKey == uniqueKey }
+        configs.removeAll { $0.uniqueKey == config.uniqueKey }
         configs.append(config)
+        selectedModelId = config.uniqueKey
         save()
         applyToOrchestrator()
     }
 
-    /// 删除模型（删的是当前选中项则自动改选下一个 isConfigured，spec §3 remote_model action_sheet）
+    func addCustom(modelId: String, apiKey: String, baseUrl: String) {
+        let config = RemoteModelConfig(
+            modelId: modelId,
+            providerId: "custom",
+            protocol: RemoteProtocol.openai,
+            apiKey: apiKey,
+            baseUrl: baseUrl,
+            gatewayToken: "", deviceId: "",
+            chatCompletionsPath: "",
+            cloudAgentAllowed: true,
+        )
+        configs.removeAll { $0.uniqueKey == config.uniqueKey }
+        configs.append(config)
+        selectedModelId = config.uniqueKey
+        save()
+        applyToOrchestrator()
+    }
+
     func remove(uniqueKey: String) {
-        // selectedModelId 存 modelId，而 uniqueKey = providerId:modelId（含前缀不可直比），按删除项 modelId 匹配
-        let removedModelId = configs.first { $0.uniqueKey == uniqueKey }?.modelId
         configs.removeAll { $0.uniqueKey == uniqueKey }
-        if let removedModelId, removedModelId == selectedModelId {
-            selectedModelId = configs.first(where: { $0.isConfigured })?.modelId ?? "deepseek-v4-flash"
+        if selectedModelId == uniqueKey {
+            selectedModelId = configs.first(where: { $0.isConfigured })?.uniqueKey ?? "deepseek-v4-flash"
         }
+        if localModelOverride == uniqueKey { localModelOverride = "" }
+        if cloudModelOverride == uniqueKey { cloudModelOverride = "" }
         save()
         applyToOrchestrator()
     }
 
-    /// 选中模型
-    func select(modelId: String) {
-        selectedModelId = modelId
+    func select(uniqueKey: String) {
+        selectedModelId = uniqueKey
         save()
         applyToOrchestrator()
     }
 
-    /// 更新已有模型的 API Key（对齐 Android RemoteModelConfigCard 编辑：预定义模型改 apiKey）
+    func setLocalOverride(uniqueKey: String) {
+        localModelOverride = uniqueKey
+        save()
+        applyToOrchestrator()
+    }
+
+    func setCloudOverride(uniqueKey: String) {
+        cloudModelOverride = uniqueKey
+        save()
+    }
+
     func updateApiKey(uniqueKey: String, apiKey: String) {
-        guard let idx = configs.firstIndex(where: { $0.uniqueKey == uniqueKey }) else { return }
-        let old = configs[idx]
-        configs[idx] = RemoteModelConfig(
+        guard let index = configs.firstIndex(where: { $0.uniqueKey == uniqueKey }) else { return }
+        let old = configs[index]
+        configs[index] = RemoteModelConfig(
             modelId: old.modelId,
             providerId: old.providerId,
             protocol: old.protocol,
@@ -103,45 +135,42 @@ final class ModelConfigStore: ObservableObject {
             baseUrl: old.baseUrl,
             gatewayToken: old.gatewayToken,
             deviceId: old.deviceId,
-            chatCompletionsPath: old.chatCompletionsPath
+            chatCompletionsPath: old.chatCompletionsPath,
+            cloudAgentAllowed: old.cloudAgentAllowed,
         )
         save()
         applyToOrchestrator()
     }
 
-    // MARK: - Active Config
+    private func resolve(_ target: AgentRuntimeModelTarget) -> RemoteModelConfig? {
+        RemoteModelSelectionResolver.shared.resolve(
+            target: target,
+            keys: RemoteModelSelectionKeys(
+                defaultKey: selectedModelId,
+                localOverrideKey: localModelOverride,
+                cloudOverrideKey: cloudModelOverride,
+            ),
+            configs: RemoteModelConfigs(configs: configs),
+        )
+    }
 
-    /// 当前生效的配置：选中且 isConfigured → 用户配置；否则 PICME_SERVER_DEFAULT（访客模式）
     func activeConfig() -> RemoteModelConfig {
-        // 找选中模型对应的已配置 config
-        let selected = configs.first { $0.modelId == selectedModelId && $0.isConfigured }
-        if let selected {
-            return selected
-        }
-        // 选中的没配 key，但有其他已配置的 → 用第一个
-        let firstConfigured = configs.first(where: { $0.isConfigured })
-        if let firstConfigured {
-            selectedModelId = firstConfigured.modelId
-            return firstConfigured
-        }
-        // 全没配 → 访客模式
-        return RemoteModelConfig.companion.PICME_SERVER_DEFAULT
+        resolve(.local) ?? RemoteModelConfig.companion.PICME_SERVER_DEFAULT
     }
 
-    /// 应用配置到 AgentOrchestrator（触发 Koog Agent 下次推理时重建）
+    func cloudConfig() -> RemoteModelConfig? {
+        resolve(.cloud)
+    }
+
     func applyToOrchestrator() {
-        let config = activeConfig()
         AgentOrchestrator.companion.getInstance()
-            .updateRemoteRuntimeConfig(remoteConfig: config, privacyLevel: nil)
+            .updateRemoteRuntimeConfig(remoteConfig: activeConfig(), privacyLevel: nil)
     }
 
-    /// 选中模型的显示名（供应商名 + 模型名）
     var selectedDisplayName: String {
         let config = activeConfig()
-        let providerId = config.providerId
-        let provider = RemoteModelConfig.companion.PROVIDERS
-            .first { $0.providerId == providerId }
-        let providerName = provider?.displayName ?? "PoLang Server"
+        let providerName = providers.first { $0.providerId == config.providerId }?.displayName
+            ?? config.providerId
         return "\(providerName) · \(config.modelId)"
     }
 }

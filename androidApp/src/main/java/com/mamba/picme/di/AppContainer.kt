@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.mamba.picme.BuildConfig
 import com.mamba.picme.R
+import com.mamba.picme.agent.core.remote.catalog.ByokCatalogRepository
 import com.mamba.picme.agent.core.platform.voice.KeywordSpotterEngine
 import com.mamba.picme.beauty.api.PhotoProcessor
 import com.mamba.picme.beauty.render.GlBeautyPreviewProviderFactory
@@ -26,6 +27,7 @@ import com.mamba.picme.data.local.AppDatabase
 import com.mamba.picme.data.local.ChatMessageDao
 import com.mamba.picme.data.local.ChatSessionDao
 import com.mamba.picme.data.local.DedupHashDao
+import com.mamba.picme.data.local.FileByokCatalogCacheStore
 import com.mamba.picme.data.local.HandleLookup
 import com.mamba.picme.data.local.LocalHandleStore
 import com.mamba.picme.features.chat.openui.OpenUiPhoto
@@ -101,6 +103,7 @@ import com.mamba.picme.domain.usecase.OcrProcessor
 import com.mamba.picme.features.chat.ChatEditStateHolder
 import com.mamba.picme.features.chat.ChatViewModel
 import com.mamba.picme.data.remote.picme.AppUpdateClient
+import com.mamba.picme.data.remote.picme.ByokCatalogClient
 import com.mamba.picme.core.browser.BrowserFrameStream
 import com.mamba.picme.data.remote.picme.CloudAgentApi
 import com.mamba.picme.data.remote.picme.CloudAgentClient
@@ -419,6 +422,7 @@ class CleanupPlanViewModelFactory(
 interface AppContainer {
     val repository: AndroidMediaRepository
     val userPreferencesRepository: UserSettingsRepository
+    val byokCatalogRepository: ByokCatalogRepository
     /** OTA 自更新：版本检查客户端 + 已装远程构建标识存储（仅非 Play 渠道启用） */
     val appUpdateClient: AppUpdateClient
     val otaUpdatePrefs: OtaUpdatePrefs
@@ -881,6 +885,13 @@ class AppContainerImpl(
 
     override val userPreferencesRepository: UserSettingsRepository by lazy {
         UserPreferencesRepository(context)
+    }
+
+    override val byokCatalogRepository: ByokCatalogRepository by lazy {
+        ByokCatalogRepository(
+            transport = ByokCatalogClient(),
+            store = FileByokCatalogCacheStore(context),
+        )
     }
 
     override val faceDetector: FaceDetector by lazy {

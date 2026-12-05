@@ -181,7 +181,8 @@ class MainActivity : ComponentActivity() {
                 factory = SettingsViewModelFactory(
                     app.container.userPreferencesRepository,
                     app.container.llmModelDownloadManager,
-                    context
+                    context,
+                    app.container.byokCatalogRepository
                 )
             )
             val memoriesViewModel: MemoriesViewModel = viewModel(factory = app.container.createMemoriesViewModelFactory())
@@ -883,7 +884,10 @@ class MainActivity : ComponentActivity() {
                             // 添加远程模型：供应商列表页（精确路由，优先于 settings/{category} 占位）
                             composable(Screen.AddRemoteProvider.route) {
                                 val remoteModelConfigs by settingsViewModel.aiAgentRemoteModelConfigs.collectAsState()
+                                val byokProviders by settingsViewModel.byokProviders.collectAsState()
+                                LaunchedEffect(Unit) { settingsViewModel.refreshByokCatalog() }
                                 AddRemoteProviderScreen(
+                                    providers = byokProviders,
                                     configsJson = remoteModelConfigs,
                                     onNavigateBack = { navController.popBackStack() },
                                     onProviderSelected = { providerId ->
@@ -906,11 +910,11 @@ class MainActivity : ComponentActivity() {
                             ) { backStackEntry ->
                                 val providerId = backStackEntry.arguments?.getString("providerId")
                                     ?: Screen.ProviderConfig.CUSTOM_PROVIDER_ID
-                                val remoteModelConfigs by settingsViewModel.aiAgentRemoteModelConfigs.collectAsState()
+                                val byokProviders by settingsViewModel.byokProviders.collectAsState()
                                 ProviderConfigScreen(
                                     providerId = providerId,
-                                    configsJson = remoteModelConfigs,
-                                    onConfigsChange = { settingsViewModel.setAiAgentRemoteModelConfigs(it) },
+                                    providers = byokProviders,
+                                    onAddRemoteModel = { settingsViewModel.addRemoteModel(it) },
                                     onSaved = {
                                         navController.popBackStack(Screen.AddRemoteProvider.route, inclusive = true)
                                     },

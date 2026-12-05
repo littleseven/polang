@@ -52,6 +52,7 @@ import com.mamba.picme.domain.chat.hybrid.RuntimeOwner
 import com.mamba.picme.domain.chat.ModelInputItem
 import com.mamba.picme.domain.chat.toModelInput
 import com.mamba.picme.agent.core.intent.IntentGuard
+import com.mamba.picme.agent.core.remote.config.AgentRuntimeModelTarget
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfig
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfigs
 import com.mamba.picme.agent.core.inference.local.llm.LlmGenerationMetrics
@@ -1993,7 +1994,8 @@ class ChatViewModel(
                 // chat 推理前同步配置 remoteConfig：确保用当前选中模型（selectedModel）对应的远程源，
                 // 避免其他场景（AiAgentUseCase/PoLangApplication）注入的 userRemoteConfig 残留导致走错服务器。
                 orchestrator.updateRemoteRuntimeConfig(
-                    remoteConfig = effectiveRemoteConfig(selectedModel),
+                    remoteConfig = userSettingsRepository.resolveAgentModel(AgentRuntimeModelTarget.LOCAL)
+                        ?: effectiveRemoteConfig(selectedModel),
                     privacyLevel = AiAgentPrivacyLevel.STRICT
                 )
                 Logger.i(
@@ -2307,7 +2309,13 @@ class ChatViewModel(
     // ── 云端 Agent 实验分支（ADR-018；设置页开关开启后 sendMessage 拦截至此） ─────────────
 
     /** 本地会话 → 云端会话映射（内存态：重启/失效即重建；历史回放属 M3）。 */
-    private data class CloudSession(val sessionId: String, val channel: String, val byokApiKey: String)
+    private data class CloudSession(
+        val sessionId: String,
+        val channel: String,
+        val model: String,
+        val baseUrl: String,
+        val byokApiKey: String,
+    )
 
     private val cloudSessions = mutableMapOf<String, CloudSession>()
 
@@ -2423,15 +2431,7 @@ class ChatViewModel(
             return null
         }
 
-        val configsJson = userSettingsRepository.aiAgentRemoteModelConfigsFlow.first()
-        val selectedKey = userSettingsRepository.aiAgentSelectedRemoteModelFlow.first()
-        val config = if (configsJson.isBlank()) {
-            null
-        } else {
-            val configs = RemoteModelConfigs.fromJson(configsJson)
-            configs.configs.find { c -> c.uniqueKey == selectedKey }
-                ?: configs.getConfigByModelId(selectedKey)
-        }
+        val config = userSettingsRepository.resolveAgentModel(AgentRuntimeModelTarget.CLOUD)
         val consent = userSettingsRepository.cloudAgentByokConsentFlow.first()
         val choice = CloudAgentChannelResolver.resolve(config, consent)
         if (choice is CloudAgentChannelChoice.NeedConsent) {
@@ -2871,7 +2871,6 @@ class ChatViewModel(
         localSessionId: String,
         choice: CloudAgentChannelChoice,
     ): CloudSession? {
-        cloudSessions[localSessionId]?.let { return it }
         val channel: String
         val model: String
         val baseUrl: String
@@ -2885,6 +2884,14 @@ class ChatViewModel(
             }
             CloudAgentChannelChoice.NeedConsent -> return null // 调用方已拦截，防御兜底
         }
+        cloudSessions[localSessionId]?.let { current ->
+            if (current.channel == channel && current.model == model &&
+                current.baseUrl == baseUrl && current.byokApiKey == key
+            ) {
+                return current
+            }
+            finishCloudSession(localSessionId)
+        }
         val createResult = api.createSession(token, channel, model, baseUrl)
         val sessionId = createResult.getOrNull()
             ?.optString("session_id")?.takeIf { it.isNotBlank() }
@@ -2894,7 +2901,7 @@ class ChatViewModel(
             return null
         }
         lastCloudSessionCreateError = null
-        return CloudSession(sessionId, channel, key).also { cloudSessions[localSessionId] = it }
+        return CloudSession(sessionId, channel, model, baseUrl, key).also { cloudSessions[localSessionId] = it }
     }
 
     /** ensureCloudSession 最近一次建会话失败的原始异常（瞬态；供 401 invalid_token 识别）。 */
@@ -4055,6 +4062,7 @@ class ChatViewModel(
         _selectedModelId.value = modelId
         viewModelScope.launch {
             try {
+                userSettingsRepository.updateAiAgentSelectedRemoteModel(modelId)
                 orchestrator.updateRemoteRuntimeConfig(
                     remoteConfig = effectiveRemoteConfig(model),
                     privacyLevel = AiAgentPrivacyLevel.STRICT
