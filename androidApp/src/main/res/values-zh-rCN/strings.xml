@@ -585,6 +585,7 @@
     <string name="memory_section_time">时光</string>
     <string name="memory_section_journey">旅程</string>
     <string name="memory_section_people">人物</string>
+    <string name="memory_view_all">全部</string>
     <string name="memory_empty_page">照片积累后会自动生成回忆</string>
     <string name="memory_detail_best">精选</string>
     <string name="memory_detail_all">全部</string>
@@ -1202,14 +1203,14 @@
     <string name="backup_import_failed">导入失败：%1$s</string>
     <string name="backup_result_summary">匹配 %1$d · 标签 %2$d · 任务 %3$d · 人物 %4$d · 人脸 %5$d · 偏好 %6$d · 反馈 %7$d</string>
     <!-- 聊天引导与访客模式 -->
-    <string name="chat_empty_welcome">你好，我是智能助手小浪</string>
-    <string name="chat_empty_capabilities">我能搜相册·修图·调美颜·找人找场景，随便问！</string>
-    <string name="chat_guest_link">未注册？注册领免费额度，或配置自己的 Token →</string>
-    <string name="chat_guest_nudge_title">喜欢小浪？解锁完整体验</string>
-    <string name="chat_guest_nudge_subtitle">注册领取免费额度，或配置自己的 LLM Token，二选一即可继续畅聊</string>
+    <string name="chat_empty_welcome">今天想从相册里找点什么？</string>
+    <string name="chat_empty_capabilities">搜相册 · 修图 · 调美颜 · 找人找场景，直接问我</string>
+    <string name="chat_guest_link">未注册？注册即领免费额度</string>
+    <string name="chat_guest_nudge_title">解锁完整体验</string>
+    <string name="chat_guest_nudge_subtitle">注册领取免费额度，或配置自己的 LLM Token，都可以继续聊</string>
     <string name="chat_guest_nudge_register">邮箱注册 · 领免费额度</string>
     <string name="chat_guest_nudge_own_key">配置自己的 Token</string>
-    <string name="chat_guest_nudge_note">已免费体验 %1$d 轮对话 · 也可随时在「设置 → AI 助手」中管理</string>
+    <string name="chat_guest_nudge_note">免费额度至少 200 次，可在「设置 → AI 助手」中管理</string>
     <string name="chat_guest_threshold_message">你已经和我聊了 %1$d 轮啦 🎉 注册可领取免费额度，或配置自己的 LLM Token，二选一即可继续畅聊～</string>
     <string name="chat_guest_banner_text">访客试用已超 %1$d 轮</string>
     <string name="chat_guest_banner_register">领免费额度</string>
@@ -1972,4 +1973,21 @@
     <string name="ota_complete_notification_title">更新已就绪</string>
     <string name="ota_complete_notification_text">下载完成，点击安装</string>
     <string name="ota_notification_channel_name">应用更新</string>
+
+    <!-- 2026-12-05 Ardot chat 大改版：侧栏双 Tab / IM via 行 / 日期 chip / 清理战报撤销 -->
+    <string name="sidebar_tab_chats">对话</string>
+    <string name="sidebar_tab_tasks">任务</string>
+    <string name="sidebar_search_tasks">搜索任务</string>
+    <string name="sidebar_tasks_empty">暂无任务</string>
+    <string name="chat_via_telegram">来自 Telegram 的指令</string>
+    <string name="chat_via_feishu">来自飞书的指令</string>
+    <string name="chat_date_chip_today">今天 %1$s</string>
+    <string name="chat_date_chip_yesterday">昨天 %1$s</string>
+    <string name="chat_date_chip_other">%1$s %2$s</string>
+    <string name="cleanup_report_done_title">已移入回收站</string>
+    <string name="cleanup_report_done_sub">已清理 %1$d 项 · 释放 %2$s</string>
+    <string name="cleanup_report_trash_note">回收站内 30 天可恢复</string>
+    <string name="cleanup_report_undo">撤销</string>
+    <string name="cleanup_report_restored">已恢复 %1$d 项</string>
+    <string name="cleanup_report_undo_failed">恢复未完成</string>
 </resources>

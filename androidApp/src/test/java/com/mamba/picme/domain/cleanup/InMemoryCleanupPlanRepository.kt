@@ -76,6 +76,11 @@ internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : Clea
         put(planId, current.copy(executedUris = (current.executedUris + uris).distinct()))
     }
 
+    override suspend fun removeExecuted(planId: String, uris: List<String>) {
+        val current = plans[planId] ?: return
+        put(planId, current.copy(executedUris = current.executedUris - uris.toSet()))
+    }
+
     /**
      * 最近一份聊天可以继续的方案，按 updatedAt 倒序——同 DAO getLatestOpen：未终态（DRAFT / APPROVED / EXECUTING），
      * 或带批准凭据的 CANCELLED（被停止、可续跑）；作废的草稿与 COMPLETED 不算。

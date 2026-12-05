@@ -1,44 +1,48 @@
 package com.mamba.picme.features.chat.components
 
-import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mamba.picme.R
-import com.mamba.picme.core.common.Logger
 import com.mamba.picme.domain.chat.MessagePart
+import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
-import com.mamba.picme.features.gallery.cleanup.CleanupPlanReportCard
-import com.mamba.picme.features.gallery.dedup.cleanupCategoryLabelRes
 import com.mamba.picme.features.gallery.dedup.formatBytes
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 
-private const val TAG = "ChatCleanupReport"
-
-/** 类目行的张数前缀（乘号 + 空格；语言无关的记法，数字本身不需本地化）。 */
-private const val CATEGORY_COUNT_PREFIX = "× "
-
-/** 战报卡的一行类目：类目 + 该类目已移入回收站的张数。 */
+/** 战报卡的一行类目（2026-12-05 重设计后卡面不再分行渲染，映射保留供测试与后续复用）。 */
 internal data class CleanupReportCategoryRow(val kind: CleanupSuggestionKind, val count: Int)
 
 /**
@@ -56,98 +60,105 @@ internal fun MessagePart.CleanupReport.categoryRows(): List<CleanupReportCategor
     }
 
 /**
- * AI 清理回联战报卡（`MessagePart.CleanupReport` 的渲染）：
- * `CLEANUP_EXECUTE` 任务终态后端侧插进当前会话的 data part——标题 + 释放量大数字 + 回收计数 +
- * 各类目一行 + 动作行（「查看方案」进方案详情页；「分享战报」出与方案页同款的分享图）。
- * 数字由引擎算好落在 part 里，本件只渲染、不查方案仓库（方案被替换 / 删除后卡仍自洽；
- * 「查看方案」落到方案页取不到时由方案页提示）。
+ * AI 清理回联战报卡（`MessagePart.CleanupReport` 的渲染，2026-12-05 Ardot 重设计，
+ * chat.yaml §3.2 cleanup_report / 设计稿 chat/cleanup_done）：
+ * header（✓ 圆标 + 标题 + 副行）+ 回收站 30 天说明 + 主按钮「撤销」+ 次级「查看方案」。
+ * 计数与释放量冻结在 part 里（端侧直建、不经 LLM）；撤销钮按 [planFlow] 实时读方案的
+ * executedUris 显隐——全部恢复后自动消失，部分恢复时剩余项仍可再撤销。
+ * 「分享战报」2026-12-05 随重设计移除（设计未画；方案页分享不受影响）。
  */
 @Composable
 fun CleanupReportPartBlock(
     part: MessagePart.CleanupReport,
+    planFlow: (String) -> Flow<CleanupPlan?>,
     onOpenPlan: (String) -> Unit,
+    onUndo: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val plan by remember(part.planId) {
+        planFlow(part.planId).catch { emit(null) }
+    }.collectAsStateWithLifecycle(initialValue = null)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(16.dp),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.cleanup_report_done_title),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.cleanup_report_done_sub,
+                            part.trashedCount,
+                            formatBytes(part.freedBytes),
+                        ),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Text(
-                text = stringResource(R.string.cleanup_report_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            )
-            Text(
-                text = formatBytes(part.freedBytes),
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                text = stringResource(R.string.cleanup_report_trash_note),
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            Text(
-                text = stringResource(R.string.org_cleaned_meta, part.trashedCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            CleanupReportCategoryLines(part)
-            Row(modifier = Modifier.align(Alignment.End)) {
-                TextButton(onClick = { onOpenPlan(part.planId) }) {
-                    Text(text = stringResource(R.string.cleanup_report_open_plan))
+            if (!plan?.executedUris.isNullOrEmpty()) {
+                Button(
+                    onClick = { onUndo(part.planId) },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .height(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Undo,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.cleanup_report_undo),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
-                TextButton(onClick = { shareReport(context, scope, part) }) {
-                    Text(text = stringResource(R.string.swipe_share_report))
-                }
             }
-        }
-    }
-}
-
-/** 各类目一行：左标签（首页清理建议行同一文案）右「× N」；没有类目计数时整段不占位。 */
-@Composable
-private fun CleanupReportCategoryLines(part: MessagePart.CleanupReport) {
-    val rows = part.categoryRows()
-    if (rows.isEmpty()) return
-    Column(
-        modifier = Modifier.padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        rows.forEach { row ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(cleanupCategoryLabelRes(row.kind)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = CATEGORY_COUNT_PREFIX + row.count,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            TextButton(
+                onClick = { onOpenPlan(part.planId) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            ) {
+                Text(text = stringResource(R.string.cleanup_report_open_plan))
             }
-        }
-    }
-}
-
-/** 分享图渲染 + PNG 落盘放 IO 线程（1080×1350 位图）；渲染 / 落盘与发起分享失败都只记日志（不炸聊天页）。 */
-private fun shareReport(context: Context, scope: CoroutineScope, part: MessagePart.CleanupReport) {
-    scope.launch {
-        val file: File? = runCatching {
-            withContext(Dispatchers.IO) {
-                CleanupPlanReportCard.render(
-                    context = context,
-                    freedBytes = part.freedBytes,
-                    trashedCount = part.trashedCount,
-                    dateMs = part.completedAt,
-                )
-            }
-        }.onFailure { error -> Logger.w(TAG, "render cleanup report card failed", error) }.getOrNull()
-        if (file != null) {
-            runCatching { CleanupPlanReportCard.share(context, file) }
-                .onFailure { error -> Logger.w(TAG, "share cleanup report card failed", error) }
         }
     }
 }

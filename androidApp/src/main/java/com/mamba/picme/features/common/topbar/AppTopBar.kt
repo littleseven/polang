@@ -65,12 +65,15 @@ fun AppTopBar(
     includeStatusBarPadding: Boolean = true,
     /** 底部 hairline（默认开启）；照片沉浸页可关 */
     showHairline: Boolean = true,
-    /** actions 组内按钮间距（默认 [TopBarTokens.spacing]：标准页字形间距 12）；图标行顶栏（chat）
-     *  传 [TopBarTokens.iconRowSpacing] 与返回 / 侧栏组同节奏，防右组过密 */
+    /** actions 组内按钮间距（默认 [TopBarTokens.spacing]：标准页字形间距 12 = 钮内边 5+2+5）；
+     *  图标行顶栏（chat）传 [TopBarTokens.iconRowSpacing]（=0：字形间距 10 已由钮内边 5+5 承载，
+     *  2026-12-05 晚四轮修正——误当按钮间距会渲染成 20） */
     actionSpacing: androidx.compose.ui.unit.Dp = TopBarTokens.spacing,
+    /** 标题字号页级覆盖（sp；默认 [TopBarTokens.titleFontSize]）——回忆页 22sp（Ardot memory/feed page_title） */
+    titleFontSize: androidx.compose.ui.unit.TextUnit = TopBarTokens.titleFontSize.value.sp,
 ) {
     val titleStyle = MaterialTheme.typography.titleLarge.copy(
-        fontSize = TopBarTokens.titleFontSize.value.sp,
+        fontSize = titleFontSize,
         fontWeight = TopBarTokens.titleFontWeight
     )
     Column(

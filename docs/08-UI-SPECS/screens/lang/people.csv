@@ -1,24 +1,4 @@
 frame,node_id,name,zh,en,source,var,action,note,text,id
-people/grid,171:8,title,人物,People,matched,people.entry,bind,"multi:people_title,people_entry,gallery_people_entry,tag_pass_title_cluster;ledger 复用 people.entry",People,171:8
-people/grid,171:9,subtitle,36 人 · 141 张照片,36 people · 141 photos,manual,people.grid.subtitle,bind,slot 虚构统计;plurals people_people_count+people_stats_format+people_photos_count_full,36 people · 141 photos,171:9
-people/grid,171:159,48P,48 张,48P,manual,people.grid.count.48p,bind,plural people_photos_count(%1$dP/%1$d 张)具象,48P,171:159
-people/grid,171:21,person_name,妈妈,Mom,manual,people.grid.name.mom,bind,slot 虚构人名,Mom,171:21
-people/grid,171:26,chip_label,家庭,Family,matched,person.relation.group.family,bind,,Family,171:26
-people/grid,171:161,35P,35 张,35P,manual,people.grid.count.35p,bind,plural people_photos_count 具象,35P,171:161
-people/grid,171:36,person_name,爸爸,Dad,manual,people.grid.name.dad,bind,slot 虚构人名,Dad,171:36
-people/grid,171:35,chip_label,家庭,Family,matched,person.relation.group.family,bind,,Family,171:35
-people/grid,171:163,21P,21 张,21P,manual,people.grid.count.21p,bind,plural people_photos_count 具象,21P,171:163
-people/grid,171:48,person_name,Alex Chen,Alex Chen,manual,people.grid.name.alex,bind,slot 虚构人名 zh 保留;no-anchor noop,Alex Chen,171:48
-people/grid,171:47,chip_label,朋友,Friend,matched,person.relation.friend,bind,,Friend,171:47
-people/grid,171:165,18P,18 张,18P,manual,people.grid.count.18p,bind,plural people_photos_count 具象,18P,171:165
-people/grid,171:60,person_name,林晓雨,,manual,people.grid.name.lin,bind,slot 虚构人名 EN 帧含中文名;no-anchor noop,林晓雨,171:60
-people/grid,171:59,chip_label,同事,Colleague,matched,person.relation.colleague,bind,,Colleague,171:59
-people/grid,171:167,9P,9 张,9P,manual,people.grid.count.9p,bind,plural people_photos_count 具象,9P,171:167
-people/grid,171:72,person_name,Christopher W.,Christopher W.,manual,people.grid.name.christopher,bind,slot 虚构人名 zh 保留;no-anchor noop,Christopher W.,171:72
-people/grid,171:71,chip_label,朋友,Friend,matched,person.relation.friend,bind,,Friend,171:71
-people/grid,171:169,12P,12 张,12P,manual,people.grid.count.12p,bind,plural people_photos_count 具象,12P,171:169
-people/grid,171:84,person_name,添加名字,Add name,matched,person.edit.name.hint,bind,,Add name,171:84
-people/grid,171:83,chip_label,+ 添加关系,+ Add relation,manual,person.relation.add,bind,canvas 带 + 前缀;key person_relation_add(EN=Add relation/添加关系),+ Add relation,171:83
 people/detail,171:91,title,编辑人物,Edit Person,manual,person.info.title,bind,canvas 大写 Person;key person_info_title(EN=Edit person),Edit Person,171:91
 people/detail,171:101,label,姓名,NAME,manual,people.detail.label.name,bind,全大写节标签;key person_name_label(EN=Name),NAME,171:101
 people/detail,171:103,name_value,Alex Chen,Alex Chen,manual,people.detail.name.value,bind,slot 虚构人名 zh 保留;no-anchor noop,Alex Chen,171:103

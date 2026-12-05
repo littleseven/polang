@@ -29,14 +29,14 @@
     "strokeWidth": 1.6
   },
   "topBar": {
-    "_comment": "AppTopBar 通用顶栏（Gallery/Settings/Editor 共享）。titleFontSize 17sp 为非 M3 标准定制值。2026-12-03 Ardot 核心页顶栏定稿（大手版）：高 56（自 48）、图标 26（自 22）、actions 字形间距 12 → 36dp 按钮间 spacing 2；iconRowSpacing 8 = 图标行顶栏（chat 变体 D）专用间距，与返回/侧栏组同节奏（字形间距 18，用户 2026-12-03 反馈右组过密）；图标换 IconSet 自定义线性 ic/search|filter|settings|scan。",
+    "_comment": "AppTopBar 通用顶栏（Gallery/Settings/Editor 共享）。titleFontSize 17sp 为非 M3 标准定制值。2026-12-03 Ardot 核心页顶栏定稿（大手版）：高 56（自 48）、图标 26（自 22）、actions 字形间距 12 → 36dp 按钮间 spacing 2；标题字号 2026-12-05 晚三轮复核=17sp（gallery top_bar title_album $2:114 解析值），回忆页标题 22sp 为页级覆盖（memoryPage.pageTitleFontSize）；图标 IconSet 自定义线性。2026-12-05 晚四轮修正：chat top_bar gap 10 是字形间距——36dp 钮内边 5+5 已含 10，按钮间 spacing 应为 0（此前误把字形间距当按钮间距，实际渲染成 20）。 ",
     "height": 56,
     "buttonSize": 36,
     "iconSize": 26,
     "titleFontSize": 17,
     "titleFontWeight": "SemiBold",
     "spacing": 2,
-    "iconRowSpacing": 8,
+    "iconRowSpacing": 0,
     "horizontalPadding": 8
   },
   "shutter": {
@@ -527,13 +527,37 @@
     "titleSize": 18
   },
   "memoryPage": {
-    "_comment": "Memory 独立页（2026-09-06，对标小米相册时光大卡）：竖版 3:4 大卡横滑行。",
-    "cardWidth": 168,
-    "cardHeight": 224,
+    "_comment": "回忆融合页 feed（2026-12-05 晚三轮 Ardot memory/feed 297:7）：时光=全出血 hero（宽=屏宽 393 参考值，实现 fillMaxWidth）×221 无圆角，底部渐变蒙层（高 131，黑 0→72%）回归，无分区标题；pager dots 居中（active 24×4/dot 8×4 r2 gap6）；旅程=194×110 r8 卡横滑 gap4 贴边（无两侧 padding），蒙层高 66（0→70%），分区头右侧「全部」（12sp）；人物=双列竖排 wrap 网格（卡宽 =(行宽-12)/2，gap 12），卡 r16 + y2/blur10/8% 投影，分区头右侧「全部」；页标题 22sp（页级覆盖，全局顶栏标题 17sp）；段顶间距 20，标题→内容 gap 10。旧 168×224 竖版大卡退役。",
+    "pageTitleFontSize": 22,
+    "heroCardWidth": 393,
+    "heroCardHeight": 221,
+    "heroCardCornerRadius": 0,
+    "heroScrimHeight": 131,
+    "heroTextStart": 20,
+    "heroTextBottom": 18,
+    "heroTextGap": 7,
+    "tripCardWidth": 194,
+    "tripCardHeight": 110,
+    "tripCardCornerRadius": 8,
+    "tripScrimHeight": 66,
+    "tripTextStart": 12,
+    "tripTextBottom": 12,
+    "tripTextGap": 6,
+    "personCardWidth": 174,
     "cardCornerRadius": 16,
     "cardSpacing": 12,
+    "tripCardSpacing": 4,
     "sectionHorizontalPadding": 16,
-    "sectionTitleSpacing": 12
+    "sectionTopSpacing": 20,
+    "sectionHeaderGapTime": 8,
+    "sectionHeaderGap": 10,
+    "sectionTitleFontSize": 17,
+    "sectionMoreFontSize": 12,
+    "dotActiveWidth": 24,
+    "dotWidth": 8,
+    "dotHeight": 4,
+    "dotCornerRadius": 2,
+    "dotSpacing": 6
   },
   "chatContext": {
     "_comment": "聊天上下文附件暂存区（选图后输入栏上方）。ios-follow chat 2026-08-12 新增（B1）。72dp 缩略图 + 三意图 chip。",

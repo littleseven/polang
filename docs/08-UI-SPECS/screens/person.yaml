@@ -1,7 +1,12 @@
 # ============================================================================
-# 人物屏完整产品规格书（Person Screen Spec）—— 列表 + 详情
+# 人物屏完整产品规格书（Person Screen Spec）—— 融合页 section + 详情
 # ============================================================================
-# 基准端：Android PersonScreen.kt / components/PersonListItem.kt
+# 2026-12-05 融合改版：人物不再是独立屏/分段，而是「回忆」融合页 feed 的
+# 一个 section（Ardot memory/feed 297:7 sec_people，component/person_card 387:160）。
+# 原 PersonScreen 整页（top_bar/meta_row/双列网格/页级 actions）已于 2026-12-05 下线，
+# 卡片视觉（§3）、详情页（§4）、关系/封面/保存逻辑（§5~§8）不变。
+# 基准端：Android features/person/components/PersonSection.kt（section 容器）
+#        / components/PersonListItem.kt（卡片，融合页内 Modifier.width(174) 使用）
 #        / components/PersonInfoScreen.kt / components/PersonCoverPickerSheet.kt
 #        / common/PersonRelationPicker.kt / common/PersonRelationLabels.kt
 # 用途：iOS 重做的唯一输入，不读 Android 源码
@@ -11,23 +16,27 @@
 #         —— 与 Android 同构的聚类模型，非手动建人
 
 # ============================================================================
-# 1. 列表页（PersonScreen）总体结构
+# 1. 人物 section（融合页 feed 内，2026-12-05 起）
 # ============================================================================
 person_list:
-  type: full_screen
-  background: "colorScheme.background"          # 浅色场景；iOS 主入口在 MainTabView page3（黑底相册 shell 内）按 shell 语境
-  layout: vstack                                # Column：顶栏 + 内容
-  entry_points:                                # 2026-12-03 起本页是「回忆+人物」合并页的「人物」分段（main-nav.yaml §0.1）
-    - memories_people_page_people_segment      # Pager 页 1 顶部分段「人物」；底 bar 回忆项高亮
-    - settings_people_row                      # 设置主菜单「人物」列表行 → memoriesTabRequest=PEOPLE 切页 1
-    - gallery_person_filter_back               # 相册人物过滤态关闭搜索 → 回「人物」分段
-    - scan_tab_open_people                     # 整理页 SCAN tab「查看人物」→ 回「人物」分段
-  on_enter: "reconcileAndLoad()"                # 修复孤儿/悬空封面→聚类维护→load（幂等）
+  type: feed_section                            # 非独立屏：嵌入「回忆」融合页 LazyColumn 末尾（memories.yaml sections.people_section）
+  background: "colorScheme.background"          # 随宿主（融合页）
+  entry_points:                                # 不再有自己的页面态；入口全部直达融合页（main-nav.yaml §0.1）
+    - memories_people_fused_page                # Pager 页 1（底 bar 回忆项）→ feed 滚至人物 section
+    - settings_people_row                       # 设置主菜单「人物」列表行 → 切页 1（融合页）
+    - gallery_person_filter_back                # 相册人物过滤态关闭搜索 → 回融合页
+    - scan_tab_open_people                      # 整理页 SCAN tab「查看人物」→ 回融合页
+  on_enter: "reconcileAndLoad()"                # 修复孤儿/悬空封面→聚类维护→load（幂等；宿主页进入时触发）
 
-# ── 顶栏：由合并页宿主统一渲染（Android MemoriesHomeRoute topBar slot；iOS 对应 §0.1）──
+  section_header:
+    text: "memory_section_people(人物)"          # 与回忆 feed 其他分区同款 section 标题
+    style: "typography.titleMedium / SemiBold"
+    padding: { horizontal: 16, top: 16 }
+
+# ── 顶栏：由融合页宿主统一渲染（Android MemoriesHomeRoute；标题恒「回忆」）──
   top_bar:
-    hosted_by: memories_people_page             # 标题恒「回忆」（memory_title），本页不再画标题；无返回箭头
-    actions:                                     # 本页经 slot 挂入宿主顶栏右侧，顺序
+    hosted_by: memories_people_fused_page        # 见 main-nav.yaml §0.1 / memories.yaml §0
+    actions:                                     # 宿主顶栏右侧，作用于人物数据源
       - id: filter_toggle
         icon:
           show_all_off: { material: filter_list, sf: "line.3.horizontal.decrease" }
@@ -35,34 +44,44 @@ person_list:
         desc_show_all: "people_filter_show_all"            # 显示全部人物
         desc_hide:     "people_filter_hide_singletons"     # 隐藏未命名单人分组
         click: "toggleShowAll()"
-      - id: recluster
-        icon: { material: autorenew, sf: "arrow.triangle.2.circlepath" }
-        desc: "people_recluster"                            # 重新聚类
-        click: "TagScanOrchestrator.runPass2Clustering() + snackbar(people_recluster_started)"
-      # rescore（重打分）—— Stage 2 暂缓，Stage 1 不渲染
-  snackbar_host: true                           # 悬于底 bar 之上（BottomCenter + bottom 96）
-
-  # 统计 meta 行（原顶栏第二行副标，2026-12-03 下沉到分段下方；Ardot people/grid meta_row 586:283）
-  meta_row:
-    text: "people_stats_format(%1$s · %2$s) = people_people_count(36 people/人) + people_photos_count_full(141 photos/张照片)"
-    size: 12
-    color: "colorScheme.onSurfaceVariant"
-    padding: { horizontal: 16, bottom: 10 }   # Ardot meta_row（大手版）
-    stats_semantics: "可见人物数 · 可见人物照片总数（sumOf photoCounts/faceCount）"
+      - id: settings
+        icon: { material: settings, sf: "gearshape" }
+        desc: settings
+        click: "进设置页"
+      # removed_2026_12_05: recluster（autorenew 重新聚类）顶栏入口按 Ardot 融合页设计移除；
+      #   能力保留（TagScanOrchestrator.runPass2Clustering / intentReembedFaces FGS），
+      #   如需用户入口可挂设置页（台账登记，未实施）
+      # removed_2026_12_05: meta_row（people_stats_format 统计行）随独立人物页一并移除
+      # rescore（重打分）—— Stage 2 暂缓，不渲染
+  snackbar_host: true                           # 由宿主渲染，悬于底 bar 之上（BottomCenter + bottom 96）
 
   # 隐藏计数提示（showAll=false 且 hidden>0 时）
   hidden_hint_snackbar: "people_filter_hidden_hint"         # 已隐藏 N 个未命名单人分组…
 
 # ============================================================================
-# 2. 列表网格 + 过滤 + 排序
+# 2. 双列网格 + 过滤 + 排序（2026-12-05：Ardot sec_people carousel 为 wrap 布局）
 # ============================================================================
   grid:
-    layout: lazy_vertical_grid
-    columns: "person.gridColumns=2"             # 固定 2 列
-    content_padding: "spacing.md=12 四边"
-    horizontal_spacing: "spacing.md=12"
-    vertical_spacing: "spacing.md=12"
+    layout: "wrap_grid_2col（FlowRow maxItemsInEachRow=2）"   # 双列竖排，随融合页整页上下滚动（非横滑）
+    item_width: "(行宽 - 12) / 2"                  # 393 画布 = 174（Ardot component/person_card 封面宽）
+    content_padding: "spacing.lg=16 水平"
+    spacing: "spacing.md=12（横纵同）"
     key: "person.personId"
+
+  filtering:
+    coverable: "封面 uri 解析非空（filterCoverable）"      # 删缺失封面者
+    default_show_all_false:
+      hide: "未命名(name 空) 且 photoCount<2 的单人噪声组"
+    show_all_true: "全部 coverable 人物"
+
+  sort:                                          # 降序
+    - "intimacy: self(5) > 浪漫[PARTNER/SPOUSE](4) > IDOL(3) > 家庭谓词(2) > 其他社会关系(1) > 无关系(0)"
+    - "named_first: !name.isBlank() 降序"
+    - "named: photoCount 降序；unnamed: updatedAt 降序"
+    - "tiebreak: updatedAt 降序"
+
+  empty_state: "persons 为空时整个 section 不渲染（宿主不挂 slot，无占位）"
+  loading_state: none                            # 无 spinner
 
   filtering:
     coverable: "封面 uri 解析非空（filterCoverable）"      # 删缺失封面者
@@ -80,13 +99,14 @@ person_list:
   loading_state: none                            # 无 spinner
 
 # ============================================================================
-# 3. 列表卡片（PersonListItem）
+# 3. 列表卡片（PersonListItem；融合页内 width=174 使用，视觉不变）
 # ============================================================================
 list_item:
   type: card
+  usage_2026_12_05: "融合页网格项 = 本卡 + Modifier.width((行宽-12)/2 ≈174)；cover 区 1:1，与 Ardot component/person_card 387:160 同构；person_list 页格卡 = 本卡 + fillMaxWidth"
   shape: "person.cardRadius=16"                  # RoundedCornerShape(16dp) 全圆角卡
   container_color: "colorScheme.surfaceContainerLow"
-  elevation: "elevation.low=1"
+  elevation: "2dp（2026-12-05 晚三轮：Ardot person_card 实例投影 y2/blur10/8% ≈ M3 2dp 海拔，自 1dp）"
   layout: column
   children:
 
@@ -397,6 +417,7 @@ platform_differences:
 # 11. iOS 偏离登记（Stage1 已知 interim 差异，Stage2 收敛）
 # ============================================================================
 ios_interim_deviations:
+  - fused_page_gap: "2026-12-05 缺口：iOS 仍旧五页制——PersonView（独立人物页：双列网格+meta 行+筛选/重聚类 actions）与 MemoriesView 各自独立；Android 已融合为单页 feed（人物=轮播 section，页级 actions/meta 行移除）。待 /ios-follow 按本 spec §1/§2 融合"
   - cover_tap: "Stage1 封面点击→进详情（Android→相册筛选）；Stage2 接相册 personId 筛选后收敛"
   - rescore_button: "Stage1 不渲染重打分按钮；Stage2 接 NIMA 打分器后补"
   - entry_shell_bg: "iOS MainTabView page3 为黑底相册 shell；列表卡片用半透明深色材质近似 surfaceContainerLow（暗色场景）"

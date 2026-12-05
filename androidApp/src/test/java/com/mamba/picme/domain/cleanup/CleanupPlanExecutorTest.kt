@@ -163,6 +163,11 @@ class CleanupPlanExecutorTest {
             plans[planId] = current.copy(executedUris = (current.executedUris + uris).distinct())
         }
 
+        override suspend fun removeExecuted(planId: String, uris: List<String>) {
+            val current = plans[planId] ?: return
+            plans[planId] = current.copy(executedUris = current.executedUris - uris.toSet())
+        }
+
         override suspend fun discardDraft(planId: String): Boolean {
             val current = plans[planId] ?: return false
             if (current.status != CleanupPlanStatus.DRAFT) return false

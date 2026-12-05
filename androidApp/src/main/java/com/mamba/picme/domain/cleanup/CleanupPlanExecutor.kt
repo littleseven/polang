@@ -53,6 +53,18 @@ data class CleanupExecuteProgress(
  * - 任何非取消异常 / 系统确认请求被丢弃 → 落 FAILED（方案行停在 EXECUTING，RETRY 从已执行集续跑），
  *   绝不停在「运行中」；[run] 开头读保护信号失败同样走这条兜底，运行槽随之释放。
  */
+/** 撤销恢复结果（战报卡「撤销」按钮，2026-12-05）。 */
+sealed interface CleanupRestoreResult {
+    /** 恢复成功（含部分恢复）：[count] = 实际回到库中的项数。 */
+    data class Restored(val count: Int) : CleanupRestoreResult
+
+    /** 用户取消系统授权 / 授权流程未走完 / token 构建失败。 */
+    data object NotCompleted : CleanupRestoreResult
+
+    /** 未发起：执行器忙 / 平台不支持 / 方案不存在 / 方案未完成 / 没有已执行项 / 授权通道被占。 */
+    data object Rejected : CleanupRestoreResult
+}
+
 // 构造参数都是执行路径各自独立的注入点（仓库 / 后端 / 确认控制器 / 调度器 / 作用域 / 回调 / 批大小 / 钟点 / 保护信号源 /
 // 用户保留项读取口），不为凑数分组——同 CleanupPlanCoordinator
 class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
@@ -144,6 +156,44 @@ class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
         if (!running.get() || activePlanId != planId) return
         cancelRequested.set(true)
         consent.cancelPendingRequest(tagFor(planId))
+    }
+
+    /**
+     * 撤销恢复（2026-12-05 战报卡「撤销」按钮，chat.yaml §3.2 cleanup_report）：把方案已回收的
+     * 媒体从系统回收站恢复回来。走与执行同一条 [consent] 单授权通道——执行器忙 / 平台不支持 /
+     * 方案不存在 / 方案未完成 / 没有已执行项一律 [CleanupRestoreResult.Rejected]，不发起请求。
+     * 恢复成功后从方案已执行集移除已恢复 uri（[CleanupPlanRepository.removeExecuted]）：
+     * 战报卡按 executedUris 实时显隐撤销钮，全部恢复后按钮自动消失；部分恢复时剩余项仍可再撤销。
+     * outcome 复用 init 里的收集器（执行空闲时 outcomeAwaiter 为 null，收集到的事件自然丢弃）。
+     */
+    suspend fun restoreExecuted(planId: String): CleanupRestoreResult {
+        if (running.get() || !consent.isSupported) return CleanupRestoreResult.Rejected
+        val plan = runCatching { plans.getPlan(planId) }
+            .onFailure { error -> Logger.e(TAG, "restoreExecuted: cannot read plan $planId", error) }
+            .getOrNull() ?: return CleanupRestoreResult.Rejected
+        if (plan.status != CleanupPlanStatus.COMPLETED || plan.executedUris.isEmpty()) {
+            return CleanupRestoreResult.Rejected
+        }
+        val awaiter = CompletableDeferred<TrashOutcome?>()
+        outcomeAwaiter = awaiter
+        try {
+            // 单槽拒绝（有 pending / 在途请求）→ 同步丢弃
+            if (!consent.requestRestore(plan.executedUris)) return CleanupRestoreResult.Rejected
+            return when (val outcome = awaiter.await()) {
+                is TrashOutcome.Restored -> {
+                    if (outcome.restoredUris.isNotEmpty()) {
+                        runCatching { plans.removeExecuted(planId, outcome.restoredUris) }
+                            .onFailure { error ->
+                                Logger.e(TAG, "restoreExecuted: removeExecuted failed plan=$planId", error)
+                            }
+                    }
+                    CleanupRestoreResult.Restored(outcome.restoredUris.size)
+                }
+                else -> CleanupRestoreResult.NotCompleted
+            }
+        } finally {
+            outcomeAwaiter = null
+        }
     }
 
     @Suppress("TooGenericExceptionCaught") // 删除路径兜底语义：任何非取消异常都必须落可见终态（FAILED），不得漏回作用域

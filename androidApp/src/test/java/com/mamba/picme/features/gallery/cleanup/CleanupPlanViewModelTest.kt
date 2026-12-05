@@ -709,6 +709,7 @@ class CleanupPlanViewModelTest {
         override suspend fun updateStatus(planId: String, status: CleanupPlanStatus, completedAt: Long?) =
             inner.updateStatus(planId, status, completedAt)
         override suspend fun appendExecuted(planId: String, uris: List<String>) = inner.appendExecuted(planId, uris)
+        override suspend fun removeExecuted(planId: String, uris: List<String>) = inner.removeExecuted(planId, uris)
         override suspend fun latestOpenPlan(): CleanupPlan? = inner.latestOpenPlan()
         override suspend fun openPlans(): List<CleanupPlan> = inner.openPlans()
         override suspend fun discardDraft(planId: String): Boolean = inner.discardDraft(planId)
@@ -725,6 +726,7 @@ class CleanupPlanViewModelTest {
             inner.updateStatus(planId, status, completedAt)
         override suspend fun approve(planId: String, now: Long): Boolean = inner.approve(planId, now)
         override suspend fun appendExecuted(planId: String, uris: List<String>) = inner.appendExecuted(planId, uris)
+        override suspend fun removeExecuted(planId: String, uris: List<String>) = inner.removeExecuted(planId, uris)
         override suspend fun latestOpenPlan(): CleanupPlan? = inner.latestOpenPlan()
         override suspend fun openPlans(): List<CleanupPlan> = inner.openPlans()
         override suspend fun discardDraft(planId: String): Boolean = inner.discardDraft(planId)

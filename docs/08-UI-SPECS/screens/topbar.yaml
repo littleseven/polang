@@ -11,6 +11,21 @@
 #         2026-12-04：chat 页顶导 nav/back|menu|new_chat 换 IconSet 自定义线性（TopBarIcons.Back/Menu/NewChat，
 #         替代 Material ArrowBack/Menu/AddComment），ic/settings 齿轮与 ic/scan（四角框+中线）字形同步更新；
 #         「开始扫描」动作用播放三角 TopBarIcons.Play + 扫描中 Material Pause（ic/scan 四角框只表扫描语义，不作启动动作）。
+# v3.1 变更（2026-12-05，Ardot 大改版）：chat top_bar 字形间距 10（gap 10）；
+#         （2026-12-05 晚四轮修正：字形间距 10 已由 36dp 钮内边 5+5 承载，按钮间 spacing=0——
+#          此前误把字形间距当按钮间距 iconRowSpacing=10，实际渲染成 20）
+#         新增自定义图标 ic/cloud_download（下载入托盘，相册/chat 顶栏模型中心入口，
+#         替代 Material CloudDownload）与 nav/filter（漏斗形，回忆融合页筛选，与三线 ic/filter 两个字形）；
+#         chat 顶栏改 左=返回 / 右=模型下载·扫描·新对话·设置（ic/menu 隐藏，侧栏改左缘右滑）。
+# v3.2 变更（2026-12-05 晚三轮）：全局标题复核回 17sp（gallery top_bar title_album $2:114 解析值）；
+#         回忆页标题 22sp 为页级覆盖（Ardot memory/feed page_title，token memoryPage.pageTitleFontSize，
+#         Android AppTopBar.titleFontSize 参数承载）。
+# v3.3 变更（2026-12-05 晚四轮）：IconSet 重绘后顶栏字形全量按组件源 22 网格重导出——
+#         nav/play 播放三角改圆角（592:46，chat/相册「开始扫描」）；ic/add_comment 气泡尾几何更新（132:65）；
+#         ic/search 圆心回 (9.8,9.8) r5.6 + 手柄平直四边形（586:230）；ic/filter 三线改方头（132:49）；
+#         ic/settings 齿轮（586:183）与 ic/back chevron（586:237）按源重导出；
+#         ic/cloud_download（300:188）与 nav/filter 漏斗（586:234）复核不变。视口统一 22（组件网格），
+#         渲染 26 时整体放大（与 Ardot 实例行为一致）。
 # 设计依据：2026-08-18 顶栏图标统一设计（spec 已随交付清理，见 git 历史；本文件即现行 SSOT）
 #
 # 双端 SSOT：
@@ -32,7 +47,7 @@ topbar:
   status_bar: 不手画               # 帧从 y0 起，状态栏区域由宿主让出（五页一致）
 
   title:
-    font_size: 17                  # sp
+    font_size: 17                  # sp（2026-12-05 v3.2 复核：gallery title_album 解析值；token topBar.titleFontSize）。回忆页 22sp 页级覆盖（token memoryPage.pageTitleFontSize）
     weight: SemiBold   # token topBar.titleFontWeight（2026-10-02 校准：双端代码真值均为 SemiBold——
                        # Android DesignTokens.kt:85 / iOS DesignTokens.swift:303，原 Medium 为文档漂移）
     color: "onSurface"
@@ -46,7 +61,7 @@ topbar:
     color: { default: "onSurface", secondary: "onSurfaceVariant@0.8" }
     touch: 36                      # 热区；glyph 居中
     platforms:
-      android: "IconSet 自定义线性：底栏 `features/main/MainNavIcons.kt`、顶栏 `features/common/topbar/TopBarIcons.kt`（search / filter / settings / scan + chat 顶导 nav/back|menu|new_chat（2026-12-04）；路径由 Ardot SVG 平移，描边 1.6 转轮廓）；无稿对应的功能钮仍用 Material Outlined w400（模型中心 / 暂停 / 全选 / 分享 / 删除 / 评分 / 重聚类 / 任务中心）"
+      android: "IconSet 自定义线性：底栏 `features/main/MainNavIcons.kt`、顶栏 `features/common/topbar/TopBarIcons.kt`（search / filter / settings / scan + chat 顶导 nav/back|menu|new_chat（2026-12-04）+ cloud_download / nav/filter 漏斗 / nav/play（2026-12-05）；路径由 Ardot 组件源 SVG 平移（22 网格），描边 1.6 转轮廓）；无稿对应的功能钮仍用 Material Outlined w400（暂停 / 全选 / 分享 / 删除 / 评分 / 重聚类 / 任务中心）"
       ios: "Material Icons Outlined（mat_o_* SVG 资产，24px @22pt，template 渲染，字面名回退加载）；SF Symbols 仅为语义参考名"
     rule: 字形允许平台差异（平台材质项免检），笔画视觉重量必须对齐
 
@@ -91,7 +106,7 @@ topbar:
 
   # ── 变体 D：图标行顶栏（无标题）— 2026-08-18 v2 新增 ─────────
   variant_iconrow:
-    spacing: 8                     # 2026-12-03 用户反馈：返回/侧栏组与右侧 actions 组统一按钮间距 8（36dp 钮 / 26dp 字形 → 字形间距 18；token topBar.iconRowSpacing）；Ardot chat 帧仍标 gap 10（更密），以本行为准
+    spacing: 0                     # 2026-12-05 晚四轮修正：chat top_bar 字形间距 10 由 36dp 钮内边 5+5 承载，按钮间 spacing=0（token topBar.iconRowSpacing）
     leading: ["ic/back", "ic/menu"]   # chat 常态双钮（返回+抽屉）
     trailing: "chat（2026-12-03 用户要求补齐）：任务中心（带角标）| 新对话 nav/new_chat | 开始/暂停打标扫描（ic/play 播放三角 / 扫描中 Material Pause + primary，经后台扫描守卫；四角框 ic/scan 只表扫描语义不作启动动作，2026-12-04 用户裁定）| ic/settings → 设置；Ardot chat 帧仅画 back / menu / new_chat / settings 四枚，任务中心 / 清空为产品必需功能钮"
     # 画布几何（chat 393 宽）：trailing 三钮 x = 303/333/363（末钮迄 385 = 393−8）

@@ -606,6 +606,7 @@
     <string name="memory_section_time">Time</string>
     <string name="memory_section_journey">Journeys</string>
     <string name="memory_section_people">People</string>
+    <string name="memory_view_all">All</string>
     <string name="memory_empty_page">Memories will appear as your photo library grows</string>
     <string name="memory_detail_best">Best</string>
     <string name="memory_detail_all">All</string>
@@ -1215,14 +1216,14 @@
     <string name="backup_import_failed">Import failed: %1$s</string>
     <string name="backup_result_summary">Matched %1$d · Tags %2$d · Tasks %3$d · Persons %4$d · Embeddings %5$d · Preferences %6$d · Feedback %7$d</string>
     <!-- Chat onboarding & guest mode -->
-    <string name="chat_empty_welcome">Hi, I\'m Xiaolang</string>
-    <string name="chat_empty_capabilities">Search, edit, beautify — ask me anything!</string>
-    <string name="chat_guest_link">Not registered? Sign up or use your Token →</string>
-    <string name="chat_guest_nudge_title">Enjoying Xiaolang? Unlock the full experience</string>
-    <string name="chat_guest_nudge_subtitle">Register for free quota, or configure your own LLM Token. Either way, keep chatting.</string>
+    <string name="chat_empty_welcome">What would you like to find in your gallery today?</string>
+    <string name="chat_empty_capabilities">Search photos, edit, beautify, find people or scenes — just ask</string>
+    <string name="chat_guest_link">Not registered? Sign up for free quota</string>
+    <string name="chat_guest_nudge_title">Unlock the full experience</string>
+    <string name="chat_guest_nudge_subtitle">Sign up for free quota, or use your own LLM Token — either way, keep chatting.</string>
     <string name="chat_guest_nudge_register">Sign up with email · Get free quota</string>
     <string name="chat_guest_nudge_own_key">Use my own Token</string>
-    <string name="chat_guest_nudge_note">%1$d free conversations used · Manage anytime in Settings → AI Assistant</string>
+    <string name="chat_guest_nudge_note">At least 200 free uses · Manage anytime in Settings → AI Assistant</string>
     <string name="chat_guest_threshold_message">You\'ve chatted %1$d rounds with me 🎉 Register to claim free quota, or configure your own LLM Token — either works to keep chatting!</string>
     <string name="chat_guest_banner_text">Guest trial: %1$d+ rounds used</string>
     <string name="chat_guest_banner_register">Get free quota</string>
@@ -1985,4 +1986,21 @@
     <string name="ota_complete_notification_title">Update ready to install</string>
     <string name="ota_complete_notification_text">Download finished. Tap to install.</string>
     <string name="ota_notification_channel_name">App updates</string>
+
+    <!-- 2026-12-05 Ardot chat 大改版：侧栏双 Tab / IM via 行 / 日期 chip / 清理战报撤销 -->
+    <string name="sidebar_tab_chats">Chats</string>
+    <string name="sidebar_tab_tasks">Tasks</string>
+    <string name="sidebar_search_tasks">Search tasks</string>
+    <string name="sidebar_tasks_empty">No tasks yet</string>
+    <string name="chat_via_telegram">Command from Telegram</string>
+    <string name="chat_via_feishu">Command from Feishu</string>
+    <string name="chat_date_chip_today">Today %1$s</string>
+    <string name="chat_date_chip_yesterday">Yesterday %1$s</string>
+    <string name="chat_date_chip_other">%1$s %2$s</string>
+    <string name="cleanup_report_done_title">Moved to Trash</string>
+    <string name="cleanup_report_done_sub">Cleaned %1$d items · Freed %2$s</string>
+    <string name="cleanup_report_trash_note">Recoverable in Trash for 30 days</string>
+    <string name="cleanup_report_undo">Undo</string>
+    <string name="cleanup_report_restored">Restored %1$d items</string>
+    <string name="cleanup_report_undo_failed">Restore was not completed</string>
 </resources>

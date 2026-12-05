@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,17 +37,19 @@ import com.mamba.picme.R
  * @param onQueryChange 搜索词变化回调
  * @param placeholder 占位提示文字
  * @param modifier Modifier
+ * @param shape 容器圆角（默认 r24 胶囊；chat 侧栏按 Ardot 稿传 r8）
  */
 @Composable
 fun SearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String = "搜索...",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(24.dp)
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

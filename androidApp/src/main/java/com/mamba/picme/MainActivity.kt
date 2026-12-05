@@ -82,9 +82,9 @@ import com.mamba.picme.features.gallery.organize.OrganizeCategoryViewModel
 import com.mamba.picme.features.gallery.organize.OrganizeSourceScreen
 import com.mamba.picme.features.gallery.organize.OrganizeSourceViewModel
 import com.mamba.picme.features.gallery.organize.OrganizeTab
-import com.mamba.picme.features.gallery.memories.MemoriesTab
 import com.mamba.picme.features.gallery.memories.MemoriesViewModel
 import com.mamba.picme.features.gallery.memories.MemoryDetailScreen
+import com.mamba.picme.features.gallery.memories.TripListScreen
 import com.mamba.picme.features.gallery.swipe.SwipeReviewScreen
 import com.mamba.picme.features.gallery.swipe.SwipeReviewViewModel
 import com.mamba.picme.features.search.SearchTestScreen
@@ -104,6 +104,7 @@ import com.mamba.picme.features.main.MAIN_PAGE_DEDUP
 import com.mamba.picme.features.main.MAIN_PAGE_GALLERY
 import com.mamba.picme.features.main.MAIN_PAGE_MEMORY
 import com.mamba.picme.features.main.MainPagerHost
+import com.mamba.picme.features.person.PersonListScreen
 import com.mamba.picme.features.person.PersonViewModel
 import com.mamba.picme.features.settings.MemoryFactsViewModel
 import com.mamba.picme.features.settings.CommunicationChannelScreen
@@ -124,6 +125,7 @@ import com.mamba.picme.agent.core.facade.AgentOrchestrator
 import com.mamba.picme.domain.agent.capability.NavigationCapability
 import com.mamba.picme.domain.agent.capability.SystemCapability
 import kotlinx.coroutines.CancellationException
+import com.mamba.picme.domain.cleanup.CleanupRestoreResult
 import kotlinx.coroutines.launch
 import java.util.Locale
 import androidx.camera.core.ExperimentalGetImage
@@ -245,8 +247,7 @@ class MainActivity : ComponentActivity() {
                     var galleryViewRequest by remember { mutableStateOf<GalleryViewRequest?>(null) }
                     // 整理+扫描合并页（Pager 页 3）Tab 一次性请求：设置页等 NavHost 路由入口经此预选 Tab
                     var organizeTabRequest by remember { mutableStateOf<OrganizeTab?>(null) }
-                    // 回忆+人物合并页（Pager 页 1）分段一次性请求：设置页「人物」等入口经此预选「人物」分段
-                    var memoriesTabRequest by remember { mutableStateOf<MemoriesTab?>(null) }
+                    // 回忆融合页（Pager 页 1，2026-12-05 起无分段）：设置页「人物」等入口直接切页
                     // 任务中心回锚一次性请求（US-15）：任务中心点击/继续/重试 → 切 chat 页 + 锚定任务卡
                     var chatTaskAnchor by remember { mutableStateOf<ChatTaskAnchor?>(null) }
 
@@ -408,7 +409,8 @@ class MainActivity : ComponentActivity() {
                             ) {
                             // 主页面：相机/相册/聊天/人物 由 HorizontalPager 承载，横滑跟手切换
                             composable(Screen.Main.route) {
-                                val activeUserTaskCount by app.container.userTaskRegistry.activeCount
+                                // 聊天侧栏「任务」Tab 数据源（2026-12-05 顶栏任务入口迁侧栏，chat.yaml §2.5）
+                                val userTasks by app.container.userTaskRegistry.tasks
                                     .collectAsStateWithLifecycle()
                                 MainPagerHost(
                                     pagerState = pagerState,
@@ -472,11 +474,9 @@ class MainActivity : ComponentActivity() {
                                     },
                                     organizeTabRequest = organizeTabRequest,
                                     onOrganizeTabRequestConsumed = { organizeTabRequest = null },
-                                    memoriesTabRequest = memoriesTabRequest,
-                                    onMemoriesTabRequestConsumed = { memoriesTabRequest = null },
                                     taskAnchor = chatTaskAnchor,
                                     onTaskAnchorConsumed = { chatTaskAnchor = null },
-                                    activeUserTaskCount = activeUserTaskCount,
+                                    userTasks = userTasks,
                                     // 整理首页 AI 清理入口：开关关闭 / 平台不支持时为 false，首页回到旧去向
                                     aiCleanupEnabled = aiCleanupEnabled,
                                     aiCleanupOpening = cleanupPlanOpening,
@@ -485,6 +485,23 @@ class MainActivity : ComponentActivity() {
                                     // AI 清理方案摘要卡：按 planId 实时读方案，卡片随勾选 / 状态同步
                                     cleanupPlanFlow = { planId ->
                                         app.container.cleanupPlanCoordinator.observePlan(planId)
+                                    },
+                                    // 战报卡「撤销」（2026-12-05）：经协调器走回收站恢复授权通道，结果 Toast 反馈
+                                    onUndoCleanup = { planId ->
+                                        scope.launch {
+                                            val restored = when (
+                                                val result = app.container.cleanupPlanCoordinator.restoreExecuted(planId)
+                                            ) {
+                                                is CleanupRestoreResult.Restored ->
+                                                    if (result.count > 0) {
+                                                        getString(R.string.cleanup_report_restored, result.count)
+                                                    } else {
+                                                        getString(R.string.cleanup_report_undo_failed)
+                                                    }
+                                                else -> getString(R.string.cleanup_report_undo_failed)
+                                            }
+                                            Toast.makeText(this@MainActivity, restored, Toast.LENGTH_SHORT).show()
+                                        }
                                     },
                                 )
                             }
@@ -672,6 +689,36 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             ) { navController.popBackStack() }
+                            // 全部旅程列表页（2026-12-05 晚三轮，回忆融合页旅程分区「全部」入口）
+                            composable(Screen.TripList.route) {
+                                TripListScreen(
+                                    memoriesViewModel = memoriesViewModel,
+                                    onNavigateToMemoryDetail = { memoryId ->
+                                        navController.navigate(Screen.MemoryDetail.createRoute(memoryId)) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onBack = { navController.popBackStack() },
+                                )
+                            }
+                            // 全部人物列表页（2026-12-05 晚三轮，回忆融合页人物分区「全部」入口）
+                            composable(Screen.PersonList.route) {
+                                PersonListScreen(
+                                    personViewModel = personViewModel,
+                                    onNavigateToGallery = { personId ->
+                                        // 列表页是栈顶路由：先弹栈回到主页面再切相册页过滤
+                                        navController.popBackStack()
+                                        gallerySearchRequest = "" to personId
+                                        switchMainPage(MAIN_PAGE_GALLERY)
+                                    },
+                                    onNavigateToCamera = {
+                                        navController.navigate(Screen.Camera.route) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onBack = { navController.popBackStack() },
+                                )
+                            }
                             composable(Screen.TagViewer.route) {
                                 TagViewerTestScreen(onNavigateBack = { navController.popBackStack() })
                             }
@@ -726,8 +773,7 @@ class MainActivity : ComponentActivity() {
                                         navController.navigate(Screen.CommunicationChannel.route, navOptions { launchSingleTop = true })
                                     },
                                     onNavigateToPeople = {
-                                        // 人物已是回忆+人物合并页（Pager 页 1）的分段：预选「人物」分段、切页并弹回 Main
-                                        memoriesTabRequest = MemoriesTab.PEOPLE
+                                        // 人物已是回忆融合页（Pager 页 1）的 feed section：切页并弹回 Main
                                         switchMainPage(MAIN_PAGE_MEMORY)
                                     },
                                     onNavigateToDedupHome = {
@@ -813,8 +859,7 @@ class MainActivity : ComponentActivity() {
                                         navController.navigate(Screen.CommunicationChannel.route, navOptions { launchSingleTop = true })
                                     },
                                     onNavigateToPeople = {
-                                        // 人物已是回忆+人物合并页（Pager 页 1）的分段：预选「人物」分段、切页并弹回 Main
-                                        memoriesTabRequest = MemoriesTab.PEOPLE
+                                        // 人物已是回忆融合页（Pager 页 1）的 feed section：切页并弹回 Main
                                         switchMainPage(MAIN_PAGE_MEMORY)
                                     },
                                     onNavigateToDedupHome = {

@@ -593,6 +593,7 @@
     <string name="memory_section_time">Temps</string>
     <string name="memory_section_journey">Voyages</string>
     <string name="memory_section_people">Personnes</string>
+    <string name="memory_view_all">Tout</string>
     <string name="memory_empty_page">Les souvenirs apparaîtront au fur et à mesure de votre photothèque</string>
     <string name="memory_detail_best">Sélection</string>
     <string name="memory_detail_all">Toutes</string>
@@ -1176,14 +1177,14 @@
     <string name="backup_import_failed">Échec de l\'importation : %1$s</string>
     <string name="backup_result_summary">Correspondances %1$d · Étiquettes %2$d · Tâches %3$d · Personnes %4$d · Embeddings %5$d · Préférences %6$d · Retours %7$d</string>
     <!-- Chat onboarding & guest mode -->
-    <string name="chat_empty_welcome">Bonjour, je suis Xiaolang</string>
-    <string name="chat_empty_capabilities">Rechercher, modifier, embellir — posez-moi vos questions !</string>
-    <string name="chat_guest_link">Pas encore inscrit ? Inscrivez-vous ou utilisez votre Token →</string>
-    <string name="chat_guest_nudge_title">Vous aimez Xiaolang ? Débloquez l\'expérience complète</string>
-    <string name="chat_guest_nudge_subtitle">Inscrivez-vous pour un quota gratuit, ou configurez votre propre Token LLM. Dans tous les cas, continuez à discuter.</string>
+    <string name="chat_empty_welcome">Que souhaitez-vous retrouver dans votre galerie aujourd\'hui ?</string>
+    <string name="chat_empty_capabilities">Recherchez des photos, retouchez, embellissez, trouvez des personnes ou des scènes — demandez simplement</string>
+    <string name="chat_guest_link">Pas inscrit ? Inscrivez-vous pour un quota gratuit</string>
+    <string name="chat_guest_nudge_title">Débloquez l\'expérience complète</string>
+    <string name="chat_guest_nudge_subtitle">Inscrivez-vous pour un quota gratuit ou utilisez votre propre Token LLM : dans les deux cas, continuez à discuter.</string>
     <string name="chat_guest_nudge_register">Inscription par e-mail · Quota gratuit</string>
     <string name="chat_guest_nudge_own_key">Utiliser mon propre Token</string>
-    <string name="chat_guest_nudge_note">%1$d conversations gratuites utilisées · Gérez à tout moment dans Réglages → Assistant IA</string>
+    <string name="chat_guest_nudge_note">Au moins 200 utilisations gratuites · Gérez dans Réglages → Assistant IA</string>
     <string name="chat_guest_threshold_message">Vous avez échangé %1$d tours avec moi 🎉 Inscrivez-vous pour obtenir un quota gratuit ou configurez votre propre Token LLM — les deux solutions permettent de continuer à discuter !</string>
     <string name="chat_guest_banner_text">Essai invité : %1$d+ tours utilisés</string>
     <string name="chat_guest_banner_register">Obtenir un quota gratuit</string>
@@ -1936,4 +1937,21 @@
     <string name="ota_complete_notification_title">Mise à jour prête à installer</string>
     <string name="ota_complete_notification_text">Téléchargement terminé. Touchez pour installer.</string>
     <string name="ota_notification_channel_name">Mises à jour de l\'application</string>
+
+    <!-- 2026-12-05 Ardot chat 大改版：侧栏双 Tab / IM via 行 / 日期 chip / 清理战报撤销 -->
+    <string name="sidebar_tab_chats">Discussions</string>
+    <string name="sidebar_tab_tasks">Tâches</string>
+    <string name="sidebar_search_tasks">Rechercher des tâches</string>
+    <string name="sidebar_tasks_empty">Aucune tâche</string>
+    <string name="chat_via_telegram">Commande depuis Telegram</string>
+    <string name="chat_via_feishu">Commande depuis Feishu</string>
+    <string name="chat_date_chip_today">Aujourd\'hui %1$s</string>
+    <string name="chat_date_chip_yesterday">Hier %1$s</string>
+    <string name="chat_date_chip_other">%1$s %2$s</string>
+    <string name="cleanup_report_done_title">Déplacé vers la corbeille</string>
+    <string name="cleanup_report_done_sub">%1$d éléments nettoyés · %2$s libérés</string>
+    <string name="cleanup_report_trash_note">Récupérable dans la corbeille pendant 30 jours</string>
+    <string name="cleanup_report_undo">Annuler</string>
+    <string name="cleanup_report_restored">%1$d éléments restaurés</string>
+    <string name="cleanup_report_undo_failed">La restauration n\'a pas abouti</string>
 </resources>

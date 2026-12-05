@@ -319,6 +319,9 @@ class CleanupPlanCoordinator @Suppress("LongParameterList") constructor(
 
     fun cancel(planId: String) = executor.cancel(planId)
 
+    /** 撤销恢复（2026-12-05 战报卡「撤销」）：委托执行器走同一条回收站授权通道，语义见 [CleanupPlanExecutor.restoreExecuted]。 */
+    suspend fun restoreExecuted(planId: String): CleanupRestoreResult = executor.restoreExecuted(planId)
+
     /**
      * 续跑：用户批准过、被停止或被中断的方案，从剩余项继续。只认批准凭据（[CleanupPlanOps.isResumable]）：
      * 作废的草稿同为 CANCELLED，绝不能续跑——那等于替用户执行一份他没批准（甚至明确放弃过）的清单。

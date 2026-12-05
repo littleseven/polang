@@ -5,6 +5,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
 
 /**
  * [flattenChatItems]（ADR-016 M4，spec §7.2/§7.3）钉桩：
@@ -550,5 +554,93 @@ class ChatListFlattenerTest {
     fun `pending tool without streaming message emits no status item`() {
         val items = flattenChatItems(listOf(agentText("a1", "完")), pendingToolName = "search_media")
         assertEquals(1, items.size)
+    }
+}
+
+// ── 日期分隔 chip（2026-12-05，chat.yaml §3.3；insertDateChips = true 开启）─────────────
+class ChatListFlattenerDateChipTest {
+
+    private fun millisOf(date: LocalDate, hour: Int, minute: Int = 0): Long =
+        date.atTime(hour, minute).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+
+    private fun userAt(id: String, epochMillis: Long) = ChatMessage(
+        id = id,
+        type = ChatMessageType.TEXT,
+        content = "问",
+        role = ModelInputRole.USER,
+        timestamp = epochMillis,
+    )
+
+    private fun agentAt(id: String, epochMillis: Long) = ChatMessage(
+        id = id,
+        type = ChatMessageType.TEXT,
+        content = "答",
+        role = ModelInputRole.ASSISTANT,
+        timestamp = epochMillis,
+        parts = listOf(MessagePart.Text(partId = "p0", markdown = "答")),
+    )
+
+    @Test
+    fun `date chips disabled by default keeps legacy sequence`() {
+        val items = flattenChatItems(listOf(agentAt("a1", millisOf(LocalDate(2026, 12, 5), 9))))
+        assertEquals(1, items.size)
+        assertTrue(items.none { it.contentType == ChatListItem.TYPE_DATE_CHIP })
+    }
+
+    @Test
+    fun `chip inserted before first message and at each day boundary`() {
+        val day1 = LocalDate(2026, 12, 4)
+        val day2 = LocalDate(2026, 12, 5)
+        val items = flattenChatItems(
+            listOf(
+                userAt("u1", millisOf(day1, 20)),
+                agentAt("a1", millisOf(day1, 23)),
+                userAt("u2", millisOf(day2, 9)),
+                agentAt("a2", millisOf(day2, 10)),
+            ),
+            insertDateChips = true,
+        )
+        val types = items.map { it.contentType }
+        assertEquals(
+            listOf(
+                ChatListItem.TYPE_DATE_CHIP,
+                ChatListItem.TYPE_USER_MESSAGE,
+                ChatListItem.TYPE_AGENT_TEXT,
+                ChatListItem.TYPE_DATE_CHIP,
+                ChatListItem.TYPE_USER_MESSAGE,
+                ChatListItem.TYPE_AGENT_TEXT,
+            ),
+            types,
+        )
+        val chip1 = items[0]
+        val chip2 = items[3]
+        // chip = 合成 item：锚点消息承载时间戳、稳定 key、承担日界大间距
+        assertEquals("u1", chip1.message.id)
+        assertEquals("u2", chip2.message.id)
+        assertNull(chip1.part)
+        assertTrue(chip1.isTurnStart)
+        assertTrue(chip2.isTurnStart)
+        assertTrue(chip1.key.startsWith("date_chip:"))
+        assertTrue(chip1.key != chip2.key)
+        // chip 沿用所引领 turn 的 turnIndex → 其后首 item turnStart = false（chip 与消息间仅段落档间距）
+        assertEquals(chip1.turnIndex, items[1].turnIndex)
+        assertFalse(items[1].isTurnStart)
+        assertEquals(chip2.turnIndex, items[4].turnIndex)
+        assertFalse(items[4].isTurnStart)
+    }
+
+    @Test
+    fun `same day messages share a single leading chip`() {
+        val day = LocalDate(2026, 12, 5)
+        val items = flattenChatItems(
+            listOf(
+                userAt("u1", millisOf(day, 8)),
+                agentAt("a1", millisOf(day, 8, 1)),
+                userAt("u2", millisOf(day, 22)),
+            ),
+            insertDateChips = true,
+        )
+        assertEquals(1, items.count { it.contentType == ChatListItem.TYPE_DATE_CHIP })
+        assertEquals(ChatListItem.TYPE_DATE_CHIP, items.first().contentType)
     }
 }

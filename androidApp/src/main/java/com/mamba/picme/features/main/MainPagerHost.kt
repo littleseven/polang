@@ -18,6 +18,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.navOptions
 import com.mamba.picme.agent.core.runtime.state.SceneManager
 import com.mamba.picme.domain.cleanup.CleanupPlan
+import com.mamba.picme.domain.usertask.UserTask
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeCategory
@@ -31,7 +32,6 @@ import com.mamba.picme.features.gallery.MediaViewModel
 import com.mamba.picme.features.gallery.dedup.DedupViewModel
 import com.mamba.picme.features.gallery.memories.MemoriesHomeRoute
 import com.mamba.picme.features.gallery.memories.MemoriesViewModel
-import com.mamba.picme.features.gallery.memories.MemoriesTab
 import com.mamba.picme.features.gallery.organize.OrganizeHomeRoute
 import com.mamba.picme.features.gallery.organize.OrganizeTab
 import com.mamba.picme.features.person.PersonViewModel
@@ -56,8 +56,8 @@ const val MAIN_PAGE_COUNT = 4
  * - 相机不在 Pager：相机走 NavHost 全屏路由（Screen.Camera），
  *   仅头像拍摄与 Agent 指令进入，相机会话按路由生命周期门控
  * - 横滑使能：相册（详情/多选）与聊天（全屏预览）通过回调上报，局部禁用外层滑动
- * - 回忆+人物合并页（页 1）：顶栏「回忆」+「回忆 | 人物」胶囊分段（`MemoriesHomeRoute`），
- *   分段选择由本宿主持有（rememberSaveable）；外部入口经 [memoriesTabRequest] 一次性请求驱动，消费后清零
+ * - 回忆融合页（页 1，2026-12-05）：顶栏「回忆」+ 回忆 feed + 人物 section（`MemoriesHomeRoute`），
+ *   无分段；外部入口（设置页「人物」/ 扫描页「查看人物」/ OpenUI）直接切页
  * - 整理+扫描合并页（页 3）：OrganizeHomeRoute 双 Tab 容器（整理/扫描），
  *   页内 Tab 选择由本宿主持有（rememberSaveable）；外部入口（设置页等 NavHost 路由）
  *   经 [organizeTabRequest] 一次性请求驱动，消费后清零
@@ -100,14 +100,13 @@ fun MainPagerHost(
     /** 外部入口（设置页）一次性请求整理页 Tab；null = 无请求。 */
     organizeTabRequest: OrganizeTab? = null,
     onOrganizeTabRequestConsumed: () -> Unit = {},
-    /** 外部入口（设置页「人物」/ 相册人物过滤返回 / 扫描页「查看人物」/ OpenUI）一次性请求回忆+人物页分段；null = 无请求。 */
-    memoriesTabRequest: MemoriesTab? = null,
-    onMemoriesTabRequestConsumed: () -> Unit = {},
     /** 任务中心回锚请求（US-15）：切 chat 页 + 切会话 + 滚动锚定任务卡；null = 无请求。 */
     taskAnchor: ChatTaskAnchor? = null,
     onTaskAnchorConsumed: () -> Unit = {},
-    /** 后台用户任务活跃数（用户任务协议 §7）：透传 ChatScreen 合并顶栏角标 */
-    activeUserTaskCount: Int = 0,
+    /** 侧栏「任务」Tab 数据源（2026-12-05 顶栏任务入口迁侧栏，chat.yaml §2.5）：透传 ChatScreen */
+    userTasks: List<UserTask> = emptyList(),
+    /** AI 清理战报卡「撤销」出口（2026-12-05，透传 ChatScreen）：参数 = CleanupPlan.id */
+    onUndoCleanup: (String) -> Unit = {},
     /** AI 清理入口开启 / 正在打开方案（透传 OrganizeHomeRoute → DedupHomeRoute）。 */
     aiCleanupEnabled: Boolean = false,
     aiCleanupOpening: Boolean = false,
@@ -128,28 +127,19 @@ fun MainPagerHost(
             onOrganizeTabRequestConsumed()
         }
     }
-    // 回忆+人物合并页分段：页内手动切换直接写；外部入口经请求一次性驱动（整理页 Tab 同策略）
-    var memoriesTab by rememberSaveable { mutableStateOf(MemoriesTab.MEMORIES) }
-    LaunchedEffect(memoriesTabRequest) {
-        memoriesTabRequest?.let { requested ->
-            memoriesTab = requested
-            onMemoriesTabRequestConsumed()
-        }
-    }
-    // 回忆+人物页顶栏设置 action → 设置页
+    // 回忆融合页顶栏设置 action → 设置页
     val openSettings: () -> Unit = {
         navController.navigate(Screen.Settings.route, navOptions { launchSingleTop = true })
     }
-    // 整理页 / 扫描页「查看人物」：切回忆+人物页并落「人物」分段
+    // 整理页 / 扫描页「查看人物」：切回忆融合页（人物为 feed 末尾 section，2026-12-05 起无分段）
     val onOpenPeople: () -> Unit = {
-        memoriesTab = MemoriesTab.PEOPLE
         onSwitchPage(MAIN_PAGE_MEMORY)
     }
 
     // 底 bar 页切换（导航统一；入口优化）：目标为整理页时不再
     // 强制重置 tab——organizeTab 为 rememberSaveable，自然记住上次选择；扫描进行中
     // （isScanning，暂停不算）智能落 SCAN tab——此刻点整理的高频意图是查进度。
-    // 目标为回忆+人物页同理保持上次分段；深链分别走 organizeTabRequest / memoriesTabRequest
+    // 回忆融合页无分段态；深链走 organizeTabRequest
     val onBarSwitchPage: (Int) -> Unit = { index ->
         if (index == MAIN_PAGE_DEDUP && TagGenerationService.isScanning.value) {
             organizeTab = OrganizeTab.SCAN
@@ -253,6 +243,9 @@ fun MainPagerHost(
                 onNavigateToSettings = {
                     navController.navigate(Screen.Settings.route, navOptions { launchSingleTop = true })
                 },
+                onNavigateToModelCenter = {
+                    navController.navigate(Screen.ModelCenter.createRoute("llm"), navOptions { launchSingleTop = true })
+                },
                 mediaViewModel = mediaViewModel,
                 onNavigateToPhotoEditor = { uri, autoOptimize ->
                     navController.navigate(
@@ -281,10 +274,7 @@ fun MainPagerHost(
                             onSwitchPage(MAIN_PAGE_DEDUP)
                         }
                         OpenUiNavigateTarget.PEOPLE -> onOpenPeople()
-                        OpenUiNavigateTarget.MEMORY -> {
-                            memoriesTab = MemoriesTab.MEMORIES
-                            onSwitchPage(MAIN_PAGE_MEMORY)
-                        }
+                        OpenUiNavigateTarget.MEMORY -> onSwitchPage(MAIN_PAGE_MEMORY)
                         // ChatScreen 就地拦截（chat 内全屏翻页预览），正常不到本层；
                         // 兜底跳相册主页优于无响应
                         OpenUiNavigateTarget.SCAN_PHOTOS -> onSwitchPage(MAIN_PAGE_GALLERY)
@@ -302,21 +292,20 @@ fun MainPagerHost(
                 onTaskAnchorConsumed = onTaskAnchorConsumed,
                 onHorizontalSwipeEnabledChange = { enabled -> chatSwipeEnabled = enabled },
                 isActivePage = pagerState.currentPage == MAIN_PAGE_CHAT,
-                activeUserTaskCount = activeUserTaskCount,
+                userTasks = userTasks,
                 // AI 清理回联战报卡「查看方案」：进方案详情页，同整理首页入口的路由与选项
                 onOpenCleanupPlan = { planId ->
                     navController.navigate(Screen.CleanupPlan.createRoute(planId), navOptions { launchSingleTop = true })
                 },
+                onUndoCleanup = onUndoCleanup,
                 cleanupPlanFlow = cleanupPlanFlow
             )
 
-            // 回忆+人物合并页（页 1）：顶栏「回忆」+「回忆 | 人物」胶囊分段承载回忆 feed 与人物网格；
+            // 回忆融合页（页 1，2026-12-05）：顶栏「回忆」+ 回忆 feed + 人物 section 轮播（无分段）；
             // 返回（系统返回键由外层 BackHandler 兜底）切回相册页，不弹栈
             MAIN_PAGE_MEMORY -> MemoriesHomeRoute(
                 memoriesViewModel = memoriesViewModel,
                 personViewModel = personViewModel,
-                selectedTab = memoriesTab,
-                onSelectTab = { tab -> memoriesTab = tab },
                 onNavigateToMemoryDetail = onNavigateToMemoryDetail,
                 onNavigateToGallery = { personId -> onRequestGallerySearch("", personId) },
                 onNavigateToCamera = {
@@ -325,6 +314,13 @@ fun MainPagerHost(
                 onSwitchMainPage = onBarSwitchPage,
                 // 顶栏设置 action → 设置页
                 onOpenSettings = { openSettings() },
+                // 分区头「全部」（2026-12-05 晚三轮）：旅程 / 人物列表页路由
+                onViewAllTrips = {
+                    navController.navigate(Screen.TripList.route, navOptions { launchSingleTop = true })
+                },
+                onViewAllPersons = {
+                    navController.navigate(Screen.PersonList.route, navOptions { launchSingleTop = true })
+                },
             )
         }
     }

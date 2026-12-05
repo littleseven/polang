@@ -5,20 +5,19 @@
 #        + domain/memories/{MemoriesGenerator,MemoriesModels,MemoryHiddenStore}.kt
 #        + features/gallery/memories/MemoriesViewModel.kt
 # 用途：iOS 实现的唯一输入，不读 Android 源码（[PARITY] 红线）
-# 版本：v1.2（2026-09-16 反向提取固化；2026-12-03 根页并入「回忆+人物」合并页作「回忆」分段，顶栏/分段/底 bar 归 main-nav.yaml §0.1；2026-12-05 新增 PAST_HIGHLIGHTS 兜底类型——全量已评分照片 ≥6 生成，与 RECENT_HIGHLIGHTS 互斥，修复老图库只剩单卡的稀疏 feed）
-# 覆盖两屏：回忆 feed（§2，合并页「回忆」分段，Pager 页 1）/ 回忆详情页（§3，路由 memory_detail/{memoryId}）
+# 版本：v1.3（2026-09-16 反向提取固化；2026-12-03 根页并入「回忆+人物」合并页作「回忆」分段；2026-12-05 融合定稿——去分段，人物降为 feed 末段 section（人脸聚类卡轮播，person.yaml §1），PERSON 类型回忆从 feed 下线（生成器不变）；2026-12-05 新增 PAST_HIGHLIGHTS 兜底类型——全量已评分照片 ≥6 生成，与 RECENT_HIGHLIGHTS 互斥，修复老图库只剩单卡的稀疏 feed）
+# 覆盖两屏：回忆 feed（§2，回忆+人物融合页，Pager 页 1）/ 回忆详情页（§3，路由 memory_detail/{memoryId}）
 # 导航框架（页序/底 bar/页面身份）见 main-nav.yaml
 
 # ============================================================================
 # 0. 页面定位与红线
 # ============================================================================
 root:
-  position: memories_people_page_memories_segment   # 「回忆+人物」合并页（Pager 页 1，相册0/回忆+人物1/聊天2/整理3）默认分段
+  position: memories_people_fused_page   # 回忆+人物融合页（Pager 页 1，相册0/回忆+人物1/聊天2/整理3；2026-12-05 去分段）
   entries:
-    - floating_bottom_bar_memories     # 悬浮底栏回忆项（nav_memories 图标）→ 切页 1，保持上次分段
-    - segment_switch_memories          # 合并页顶部分段「回忆 | 人物」切回本段
+    - floating_bottom_bar_memories     # 悬浮底栏回忆项（nav_memories 图标）→ 切页 1
     - gallery_right_swipe              # 相册页右滑一页即达（无循环回绕）
-  bottom_bar: main_floating_bottom_bar # 由合并页宿主持有（回忆项高亮选中、点击空操作）；子页不画底 bar
+  bottom_bar: main_floating_bottom_bar # 由融合页宿主持有（回忆项高亮选中、点击空操作）
   back_behavior: switch_to_gallery_page # 系统返回/回退出路切回相册页，不弹栈（根页无顶栏返回箭头）
   privacy: all_on_device               # [PRIVACY] 纯端侧规则生成，零推理零上传
   detail_route: memory_detail/{memoryId} # 详情页为二级路由（iOS：fullScreenCover），id 经 URI 编解码一次
@@ -66,7 +65,7 @@ domain:
   v1_no_table: "回忆不落表/快照，每次由媒体+人物流实时生成；隐藏集仅存偏好存储"
 
 # ============================================================================
-# 2. 回忆 feed（「回忆+人物」合并页「回忆」分段；顶栏由宿主提供，本页从分段条之下开始；对标小米相册分区 feed）
+# 2. 回忆 feed（回忆+人物融合页主体；顶栏由宿主提供——filter + settings，见 main-nav.yaml §0.1；对标小米相册分区 feed）
 # ============================================================================
 root_page:
   layout: vertical
@@ -74,24 +73,57 @@ root_page:
   top_bar:
     safe_area: status_bar_avoid         # 状态栏避让（edge-to-edge 防标题被压）
     padding: { horizontal: 16, vertical: 12 }
-    title: { key: memory_title, style: headlineMedium, weight: SemiBold }   # "回忆"
+    title: { key: memory_title, fontSize: token.memoryPage.pageTitleFontSize, weight: SemiBold }   # "回忆" 22sp 页级覆盖（2026-12-05 晚三轮；全局顶栏标题 17sp）
     subtitle: { key: memory_privacy_note, style: labelSmall, color: onSurfaceVariant } # "端侧生成 · 私密"
   sections:                             # buildSections：空分区剔除不占位
-    order: [time, journey, people]      # time=ON_THIS_DAY+RECENT_HIGHLIGHTS+PAST_HIGHLIGHTS；journey=CITY；people=PERSON
-    title_keys: { time: memory_section_time, journey: memory_section_journey, people: memory_section_people } # 时光/旅程/人物
-    section_title: { style: titleMedium, weight: SemiBold, padding_horizontal: token.memoryPage.sectionHorizontalPadding, spacing_top: token.memoryPage.sectionTitleSpacing }
-    card_row: horizontal_scroll         # LazyRow/ScrollView+LazyHStack，内容两侧 16 内边距，垂直 8
-    card_spacing: token.memoryPage.cardSpacing
-  big_card:                             # MemoryBigCard 竖版大卡
-    size: { width: token.memoryPage.cardWidth, height: token.memoryPage.cardHeight } # 168×224
-    corner_radius: token.memoryPage.cardCornerRadius # 16
+    order: [time, journey, people]      # time=ON_THIS_DAY+RECENT_HIGHLIGHTS+PAST_HIGHLIGHTS；journey=CITY；people=人脸聚类卡双列网格（2026-12-05 起，非 PERSON 回忆）
+    title_keys: { journey: memory_section_journey, people: memory_section_people } # 旅程/人物（时光分区 2026-12-05 晚三轮起无标题）
+    section_title: { fontSize: 17, weight: SemiBold, color: onSurface, padding_horizontal: token.memoryPage.sectionHorizontalPadding, spacing_top: token.memoryPage.sectionTopSpacing }  # 段顶 20
+    section_more: { key: memory_view_all, fontSize: token.memoryPage.sectionMoreFontSize, color: onSurfaceVariant, position: header_end }  # 2026-12-05 晚三轮：分区头右侧「全部」（旅程→trip_list、人物→person_list）
+    header_gap: { journey: token.memoryPage.sectionHeaderGap, people: token.memoryPage.sectionHeaderGap }  # 标题→内容 10
+  time_section:                         # Ardot sec_time（2026-12-05 晚三轮：无分区标题，hero 全出血）
+    card_row: "horizontal_scroll_snap   # LazyRow + snap 吸附翻页；卡宽 = 屏宽（fillParentMaxWidth），无 contentPadding 全出血"
+    card_spacing: token.memoryPage.cardSpacing  # 12（翻页时卡间 12 缝）
+    pager_dots:                         # >1 张时渲染（Ardot pager 596:9）
+      position: "卡行下方 gap 8，水平居中"
+      active: { size: "24×4", radius: 2, color: primary }
+      inactive: { size: "8×4", radius: 2, color: "onSurfaceVariant 40%" }
+      spacing: token.memoryPage.dotSpacing  # 6
+      semantics: "激活点 = LazyRow firstVisibleItemIndex"
+  trip_section:                         # Ardot sec_trip：trip 卡横滑（无 dots）
+    card_row: "horizontal_scroll        # LazyRow，贴边无 contentPadding（与全出血 hero 同一边缘语言）"
+    card_spacing: token.memoryPage.tripCardSpacing  # 4
+  people_section:                       # 2026-12-05 融合定稿：人物分区 = 人脸聚类卡双列竖排网格（数据源 PersonViewModel，非 MemoriesGenerator）
+    layout: "wrap_grid_2col             # Ardot sec_people carousel = wrap 布局：双列竖排随整页滚动（非横滑！）；卡宽 = (行宽-12)/2（393 画布 ≈ 174），横纵 gap 12，两侧 16"
+    content: "人物封面卡（person.yaml §1 list_item 同构：1:1 封面 + 张数角标 + 名称行 + 关系胶囊/「+ 添加关系」+ more_vert 32；r16 + y2/blur10/8% 投影 ≈ M3 2dp 海拔）"
+    interactions: "点封面 → 相册按人物过滤；点名称行内改名；more_vert/关系胶囊 → PersonInfoScreen 编辑覆盖层（person.yaml §4）；「全部」→ person_list 全部人物列表页"
+    removed_person_memories: "PERSON 类型回忆（「与某人的时刻」大卡）自本版从 feed 下线——人物分区由聚类卡替代；MemoriesGenerator 仍生成 PERSON 类型（详情页直达不受影响），feed 不再渲染该分区"
+  hero_card:                            # MemoryHeroCard 时光大卡（Ardot hero_time；2026-12-05 晚三轮全出血无圆角）
+    size: { width: screen_width, height: token.memoryPage.heroCardHeight } # 宽=屏宽（token 393 为画布参考值），高 221
+    corner_radius: token.memoryPage.heroCardCornerRadius # 0（全出血无圆角）
     cover: "封面图裁切填满（ Coil size(512) / iOS 缩略图 ≥512px）；加载/失败占位 = surface 色块；禁交叉淡入（Android recycled bitmap 红线）"
-    scrim: "底部 50% 高黑色渐变蒙层（透明 → 黑 0.6）"
-    title: { position: bottom_start, padding: 12, fontSize: 17, weight: Bold, color: white, maxLines: 1, ellipsis: true }
-    subtitle: { fontSize: 12, color: "white 80%", maxLines: 1, ellipsis: true }
+    scrim: "底部线性渐变蒙层（高 token.memoryPage.heroScrimHeight=131，黑 0%→72%）"   # 2026-12-05 晚三轮蒙层回归（Ardot scrim 596:31）
+    title: { position: bottom_start, padding: { start: token.memoryPage.heroTextStart, bottom: token.memoryPage.heroTextBottom }, fontSize: 26, weight: SemiBold, color: white, shadow: "1px 60% 黑（offset 1,1 blur 0）", maxLines: 1, ellipsis: true }  # 起始 20 / 底 18
+    subtitle: { fontSize: 12, color: white, spacing_above: token.memoryPage.heroTextGap, maxLines: 1, ellipsis: true }  # 副行无投影，行距 7
     a11y: "contentDescription = \"title · subtitle\""
     tap: navigate_detail                # onNavigateToMemoryDetail(memory.id)
     long_press: show_hide_confirm       # 弹隐藏确认对话框
+  trip_card:                            # MemoryTripCard 旅程小卡（Ardot card_trip；2026-12-05 晚三轮 194×110 r8 + 蒙层）
+    size: { width: token.memoryPage.tripCardWidth, height: token.memoryPage.tripCardHeight } # 194×110
+    corner_radius: token.memoryPage.tripCardCornerRadius # 8
+    cover: 同 hero_card
+    scrim: "底部线性渐变蒙层（高 token.memoryPage.tripScrimHeight=66，黑 0%→70%）"
+    title: { position: bottom_start, padding: { start: token.memoryPage.tripTextStart, bottom: token.memoryPage.tripTextBottom }, fontSize: 22, weight: SemiBold, color: white, shadow: "1px 60% 黑", maxLines: 1, ellipsis: true }  # 起始 12 / 底 12
+    subtitle: { fontSize: 11, color: white, spacing_above: token.memoryPage.tripTextGap, maxLines: 1, ellipsis: true }  # 行距 6
+    a11y: "contentDescription = \"title · subtitle\""
+    tap: navigate_detail
+    long_press: show_hide_confirm       # feed 内长按弹隐藏；trip_list 网格页不挂长按
+  trip_list_page:                       # TripListScreen（路由 trip_list；2026-12-05 晚三轮，无独立设计帧——轻量自建）
+    structure: "AppTopBar（返回 + 标题 memory_section_journey）→ LazyVerticalGrid 2 列（padding 16，间距 8）：格卡复用 MemoryTripCard 等比 194:110 撑满格宽"
+    data: "本路由自持有 MemoriesViewModel 实例（同源 Room 流），过滤 CITY 类型全量；点卡 → memory_detail"
+  person_list_page:                     # PersonListScreen（路由 person_list；2026-12-05 晚三轮，无独立设计帧——轻量自建）
+    structure: "AppTopBar（返回 + 标题 memory_section_people）→ LazyVerticalGrid 2 列（padding 16，间距 12）：格卡复用 PersonListItem（行内改名/详情编辑覆盖层/头像拍摄/换封面/重新评分与融合页同一套交互）"
+    data: "本路由自持有 PersonViewModel 实例（同源 Room 流）；点封面 → 弹栈回主页面 + 相册按人物过滤"
   empty_state:                          # 三分区全空 → 整页空态
     key: memory_empty_page              # "照片积累后会自动生成回忆"
     style: { bodyMedium, onSurfaceVariant, center }
@@ -220,7 +252,12 @@ acceptance:
   - "空库/不足阈值：整页空态文案 memory_empty_page"
   - "那年今日 ≥4 张往年同月同日照片 → 时光分区出现 ON_THIS_DAY 卡，标题本地化"
   - "往期精选兜底：全量已评分 ≥6 且近期高光未生成 → 时光分区出现 PAST_HIGHLIGHTS 卡（副行日期范围）；近期高光生成时不补位"
-  - "三分区顺序 时光→旅程→人物，空分区不占位"
+  - "回忆 feed 分区顺序 时光→旅程（PERSON 类型回忆 feed 已于 2026-12-05 下线，生成器保留）；空分区不占位"
+  - "人物 section（2026-12-05 融合）：feed 末尾分区头（标题 memory_section_people + 右侧「全部」→ person_list 页）+ 双列竖排网格（卡宽 = (行宽-12)/2 ≈174，横纵 gap 12，随整页滚动非横滑）；persons 为空时整个 section 不渲染"
+  - "时光分区（2026-12-05 晚三轮）：无分区标题；hero 卡全出血（宽=屏宽 ×221，无圆角）横滑吸附翻页，底部渐变蒙层（黑 0→72%，高 131）；>1 张时卡行下 pager dots 水平居中（激活 24×4 主色 / 未激活 8×4 r2，gap 6）"
+  - "旅程分区（2026-12-05 晚三轮）：分区头（标题 + 右侧「全部」→ trip_list 页）；194×110 r8 卡横滑（贴边无 inset，gap 4），无 dots；卡底渐变蒙层（黑 0→70%，高 66），标题白字 SemiBold 带 1px 60% 黑投影"
+  - "trip_list / person_list 页（2026-12-05 晚三轮）：顶栏返回 + 分区同名标题，双列网格（trip 卡等比 194:110 / PersonListItem 同构），点卡进回忆详情 / 相册人物过滤"
+  - "顶栏恒为 标题「回忆」（22sp 页级覆盖，其余页 17sp）+ filter（toggleShowAll，漏斗形 nav/filter）+ settings，无分段控件/无返回箭头"
   - "长按大卡 → 隐藏确认 → 确认后卡片从展示集消失且冷启动不复发"
   - "详情页整页一条竖向滚动长列表：16:9 头图（宽撑满、高=屏宽×9/16）随内容滚动不钉顶"
   - "详情页网格为蒙德里安拼贴：五种卡块按 memory.id 种子确定性洗牌（同向不相邻），同 id 输出恒定、不同回忆序列各异"

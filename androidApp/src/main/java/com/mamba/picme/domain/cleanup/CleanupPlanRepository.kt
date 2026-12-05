@@ -29,6 +29,11 @@ interface CleanupPlanRepository {
      */
     suspend fun appendExecuted(planId: String, uris: List<String>)
     /**
+     * 撤销恢复后从已执行集移除已恢复 uri（2026-12-05 战报卡「撤销」）：读现有轨迹、减去 [uris] 后整列重写。
+     * 方案行不存在、或已执行轨迹损坏时不写入（同 [appendExecuted] 口径，绝不用新值覆盖损坏轨迹）。
+     */
+    suspend fun removeExecuted(planId: String, uris: List<String>)
+    /**
      * 最近一份聊天可以继续的方案（对话「执行吧」不带 planId 时用）：未终态，或带批准凭据的 CANCELLED（被停止、可续跑）；
      * 作废的草稿（没有凭据的 CANCELLED）与 COMPLETED 不算。没有则 null。
      */

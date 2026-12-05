@@ -80,7 +80,7 @@ object AppElevation {
     val sheet = 16.dp
 }
 
-/** AppTopBar 通用顶栏（Gallery/Settings/Editor 共享）。titleFontSize 17sp 为非 M3 标准定制值。2026-12-03 Ardot 核心页顶栏定稿（大手版）：高 56（自 48）、图标 26（自 22）、actions 字形间距 12 → 36dp 按钮间 spacing 2；iconRowSpacing 8 = 图标行顶栏（chat 变体 D）专用间距，与返回/侧栏组同节奏（字形间距 18，用户 2026-12-03 反馈右组过密）；图标换 IconSet 自定义线性 ic/search|filter|settings|scan。 */
+/** AppTopBar 通用顶栏（Gallery/Settings/Editor 共享）。titleFontSize 17sp 为非 M3 标准定制值。2026-12-03 Ardot 核心页顶栏定稿（大手版）：高 56（自 48）、图标 26（自 22）、actions 字形间距 12 → 36dp 按钮间 spacing 2；标题字号 2026-12-05 晚三轮复核=17sp（gallery top_bar title_album $2:114 解析值），回忆页标题 22sp 为页级覆盖（memoryPage.pageTitleFontSize）；图标 IconSet 自定义线性。2026-12-05 晚四轮修正：chat top_bar gap 10 是字形间距——36dp 钮内边 5+5 已含 10，按钮间 spacing 应为 0（此前误把字形间距当按钮间距，实际渲染成 20）。  */
 object TopBarTokens {
     val height = 56.dp
     val buttonSize = 36.dp
@@ -88,7 +88,7 @@ object TopBarTokens {
     val titleFontSize = 17.dp
     val titleFontWeight = FontWeight.SemiBold
     val spacing = 2.dp
-    val iconRowSpacing = 8.dp
+    val iconRowSpacing = 0.dp
     val horizontalPadding = 8.dp
 }
 
@@ -273,14 +273,38 @@ object ChatBubbleTokens {
     val messageGap = 14.dp
 }
 
-/** Memory 独立页（2026-09-06，对标小米相册时光大卡）：竖版 3:4 大卡横滑行。 */
+/** 回忆融合页 feed（2026-12-05 晚三轮 Ardot memory/feed 297:7）：时光=全出血 hero（宽=屏宽 393 参考值，实现 fillMaxWidth）×221 无圆角，底部渐变蒙层（高 131，黑 0→72%）回归，无分区标题；pager dots 居中（active 24×4/dot 8×4 r2 gap6）；旅程=194×110 r8 卡横滑 gap4 贴边（无两侧 padding），蒙层高 66（0→70%），分区头右侧「全部」（12sp）；人物=双列竖排 wrap 网格（卡宽 =(行宽-12)/2，gap 12），卡 r16 + y2/blur10/8% 投影，分区头右侧「全部」；页标题 22sp（页级覆盖，全局顶栏标题 17sp）；段顶间距 20，标题→内容 gap 10。旧 168×224 竖版大卡退役。 */
 object MemoryPageTokens {
-    val cardWidth = 168.dp
-    val cardHeight = 224.dp
+    val pageTitleFontSize = 22.dp
+    val heroCardWidth = 393.dp
+    val heroCardHeight = 221.dp
+    val heroCardCornerRadius = 0.dp
+    val heroScrimHeight = 131.dp
+    val heroTextStart = 20.dp
+    val heroTextBottom = 18.dp
+    val heroTextGap = 7.dp
+    val tripCardWidth = 194.dp
+    val tripCardHeight = 110.dp
+    val tripCardCornerRadius = 8.dp
+    val tripScrimHeight = 66.dp
+    val tripTextStart = 12.dp
+    val tripTextBottom = 12.dp
+    val tripTextGap = 6.dp
+    val personCardWidth = 174.dp
     val cardCornerRadius = 16.dp
     val cardSpacing = 12.dp
+    val tripCardSpacing = 4.dp
     val sectionHorizontalPadding = 16.dp
-    val sectionTitleSpacing = 12.dp
+    val sectionTopSpacing = 20.dp
+    val sectionHeaderGapTime = 8.dp
+    val sectionHeaderGap = 10.dp
+    val sectionTitleFontSize = 17.dp
+    val sectionMoreFontSize = 12.dp
+    val dotActiveWidth = 24.dp
+    val dotWidth = 8.dp
+    val dotHeight = 4.dp
+    val dotCornerRadius = 2.dp
+    val dotSpacing = 6.dp
 }
 
 /** 聊天上下文附件暂存区（选图后输入栏上方）。ios-follow chat 2026-08-12 新增（B1）。72dp 缩略图 + 三意图 chip。 */

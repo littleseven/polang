@@ -306,7 +306,7 @@ enum TopBarTokens {
     static let titleFontSize: CGFloat = 17
     static let titleFontWeight: Font.Weight = .semibold
     static let spacing: CGFloat = 2
-    static let iconRowSpacing: CGFloat = 8
+    static let iconRowSpacing: CGFloat = 0
     static let horizontalPadding: CGFloat = 8
 }
 
@@ -508,12 +508,36 @@ enum ChatBubbleTokens {
 // MARK: - Memory Page（回忆独立页分区大卡）
 
 enum MemoryPageTokens {
-    static let cardWidth: CGFloat = 168
-    static let cardHeight: CGFloat = 224
+    static let pageTitleFontSize: CGFloat = 22
+    static let heroCardWidth: CGFloat = 393
+    static let heroCardHeight: CGFloat = 221
+    static let heroCardCornerRadius: CGFloat = 0
+    static let heroScrimHeight: CGFloat = 131
+    static let heroTextStart: CGFloat = 20
+    static let heroTextBottom: CGFloat = 18
+    static let heroTextGap: CGFloat = 7
+    static let tripCardWidth: CGFloat = 194
+    static let tripCardHeight: CGFloat = 110
+    static let tripCardCornerRadius: CGFloat = 8
+    static let tripScrimHeight: CGFloat = 66
+    static let tripTextStart: CGFloat = 12
+    static let tripTextBottom: CGFloat = 12
+    static let tripTextGap: CGFloat = 6
+    static let personCardWidth: CGFloat = 174
     static let cardCornerRadius: CGFloat = 16
     static let cardSpacing: CGFloat = 12
+    static let tripCardSpacing: CGFloat = 4
     static let sectionHorizontalPadding: CGFloat = 16
-    static let sectionTitleSpacing: CGFloat = 12
+    static let sectionTopSpacing: CGFloat = 20
+    static let sectionHeaderGapTime: CGFloat = 8
+    static let sectionHeaderGap: CGFloat = 10
+    static let sectionTitleFontSize: CGFloat = 17
+    static let sectionMoreFontSize: CGFloat = 12
+    static let dotActiveWidth: CGFloat = 24
+    static let dotWidth: CGFloat = 8
+    static let dotHeight: CGFloat = 4
+    static let dotCornerRadius: CGFloat = 2
+    static let dotSpacing: CGFloat = 6
 }
 
 // MARK: - Chat Context（上下文附件暂存区）

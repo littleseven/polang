@@ -52,6 +52,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,6 +77,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
@@ -94,7 +96,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.ShortText
-import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -111,8 +112,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
@@ -214,6 +213,8 @@ import com.mamba.picme.features.chat.components.ChatEmptyState
 import com.mamba.picme.features.chat.components.ChatPhotoPickerSheet
 import com.mamba.picme.features.chat.components.ChatRegistrationSheet
 import com.mamba.picme.features.chat.components.CleanupPlanPartBlock
+import com.mamba.picme.features.chat.components.ChatDateChip
+import com.mamba.picme.features.chat.components.ChatViaRow
 import com.mamba.picme.features.chat.components.CleanupReportPartBlock
 import com.mamba.picme.features.chat.components.ReasoningPartBlock
 import com.mamba.picme.features.chat.components.SourceChipsRow
@@ -234,6 +235,7 @@ import com.mamba.picme.features.gallery.components.shareMediaAssets
 import com.mamba.picme.features.gallery.components.toMediaAsset
 import com.mamba.picme.domain.trash.PreviewTrashRouting
 import com.mamba.picme.domain.trash.TrashOutcome
+import com.mamba.picme.domain.usertask.UserTask
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -272,6 +274,8 @@ fun ChatScreen(
     settingsViewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    /** 顶栏模型下载 action（Ardot ic/cloud_download，2026-12-05）→ 模型中心页 */
+    onNavigateToModelCenter: () -> Unit = {},
     mediaViewModel: MediaViewModel,
     onNavigateToPhotoEditor: (uri: String, autoOptimize: Boolean) -> Unit = { _, _ -> },
     /** 证件照导航（预览统一 MediaPager 后的底栏证件照入口；仅图库媒体可路由） */
@@ -287,10 +291,12 @@ fun ChatScreen(
     onHorizontalSwipeEnabledChange: (Boolean) -> Unit = {},
     /** 是否为当前激活的主页面 page（非激活时禁用内部 BackHandler，避免跨页抢占系统返回键） */
     isActivePage: Boolean = true,
-    /** 后台用户任务活跃数（用户任务协议 §7）：与工程师活跃数合并进顶栏任务中心角标 */
-    activeUserTaskCount: Int = 0,
+    /** 侧栏「任务」Tab 数据源（2026-12-05 顶栏任务中心入口迁侧栏，chat.yaml §2.5）：用户任务合并流（Room 元数据 + 内存进度） */
+    userTasks: List<UserTask> = emptyList(),
     /** AI 清理回联战报卡「查看方案」出口：参数 = CleanupPlan.id */
     onOpenCleanupPlan: (String) -> Unit = {},
+    /** AI 清理战报卡「撤销」出口（2026-12-05）：参数 = CleanupPlan.id；宿主起协程调 CleanupPlanCoordinator.restoreExecuted 并提示结果 */
+    onUndoCleanup: (String) -> Unit = {},
     /** AI 清理方案卡的数据源：planId → 方案实时流（null = 方案不存在）。默认空流仅供预览 / 测试。 */
     cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) }
 ) {
@@ -307,7 +313,7 @@ fun ChatScreen(
     val showGuestBanner by viewModel.showGuestBanner.collectAsStateWithLifecycle()
     val guestMessageCount by viewModel.guestMessageCount.collectAsStateWithLifecycle()
     val canDeliverClaude by viewModel.canDeliverClaude.collectAsStateWithLifecycle()
-    val activeEngineerTaskCount by viewModel.activeEngineerTaskCount.collectAsStateWithLifecycle()
+    // 顶栏任务中心角标 2026-12-05 移除（入口迁侧栏任务 Tab，chat.yaml §2/§2.5）：工程师活跃数不再上顶栏
     val gachaSelections by viewModel.gachaSelections.collectAsStateWithLifecycle()
     val gachaRerolling by viewModel.gachaRerolling.collectAsStateWithLifecycle()
     val pendingNonCardTool by viewModel.pendingNonCardTool.collectAsStateWithLifecycle()
@@ -334,7 +340,29 @@ fun ChatScreen(
                 .filterIsInstance<MessagePart.BrowserLive>()
                 .map { it.sessionId }
                 .toSet(),
+            // 日期分隔 chip（chat.yaml §3.3，2026-12-05）：自然日界首条消息前合成一枚
+            insertDateChips = true,
         )
+    }
+    // IM 来源行（chat.yaml §3.3）：IM 远程控制会话（feishu/telegram）每个日期分组内
+    // 首条 USER 消息上方右对齐「来自 X 的指令」；key 集随 flatItems 预计算
+    val viaRowKeys = remember(flatItems, currentSessionId) {
+        if (currentSessionId != "feishu" && currentSessionId != "telegram") {
+            emptySet()
+        } else {
+            val keys = HashSet<String>()
+            var userSeenInGroup = false
+            flatItems.forEach { entry ->
+                when (entry.contentType) {
+                    ChatListItem.TYPE_DATE_CHIP -> userSeenInGroup = false
+                    ChatListItem.TYPE_USER_MESSAGE -> {
+                        if (!userSeenInGroup) keys += entry.key
+                        userSeenInGroup = true
+                    }
+                }
+            }
+            keys
+        }
     }
     // 会话内存在任务卡 ⇒ 气泡上的 claude 审批按钮整体抑制（US-2 审批唯一入口）；
     // remember 派生，避免流式重组期每次全量扫描
@@ -716,11 +744,9 @@ fun ChatScreen(
                 val isScanning by TagGenerationService.isScanning.collectAsState(false)
                 ChatTopBar(
                     onNavigateBack = onNavigateBack,
-                    onOpenSidebar = { isSidebarOpen = true },
                     onNewChat = { viewModel.newSession() },
-                    // 角标 = 工程师活跃（仅白名单计入，与任务中心 Tab 门控同口径）+ 用户任务活跃
-                    activeTaskCount = (if (canDeliverClaude) activeEngineerTaskCount else 0) + activeUserTaskCount,
-                    onNavigateToTaskCenter = onNavigateToTaskCenter,
+                    onOpenSidebar = { isSidebarOpen = true },
+                    onNavigateToModelCenter = onNavigateToModelCenter,
                     isScanning = isScanning,
                     onToggleScan = scanToggle::toggle,
                     onNavigateToSettings = onNavigateToSettings,
@@ -778,6 +804,10 @@ fun ChatScreen(
                             }
                             Box(modifier = Modifier.padding(top = topGap)) {
                             when (item.contentType) {
+                                ChatListItem.TYPE_DATE_CHIP -> {
+                                    // 日期分隔 chip（§3.3）：item.message 仅为时间戳锚点
+                                    ChatDateChip(timestamp = item.message.timestamp)
+                                }
                                 ChatListItem.TYPE_CHART -> {
                                     val chartSvg = (item.part as MessagePart.Chart).svg
                                     ChartSvgCard(svg = chartSvg, onClick = { previewChartSvg = chartSvg })
@@ -1065,12 +1095,14 @@ fun ChatScreen(
                                     TombstonePartCard(summary = tombstone?.summary)
                                 }
                                 ChatListItem.TYPE_CLEANUP_REPORT -> {
-                                    // AI 清理回联战报卡（data_cleanup_report）：原生卡——释放量 +
-                                    // 回收计数 + 类目行 + 「查看方案 / 分享战报」动作行
+                                    // AI 清理回联战报卡（data_cleanup_report，2026-12-05 Ardot 重设计）：
+                                    // header + 30 天说明 + 「撤销」（按方案 executedUris 实时显隐）/「查看方案」
                                     val part = item.part as? MessagePart.CleanupReport ?: return@itemsIndexed
                                     CleanupReportPartBlock(
                                         part = part,
+                                        planFlow = cleanupPlanFlow,
                                         onOpenPlan = onOpenCleanupPlan,
+                                        onUndo = onUndoCleanup,
                                     )
                                 }
                                 ChatListItem.TYPE_CLEANUP_PLAN -> {
@@ -1087,6 +1119,14 @@ fun ChatScreen(
                                     // TYPE_USER_MESSAGE / TYPE_LEGACY_MESSAGE：整消息渲染（§5 用户气泡
                                     // 图文同单元；claude 气泡 / 图片类 message 形渲染器；command/plan_preview
                                     // 已并入 text，走 Text part 常规渲染）
+                                    Column {
+                                    // IM 来源行（§3.3）：日期分组内首条 USER 消息上方「来自 X 的指令」
+                                    if (item.key in viaRowKeys) {
+                                        ChatViaRow(
+                                            sessionId = currentSessionId,
+                                            modifier = Modifier.padding(bottom = 4.dp),
+                                        )
+                                    }
                                     ChatMessageItem(
                                         message = item.message,
                                         onImageClick = { msg ->
@@ -1108,6 +1148,7 @@ fun ChatScreen(
                                         suppressClaudeActions = hasTaskCards,
                                         onTableClick = { table -> expandedTable = table }
                                     )
+                                    }
                                 }
                             }
                             }
@@ -1137,15 +1178,37 @@ fun ChatScreen(
                 )
             }
 
+            // 侧栏开启条：顶栏菜单钮按 2026-12-05 Ardot 设计移除，改屏幕左缘右滑手势
+            // （24dp 边缘条，抽屉惯例；条内 pager 横滑让位于开侧栏，条外不变）
+            val edgeDragAcc = remember { FloatArray(1) }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(24.dp)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { edgeDragAcc[0] = 0f },
+                            onHorizontalDrag = { _, dragAmount -> edgeDragAcc[0] += dragAmount },
+                            onDragEnd = { if (edgeDragAcc[0] > 56f) isSidebarOpen = true },
+                        )
+                    },
+            )
+
             // 侧边栏
             ChatThreadSidebar(
                 visible = isSidebarOpen,
                 threads = threads,
+                userTasks = userTasks,
                 currentSessionId = currentSessionId,
                 searchQuery = searchQuery,
                 onSearchQueryChange = { viewModel.setSearchQuery(it) },
                 onThreadSelected = { sessionId ->
                     viewModel.switchSession(sessionId)
+                    isSidebarOpen = false
+                },
+                onOpenTaskCenter = {
+                    onNavigateToTaskCenter()
                     isSidebarOpen = false
                 },
                 onNewChat = {
@@ -1444,11 +1507,12 @@ fun ChatScreen(
 @Composable
 private fun ChatTopBar(
     onNavigateBack: () -> Unit,
-    onOpenSidebar: () -> Unit,
     onNewChat: () -> Unit,
-    /** 活动工程师任务数（任务中心入口角标，US-12；0 不显示角标） */
-    activeTaskCount: Int = 0,
-    onNavigateToTaskCenter: () -> Unit = {},
+    /** 会话列表入口（ic/menu 汉堡钮，2026-12-05 晚四轮按用户要求恢复——Ardot 稿该钮 visible=false，
+     *  仅留左缘右滑手势无可发现性；恢复后与手势双通道并存） */
+    onOpenSidebar: () -> Unit = {},
+    /** 模型中心入口（Ardot ic/cloud_download）→ 模型中心页 */
+    onNavigateToModelCenter: () -> Unit = {},
     /** 打标扫描进行中（扫描 action 显示暂停并 primary 着色，同相册页顶栏） */
     isScanning: Boolean = false,
     /** 扫描 action：开始增量扫描（播放三角 TopBarIcons.Play）/ 暂停 */
@@ -1457,50 +1521,30 @@ private fun ChatTopBar(
     onNavigateToSettings: () -> Unit = {},
     isActivePage: Boolean = true
 ) {
-    // 图标行顶栏（Ardot 变体 D）：返回 / 侧栏组与右侧 actions 组统一用 iconRowSpacing（8），
-    // 否则右组走全局 spacing（2）比左组明显更密（用户 2026-12-03 反馈）。
-    // 「清空对话」顶栏按钮 2026-12-03 移除（用户：无存在必要），右组 = 任务中心 / 新对话 / 扫描 / 设置
+    // 2026-12-05 Ardot 大改版（chat/conversation top_bar 387:123，chat.yaml §2）：左 = 返回；
+    // 右 = 模型下载 / 扫描 / 新对话 / 设置；
+    // 2026-12-05 晚四轮：返回旁恢复 ic/menu 会话列表入口（设计稿 visible=false 仅留左缘右滑，
+    // 用户裁定恢复可见入口，与手势双通道）；底部 hairline 由 AppTopBar 自带
     AppTopBar(
         title = {},
         actionSpacing = TopBarTokens.iconRowSpacing,
         navigationIcon = {
-            Row(horizontalArrangement = Arrangement.spacedBy(TopBarTokens.iconRowSpacing)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 AppTopBarNavBack(onClick = onNavigateBack, enabled = isActivePage, icon = TopBarIcons.Back)
                 AppTopBarAction(
                     icon = TopBarIcons.Menu,
-                    contentDescription = stringResource(R.string.cd_open_sidebar),
+                    contentDescription = stringResource(R.string.sidebar_title),
                     onClick = onOpenSidebar
                 )
             }
         },
         actions = {
-            BadgedBox(
-                badge = {
-                    if (activeTaskCount > 0) {
-                        Badge {
-                            Text(
-                                text = if (activeTaskCount > 99) {
-                                    stringResource(R.string.task_center_badge_overflow)
-                                } else {
-                                    activeTaskCount.toString()
-                                }
-                            )
-                        }
-                    }
-                }
-            ) {
-                AppTopBarAction(
-                    icon = Icons.Outlined.Assignment,
-                    contentDescription = if (activeTaskCount > 0) {
-                        stringResource(R.string.cd_task_center_active, activeTaskCount)
-                    } else {
-                        stringResource(R.string.cd_task_center)
-                    },
-                    onClick = onNavigateToTaskCenter
-                )
-            }
-            AppTopBarAction(TopBarIcons.NewChat, stringResource(R.string.new_chat), onNewChat)
-            // chat 顶栏扫描 action：播放三角开始 / Pause 暂停打标扫描 + ic/settings 设置
+            AppTopBarAction(
+                icon = TopBarIcons.CloudDownload,
+                contentDescription = stringResource(R.string.model_center),
+                onClick = onNavigateToModelCenter
+            )
+            // chat 顶栏扫描 action：播放三角开始 / Pause 暂停打标扫描
             AppTopBarAction(
                 icon = if (isScanning) Icons.Outlined.Pause else TopBarIcons.Play,
                 contentDescription = if (isScanning) {
@@ -1511,6 +1555,7 @@ private fun ChatTopBar(
                 onClick = onToggleScan,
                 tint = if (isScanning) MaterialTheme.colorScheme.primary else null
             )
+            AppTopBarAction(TopBarIcons.NewChat, stringResource(R.string.new_chat), onNewChat)
             AppTopBarAction(TopBarIcons.Settings, stringResource(R.string.settings), onNavigateToSettings)
         }
     )

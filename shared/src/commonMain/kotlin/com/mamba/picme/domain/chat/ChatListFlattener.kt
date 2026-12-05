@@ -1,5 +1,9 @@
 package com.mamba.picme.domain.chat
 
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+
 /**
  * Chat 列表拍平器（ADR-016，段拍平与列表粒度 + Turn 聚合元数据）。
  *
@@ -23,7 +27,14 @@ package com.mamba.picme.domain.chat
  * - **流式开放文本块**（Text + STREAMING）：内容以消息 content（节奏器 paced 输出）为准
  *   （[textOverride]），光标随 [ChatMessage.showCursor]——50ms 打字机节拍不因拍平丢失；
  * - **Turn 聚合元数据**：USER 消息开启新 turn（[turnIndex]/[isTurnStart]）；同 turn 相邻
- *   agent 文本 item 标 [mergeWithPrevious]（段落间距收窄的视觉依据，纯视觉层不引嵌套容器）。
+ *   agent 文本 item 标 [mergeWithPrevious]（段落间距收窄的视觉依据，纯视觉层不引嵌套容器）；
+ * - **日期分隔 chip**（2026-12-05，chat.yaml §3.3；[insertDateChips] = true 时开启，双端调用侧
+ *   显式开启保持对等）：每个自然日（系统时区）首条消息前合成一枚
+ *   [ChatListItem.TYPE_DATE_CHIP] item——仅携带锚点消息（时间戳取自
+ *   [ChatMessage.timestamp]），文案格式化在 UI 层（i18n），本层保持平台中立。
+ *   chip 不属任何消息实体：[part] = null、[turnIndex] 沿用其引领的 turn（使其后首条
+ *   消息 item 的 turnStart 判定为 false、chip 与消息间仅段落档间距），[isTurnStart] = true
+ *   承担日界大间距。
  *
  * [pendingToolName]：流式 turn 内进行中的**非卡片**工具名（无占位 part 承载——卡片工具
  * 有类型化占位 part），非空时在流式消息 items 尾部合成一个工具状态 item。
@@ -37,6 +48,11 @@ fun flattenChatItems(
      * OUTPUT_AVAILABLE 定格态在产物行在场时跳过。
      */
     persistedBrowserSessionIds: Set<String> = emptySet(),
+    /**
+     * 是否合成日期分隔 chip（chat.yaml §3.3，2026-12-05）。默认 false 保既有调用方行为；
+     * 主聊天列表双端调用侧显式传 true。
+     */
+    insertDateChips: Boolean = false,
 ): List<ChatListItem> {
     val items = ArrayList<ChatListItem>(messages.size * 2)
     // 已落库产物行的负载集（🟡3）：chart/html 独立消息行的 content 与 part 负载同源同值
@@ -53,12 +69,28 @@ fun flattenChatItems(
     }
     var nextTurn = 0
     var currentTurn = -1
+    var lastDayBucket = Long.MIN_VALUE
     messages.forEach { message ->
         // turn 边界：USER 消息开启新 turn；会话首条若为 AGENT 消息独立成 turn（无开启者）
         if (message.role == ModelInputRole.USER || currentTurn < 0) {
             currentTurn = nextTurn++
         }
         val turn = currentTurn
+        // 日期分隔 chip（chat.yaml §3.3）：自然日界（系统时区）首条消息前合成一枚；
+        // turnIndex 沿用本 turn → 其后首 item turnStart 判定为 false（chip 自身承担日界间距）
+        val dayBucket = if (insertDateChips) localDayBucket(message.timestamp) else lastDayBucket
+        if (dayBucket != lastDayBucket) {
+            lastDayBucket = dayBucket
+            items += ChatListItem(
+                key = "date_chip:$dayBucket",
+                contentType = ChatListItem.TYPE_DATE_CHIP,
+                message = message,
+                part = null,
+                turnIndex = turn,
+                isTurnStart = true,
+                isLastPartOfMessage = false,
+            )
+        }
         val turnStart = items.isEmpty() || items.last().turnIndex != turn
         flattenMessage(message, turn, turnStart, persistedChartPayloads, persistedHtmlPayloads, persistedBrowserSessionIds, items)
     }
@@ -92,6 +124,10 @@ fun flattenChatItems(
     }
     return items
 }
+
+/** 自然日分桶（系统时区）：epoch millis → 本地日期 epochDays。 */
+private fun localDayBucket(epochMillis: Long): Long =
+    Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault()).date.toEpochDays().toLong()
 
 private fun flattenMessage(
     message: ChatMessage,
@@ -320,5 +356,8 @@ data class ChatListItem(
 
         /** 前向兼容/退役兜底卡（MessagePart.Tombstone：未知/损坏/退役 part 的占位渲染）。 */
         const val TYPE_TOMBSTONE = "tombstone"
+
+        /** 日期分隔 chip（2026-12-05 chat.yaml §3.3 合成 item，非消息实体；message 仅为时间戳锚点）。 */
+        const val TYPE_DATE_CHIP = "date_chip"
     }
 }

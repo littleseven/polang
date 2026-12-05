@@ -7,6 +7,12 @@
 # 用途：iOS 重做的唯一输入，不读 Android 源码
 # 值引用：尺寸引用 design-tokens.json 的 token 名
 # M4 修订（2026-09-27，spec §13 先行修订）：§3.1 Turn 聚合 + §3.2 parts 拍平渲染矩阵（M4 已落地 ✅，Android 基准；iOS 跟随 TODO 见 §3.2 ios_todo）
+# 2026-12-05 Ardot Chat 大改版跟进：§2 顶栏（新对话移左、任务中心入口移侧栏）/ §2.5 侧栏对话·任务双 Tab /
+#   §3.3 日期分隔 chip + IM via 来源行 / §3.2 清理战报卡重设计+撤销 + design_conflicts 登记 / §4 空态改版 /
+#   §4.1 访客 sheet 重样式 / §5 气泡圆角 12 与微信绿色值对齐 token v3.0 / §9.1 / §16 能力矩阵
+# 2026-12-05 晚 Ardot 二次大改版跟进：§2 顶栏再改（左仅返回；右=模型下载·扫描·新对话·设置；ic/menu 隐藏，
+#   侧栏改左缘右滑开启；新增 ic/cloud_download 自定义字形；字形间距 10 → 按钮间 spacing 0（topbar.yaml v3.1 + 晚四轮修正）/ 顶栏标题 17sp）
+# 2026-12-05 晚四轮：§2 顶栏 ic/menu 会话列表入口恢复（设计稿 visible=false，用户裁定，design_conflicts 登记）
 
 # ============================================================================
 # 1. 总体结构
@@ -23,25 +29,38 @@ root:
 # ============================================================================
 top_bar:
   # 几何 SSOT → docs/08-UI-SPECS/screens/topbar.yaml 变体 D（variant_iconrow）；本节仅保留 chat 专属行为
+  # 2026-12-05 Ardot 大改版（chat/conversation top_bar 387:123，替代同日较早的 387:113 方案）：
+  # 左组仅留返回；新对话（ic/add_comment）移右组第 3 位；新增模型下载（ic/cloud_download → 模型中心）居右组首位；
+  # 菜单钮 ic/menu 设计稿隐藏 → 曾移除；2026-12-05 晚四轮用户裁定恢复（左缘右滑手势无可发现性，
+  # 恢复后与手势双通道并存，design_conflicts 登记）；
+  # 任务中心角标入口移出顶栏 → 侧栏「任务」Tab 承接（§2.5，task-center.yaml §6 同步）；
+  # bug_report「上报问题」2026-09-26 已迁设置页，删除本节过时残留。
   background: "surface"
   status_bar_padding: true
   title: ""                         # ⚠️ 无标题文字
   left_actions:
     - { icon: arrow_back }          # 返回
-    - { icon: menu, action: open_sidebar }  # 菜单 → 打开会话历史侧栏（§2.5）
+    - { icon: "ic/menu", action: open_sidebar }  # 会话列表入口（2026-12-05 晚四轮恢复；设计稿 visible=false，与左缘右滑手势双通道）
   right_actions:
-    - { icon: bug_report }          # 上报问题
+    - { icon: "ic/cloud_download", action: open_model_center }  # 2026-12-05 新增：模型中心（自定义线性下载入托盘字形）
+    - { icon: "ic/scan", action: toggle_tag_scan }  # 开始增量扫描 / 暂停（经后台扫描守卫；扫描中显示暂停 + primary tint；字形=播放三角 ic/play）
     - { icon: add_comment, action: new_session }     # 新对话 = 新建会话并切换（非清空当前会话）
-    # delete_sweep（清空对话）2026-12-03 移除：用户判定无存在必要；原行为 = 清当前会话消息 + 当前
-    - { icon: "ic/scan", action: toggle_tag_scan }  # 2026-12-03 用户要求：开始增量扫描 / 暂停（经后台扫描守卫；扫描中显示暂停 + primary tint）
-    - { icon: "ic/settings", action: open_settings }  # 2026-12-03：设置页会话 LLM 记忆
+    - { icon: "ic/settings", action: open_settings }  # 设置页
+  removed_2026_12_05: "左组新对话钮；侧栏另保有左缘右滑手势开启（ic/menu 菜单钮 2026-12-05 晚四轮恢复）"
+  bottom_hairline: true             # 底部分隔 hairline（outlineVariant 细线，AppTopBar 自带）
   hide_when: fullscreen_preview_open
 
 # ============================================================================
 # 2.5 会话历史侧栏（ChatThreadSidebar）
 # ============================================================================
 chat_history_sidebar:
-  trigger: top_bar.menu                 # 点菜单图标打开
+  trigger: screen_leading_edge_swipe  # 2026-12-05 起：屏幕左缘 24dp 条右滑手势开启（顶栏菜单钮已按设计移除；抽屉惯例，条内 pager 横滑让位）
+  # 2026-12-05 Ardot 改稿（chat/sidebar 111:492 对话 Tab + chat/sidebar_tasks 594:8 任务 Tab）：
+  # 头部改「对话 | 任务」分段 Tab + 关闭 X（去标题文字与头部 add 图标）；新增全宽绿色「+ 新建对话」主按钮；
+  # 线程项重样式（r14 圆角 + 选中深灰底绿标题，不再 primary α0.12 底）；新增「任务」Tab = 用户任务轻量列表，
+  # 承接原顶栏任务中心入口（数据源 = shared UserTaskRegistry.tasks，点击行进任务中心）。
+  # 颜色为深色稿值，代码一律落语义色：#161618→surfaceContainerHigh，#2E2E33→surfaceContainerHighest，
+  # #222→surfaceContainerHigh，绿 #08C261→primary，灰字→onSurfaceVariant。
   scrim:
     color: "black.opacity(0.3)"
     tap_action: dismiss
@@ -53,30 +72,46 @@ chat_history_sidebar:
     enter_animation: slide_in_from_leading + fade
     exit_animation: slide_out_to_leading + fade
   header:
-    layout: row_space_between
-    padding: 16
+    layout: row                         # [TabSwitcher(weight 1)] [close X]
+    padding: { horizontal: 12, vertical: 10 }
     status_bar_padding: true
-    title:
-      text: "Chat History"              # 聊天历史
-      font: { size: 17, weight: bold }  # titleMedium bold
-    actions:
-      - { icon: add, action: new_session, cd: "New Chat" }      # 新建会话
-      - { icon: close, action: dismiss, cd: "Close" }           # 关闭侧栏
+    tab_switcher:
+      segments: [chats, tasks]          # 「对话」「任务」（i18n sidebar_tab_chats / sidebar_tab_tasks）
+      container: { height: 34, corner_radius: 11, background: "surfaceContainerHigh" }   # 深色稿 #161618
+      active_segment: { corner_radius: 8, background: "surfaceContainerHighest", font: { size: 13, weight: semibold }, color: "onSurface" }  # 深色稿 #2E2E33
+      inactive_segment: { font: { size: 13 }, color: "onSurfaceVariant" }
+    close:
+      icon: close
+      action: dismiss
+      cd: "Close"
+  new_chat_button:                      # 全宽主按钮（对话 Tab 置顶；任务 Tab 不显示）
+    show_when: "tab == chats"
+    text: "+ New Chat"                  # + 新建对话（复用 i18n new_chat）
+    shape: { corner_radius: 12 }
+    background: "primary"               # 深色稿 #08C261 实色
+    text_color: "onPrimary"             # 深色稿 #04140B
+    font: { size: 14, weight: semibold }
+    padding: { horizontal: 14, vertical: 9 }
+    margin: { horizontal: 12, top: 4, bottom: 8 }
+    action: "new_session + dismiss"
   search_field:
-    placeholder: "Search history"       # 搜索历史
-    padding: { horizontal: 16, vertical: 8 }
-    filter: "title OR lastMessagePreview contains query (ignoreCase)"
-  thread_list:
+    placeholder: "对话 Tab = Search history；任务 Tab = 搜索任务（i18n sidebar_search_tasks）"
+    shape: { corner_radius: 8 }
+    padding: { horizontal: 12, vertical: 8 }
+    filter: "对话 Tab：title OR lastMessagePreview contains query (ignoreCase)；任务 Tab：任务标题 contains query"
+  thread_list:                          # 「对话」Tab 列表
     layout: lazy_column
     sort: updatedAt_desc
     item:
-      padding: { horizontal: 16, vertical: 12 }
+      shape: { corner_radius: 14 }
+      padding: { horizontal: 16, vertical: 14 }
+      item_gap: 8
       tap_action: "switch_session + dismiss"
-      selected_background: "primary.opacity(0.12)"
+      selected_background: "surfaceContainerHigh"   # 深色稿深灰底（原 primary.opacity(0.12) 废止）
       title:
         font_size: 15
-        weight: "selected → bold | normal → regular"
-        color: "selected → primary | normal → onSurface"
+        weight: "selected → semibold | normal → regular"
+        color: "selected → primary | normal → onSurface"   # 选中绿色标题
       preview:
         show_when: "lastMessagePreview 非空"
         font_size: 12
@@ -95,6 +130,21 @@ chat_history_sidebar:
                 title: "Delete Chat"    # 删除聊天
                 body: "Delete \"{title}\"? This cannot be undone."  # 删除「{title}」？此操作不可撤销。
                 buttons: [Delete, Cancel]
+  task_list:                            # 「任务」Tab 列表（2026-12-05 新增）
+    data_source: "shared UserTaskRegistry.tasks（Room user_task 元数据 + 内存进度合并流）；ChatViewModel 冻结——经组合根层参数注入，不给 VM 加字段"
+    layout: lazy_column
+    sort: updatedAt_desc
+    item:
+      shape: { corner_radius: 14 }
+      background: "surfaceContainerHigh"
+      padding: { horizontal: 12, vertical: 11 }
+      item_gap: 8
+      tap_action: "open_task_center + dismiss"      # 轻量入口：关侧栏并导航任务中心
+      status_dot: { size: 8, corner_radius: 4, color: "running → primary | pending/approval → amber | failed → error | done → onSurfaceVariant" }  # 深色稿绿/黄/红
+      title: { font_size: 13, weight: semibold, max_lines: 1 }
+      meta: { font_size: 11, color: "onSurfaceVariant" }   # 深色稿「进行中 · 第 4 轮 · 已用 2分35秒」（状态 · 进度 · 已用时，复用任务中心文案规则）
+      trailing: { icon: chevron_right, size: 12, color: "onSurfaceVariant" }
+    empty_state: "无任务时显示空态提示行"
 
 # ============================================================================
 # 3. 消息列表
@@ -181,84 +231,107 @@ parts_rendering:
     browser_live:
       component: "BrowserLiveCard + BrowserFramePreviewOverlay（§18）"
       change: "2026-10-06 新增卡（browser-vnc M1）：占位 → BrowserLiveOverlay 原位覆写 → 定格落库；watch 1s 轮询仅 running 态"
-    cleanup_report:                      # ✅ 2026-11-29 AI 清理闭环 M2（战报卡，data_cleanup_report；契约 CHAT_CARD_CATALOG §4.11）
-      component: "CleanupReportPartBlock（features/chat/components/；surfaceContainer 圆角 16 内边距 16，与整理首页卡片同源）"
-      change: "端侧直建（方案执行完成 → 当前会话插一条 agent 消息，数字冻结在 part 里，不经 LLM）；标题 cleanup_report_title → formatBytes(freedBytes) 28sp Bold primary → org_cleaned_meta(N) → 每类目一行（左类目名 右 ×N）→ 右对齐 TextButton「查看方案」（→ cleanup_plan/{planId}）/「分享战报」；iOS 未跟随"
+    cleanup_report:                      # ✅ 2026-11-29 AI 清理闭环 M2（战报卡，data_cleanup_report；契约 CHAT_CARD_CATALOG §4.11）；2026-12-05 Ardot 重设计（chat/cleanup_done 438:409）
+      component: "CleanupReportPartBlock（features/chat/components/；同 CleanupPlanPartBlock 按 planId 实时读方案，executedUris 供撤销）"
+      change: "端侧直建（方案执行完成 → 当前会话插一条 agent 消息，数字冻结在 part 里，不经 LLM）；2026-12-05 视觉：容器 r16 surfaceContainer + outlineVariant 1dp 描边 padding 12；header = 32dp 圆形深绿底（深色稿 #14562F → primaryContainer 语义）内 ✓ 16sp 浅绿 + 标题 15sp SemiBold「已移入回收站」+ 副行 12sp onSurfaceVariant「已清理 N 项 · 释放 X」；note 11sp onSurfaceVariant「回收站内 30 天可恢复」；主按钮 = 全宽 h40 r10 surfaceContainerHigh + undo 图标 22 + 13sp SemiBold「撤销」（CleanupPlanCoordinator.restoreExecuted → cleanupConsentController.requestRestore(plan.executedUris) 系统授权恢复，成功后清空 executedUris、卡片实时隐藏撤销钮）；次级 = 文本钮「查看方案」（→ cleanup_plan/{planId}）；「分享战报」2026-12-05 移除（设计未画，Assumption 登记）；iOS 未跟随"
     cleanup_plan:                       # ✅ 2026-11-29 AI 清理闭环 M2（方案摘要卡，data_cleanup_plan；契约 CHAT_CARD_CATALOG §4.12）
-      component: "CleanupPlanPartBlock（按 planId 实时读方案：ChatScreen.cleanupPlanFlow → cleanupPlanCoordinator.observePlan；卡底同上）"
+      component: "CleanupPlanPartBlock（按 planId 实时读方案：ChatScreen.cleanupPlanFlow → cleanupPlanCoordinator.observePlan；卡底同 cleanup_report 容器）"
       change: "端侧直建（prepare_cleanup_plan 后插进发起请求的会话，排在助手回复上方）；part 只存 planId，数字随方案页勾选 / 状态实时变。态：Loading（18dp 转圈）/ Notice（FAILED / NOTHING_TO_CLEAN 纯文字）/ Missing / Ready·草稿（「预计释放」+ 28sp Bold 大数字 + 「已勾选 N 项…」+ 类目行「N · 字节」+ 受保护 / 大文件说明 + 通栏「查看方案」）/ Ready·执行中 / Ready·完成 / Ready·已结束（作废的草稿无入口）/ Ready·已更新（ANALYSIS_DONE：标题下一行「重复照片分析完成，方案已更新」）；iOS 未跟随"
+  design_conflicts:                     # 2026-12-05 Ardot 改稿冲突登记（本批裁决：不实现，待用户定夺）
+    cleanup_confirm_inline_approve: "Ardot chat/cleanup_confirm 438:397 画有聊天内 3×3 勾选网格 + 「Move to trash」直接批准按钮——与 AI 清理闭环 M2（2026-11-29）架构决策「批准只在方案页（唯一批准闸门）」冲突；本批不实现聊天内直接批准，方案摘要卡维持「查看方案」入口不变"
+    media_results_residue: "Ardot chat/conversation 111:383 仍画有 120×150 横滑图集卡 + 👍👎🔄 + 日期角标——该功能 2026-11-08 已正式退役（§9 墓碑），判定设计残留，不复活"
+    topbar_menu_button: "Ardot chat top_bar 387:123 的 ic/menu visible=false（侧栏仅左缘右滑开启）——2026-12-05 晚四轮用户裁定恢复可见菜单钮（手势无可发现性），实现 = 设计 + 用户覆盖，与手势双通道并存"
   perf_notes: "性能防护清单见 spec §8（@Immutable/contentType/remember 派生态/滚底 key 收窄等，代码侧收口）；WebView 池化与消息分页明确不做"
   ios_todo:                          # M5 批次（b99c1e2fd）五项 + OpenUI GenUI 卡（2026-11-12）均已清零；2026-11-29 新增 OpenUI v14 卡内皮肤跟随缺口与 AI 清理两卡（末两条）；剩余 iOS 缺口登记在 §16 capability matrix、§18 BrowserLive 与下行残余清单
     - "（已清偿）parts 模型 / turn 聚合 / AST 正文 / HTML 卡双形态 / type 值域——envelope v6 门禁 + ChatView.swift 渲染分支（含 reasoning/source chips/tombstone 三新件）+ HtmlCardView.swift（INLINE/FULLPAGE 双形态 + 全屏查看器 + 链接落地页）均已落地进 main"
     - "（已清偿 2026-11-12）OpenUI GenUI 卡：SSE 帧全解析（openui_delta/done 载荷）+ 主聊天云端回合接线（程序嗅探/OpenUI 卡落库 envelope v6/流式预览/性能行）+ OpenUiCardView 原生渲染（103 组件全集、UnknownComponent 占位、langVersion 提示行、降级卡、viewState 持久化、favorite Mutation）；残余登记 PARITY 台账：Navigate 自定义动作路由、Html 叶网络关死、照片多页翻页预览、faceFocus/aspectRatio 元数据"
     - "（已清偿 2026-11-29）OpenUI v14 卡内皮肤 ①–⑧：Card surfaceContainer+16、卡内 CAPTION 13/17 次级色、Markdown 15/22、StatRow 28+细分隔线、Callout 左导轨、Progress 6/onSurface×0.12、单系列柱图 primary 竖柱无柱道、分区起头 ≥16；实现 = OpenUiCardSkin.swift / OpenUiNodeRenderer.swift / OpenUiCharts.swift / OpenUiMediaComponents.swift，25 项渲染测试覆盖。残余：柱图横滑模式未提供；ProgressRow / Callout 动作属 P2 尚未落地"
     - "（待跟随 2026-11-29）AI 清理方案摘要卡 / 战报卡（data_cleanup_plan / data_cleanup_report）：ChatView.swift partBody（:845）switch 无 cleanup_report / cleanup_plan 分支，走 default: EmptyView()——历史文件里有则解码为 part 不丢、只是不显示；ChatHistoryStoreCodec 判型防御性落文本；ChatToolManifest 不含三个清理工具（prepare_cleanup_plan / execute_cleanup_plan / get_storage_story）。卡契约 = CHAT_CARD_CATALOG §4.11 / §4.12，卡内视觉与整理首页同源；整线跟随见 IOS_TASK_STATUS.md #19"
+    - "（待跟随 2026-12-05）Ardot Chat 大改版缺口：① 顶栏新布局（左仅返回、右=模型下载·扫描·新对话·设置、ic/menu 隐藏侧栏改左缘右滑、任务中心入口移侧栏）；② 侧栏 TabSwitcher 对话/任务 + 新建对话主按钮 + 线程项重样式 + 任务 Tab 列表（§2.5）；③ 日期分隔 chip（§3.3，flattener 合成 item 双端同源，iOS 仅差渲染）；④ IM via 来源行（§3.3）；⑤ 空态改版（§4：logo 40 r12 / 标题 20 无渐变 / 访客胶囊）；⑥ 访客 sheet 重样式（§4.1）；⑦ 清理战报卡新视觉 + 撤销（§3.2 cleanup_report）"
+
+# ============================================================================
+# 3.3 日期分隔 chip + IM 来源行（2026-12-05 Ardot 改稿新增）
+# ============================================================================
+date_chip:
+  status: "2026-12-05 定稿（Ardot chat/conversation 111:383 帧「今天 20:15」居中胶囊）"
+  source: "shared ChatListFlattener 合成 item（新增 TYPE_DATE_CHIP，insertDateChips=true 开启，双端调用侧显式开启保持对等）：按消息 timestamp 自然日界（系统时区）插入——每个自然日首条消息前一枚（含会话首条）；item 仅携带锚点时间戳，文案格式化在 UI 层（i18n 五语），shared 保持平台中立；iOS 缺口 = 调用侧 insertDateChips=true + 渲染分支"
+  visual:
+    layout: centered                      # 通栏居中
+    shape: { corner_radius: 8 }
+    background: "surfaceContainerHigh"    # 深色稿 #222
+    padding: { horizontal: 10, vertical: 4 }
+    font: { size: 11, weight: semibold, color: "onSurfaceVariant" }
+  text: "相对日 + 时刻：今天 HH:mm / 昨天 HH:mm / M月d日 HH:mm（EN: Today/Yesterday/MMM d HH:mm）；时刻 = 该日期分组首条消息时间"
+via_row:
+  status: "2026-12-05 定稿（Ardot chat/conversation 111:383 帧「来自 Telegram 的指令」行）"
+  applies_to: "IM 远程控制会话（sessionId ∈ {feishu, telegram}，RemoteCommandDispatcher 固定 id）"
+  rule: "用户消息上方右对齐展示来源行；每个日期分组内仅首条 USER 消息展示（同分组后续用户消息不重复）"
+  visual:
+    layout: row_end
+    icon: 14                              # 通道图标（feishu / telegram）
+    text: "来自 Telegram 的指令 / 来自飞书的指令（i18n chat_via_telegram / chat_via_feishu）"
+    font: { size: 11, weight: semibold, color: "onSurfaceVariant" }
+followup_row_mapping: "Ardot component/followup_row_v2 564:4（全宽 r12 深底 #1F1F22、padding 14/12、14sp 标签 + › 16sp 灰）= OpenUI FollowupBar 组件（2026-11-28 已落地：全宽列表行 + @ToAssistant + N7 提出根级）——无需新建协议，设计帧即其效果图，视觉参数与现行渲染一致"
 
 # ============================================================================
 # 4. 空状态（ChatEmptyState）
 # ============================================================================
 empty_state:
   layout: column
-  scrollable: true                  # 2026-08-22：8 条分组 chips 后内容超高，verticalScroll 防小屏裁切；弹性 weight 占位改为固定间距
+  scrollable: true                  # verticalScroll 防小屏裁切
   fill: true                        # fillMaxHeight
   horizontal_padding: 20
-  alignment: center
-  # 2026-08-22 密度优化 v2（真机反馈：问相册组首屏仅露一行）：头部压缩 + 行距收紧；
-  # 2026-08-22 v3（真机反馈：头部过密）：示例词 8→6 条（每组 3 条）后头部行距回松——
-  # top 24→28 / title 间距 10→12 / 副标题间距 4→6 / 链接 vpad 4→6 / groups 12→16 / 组间 10→12 / 组内 6→8 / 底部 8→10
-  #（EN 6 条 chips 各占一行，第 6 条恰在首屏折叠线边缘，可滚动；CN 行更短自动 2 条/行，整页宽松）。
-  # EN 头部文案缩短避免意外折行（title "Hi, I'm Xiaolang"、subtitle 单行化、guest link 缩至 44 字符防箭头孤行）。
+  alignment: center                 # 2026-12-05：内容整体垂直居中（Ardot chat/empty 171:187；原顶部堆叠 top_spacer 方案废止）
+  # 2026-12-05 Ardot 空态改版（chat/empty 171:187）：logo 40 r12 图像填充、标题 20/28 SemiBold 纯色（去渐变）、
+  # 副标题 13sp 灰、访客入口升级为胶囊（r16 深底绿字 + 绿色 chevron）、nudge 与示例组间距 26；
+  # 示例组结构与文案不变（找照片/问相册各 3 条），chip = h44 r22 深底 + 彩色 16 图标 + 14sp 白字、wrap gap 8。
+  # 颜色为深色稿值，代码一律落语义色：#161618/#222→surfaceContainerHigh，绿 #08C261→primary。
   content:
-    top_spacer: 28
     logo:
-      box_size: 48                  # 48dp（72→56→48 两次密度优化）
-      corner_radius: 16             # 随盒尺寸两档下调（22→18→16）
-      background: "brandGradient"   # 品牌渐变 #1EA75B→#7CEFA8（chatBubble/brandGradient*），45° 对角，衬在图标残余透明角下
-      border: none
-      # 2026-08-18 二修（用户定稿）：内嵌图 = App launcher 前景（ic_launcher_foreground，108dp adaptive 画布，
-      # 不透明内容 190/324 宽），1.75 倍放大居中 + ContentScale.Crop，透明边全部裁出框外、插画填满 LogoBox。
-      # ⚠️ 禁止原尺寸/96dp 直接塞入（满幅插画顶满圆角、底部溢出）；曾评估 ardot 波浪标矢量方案，弃用。
-      inner_image: app_launcher_foreground
-      inner_image_zoom: 1.75        # 不透明区宽 190/324 → 需 ≥1.71 铺满盒宽；1.75 留密度桶余量，左右不得露渐变底
+      box_size: 40                  # 40dp
+      corner_radius: 12
+      content: "应用 logo 图像填充（assistant avatar，ContentScale.Crop 铺满 r12 盒；原 48 r16 渐变底 + launcher 前景 1.75x 方案 2026-12-05 废止）"
     title_spacer: 12
     title:
-      text: "Hi, I'm Xiaolang"      # 你好，我是智能助手小浪（2026-08-22 v3：EN 缩短防折行）
-      font: { size: 22, weight: semibold }
-      color: "brandGradient"        # 渐变着色文字（Brush.linearGradient）
+      text: "今天想从相册里找点什么？"   # i18n chat_empty_welcome
+      font: { size: 20, line_height: 28, weight: semibold }
+      color: "onSurface"            # 2026-12-05：去渐变着色（原 brandGradient 22sp 废止）
     subtitle_spacer: 6
     subtitle:
-      text: "Search, edit, beautify — ask me anything!"  # 我能搜相册·修图·调美颜·找人找场景，随便问！（EN 单行化）
-      font: { size: 14 }            # bodyMedium
-      color: "onSurfaceVariant"
-    # 访客轻量入口（2026-08-22 改版，设计稿 chat/empty-v2-guest guestLink）：
-    # 前置注册卡片已移除——不再抢占空状态核心区域；访客模式仅在副标题下显示一行小字链接。
-    # 纯文本点击态（无 TextButton 40dp 最小高度），padding 12/6（v3 回松）。
-    guest_link:
-      show_when: "isGuestMode"
-      text: "Not registered? Sign up or use your Token →"  # 未注册？注册领免费额度，或配置自己的 Token →（EN 两次缩短：真机 48 字符仍折行，44 字符防箭头孤行）
+      text: "搜相册 · 修图 · 调美颜 · 找人找场景，直接问我"   # i18n chat_empty_capabilities
       font: { size: 13 }
-      color: "brandGradientStart"  # 能量绿 #1EA75B
+      color: "onSurfaceVariant"
+    guest_capsule:                  # 访客入口（2026-12-05 升级：纯文本链接 → 胶囊）
+      show_when: "isGuestMode"
+      shape: { corner_radius: 16 }
+      background: "surfaceContainerHigh"   # 深色稿 #161618
+      padding: { start: 14, top: 12, bottom: 12, end: 7 }
+      text: "未注册？注册即领免费额度"   # i18n chat_guest_link
+      font: { size: 12, weight: medium, color: "primary" }
+      trailing_icon: { icon: chevron_right, size: 12, color: "primary" }
       action: open_registration_sheet
-    groups_spacer: 16               # 链接/副标题与示例分组之间的固定间距（可滚动容器不可用 weight；v3 12→16）
+      top_spacer: 12
+    groups_spacer: 26               # 副标题/访客胶囊与示例分组之间（Ardot flexSpacer 26；原 16）
     example_groups:
-      # 2026-08-22 v3（设计稿 chat/empty-v2-guest）：示例词每组 3 条（8→6，真机反馈信息量适中即可）。
-      # 每组 = 居中小标题（13sp onSurfaceVariant）+ FlowRow 流式 chips（行距 8/列距 14，整体居中）。
+      # 每组 = 居中小标题（13sp onSurfaceVariant）+ FlowRow 流式 chips（整体居中）。
       # chip 图标按组内语义固定：
       #   找照片 = 日历#6BA6FF/人物#FF7EB0/夜色#9B8CFF；
       #   问相册 = 统计#4ADE80/相册#22D3EE/人物#FF7EB0。
-      # 组间距 12，组内（小标题→chips）8，末组距输入栏 10；文本强制单行，极端窄屏/大字体省略号截断。
+      # 组间距 12，组内（小标题→chips）8；文本强制单行，极端窄屏/大字体省略号截断。
       layout: two_groups_flow_wrap_centered
       group_gap: 12
       label_font: { size: 13 }
       label_color: "onSurfaceVariant"
       chip_style:
+        height: 44                  # 2026-12-05 定稿 h44
         shape: { corner_radius: 22 }
-        background: "surfaceContainerHigh"
+        background: "surfaceContainerHigh"   # 深色稿 #222
         leading_icon: 16            # 彩色 Material 图标（按组内语义固定）
+        icon_text_gap: 8
         text_font: { size: 14 }
         text_color: "onSurface"
         text_max_lines: 1           # 单行，溢出 ellipsis
-        padding: { start: 12, end: 14, vertical: 8 }   # 2026-08-22 密度优化：10→8
+        padding: { start: 12, end: 14, vertical: 8 }
       groups:
         - label: "Find photos"      # 找照片
           prompts:
@@ -270,11 +343,9 @@ empty_state:
             - "Give me a gallery health report"
             - "Find duplicate photos"
             - "How many selfies did I take?"
-    # ⚠️ iOS 缺口（2026-08-22 v3 更新，走 /ios-follow 追齐）：iOS ChatEmptyState 仍为上一代设计——
-    # Logo=64pt surfaceVariant 描边块+104pt chat_logo 位图（应为 48pt 渐变底块+App 图标 1.75x 裁剪 r16）、
-    # 标题非渐变着色（应 brandGradient 22pt semibold）、chips 为无图标 Capsule（应 r22+16pt 彩色图标+两组各 3 条 flow）；
-    # 且 iOS Chat 无任何访客注册引导（guest_link / guest_nudge 均缺，iOS 登录入口仅在设置页）。
-    ios_gap: "ChatView.swift ChatEmptyState 落后 2026-08-22 定稿：见 §4 logo/example_groups/guest_link/guest_nudge"
+    # ⚠️ iOS 缺口（2026-12-05 更新，走 /ios-follow 追齐）：iOS ChatEmptyState 需按本节整体重做——
+    # logo 40 r12 图像、标题 20/28 纯色、访客胶囊、示例组样式（此前 iOS 连 2026-08-22 版亦未追齐）。
+    ios_gap: "ChatView.swift ChatEmptyState 落后 2026-12-05 定稿：见 §4 logo/title/guest_capsule/example_groups + §4.1 guest_nudge"
 
 # ============================================================================
 # 4.1 访客渐进注册引导（guest_nudge，2026-08-22 新增；设计稿 chat/guest-nudge-sheet）
@@ -300,19 +371,21 @@ guest_nudge:
     background: "surfaceContainerHigh"
     text: "Guest trial: 20+ rounds used"   # 访客试用已超 20 轮
     actions: [register_get_quota, use_own_token, dismiss]
-  sheet:                            # ChatRegistrationSheet v2（双选项卡片）
+  sheet:                            # ChatRegistrationSheet（2026-12-05 Ardot 重样式：component/chat_nudge_card 438:357）
     type: modal_bottom_sheet
-    title: "Enjoying Xiaolang? Unlock the full experience"   # 喜欢小浪？解锁完整体验
-    subtitle: "Register for free quota, or configure your own LLM Token. Either way, keep chatting."
+    shape: { corner_radius: 28 }      # sheet 顶圆角 r28
+    drag_handle: { width: 36, height: 4 }
+    title: "解锁完整体验"              # i18n chat_guest_nudge_title（EN: "Unlock the full experience"）；font 20/28 SemiBold
+    subtitle: "注册领取免费额度，或配置自己的 LLM Token，都可以继续聊。"   # i18n chat_guest_nudge_subtitle；font 13/20 onSurfaceVariant
     primary_cta:
       text: "Sign up with email · Get free quota"   # 邮箱注册 · 领免费额度
-      style: "brand_gradient_fill r22 h48 white_semibold_15"
+      style: "primary_solid_fill r24 h48 onPrimary_semibold_15"   # 2026-12-05：实色绿底深字（深色稿 #08C261/#04140B），原渐变底白字 r22 废止
       action: expand_email_otp_form                 # 展开 EmailCodeAuthForm
     secondary_cta:
       text: "Use my own Token"                      # 配置自己的 Token
-      style: "brand_outline_1.5 r22 h48 brand_semibold_15"
+      style: "outline_1 r24 h48 onSurface_semibold_15"            # 描边 outlineVariant（深色稿 #303435）
       action: navigate_settings_provider_config
-    note: "{count} free conversations used · Manage anytime in Settings → AI Assistant"
+    note: "免费额度至少 200 次，可在「设置 - AI 助手」中管理"   # i18n chat_guest_nudge_note（2026-12-05 改静态文案，原 {count} 计数文案废止）；font 12/17 onSurfaceVariant
 
 # ============================================================================
 # 5. 消息气泡（ChatMessageItem）
@@ -329,12 +402,12 @@ message_bubble:
 
   # 圆角（不同角色不同切角）
   corner_radius:
-    user: [20, 20, 4, 20]           # Compose RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)：右气泡切角在 bottomEnd
-    agent: [20, 20, 20, 4]          # 左气泡切角在 bottomStart
+    user: [12, 12, 4, 12]           # Compose RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)：右气泡切角在 bottomEnd；2026-12-05 与 design-tokens.json chatBubble（cornerRadius 12 / tailCornerRadius 4，v3.0.1）对齐——Ardot 新稿同值，本节文字自 20 修正
+    agent: [12, 12, 12, 4]          # 左气泡切角在 bottomStart（同步 20→12）
 
-  # 背景色（2026-08-18 豆包范式定稿；2026-09-13 v2.2.3 换色 + 946a36db4 对比度修复）
+  # 背景色（2026-08-18 豆包范式定稿；token v3.0 微信绿换色；2026-12-05 本节描述对齐 token 现值）
   background:
-    user_text: "userBubbleBg"            # 品牌实色 #2FE385（token chatBubble/userBubbleBg，双模式一致）；文字色 userBubbleOn #062B18（2026-09-13 起用户气泡文字接 token chatBubble/userBubbleOn）
+    user_text: "userBubbleBg"            # 实色 #95EC69（token chatBubble/userBubbleBg v3.0 微信绿，双模式一致）；文字色 userBubbleOn #181818
     user_image_text: "userBubbleBg"      # 用户「图+文」气泡同绿底（Android isUser 含 USER_IMAGE_TEXT；caption 文字走 onSurface）
     agent_text: "none"                   # ⚠️ AI 文本无气泡：通栏纯文本流（2026-08-18 二修：去 28dp 渐变头像，用户定稿——头像多余）
     image: "surfaceVariant.opacity(0.4)" # 纯图气泡（USER_IMAGE/AGENT_IMAGE）
@@ -348,7 +421,7 @@ message_bubble:
   # 文字样式（2026-08-18 三修：14/20 → 16/24，配合去头像通栏排版，用户定稿）
   text:
     user:
-      color: "userBubbleOn"         # token chatBubble/userBubbleOn 深绿黑 #062B18（946a36db4：亮绿底白字对比度 ~1.9:1 → 深字 ~8:1）
+      color: "userBubbleOn"         # token chatBubble/userBubbleOn #181818（v3.0 微信绿配套深字；历史 #062B18 已随换色更新）
       font_size: 16
       line_height: 24
       performance_line: "userBubbleOn.opacity(0.55)"   # 性能行 tint 同源（Android AgentMessageExtras）
@@ -413,7 +486,7 @@ message_bubble:
     user_image_text:                     # 上图下文（USER_IMAGE_TEXT）
       scale: fill_width                  # ContentScale.FillWidth：宽撑满气泡内容区，高随原始宽高比，零裁切
       fixed_height: none                 # ⚠️ 禁固定高 + Crop（会砍头；2026-08-16 真机反馈回归点）
-      corner_radius: 12                  # 图自身圆角（≠气泡圆角 20）
+      corner_radius: 12                  # 图自身圆角（与气泡圆角 12 同值，2026-12-05 气泡 20→12）
       text_below: { color: onSurface, size: 16, line_height: 24, top_padding: 6 }  # 946a36db4：图文说明 white→onSurface
     agent_image:                         # AGENT_IMAGE（单发结果图）
       scale: fill_width                  # 同上；过期 → ExpiredImagePlaceholder
@@ -568,9 +641,9 @@ media_results_retired: true
 # 9.1 交互模型（Interaction Model）
 # ============================================================================
 interaction_model:
-  # 消息列表是 flat（无日期分隔/无对话分组），按时间顺序排列
+  # 消息列表按时间顺序 flat 排列；2026-12-05 起插入合成日期分隔 chip（§3.3，flattener 合成 item，非消息实体）
   # M4：Turn 聚合为纯视觉层分组（§3.1），列表结构仍 flat、item 粒度不变（§3.2）
-  message_list_structure: flat_chronological
+  message_list_structure: flat_chronological_with_date_chips
 
   # 多会话模型（侧栏 §2.5）
   session_model:
@@ -631,8 +704,8 @@ interaction_model:
 
   # 顶部栏操作
   top_bar_actions:
-    left: [back, sidebar_toggle]       # sidebar_toggle = 打开会话历史侧栏（§2.5）
-    right: [report_issue, new_chat, clear_chat]  # new_chat = 新建会话（非清空）；clear_chat = 清当前会话
+    left: [back, new_chat, sidebar_toggle]  # 2026-12-05：new_chat 自右组移入左组第 2 位；sidebar_toggle = 打开会话历史侧栏（§2.5）
+    right: [tag_scan, settings]             # 2026-12-05：任务中心入口移侧栏任务 Tab；report_issue 2026-09-26 已迁设置页；clear_chat 2026-12-03 移除
 
 # ============================================================================
 # 10. 颜色参考（2026-09-13 定稿「A 氧气薄荷(Light) / B 能量绿(Dark)」，SSOT=design-tokens.json v2.2.3；
@@ -654,7 +727,7 @@ colors:
   voice_cancel: "#E53935"
   # 品牌渐变（主题无关单值，取 Dark 侧；Agent 头像/Logo/发送钮/大数字）：
   #   #1EA75B → #7CEFA8（token chatBubble/brandGradientStart→End，45° 对角）
-  # 用户气泡：实色 userBubbleBg #2FE385 + 文字 userBubbleOn #062B18（双模式一致）
+  # 用户气泡：实色 userBubbleBg #95EC69 + 文字 userBubbleOn #181818（token v3.0 微信绿，双模式一致；2026-12-05 修正本节过时 #2FE385/#062B18 描述）
   # Dark mode 对应（能量绿；iOS 默认 .dark）
   # primary → #2FE385（发光绿）
   # onPrimary → #062B18
@@ -866,6 +939,9 @@ platform_differences:
       - { feature: "AI 优化抽卡",     android: supported, ios: "supported(2026-08-16 §17 追齐；多轮编辑态 ChatEditStateHolder 缺失见 §17 confirm 注)" }
       - { feature: "记忆/人物关系",    android: supported, ios: "未纳入本轮（留技术债）" }
       - { feature: "web_search 网页搜索", android: "supported(2026-11-02：WebSearchClient → server /v1/web-search → DeepSeek Search；结果配图 URL 经 agent_markdown.image 渲染)", ios: "TODO manifest 暴露 + WebSearchTransport iOS 实现 + MarkdownUI 网络图片渲染（同 source_gate/sizing 契约）" }
+      - { feature: "日期分隔 chip + IM via 来源行", android: "supported(2026-12-05：ChatListFlattener TYPE_DATE_CHIP 合成 item + via 行渲染，§3.3)", ios: "TODO 渲染分支（flattener 同源，契约自动获得）" }
+      - { feature: "侧栏对话/任务双 Tab + 任务轻量列表", android: "supported(2026-12-05 §2.5：TabSwitcher + 新建对话主按钮 + UserTaskRegistry 任务行)", ios: "TODO 新建" }
+      - { feature: "清理战报卡新视觉 + 撤销恢复", android: "supported(2026-12-05：CleanupReportPartBlock 重设计 + CleanupPlanCoordinator.restoreExecuted → TrashSessionController.requestRestore)", ios: "TODO（清理整线未跟随，见 IOS_TASK_STATUS.md #19）" }
   privacy_disclosure:
     android: "Manifest 权限 + Play Data Safety；chat 推理 STRICT（图不上传）"
     ios: "purpose string + PrivacyInfo.xcprivacy；附件用 PHPicker(AddOnly)；VLM 端侧"

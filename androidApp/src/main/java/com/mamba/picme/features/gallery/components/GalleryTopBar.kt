@@ -3,7 +3,6 @@ package com.mamba.picme.features.gallery.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.SelectAll
@@ -84,9 +83,9 @@ fun GalleryTopBar(
                 AppTopBarAction(Icons.Outlined.Delete, stringResource(R.string.delete), onDeleteSelected)
             } else {
                 val scanTint = if (isScanning) MaterialTheme.colorScheme.primary else null
-                // 模型中心入口（从悬浮入口移入顶栏，置最左）
+                // 模型中心入口（从悬浮入口移入顶栏，置最左；2026-12-05 换 Ardot 自定义 ic/cloud_download）
                 AppTopBarAction(
-                    icon = Icons.Outlined.CloudDownload,
+                    icon = TopBarIcons.CloudDownload,
                     contentDescription = stringResource(R.string.model_center),
                     onClick = onNavigateToModelCenter
                 )

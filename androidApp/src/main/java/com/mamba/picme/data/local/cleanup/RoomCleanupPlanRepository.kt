@@ -111,6 +111,23 @@ class RoomCleanupPlanRepository(
         dao.updateExecuted(planId, CleanupPlanCodec.encodeExecuted(all), clock())
     }
 
+    override suspend fun removeExecuted(planId: String, uris: List<String>) = withContext(ioDispatcher) {
+        val existing = dao.getById(planId)
+        if (existing == null) {
+            Logger.w(TAG, "removeExecuted skipped: plan row missing id=$planId")
+            return@withContext
+        }
+        val executed = CleanupPlanCodec.decodeExecuted(existing.executedJson)
+        if (executed == null) {
+            // 同 appendExecuted：轨迹损坏绝不整列重写
+            Logger.e(TAG, "removeExecuted refused: executed trail is corrupt id=$planId")
+            return@withContext
+        }
+        val remaining = executed - uris.toSet()
+        if (remaining.size == executed.size) return@withContext
+        dao.updateExecuted(planId, CleanupPlanCodec.encodeExecuted(remaining), clock())
+    }
+
     /** 同 DAO `getLatestOpen`：未终态，或带批准凭据的 CANCELLED（被停止、可续跑）；作废的草稿与 COMPLETED 不算。 */
     override suspend fun latestOpenPlan(): CleanupPlan? = withContext(ioDispatcher) {
         dao.getLatestOpen()?.let(CleanupPlanCodec::decode)
