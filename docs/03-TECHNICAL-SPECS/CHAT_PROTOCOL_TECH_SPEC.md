@@ -250,6 +250,8 @@ data: [DONE]
 | 工具上行 | 两端均 `POST /agent/sessions/{id}/tool-results`；出端结果经 CloudToolProjectionGate fail-closed 投影 |
 | 语言 | v1/v2 均读 X-App-Language；非法/缺失回落简中，OpenUI 用户可见文案跟随界面语言 |
 
+**MCP 形状投影（第一档，2026-12-05）**：shared `McpToolShape`（`inference/remote/tool/`）把端侧工具桥的 catalog / 结果 / 错误族投影为 MCP/JSON-RPC 2.0 线格式——catalog→`tools/list`（JSON Schema inputSchema）、结果→`{content:[{type:"text"}],isError}`、`error:` 族→JSON-RPC 错误码（unknown_tool→-32601 / device_offline→-32001 / device_tool_timeout→-32002 / projection_blocked→-32003 / 兜底 -32603），并有 2.0 信封 `respond` 分流。纯投影零行为变化、不含传输：现行传输（AG-UI CUSTOM 下行 + HTTP 上行）维持私有——MCP Streamable HTTP 表达不了「云端是 client、手机是 server」的 NAT 反向；本层为将来 server 边缘 MCP 门面留接缝。`mcp_tools_list_golden.json` 逐字节钉住 tools/list。
+
 **OpenUI 终稿**：云端不注册 GenUI 发卡工具，整个终结响应即 OpenUI Lang 程序。策略层 OpenUiProgramGuard 最多纠正一次；落流前 ensureValidProgram 再兜底。端侧嗅探为程序后形成 OpenUiCard，否则降级 AssistantText。v2 多 chunk 程序前缀产生瞬态预览，v1 使用 openui_delta；预览均不落事件史或 Room。
 
 **stream/evt 去重**：stream-* END 先存 pendingFinal；evt-* START 取代候选；程序候选遇工具边界作废；其他后续帧通常先 flush。ProgramGuard 纠正回环另有未覆盖风险，见 §5。
