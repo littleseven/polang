@@ -1,0 +1,226 @@
+# BYOK 远程模型目录下发与 GLM / Gemini 接入设计
+
+- **日期**：2026-12-05
+- **状态**：已定稿，待书面评审
+- **范围**：picme-server、shared KMP、Android、iOS
+
+## 1. 背景与目标
+
+BYOK 的供应商与模型清单当前集中在 shared `RemoteModelConfig.PROVIDERS`，新增或调整推荐模型必须发布客户端。此次改造将**公共 BYOK 目录**改为服务端下发，端侧按目录渲染，并保留缓存与随包快照兜底。
+
+首版同时接入智谱 GLM 与 Google Gemini。两者均使用现有 OpenAI Chat Completions 协议，不新增 `RemoteProtocol`。
+
+成功标准：
+
+1. 修改服务端 BYOK 目录后，Android / iOS 无需发版即可看到新的供应商或模型。
+2. GLM、Gemini 在双端可从「添加远程模型」进入，输入用户自己的 API Key 后保存并用于现有 Agent 链路。
+3. 离线、接口失败或新配置不兼容时，已有 BYOK 配置与 PoLang 访客默认链路不受影响。
+4. PoLang 服务端内部渠道、模型映射和默认模型不出现在接口、日志或客户端目录中。
+
+## 2. 范围边界
+
+### 2.1 本期包含
+
+- 独立、公开的 `GET /v1/byok/catalog` 只读接口。
+- 服务端独立 JSON 资产作为 BYOK 目录 SSOT；首版不做数据库表和管理后台。
+- shared 目录 DTO、编解码、校验、缓存仓库与内置快照。
+- Android / iOS 设置页从目录仓库读取供应商与模型。
+- GLM、Gemini 初始目录与双端品牌展示。
+- OpenAI 兼容端点的统一规范化，支持带路径的 Base URL。
+- 单元测试与双端编译验证。
+
+### 2.2 本期不包含
+
+- 不下发 PoLang `ChannelConfig`、`ChannelRegistry`、`modelMap`、`defaultModel`。
+- 不改变 PoLang 访客默认模型、服务端代理、云端 Agent 或模型路由。
+- 不把用户 API Key 上传服务端，也不通过目录接口下发任何密钥。
+- 不动用户已保存的 `RemoteModelConfigs`，不自动替换其 Base URL、协议或模型。
+- 不新增 Gemini 原生协议、GLM Anthropic 协议或 OpenAI Responses 协议。
+- 不做按用户账号动态拉取供应商 `/models`；自定义模型 ID 入口继续保留。
+
+## 3. 服务端设计
+
+### 3.1 数据资产
+
+新增 `server/byok-catalog.json`，随 `installDist` 分发。服务端每次请求读取小文件并基于内容生成 ETag；解析或校验失败返回 `503 byok_catalog_unavailable`，绝不回退到内部 LLM 渠道配置。
+
+目录与 LLM 渠道完全分离：
+
+- BYOK 目录只描述第三方公开产品信息。
+- `server/llm/**` 不引用 BYOK 目录。
+- BYOK 路由不读取 `ChannelRegistry`、`ChannelRepository` 或数据库。
+
+### 3.2 API 契约
+
+`GET /v1/byok/catalog` 为公共配置路由，无需登录；响应 `Cache-Control: public, max-age=300` 与 `ETag`。客户端带 `If-None-Match` 且内容未变时返回 304。
+
+```json
+{
+  "schemaVersion": 1,
+  "revision": "2026-12-05-01",
+  "providers": [
+    {
+      "providerId": "zhipu-glm",
+      "displayName": "智谱 GLM",
+      "baseUrl": "https://open.bigmodel.cn/api/paas/v4/",
+      "protocol": "OPENAI",
+      "models": ["glm-5.4", "glm-5.3", "glm-5.3-flash"],
+      "isVisible": true,
+      "apiKeyUrl": "https://open.bigmodel.cn/"
+    },
+    {
+      "providerId": "google-gemini",
+      "displayName": "Google Gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai/",
+      "protocol": "OPENAI",
+      "models": ["gemini-2.5-flash", "gemini-2.5-pro"],
+      "isVisible": true,
+      "apiKeyUrl": "https://aistudio.google.com/app/apikey"
+    }
+  ]
+}
+```
+
+完整资产还包含现有 TokenHub、Kimi、DeepSeek、OpenAI、Anthropic 五个供应商；示例仅列新增项。模型显示名首版直接使用 `modelId`，不增加另一套展示名字段。
+
+字段规则：
+
+- `schemaVersion` 首版恒为 1；不支持的版本整份拒绝。
+- `revision` 为非空不透明字符串，仅用于观测与缓存诊断。
+- `providerId` 在目录内唯一；模型 ID 在供应商内唯一且非空。
+- 服务端预置供应商的 `baseUrl` 与 `apiKeyUrl` 仅允许 HTTPS。
+- `protocol` 使用 shared 现有枚举名；客户端忽略含未知协议的供应商。
+- `isVisible=false` 的条目保留在缓存但不进入添加页。
+
+### 3.3 初始供应商接入
+
+**智谱 GLM**
+
+- OpenAI Chat Completions Base URL：`https://open.bigmodel.cn/api/paas/v4/`。
+- 初始模型：`glm-5.4`、`glm-5.3`、`glm-5.3-flash`。
+- 官方接口依据：`https://docs.bigmodel.cn/cn/guide/develop/http/introduction`。
+- 不注入 DeepSeek 系 `thinking.type=disabled`，使用通用推理参数。
+
+**Google Gemini**
+
+- OpenAI Chat Completions Base URL：`https://generativelanguage.googleapis.com/v1beta/openai/`。
+- 初始模型：`gemini-2.5-flash`、`gemini-2.5-pro`。
+- 不注入 DeepSeek 系定制参数，使用通用推理参数。
+- 后续新增模型只改目录；如遇协议差异，再通过客户端版本增加显式适配，不在目录中开放任意请求参数注入。
+
+## 4. shared 目录与运行时设计
+
+### 4.1 保留内置快照
+
+`RemoteModelConfig.PROVIDERS` 迁移为首版**内置 BYOK 快照**，加入 GLM 与 Gemini。现有 `PICME_SERVER_DEFAULT` 保持原值且不属于 BYOK 目录。
+
+保留 `getProvider`、`defaultConfig` 等兼容入口供存量代码使用，但设置页不再直接读取静态 `PROVIDERS`；它们统一观察目录仓库。
+
+### 4.2 公共组件
+
+新增 `agent/core/remote/catalog/`：
+
+- `ByokCatalog`：目录、revision、schemaVersion 数据模型。
+- `ByokCatalogCodec`：kotlinx.serialization 编解码；缓存与网络共用严格结构校验。
+- `ByokCatalogTransport`：接收可选 ETag，返回 `Success(body, etag)` / `NotModified` / `Failure` 三态结果；平台实现只负责 GET。
+- `ByokCatalogCacheStore`：缓存快照读写接口，快照包含原始目录 JSON、ETag 与成功同步时刻；平台实现不知道业务字段。
+- `ByokCatalogRepository`：显式注入 transport、cache、内置快照和时钟；以 `StateFlow<List<RemoteModelProvider>>` 暴露当前目录，提供 `suspend fun refresh(force: Boolean = false)`。
+
+仓库行为：
+
+1. 初始同步暴露内置快照，首屏不等待网络。
+2. 首次 refresh 读取有效缓存并立即更新 StateFlow。
+3. 缓存新鲜时跳过网络；过期后携带缓存 ETag 请求远端，成功则校验、写缓存并更新 StateFlow，304 则只更新成功同步时刻。
+4. 网络、解析或缓存写入失败不清空现有目录。
+5. 失败尝试做 60 秒节流，正常 TTL 为 30 分钟；强制刷新跳过 TTL，但仍保证单飞，避免双端页面重组造成重复请求。
+6. 单个供应商含未知协议或非法字段时丢弃该供应商；整份结构不兼容或有效供应商为空时保留旧目录。
+
+### 4.3 用户配置隔离
+
+目录只影响「新添加配置」和展示名称。保存仍走现有 `RemoteModelConfigs.addConfig` 与本地持久化：
+
+- `uniqueKey = providerId:modelId` 保持稳定。
+- 用户 API Key、Base URL、协议和自定义模型 ID 不被目录刷新覆盖。
+- 已保存模型从新目录消失时继续显示和运行，不自动删除。
+- 自定义供应商不进入服务端目录，入口始终保留。
+
+## 5. OpenAI 端点规范化
+
+Koog 使用 `baseUrl + chatCompletionsPath`。现有部分 BYOK Base URL 已包含 `/v1/`，若直接依赖默认路径可能出现 `/v1/v1/chat/completions`；GLM 与 Gemini 也有各自路径前缀。
+
+在 shared 增加纯函数端点解析器，`RemoteModelFactory.createKoogExecutor` 在创建 OpenAI client 前统一调用：
+
+- 显式 `chatCompletionsPath` 非空：保留现有行为，Base URL 作为源点。
+- 未显式指定路径且 Base URL 含路径：拆成源点与 `<已有路径>/chat/completions`。
+- Base URL 已以 `/chat/completions` 结尾：不重复追加。
+- 纯源点：使用默认 `v1/chat/completions`。
+- 查询参数、fragment 与非法 URL 拒绝进入执行器。
+
+该逻辑兼容现有本地 JSON，无需数据迁移；server 已显式拆分的云端路径保持原样。GLM 最终路径为 `api/paas/v4/chat/completions`，Gemini 为 `v1beta/openai/chat/completions`。
+
+## 6. Android 接入
+
+- `ByokCatalogClient` 使用现有 OkHttp / picme-server 客户端惯例，处理 ETag，不携带用户第三方 API Key。
+- 文件缓存位于应用私有目录，读写走 IO dispatcher；缓存只含公共目录。
+- `AppContainer` 懒加载并暴露唯一 `ByokCatalogRepository`。
+- `SettingsViewModel` 暴露目录 StateFlow，并在远程模型添加入口打开时触发 refresh；ViewModel 不直接发起网络。
+- `AddRemoteProviderScreen`、`ProviderConfigScreen` 通过参数接收当前供应商列表，不再读取静态 `PROVIDERS`。
+- GLM、Gemini 从「更多供应商」静态预告移到「已接入」；Qwen、xAI、Mistral、OpenRouter 保持预告。
+- 品牌徽章按稳定 `providerId` 映射；目录文本仍按数据渲染。
+- 已配置模型列表的供应商名称与预置标记改读同一目录；找不到目录项时按用户本地配置兜底。
+
+## 7. iOS 接入
+
+遵循现有 Skill 双桥先例，不让 Swift 实现 Kotlin suspend 接口：
+
+- iosMain 提供 BYOK transport/cache 桥协议、适配器与 `createByokCatalogRepository` 工厂。
+- Swift 使用 URLSession 请求公共目录并处理 ETag；缓存写入应用私有 JSON 文件。
+- `ModelConfigStore` 持有目录仓库并发布当前 providers，页面出现时触发 refresh。
+- `AddRemoteProviderView` 与 `ProviderConfigView` 改读 store 的目录状态，移除 GLM、Gemini 静态预告。
+- `selectedDisplayName` 优先读当前目录，找不到时使用用户配置中的 providerId 兜底，不回退到 PoLang 内部模型信息。
+
+## 8. 错误处理与隐私
+
+- 目录接口失败：继续使用内存目录 → 本地缓存 → 内置快照，不阻塞设置页。
+- 新供应商调用失败：沿用现有远程模型错误链路上屏，不把 API Key 写入日志。
+- 目录请求无需账号 token，可携带既有平台/渠道头；不得携带 BYOK Key。
+- 服务端响应不含 PoLang 上游地址、内部模型名、渠道 ID、成本、配额或模型映射。
+- 不采集用户选择哪个 BYOK 供应商的新遥测。
+
+## 9. 测试与验收
+
+### 9.1 server
+
+- 目录包含 GLM、Gemini 及全部存量供应商，revision/schemaVersion 合法。
+- 响应不含内部渠道字段或敏感值；路由无需账号 token。
+- ETag 命中返回 304；资产损坏返回 503，不读取 ChannelRegistry。
+
+### 9.2 shared
+
+- 网络/缓存/内置快照优先级与 TTL、失败节流、单飞。
+- 非法 JSON、未知 schema、未知协议、重复 ID、空模型、非 HTTPS 地址降级。
+- GLM/Gemini 内置快照字段与协议。
+- OpenAI 端点拆分覆盖纯源点、`/v1/`、GLM、Gemini、完整 chat completions URL、显式 path 不变。
+- GLM/Gemini 不注入 DeepSeek thinking 参数。
+
+### 9.3 Android / iOS
+
+- 添加页由仓库数据驱动，GLM/Gemini 可点击且不再出现在「更多供应商」。
+- 保存后 `RemoteModelConfig` 的 providerId、modelId、Base URL、协议与 API Key 正确，重启后仍在。
+- 目录刷新不修改已保存配置；缓存损坏和离线时仍显示内置目录。
+- 双端品牌、供应商顺序与模型顺序一致。
+
+### 9.4 验证命令
+
+```bash
+./gradlew -p server test
+JITPACK=true ./gradlew :shared:jvmTest :shared:assemble
+./gradlew :androidApp:testDebugUnitTest :androidApp:assembleDebug
+xcodebuild test -workspace iosApp/PoLang.xcworkspace -scheme PoLang -destination 'platform=iOS Simulator,name=iPhone 16'
+```
+
+最后以本地 server 返回目录，分别在 Android / iOS 添加 GLM 与 Gemini 配置，验证真实保存、选中与请求 URL；无有效第三方 API Key 时不得把「未真实调用上游」写成验收通过。
+
+## 10. 交付沉淀
+
+交付前将长期约束落入 `shared/AGENTS.md`、`androidApp` Settings/Data 模块文档、`server/AGENTS.md` 路由与资产清单，以及 Settings UI spec；随后删除本过程 spec 与实施 plan，并从 `docs/superpowers/README.md` 白名单摘除。
