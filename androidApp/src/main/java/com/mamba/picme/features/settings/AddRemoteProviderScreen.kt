@@ -40,6 +40,7 @@ import com.mamba.picme.R
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfig
 import com.mamba.picme.agent.core.remote.config.RemoteModelConfigs
 import com.mamba.picme.agent.core.remote.config.RemoteModelProvider
+import com.mamba.picme.agent.core.remote.config.RemotePlanKind
 import com.mamba.picme.core.designsystem.AppColors
 import com.mamba.picme.core.designsystem.SettingsTokens
 import com.mamba.picme.features.common.topbar.AppTopBar
@@ -56,6 +57,7 @@ import com.mamba.picme.navigation.Screen
 @Composable
 @Suppress("LongMethod")
 fun AddRemoteProviderScreen(
+    providers: List<RemoteModelProvider>,
     configsJson: String,
     onNavigateBack: () -> Unit,
     onProviderSelected: (String) -> Unit
@@ -70,7 +72,7 @@ fun AddRemoteProviderScreen(
                 .toSet()
         }
     }
-    val providers = RemoteModelConfig.PROVIDERS.filter { provider -> provider.isVisible }
+    val visibleProviders = providers.filter { provider -> provider.isVisible }
 
     Scaffold(
         topBar = {
@@ -92,7 +94,7 @@ fun AddRemoteProviderScreen(
         ) {
             ProviderSectionLabel(text = stringResource(R.string.provider_section_connected))
             SettingsListSection {
-                providers.forEachIndexed { index, provider ->
+                visibleProviders.forEachIndexed { index, provider ->
                     if (index > 0) {
                         SettingsListDivider()
                     }
@@ -184,6 +186,26 @@ private fun ConnectedProviderRow(
                 text = stringResource(R.string.remote_model_configured),
                 textColor = ConfiguredGreen,
                 backgroundColor = ConfiguredGreen.copy(alpha = 0.12f)
+            )
+        }
+        if (provider.planKind != RemotePlanKind.STANDARD) {
+            ProviderTag(
+                text = stringResource(
+                    if (provider.planKind == RemotePlanKind.TOKEN_PLAN) {
+                        R.string.provider_plan_token
+                    } else {
+                        R.string.provider_plan_coding
+                    }
+                ),
+                textColor = MaterialTheme.colorScheme.primary,
+                backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            )
+        }
+        if (!provider.cloudAgentAllowed) {
+            ProviderTag(
+                text = stringResource(R.string.provider_local_only),
+                textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                backgroundColor = MaterialTheme.colorScheme.surfaceVariant
             )
         }
         Icon(
@@ -379,24 +401,6 @@ private data class FutureProvider(
 )
 
 private val FUTURE_PROVIDERS = listOf(
-    FutureProvider(
-        nameRes = R.string.provider_gemini_name,
-        subtitleRes = R.string.provider_gemini_subtitle,
-        letter = "G",
-        badgeBrush = Brush.linearGradient(listOf(Color(0xFF4B8BF5), Color(0xFF9B72F2)))
-    ),
-    FutureProvider(
-        nameRes = R.string.provider_qwen_name,
-        subtitleRes = R.string.provider_qwen_subtitle,
-        letter = "Q",
-        badgeBrush = SolidColor(Color(0xFF7147E8))
-    ),
-    FutureProvider(
-        nameRes = R.string.provider_zhipu_name,
-        subtitleRes = R.string.provider_zhipu_subtitle,
-        letter = "Z",
-        badgeBrush = SolidColor(Color(0xFF3B5BFD))
-    ),
     FutureProvider(
         nameRes = R.string.provider_xai_name,
         subtitleRes = R.string.provider_xai_subtitle,

@@ -735,6 +735,13 @@
     <string name="provider_section_more">Más proveedores</string>
     <string name="provider_preset_models_summary">%1$s · %2$d modelos predefinidos</string>
     <string name="provider_coming_soon">Próximamente</string>
+    <string name="provider_plan_token">Token Plan</string>
+    <string name="provider_plan_coding">Coding Plan</string>
+    <string name="provider_plan_key_hint">Las claves del plan y de la API estándar pueden no ser intercambiables. Confirma que tu plan permita esta herramienta y este uso.</string>
+    <string name="provider_local_only">Solo agente local</string>
+    <string name="local_agent_model_title">Modelo del agente local</string>
+    <string name="cloud_agent_model_title">Modelo del agente en la nube</string>
+    <string name="follow_default_model">Seguir modelo predeterminado</string>
     <string name="provider_gemini_name">Google Gemini</string>
     <string name="provider_gemini_subtitle">Gemini 2.5 Pro · Flash</string>
     <string name="provider_qwen_name">Qwen</string>

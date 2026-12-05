@@ -10,6 +10,9 @@ import androidx.lifecycle.viewModelScope
 import com.mamba.picme.agent.core.model.config.AiAgentMode
 import com.mamba.picme.agent.core.model.config.AiAgentPrivacyLevel
 import com.mamba.picme.agent.core.model.config.AssistantPersona
+import com.mamba.picme.agent.core.remote.catalog.ByokCatalogRepository
+import com.mamba.picme.agent.core.remote.config.RemoteModelConfig
+import com.mamba.picme.agent.core.remote.config.RemoteModelProvider
 import com.mamba.picme.beauty.internal.facedetect.mnn.MnnFaceDetector
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.core.common.NetworkUtils
@@ -48,7 +51,8 @@ import kotlinx.coroutines.withContext
 class SettingsViewModel(
     private val repository: UserSettingsRepository,
     private val modelDownloadManager: LlmModelDownloadManager,
-    private val appContext: Context
+    private val appContext: Context,
+    private val byokCatalogRepository: ByokCatalogRepository? = null
 ) : ViewModel() {
 
     companion object {
@@ -186,6 +190,15 @@ class SettingsViewModel(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = ""
         )
+
+    val byokProviders: StateFlow<List<RemoteModelProvider>> =
+        byokCatalogRepository?.providers ?: MutableStateFlow(RemoteModelConfig.PROVIDERS)
+
+    val localAgentModelOverride: StateFlow<String> = repository.localAgentModelOverrideFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    val cloudAgentModelOverride: StateFlow<String> = repository.cloudAgentModelOverrideFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     val aiAgentSelectedRemoteModel: StateFlow<String> = repository.aiAgentSelectedRemoteModelFlow
         .stateIn(
@@ -1069,6 +1082,22 @@ class SettingsViewModel(
         }
     }
 
+    fun addRemoteModel(config: RemoteModelConfig) {
+        viewModelScope.launch { repository.addRemoteModelConfig(config) }
+    }
+
+    fun setLocalAgentModelOverride(uniqueKey: String) {
+        viewModelScope.launch { repository.updateLocalAgentModelOverride(uniqueKey) }
+    }
+
+    fun setCloudAgentModelOverride(uniqueKey: String) {
+        viewModelScope.launch { repository.updateCloudAgentModelOverride(uniqueKey) }
+    }
+
+    fun refreshByokCatalog(force: Boolean = false) {
+        viewModelScope.launch { byokCatalogRepository?.refresh(force) }
+    }
+
     fun setAutoExecutePlansEnabled(enabled: Boolean) {
         viewModelScope.launch {
             Logger.d("UX", "Auto execute plans changed: $enabled")
@@ -1206,13 +1235,14 @@ class SettingsViewModel(
 class SettingsViewModelFactory(
     private val repository: UserSettingsRepository,
     private val modelDownloadManager: LlmModelDownloadManager,
-    private val appContext: Context
+    private val appContext: Context,
+    private val byokCatalogRepository: ByokCatalogRepository? = null
 ) : ViewModelProvider.Factory {
 
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(SettingsViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return SettingsViewModel(repository, modelDownloadManager, appContext) as T
+            return SettingsViewModel(repository, modelDownloadManager, appContext, byokCatalogRepository) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

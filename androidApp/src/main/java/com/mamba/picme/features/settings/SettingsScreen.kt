@@ -214,6 +214,8 @@ fun SettingsScreen(
     val landmarkStageConfig by viewModel.landmarkStageConfig.collectAsState()
     val aiAgentRemoteModelConfigs by viewModel.aiAgentRemoteModelConfigs.collectAsState()
     val aiAgentSelectedRemoteModel by viewModel.aiAgentSelectedRemoteModel.collectAsState()
+    val localAgentModelOverride by viewModel.localAgentModelOverride.collectAsState()
+    val cloudAgentModelOverride by viewModel.cloudAgentModelOverride.collectAsState()
     val autoExecutePlans by viewModel.autoExecutePlansEnabled.collectAsState()
     val jsEngineEnabled by viewModel.jsEngineEnabled.collectAsState()
     val agentCameraAccessEnabled by viewModel.agentCameraAccessEnabled.collectAsState()
@@ -332,6 +334,10 @@ fun SettingsScreen(
             onAiAgentRemoteModelConfigsChange = { viewModel.setAiAgentRemoteModelConfigs(it) },
             aiAgentSelectedRemoteModel = aiAgentSelectedRemoteModel,
             onAiAgentSelectedRemoteModelChange = { viewModel.setAiAgentSelectedRemoteModel(it) },
+            localAgentModelOverride = localAgentModelOverride,
+            onLocalAgentModelOverrideChange = { viewModel.setLocalAgentModelOverride(it) },
+            cloudAgentModelOverride = cloudAgentModelOverride,
+            onCloudAgentModelOverrideChange = { viewModel.setCloudAgentModelOverride(it) },
             assistantPersona = assistantPersona,
             onAssistantPersonaSelected = { persona -> viewModel.setAssistantPersona(persona) },
             autoExecutePlans = autoExecutePlans,
@@ -420,6 +426,10 @@ private fun SettingsContent(
     onAiAgentRemoteModelConfigsChange: (String) -> Unit,
     aiAgentSelectedRemoteModel: String,
     onAiAgentSelectedRemoteModelChange: (String) -> Unit,
+    localAgentModelOverride: String,
+    onLocalAgentModelOverrideChange: (String) -> Unit,
+    cloudAgentModelOverride: String,
+    onCloudAgentModelOverrideChange: (String) -> Unit,
     assistantPersona: AssistantPersona,
     onAssistantPersonaSelected: (AssistantPersona) -> Unit,
     autoExecutePlans: Boolean,
@@ -567,6 +577,14 @@ private fun SettingsContent(
                     selectedModelId = aiAgentSelectedRemoteModel,
                     onSelectedModelChange = onAiAgentSelectedRemoteModelChange,
                     onAddProvider = onNavigateToAddProvider
+                )
+                Spacer(modifier = Modifier.height(SettingsTokens.listSectionSpacing))
+                RuntimeModelSelectionSection(
+                    configsJson = aiAgentRemoteModelConfigs,
+                    localOverrideKey = localAgentModelOverride,
+                    cloudOverrideKey = cloudAgentModelOverride,
+                    onLocalOverrideChange = onLocalAgentModelOverrideChange,
+                    onCloudOverrideChange = onCloudAgentModelOverrideChange,
                 )
                 Spacer(modifier = Modifier.height(SettingsTokens.listSectionSpacing))
                 SettingsListSection {
@@ -1947,6 +1965,10 @@ fun SettingsScreenPreview() {
             onAiAgentRemoteModelConfigsChange = {},
             aiAgentSelectedRemoteModel = "deepseek-v4-flash",
             onAiAgentSelectedRemoteModelChange = {},
+            localAgentModelOverride = "",
+            onLocalAgentModelOverrideChange = {},
+            cloudAgentModelOverride = "",
+            onCloudAgentModelOverrideChange = {},
             assistantPersona = AssistantPersona.DEFAULT,
             onAssistantPersonaSelected = {},
             autoExecutePlans = true,
