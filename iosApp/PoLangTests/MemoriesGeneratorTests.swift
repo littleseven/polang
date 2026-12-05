@@ -28,9 +28,21 @@ final class MemoriesGeneratorTests: XCTestCase {
         date: Int64,
         score: Float? = nil,
         city: String? = nil,
-        personId: String? = nil
+        personId: String? = nil,
+        hasPerson: Bool = false,
+        hasScenery: Bool = false,
+        isScreenshot: Bool = false
     ) -> MemoryInput {
-        MemoryInput(uri: uri, captureDate: date, aestheticScore: score, city: city, personId: personId)
+        MemoryInput(
+            uri: uri,
+            captureDate: date,
+            aestheticScore: score,
+            city: city,
+            personId: personId,
+            hasPerson: hasPerson,
+            hasScenery: hasScenery,
+            isScreenshot: isScreenshot
+        )
     }
 
     private func generate(
@@ -263,6 +275,35 @@ final class MemoriesGeneratorTests: XCTestCase {
         XCTAssertEqual(15, m.allItemUris.count)
         XCTAssertEqual("fill7", m.allItemUris.first)
         XCTAssertEqual("top4", m.allItemUris.last)
+    }
+
+    func testScreenshotsAreExcludedBeforeThresholdsAndFromAllUris() {
+        let recent = (0..<4).map { input("valid\($0)", date: nowMs - 1_000_000, score: 7.0) }
+            + (0..<2).map { input("screen\($0)", date: nowMs - 2_000_000, score: 10.0, isScreenshot: true) }
+        XCTAssertTrue(generate(recent).isEmpty)
+
+        let city = (0..<6).map { input("city\($0)", date: ms(2024, 5, 1 + $0), score: 5.0, city: "Rome") }
+            + [input("city-screen", date: ms(2024, 5, 8), score: 10.0, city: "Rome", isScreenshot: true)]
+        let memory = generate(city).first { $0.type == .city }!
+        XCTAssertEqual(6, memory.hitCount)
+        XCTAssertFalse(memory.itemUris.contains("city-screen"))
+        XCTAssertFalse(memory.allItemUris.contains("city-screen"))
+    }
+
+    func testSelectionPrioritizesPeopleAndSceneryBeforeAestheticScore() {
+        let inputs = [
+            input("other", date: ms(2024, 1, 1), score: 10.0, city: "Rome"),
+            input("scenery", date: ms(2024, 1, 2), score: 4.0, city: "Rome", hasScenery: true),
+            input("person", date: ms(2024, 1, 3), score: 3.0, city: "Rome", hasPerson: true),
+            input("person-scenery", date: ms(2024, 1, 4), score: 2.0, city: "Rome",
+                  hasPerson: true, hasScenery: true),
+            input("pad1", date: ms(2024, 1, 5), score: 1.0, city: "Rome"),
+            input("pad2", date: ms(2024, 1, 6), city: "Rome"),
+        ]
+        let memory = generate(inputs).first { $0.type == .city }!
+        XCTAssertEqual(["person-scenery", "scenery", "person", "other", "pad1", "pad2"],
+                       memory.itemUris)
+        XCTAssertEqual("person-scenery", memory.coverUri)
     }
 
     // MARK: - 输出顺序与 maxCarousel

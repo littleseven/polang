@@ -5,7 +5,7 @@
 #        + domain/memories/{MemoriesGenerator,MemoriesModels,MemoryHiddenStore}.kt
 #        + features/gallery/memories/MemoriesViewModel.kt
 # 用途：iOS 实现的唯一输入，不读 Android 源码（[PARITY] 红线）
-# 版本：v1.3（2026-09-16 反向提取固化；2026-12-03 根页并入「回忆+人物」合并页作「回忆」分段；2026-12-05 融合定稿——去分段，人物降为 feed 末段 section（人脸聚类卡轮播，person.yaml §1），PERSON 类型回忆从 feed 下线（生成器不变）；2026-12-05 新增 PAST_HIGHLIGHTS 兜底类型——全量已评分照片 ≥6 生成，与 RECENT_HIGHLIGHTS 互斥，修复老图库只剩单卡的稀疏 feed）
+# 版本：v1.4（2026-12-05 精选过滤与控制：截图生成前排除；人物/景色内容档优先于美学分；此前 v1.3 融合定稿与 PAST_HIGHLIGHTS 兜底）
 # 覆盖两屏：回忆 feed（§2，回忆+人物融合页，Pager 页 1）/ 回忆详情页（§3，路由 memory_detail/{memoryId}）
 # 导航框架（页序/底 bar/页面身份）见 main-nav.yaml
 
@@ -29,7 +29,7 @@ root:
 # 输入契约：所有输入视为照片——视频由上游数据源过滤，生成器不判定类型。
 domain:
   input_model:                         # MemoryInput：单条媒体最小投影
-    fields: [uri, "captureDate(epochMs)", "aestheticScore(Float?)", "city(String?)", "personId(String?)"] # personId=媒体 faceId
+    fields: [uri, "captureDate(epochMs)", "aestheticScore(Float?)", "city(String?)", "personId(String?)", "hasPerson(Bool)", "hasScenery(Bool)", "isScreenshot(Bool)"] # personId=媒体 faceId；后三项为上游既有本地元数据投影
   person_model:                        # NamedPerson：仅已命名人物参与（name 非空白）；isSelf 本人不进人物回忆
     fields: [personId, name, isSelf]
   output_model:                        # Memory：稳定 id + 结构化展示参数（不含文案串，I18N 红线）
@@ -41,11 +41,13 @@ domain:
       latestYear: "仅 ON_THIS_DAY：命中照片最大年份"
       monthDay: "仅 ON_THIS_DAY：与 now 同月同日（UI 按 Locale 本地化展示）"
       coverUri: "精选首张"
-      itemUris: "精选 URI：美学分降序（null 排最后）→ 同分拍摄时间新在前，截 12"
-      allItemUris: "全部命中 URI，拍摄时间降序不截断（详情页「全部」开关与分享全集用）"
+      itemUris: "精选 URI：人物/景色内容档（兼具 2 > 任一 1 > 其他 0）→ 美学分降序（null 排最后）→ 拍摄时间新在前，截 12"
+      allItemUris: "非截图全部命中 URI，拍摄时间降序不截断（详情页「全部」开关与分享全集用）"
       earliestCaptureDate: "仅 CITY / PAST_HIGHLIGHTS：命中最早拍摄 epochMs（日期范围副行用）"
       latestCaptureDate: "仅 CITY / PAST_HIGHLIGHTS：命中最晚拍摄 epochMs"
   rules:
+    eligibility: "仅非截图照片参与；生成前过滤，所有类型命中数/成卡阈值均按过滤后计算，封面/精选/全部/分享不再出现截图"
+    content_signals: "hasPerson=本地人脸检测或 faceId 归属；hasScenery=既有本地标签命中自然/城市景观词；未打标/其他照片只降档不硬过滤"
     on_this_day: "与 now 同月同日的往年照片（year < now，未来年份排除）跨年聚合，≥4 张生成，至多 1 条"
     recent_highlights: "近 30 天（captureDate ∈ (now-30d, now]）且 aestheticScore 非 null，≥6 张生成，至多 1 条"
     past_highlights: "全量已评分照片（不限时间窗）≥6 张生成，至多 1 条；RECENT_HIGHLIGHTS 兜底——recent 生成时互斥不补位，防止老图库 feed 只剩单卡甚至空态"
@@ -169,7 +171,7 @@ detail_page:
     pattern: "五种卡块（大卡块A 左2×2+右列2方卡 / 大卡块B 镜像 / 横幅块C 左2×1+右方卡 / 横幅块D 镜像 / 三方卡行Sq）按确定性洗牌排布，同向（左/右）不相邻，Sq 为中性可与任意相邻"
     shuffle_rule: "seed = 稳定哈希(memory.id)（FNV-1a 32bit）；xorshift32 PRNG 逐块抽取：五种卡块等概率取一块，与上一块同向则重抽（至多 3 次，仍冲突取 Sq）；同 id 同媒体集输出恒定——纯函数确定性，测试可断言；媒体增删导致集合变化时序列自然顺延不保证稳定"
     item_consumption: "A/B/Sq 各耗 3 项、C/D 各耗 2 项；尾行不足按方卡行补齐"
-    featured_mapping: "itemUris 精选序（美学分降序）按洗牌后卡块出现顺序依次落位——每块首项进 2×2 大卡位/2×1 横幅位，封面即第 1 项"
+    featured_mapping: "itemUris 精选序（人物/景色内容档 → 美学分 → 拍摄时间）按洗牌后卡块出现顺序依次落位——每块首项进 2×2 大卡位/2×1 横幅位，封面即第 1 项"
     corner_radius: token.shapes.small   # r8（AppShapes.small）
     spacing: 4
     padding: { horizontal: 16 }         # 垂直间距由长列表统一承担（元信息行下 gap 12，列表底 padding 预留安全区）
@@ -223,9 +225,13 @@ texts:
 platform_differences:
   capabilities:
     - feature: 媒体数据源
-      android: "Room MediaDao.getAllMedia Flow（含 aestheticScore/city/faceId 列）"
-      ios: "TagDatabase media_assets 表直查（SQLite）；SharedKit IosMediaRepository 只映射 6 基础字段不可用"
-      shared_semantics: "MemoryInput 五字段口径一致；仅 PHOTO 且非回收站参与"
+      android: "Room MediaDao.getAllMedia Flow（含 aestheticScore/city/faceId/hasFace/relativePath/fileName/labels* 列）"
+      ios: "TagDatabase media_assets 表直查（SQLite，含人脸/标签列）+ PHAsset 存活与截图标记枚举；SharedKit IosMediaRepository 只映射 6 基础字段不可用"
+      shared_semantics: "MemoryInput 八字段口径一致；仅 PHOTO、非回收站且非截图参与"
+    - feature: 截图识别
+      android: "appSourceOf(relativePath)==SCREENSHOTS 主信号；Screenshot/截屏文件名前缀与既有截图标签兜底"
+      ios: "PHAsset.mediaSubtypes.photoScreenshot 主信号；同样文件名/标签兜底"
+      shared_semantics: "生成前过滤，先于分组计数与阈值；不是展示层隐藏，因此详情全部和分享也不含截图"
     - feature: 隐藏持久化
       android: DataStore stringSet
       ios: UserDefaults string array
@@ -249,6 +255,8 @@ platform_differences:
 # 6. 验收口径
 # ============================================================================
 acceptance:
+  - "截图/应用截图即使美学分最高也不进入任何回忆；过滤后不足成卡阈值则不生成，不用截图凑数；详情全部与分享同样无截图"
+  - "精选与封面：兼具人物+景色 > 仅人物或仅景色 > 其他/未打标；同档按美学分降序、拍摄时间降序，其他照片仍可入选"
   - "空库/不足阈值：整页空态文案 memory_empty_page"
   - "那年今日 ≥4 张往年同月同日照片 → 时光分区出现 ON_THIS_DAY 卡，标题本地化"
   - "往期精选兜底：全量已评分 ≥6 且近期高光未生成 → 时光分区出现 PAST_HIGHLIGHTS 卡（副行日期范围）；近期高光生成时不补位"

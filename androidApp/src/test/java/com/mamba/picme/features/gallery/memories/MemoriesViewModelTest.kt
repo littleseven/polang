@@ -39,20 +39,28 @@ class MemoriesViewModelTest {
     /** 固定 now：2026-09-05 12:00（本地时区）。 */
     private val now: Long = at(2026, 9, 5)
 
+    @Suppress("LongParameterList") // 测试工厂平铺可选媒体信号，命名参数提升用例可读性
     private fun photo(
         uri: String,
         date: Long,
         score: Float? = null,
         city: String? = null,
         faceId: String? = null,
+        hasFace: Boolean = false,
+        fileName: String = "$uri.jpg",
+        relativePath: String? = null,
+        labelsEn: String? = null,
     ) = MediaEntity(
         uri = uri,
         type = MediaType.PHOTO,
         captureDate = date,
-        fileName = "$uri.jpg",
+        fileName = fileName,
+        hasFace = hasFace,
         aestheticScore = score,
         city = city,
         faceId = faceId,
+        relativePath = relativePath,
+        labelsEn = labelsEn,
     )
 
     private fun video(uri: String, date: Long) = MediaEntity(
@@ -115,6 +123,58 @@ class MemoriesViewModelTest {
     /** 2023-09-05 四张（与 now 同月同日不同年）→ ON_THIS_DAY。 */
     private fun onThisDayPhotos(count: Int = MemoriesGenerator.MIN_ON_THIS_DAY): List<MediaEntity> =
         (1..count).map { index -> photo("otd$index", at(2023, 9, 5), score = 8f) }
+
+    @Test
+    fun `screenshot path and filename are filtered before memory generation`() = runTest {
+        val data = FakeData().apply {
+            media.value = recentPhotos(4) + listOf(
+                photo(
+                    "path-screen",
+                    at(2026, 9, 2),
+                    score = 10f,
+                    relativePath = "DCIM/Screenshots/",
+                ),
+                photo(
+                    "name-screen",
+                    at(2026, 9, 3),
+                    score = 10f,
+                    fileName = "Screenshot_20260903_com.example.app.jpg",
+                ),
+            )
+        }
+        val vm = viewModel(this, data)
+        val values = collectMemories(vm)
+        advanceUntilIdle()
+        assertTrue(values.last().isEmpty())
+    }
+
+    @Test
+    fun `media signals put people and scenery ahead of higher scored other photos`() = runTest {
+        val data = FakeData().apply {
+            media.value = listOf(
+                photo("other", at(2026, 9, 1), score = 10f),
+                photo("scenery", at(2026, 9, 1), score = 4f, labelsEn = """["landscape"]"""),
+                photo("person", at(2026, 9, 1), score = 3f, hasFace = true),
+                photo(
+                    "person-scenery",
+                    at(2026, 9, 1),
+                    score = 2f,
+                    hasFace = true,
+                    labelsEn = """{"scene":"mountains"}""",
+                ),
+                photo("pad1", at(2026, 9, 1), score = 1f),
+                photo("pad2", at(2026, 9, 1), score = 0f),
+            )
+        }
+        val vm = viewModel(this, data)
+        val values = collectMemories(vm)
+        advanceUntilIdle()
+        val memory = values.last().single { item -> item.type == MemoryType.RECENT_HIGHLIGHTS }
+        assertEquals(
+            listOf("person-scenery", "scenery", "person", "other", "pad1", "pad2"),
+            memory.itemUris,
+        )
+    }
 
     @Test
     fun `recent highlights generated from scored photos only, videos excluded`() = runTest {

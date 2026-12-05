@@ -288,6 +288,7 @@
 ### 1.6.1 回忆（Memories）✅ 已落地（`features/gallery/memories/`）
 
 - 回忆 feed：大卡片流呈现 TAG 标签自动聚合的回忆主题（`MemoryScreen` / `MemoriesViewModel`；主页面 Pager 页 4「回忆」Tab 进入）
+- 精选控制：截图（含应用截图）在回忆生成前彻底排除，不进入封面、精选、详情「全部」或分享；精选优先展示含人物、景色的照片（两者兼具最前），其他照片保留但往后排，层内按美学分与拍摄时间排序
 - 回忆详情页（`MemoryDetailScreen`）：顶部约 55% 屏高封面大图 +「精选 / 全部」分段切换（精选为该回忆代表照片）
 - 分享集合：详情页支持多选后经系统分享面板一次性分享多图（`ACTION_SEND_MULTIPLE`）
 

@@ -48,13 +48,14 @@ object MemoriesGenerator {
         maxCarousel: Int = MAX_CAROUSEL,
     ): List<Memory> {
         val nowDate = Instant.ofEpochMilli(now).atZone(zoneId).toLocalDate()
+        val eligibleInputs = inputs.filterNot { input -> input.isScreenshot }
         val memories = mutableListOf<Memory>()
-        onThisDay(inputs, nowDate, zoneId)?.let { memory -> memories += memory }
-        val recent = recentHighlights(inputs, now, nowDate)?.also { memory -> memories += memory }
+        onThisDay(eligibleInputs, nowDate, zoneId)?.let { memory -> memories += memory }
+        val recent = recentHighlights(eligibleInputs, now, nowDate)?.also { memory -> memories += memory }
         // 往期精选兜底：仅在近期高光未生成时补位（内容与其互斥，避免同分区重复卡）
-        if (recent == null) pastHighlights(inputs)?.let { memory -> memories += memory }
-        memories += personMemories(inputs, persons)
-        memories += cityMemories(inputs)
+        if (recent == null) pastHighlights(eligibleInputs)?.let { memory -> memories += memory }
+        memories += personMemories(eligibleInputs, persons)
+        memories += cityMemories(eligibleInputs)
         return memories.take(maxCarousel)
     }
 
@@ -145,7 +146,7 @@ object MemoriesGenerator {
                 )
             }
 
-    /** 精选排序：美学分降序（null 排最后），同分拍摄时间新的在前；截 [DETAIL_LIMIT]，封面取首张。 */
+    /** 精选排序：人物/景色内容档优先，再按美学分降序（null 最后）、拍摄时间新在前；封面取首张。 */
     @Suppress("LongParameterList") // 各类型可选参数平铺（label/latestYear/monthDay/日期范围），默认 null；抽配置类收益低于可读性损耗
     private fun buildMemory(
         id: String,
@@ -159,7 +160,8 @@ object MemoriesGenerator {
     ): Memory {
         val selected = hits
             .sortedWith(
-                compareByDescending<MemoryInput> { input -> input.aestheticScore ?: Float.NEGATIVE_INFINITY }
+                compareByDescending<MemoryInput> { input -> input.contentPriority }
+                    .thenByDescending { input -> input.aestheticScore ?: Float.NEGATIVE_INFINITY }
                     .thenByDescending { input -> input.captureDate },
             )
             .take(DETAIL_LIMIT)
@@ -179,6 +181,9 @@ object MemoriesGenerator {
             latestCaptureDate = latestCaptureDate,
         )
     }
+
+    private val MemoryInput.contentPriority: Int
+        get() = (if (hasPerson) 1 else 0) + (if (hasScenery) 1 else 0)
 
     private fun MemoryInput.localDate(zoneId: ZoneId): LocalDate =
         Instant.ofEpochMilli(captureDate).atZone(zoneId).toLocalDate()

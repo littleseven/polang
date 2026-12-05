@@ -51,14 +51,24 @@ final class MemoriesViewModel: ObservableObject {
                 let rows = db.memoryPhotoRows()
                 // 回收站排除：全集以 PHAsset 枚举为准（fetchAssets 默认排除 trashed，
                 // 对齐 organize 批 fetchOrganizeAssetMeta 口径），DB 行按存活 lid 集过滤。
-                let alive = Self.aliveImageLocalIdentifiers()
+                let screenshotFlags = Self.aliveImageScreenshotFlags()
                 let rowsByUri = Dictionary(
-                    rows.filter { alive.contains($0.uri) }.map { ($0.uri, $0) },
+                    rows.filter { screenshotFlags[$0.uri] != nil }.map { ($0.uri, $0) },
                     uniquingKeysWith: { _, new in new })
-                let inputs = rowsByUri.values.map {
-                    MemoryInput(uri: $0.uri, captureDate: $0.captureDate,
-                                aestheticScore: $0.aestheticScore.map(Float.init),
-                                city: $0.city, personId: $0.faceId)
+                let inputs = rowsByUri.values.map { row in
+                    MemoryInput(
+                        uri: row.uri,
+                        captureDate: row.captureDate,
+                        aestheticScore: row.aestheticScore.map(Float.init),
+                        city: row.city,
+                        personId: row.faceId,
+                        hasPerson: row.hasFace || !(row.faceId?.trimmingCharacters(
+                            in: .whitespacesAndNewlines).isEmpty ?? true),
+                        hasScenery: MemoryMediaSignals.hasScenery(row.labelsEn, row.labels),
+                        isScreenshot: screenshotFlags[row.uri] == true
+                            || MemoryMediaSignals.isScreenshot(
+                                fileName: row.fileName, row.labelsEn, row.labels)
+                    )
                 }
                 let persons = db.memoryNamedPersons().map {
                     NamedPerson(personId: $0.personId, name: $0.name, isSelf: $0.isSelf)
@@ -126,16 +136,18 @@ final class MemoriesViewModel: ObservableObject {
 
     // MARK: - 平台工具
 
-    /// 存活照片 localIdentifier 集（PHAsset 默认枚举排除回收站/隐藏项）。
+    /// 存活照片 localIdentifier → 是否系统截图（PHAsset 默认枚举排除回收站/隐藏项）。
     /// [PRIVACY] 纯本地元数据枚举，零网络。
     /// nonisolated：纯 PHAsset 枚举，供后台 detached 任务直调（类为 @MainActor）。
-    nonisolated private static func aliveImageLocalIdentifiers() -> Set<String> {
+    nonisolated private static func aliveImageScreenshotFlags() -> [String: Bool] {
         let opts = PHFetchOptions()
         opts.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
         let result = PHAsset.fetchAssets(with: opts)
-        var out = Set<String>()
+        var out: [String: Bool] = [:]
         out.reserveCapacity(result.count)
-        result.enumerateObjects { asset, _, _ in out.insert(asset.localIdentifier) }
+        result.enumerateObjects { asset, _, _ in
+            out[asset.localIdentifier] = asset.mediaSubtypes.contains(.photoScreenshot)
+        }
         return out
     }
 

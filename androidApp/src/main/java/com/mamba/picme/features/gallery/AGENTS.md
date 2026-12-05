@@ -307,7 +307,8 @@ python3 scripts/ui_driver.py dump
 
 **生成规则（`domain/memories/MemoriesGenerator.kt` 纯函数，now/zoneId 注入确定性，JVM 可测）**:
 - 五类回忆：ON_THIS_DAY（与 now 同月同日的往年 ≥4 张，year < now 未来年份排除）、RECENT_HIGHLIGHTS（近 30 天已评分 ≥6 张）、PAST_HIGHLIGHTS（全量已评分 ≥6 张，RECENT 兜底——recent 生成时互斥不补位，防止老图库只剩单卡）、PERSON（已命名非本人人物 ≥6 张，前 3）、CITY（同城 ≥6 张，前 2）；CITY 与 PAST_HIGHLIGHTS 填 `earliestCaptureDate`/`latestCaptureDate` 供日期范围副行；总量截 `MAX_CAROUSEL`(10)
-- 精选排序：美学分降序（null 排最后）→ 拍摄时间新的在前，截 `DETAIL_LIMIT`(12) 张，封面取首张；`Memory.allItemUris` = 全部命中按拍摄时间降序不截断（详情页「全部」开关与分享全集用）
+- 截图在生成前整体排除（先于各类型命中数与成卡阈值计算；详情「全部」与分享同样不含截图）：Android 以 `relativePath` 截图目录为主、`Screenshot`/`截屏` 文件名与既有标签为兜底，iOS 以 `PHAsset.mediaSubtypes.photoScreenshot` 为主、同样文件名/标签兜底；零新增推理
+- 精选排序：人物/景色内容档优先（两者兼具 2 档 > 任一命中 1 档 > 其他 0 档）→ 美学分降序（null 排最后）→ 拍摄时间新的在前，截 `DETAIL_LIMIT`(12) 张，封面取首张；人物信号 = `hasFace || faceId != null`，景色信号 = 既有本地内容标签命中自然/城市景观词；其他与未打标照片不硬过滤，仅降档；`Memory.allItemUris` = 非截图全部命中按拍摄时间降序不截断（详情页「全部」开关与分享全集用）
 - 仅 `MediaType.PHOTO` 参与；`MemoryInput.personId` = 媒体 `faceId`（`media_assets.faceId` 为 personId 的 TEXT 形态）
 - **结构化文案（I18N 红线）**：`Memory` 只携带结构化字段（type + label（人物/城市名）+ hitCount + latestYear + monthDay（`java.time.MonthDay`）+ 旅程日期范围字段）；UI 层 `features/gallery/memories/MemoryTexts.kt`（`memoryTitle`/`memorySubtitle`）经 stringResource 还原（`memory_on_this_day`/`memory_recent_highlights`/`memory_person_title`/`memory_photo_count` 等键，五语同步），月日按 skeleton "MMMd" 取当前 Locale 最佳 pattern 本地化（不硬编码英文 pattern）
 - **旅程卡副行 `cityDateRange`**（`MemoryTexts.kt`，对齐小米）：同年月 → 本地化 yMMMM（skeleton 经 `getBestDateTimePattern` 取当前 Locale 最佳 pattern，en "May 2025"、zh "2025年5月"）；跨月/跨年 → "startYear · endYear"（如「2025 · 2026」）；字段缺失（非 CITY）容错返回空串

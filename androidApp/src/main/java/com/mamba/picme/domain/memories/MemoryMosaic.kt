@@ -32,7 +32,7 @@ object MemoryMosaic {
     private const val NONZERO_SEED_FALLBACK = 0x9E3779B9u
 
     /**
-     * 计算拼贴卡块序列。[uris] 按展示序（精选 = 美学分降序截 12 / 全部 = 时间降序）传入，
+     * 计算拼贴卡块序列。[uris] 按展示序（精选 = 人物/景色内容档优先截 12 / 全部 = 时间降序）传入，
      * 各卡块依序消费；每块首项落 2×2 大卡位 / 2×1 横幅位。
      */
     fun layout(memoryId: String, uris: List<String>): List<MosaicBlock> {

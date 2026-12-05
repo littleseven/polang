@@ -13,7 +13,10 @@ import com.mamba.picme.domain.memories.MemoriesGenerator
 import com.mamba.picme.domain.memories.Memory
 import com.mamba.picme.domain.memories.MemoryHiddenStore
 import com.mamba.picme.domain.memories.MemoryInput
+import com.mamba.picme.domain.memories.MemoryMediaSignals
 import com.mamba.picme.domain.memories.NamedPerson
+import com.mamba.picme.domain.organize.AppSource
+import com.mamba.picme.domain.organize.appSourceOf
 import com.mamba.picme.features.gallery.components.toMediaAsset
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -121,6 +124,10 @@ class MemoriesViewModel(
             aestheticScore = aestheticScore,
             city = city,
             personId = faceId,
+            hasPerson = hasFace || !faceId.isNullOrBlank(),
+            hasScenery = MemoryMediaSignals.hasScenery(labelsEn, labels, labelsZh),
+            isScreenshot = appSourceOf(relativePath) == AppSource.SCREENSHOTS ||
+                MemoryMediaSignals.isScreenshot(fileName, labelsEn, labels, labelsZh),
         )
     }
 

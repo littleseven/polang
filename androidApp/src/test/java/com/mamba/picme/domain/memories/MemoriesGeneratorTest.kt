@@ -19,18 +19,25 @@ class MemoriesGeneratorTest {
     private fun at(year: Int, month: Int, day: Int, hour: Int = 8): Long =
         LocalDateTime.of(year, month, day, hour, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
 
+    @Suppress("LongParameterList") // 测试工厂平铺可选媒体信号，命名参数提升用例可读性
     private fun photo(
         uri: String,
         date: Long,
         score: Float? = null,
         city: String? = null,
         personId: String? = null,
+        hasPerson: Boolean = false,
+        hasScenery: Boolean = false,
+        isScreenshot: Boolean = false,
     ) = MemoryInput(
         uri = uri,
         captureDate = date,
         aestheticScore = score,
         city = city,
         personId = personId,
+        hasPerson = hasPerson,
+        hasScenery = hasScenery,
+        isScreenshot = isScreenshot,
     )
 
     private fun generate(
@@ -375,6 +382,49 @@ class MemoriesGeneratorTest {
         val memory = generate(inputs).single { memory -> memory.type == MemoryType.CITY }
         val all = memory.allItemUris
         assertEquals(listOf("new", "mid", "old"), all.take(3))
+    }
+
+    @Test
+    fun `screenshots are excluded before thresholds and from all uris`() {
+        val recent = (1..4).map { index ->
+            photo("valid$index", at(2026, 8, 20) + index, score = 7f)
+        } + (1..2).map { index ->
+            photo("screen$index", at(2026, 8, 21) + index, score = 10f, isScreenshot = true)
+        }
+        assertTrue(generate(recent).isEmpty())
+
+        val city = (1..6).map { index ->
+            photo("city$index", at(2024, 5, index), score = 5f, city = "Rome")
+        } + photo("city-screen", at(2024, 5, 8), score = 10f, city = "Rome", isScreenshot = true)
+        val memory = generate(city).single { item -> item.type == MemoryType.CITY }
+        assertEquals(6, memory.hitCount)
+        assertTrue("city-screen" !in memory.itemUris)
+        assertTrue("city-screen" !in memory.allItemUris)
+    }
+
+    @Test
+    fun `selection prioritizes people and scenery before aesthetic score`() {
+        val inputs = listOf(
+            photo("other", at(2024, 1, 1), score = 10f, city = "Rome"),
+            photo("scenery", at(2024, 1, 2), score = 4f, city = "Rome", hasScenery = true),
+            photo("person", at(2024, 1, 3), score = 3f, city = "Rome", hasPerson = true),
+            photo(
+                "person-scenery",
+                at(2024, 1, 4),
+                score = 2f,
+                city = "Rome",
+                hasPerson = true,
+                hasScenery = true,
+            ),
+            photo("pad1", at(2024, 1, 5), score = 1f, city = "Rome"),
+            photo("pad2", at(2024, 1, 6), city = "Rome"),
+        )
+        val memory = generate(inputs).single { item -> item.type == MemoryType.CITY }
+        assertEquals(
+            listOf("person-scenery", "scenery", "person", "other", "pad1", "pad2"),
+            memory.itemUris,
+        )
+        assertEquals("person-scenery", memory.coverUri)
     }
 
     @Test

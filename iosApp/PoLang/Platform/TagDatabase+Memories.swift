@@ -11,7 +11,7 @@ extension TagDatabase {
 
     // MARK: - 行模型
 
-    /// 回忆生成的照片投影（MemoryInput 五字段 + MediaAsset 反查所需基础字段）。
+    /// 回忆生成的照片投影（MemoryInput 基础字段 + 人脸/标签选图信号 + MediaAsset 反查字段）。
     struct MemoryDbRow {
         let uri: String              // = localIdentifier
         let captureDate: Int64       // epoch ms
@@ -19,6 +19,9 @@ extension TagDatabase {
         let aestheticScore: Double?
         let city: String?
         let faceId: String?          // = persons.person_id 字符串
+        let hasFace: Bool
+        let labelsEn: String?
+        let labels: String?
     }
 
     /// 已命名人物（name 非空白；含 is_self——生成器侧排除本人）。
@@ -37,7 +40,7 @@ extension TagDatabase {
             var out: [MemoryDbRow] = []
             var stmt: OpaquePointer?
             guard sqlite3_prepare_v2(db, """
-                SELECT uri, captureDate, fileName, aestheticScore, city, faceId
+                SELECT uri, captureDate, fileName, aestheticScore, city, faceId, hasFace, labelsEn, labels
                 FROM media_assets WHERE type = 'IMAGE';
                 """, -1, &stmt, nil) == SQLITE_OK
             else {
@@ -56,7 +59,10 @@ extension TagDatabase {
                     aestheticScore: sqlite3_column_type(stmt, 3) == SQLITE_NULL
                         ? nil : sqlite3_column_double(stmt, 3),
                     city: text(4),
-                    faceId: text(5)))
+                    faceId: text(5),
+                    hasFace: sqlite3_column_int(stmt, 6) == 1,
+                    labelsEn: text(7),
+                    labels: text(8)))
             }
             return out
         }
