@@ -124,6 +124,22 @@ class RemoteModelFactoryTest {
     }
 
     @Test
+    fun `minimax temperature is fixed to one`() {
+        assertEquals(1.0, RemoteModelFactory.clampTemperature("MiniMax-M4", 0.2))
+        assertEquals(1.0, RemoteModelFactory.clampTemperature("minimax-m2.5"))
+    }
+
+    @Test
+    fun `glm gemini and plan providers do not inject thinking disabled`() {
+        for (providerId in listOf("zhipu-glm", "google-gemini", "zhipu-glm-coding", "kimi-code-plan")) {
+            val bundle = RemoteModelFactory.createKoogExecutor(
+                config(RemoteProtocol.OPENAI, providerId)
+            )
+            assertNull(bundle.baseParams.additionalProperties)
+        }
+    }
+
+    @Test
     fun `custom chatCompletionsPath builds executor bundle`() {
         val bundle = RemoteModelFactory.createKoogExecutor(
             RemoteModelConfig(

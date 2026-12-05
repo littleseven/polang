@@ -62,7 +62,11 @@ object RemoteModelFactory {
      * @return 钳制后的合法 temperature 值
      */
     fun clampTemperature(modelId: String, requested: Double? = null): Double {
-        return if (modelId.contains("kimi-k2.6", ignoreCase = true)) 1.0 else (requested ?: 0.7)
+        return when {
+            modelId.contains("kimi-k2.6", ignoreCase = true) -> 1.0
+            modelId.contains("minimax", ignoreCase = true) -> 1.0
+            else -> requested ?: 0.7
+        }
     }
 
     // ── Koog（原 :agent-core 已删除；Koog 为唯一 Agent 执行路径）─────────────
@@ -165,14 +169,11 @@ object RemoteModelFactory {
                     ),
                     maxOutputTokens = MAX_TOKENS.toLong(),
                 )
-                val settings = if (config.chatCompletionsPath.isBlank()) {
-                    OpenAIClientSettings(baseUrl = config.baseUrl)
-                } else {
-                    OpenAIClientSettings(
-                        baseUrl = config.baseUrl,
-                        chatCompletionsPath = config.chatCompletionsPath,
-                    )
-                }
+                val endpoint = OpenAiEndpoint.resolve(config.baseUrl, config.chatCompletionsPath)
+                val settings = OpenAIClientSettings(
+                    baseUrl = endpoint.origin,
+                    chatCompletionsPath = endpoint.chatCompletionsPath,
+                )
                 OpenAILLMClient(
                     effectiveApiKey,
                     settings,
