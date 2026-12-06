@@ -15,6 +15,7 @@ import com.mamba.picme.data.local.MediaDao
 import com.mamba.picme.data.model.MediaEntity
 import com.mamba.picme.data.preferences.UserPreferencesRepository
 import com.mamba.picme.domain.model.AppLanguage
+import com.mamba.picme.domain.person.export.PERSON_EXPORT_ROOT
 import com.mamba.picme.agent.core.model.context.MediaAsset
 import com.mamba.picme.agent.core.model.context.MediaType
 import com.mamba.picme.domain.repository.AccessState
@@ -448,13 +449,21 @@ class MediaRepositoryImpl(
      * IS_TRASHED 为 API 29+ 可查列（回收站概念 30+，29 上过滤无害），低版本保持无过滤。
      * 用 selection 字符串而非 Bundle QUERY_ARG_MATCH_TRASHED：与现有 5 参 query 调用形态一致，
      * 且 QUERY_ARG_MATCH_TRASHED 常量 30+ 才有（29 需写字面量），selection 在 29+ 统一生效。
+     * 人物导出的公共副本仍入系统 MediaStore，但在此排除，避免回到 PoLang 形成二次打标、聚类和去重。
      */
-    private fun notTrashedSelection(): String? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            "${MediaStore.MediaColumns.IS_TRASHED} = 0"
+    private fun systemMediaSelection(): String {
+        val clauses = mutableListOf<String>()
+        val exportPathExclusion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            clauses += "${MediaStore.MediaColumns.IS_TRASHED} = 0"
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IS NULL OR " +
+                "${MediaStore.MediaColumns.RELATIVE_PATH} NOT LIKE '$PERSON_EXPORT_ROOT%'"
         } else {
-            null
+            "${MediaStore.Images.Media.DATA} IS NULL OR " +
+                "${MediaStore.Images.Media.DATA} NOT LIKE '%/$PERSON_EXPORT_ROOT%'"
         }
+        clauses += "($exportPathExclusion)"
+        return clauses.joinToString(" AND ")
+    }
 
     @Suppress("DEPRECATION") // DATA 列 API 29 起废弃，低版本作 relativePath 兜底（判法同 OrganizeRepositoryImpl）
     private fun queryImagesFromMediaStore(): List<SystemMediaRow> {
@@ -481,7 +490,7 @@ class MediaRepositoryImpl(
             appContext.contentResolver.query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 projection,
-                notTrashedSelection(),
+                systemMediaSelection(),
                 null,
                 "${MediaStore.Images.Media.DATE_TAKEN} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC"
             )?.use { cursor ->
@@ -559,7 +568,7 @@ class MediaRepositoryImpl(
             appContext.contentResolver.query(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                 projection,
-                notTrashedSelection(),
+                systemMediaSelection(),
                 null,
                 "${MediaStore.Video.Media.DATE_TAKEN} DESC, ${MediaStore.Video.Media.DATE_ADDED} DESC"
             )?.use { cursor ->

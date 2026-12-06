@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -50,25 +52,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import com.mamba.picme.PoLangApplication
 import com.mamba.picme.R
 import com.mamba.picme.core.image.faceAwareVerticalAlignment
 import com.mamba.picme.data.local.entity.PersonEntity
 import com.mamba.picme.data.model.MediaEntity
 import com.mamba.picme.data.repository.RelationDisplayItem
 import com.mamba.picme.domain.person.RelationPredicate
+import com.mamba.picme.domain.person.export.PersonExportResult
 import com.mamba.picme.features.common.PersonRelationPicker
 import com.mamba.picme.features.common.topbar.AppTopBar
 import com.mamba.picme.features.common.topbar.AppTopBarNavBack
 import com.mamba.picme.features.person.PersonCover
+import com.mamba.picme.features.person.PersonExportUiState
+import com.mamba.picme.features.person.PersonExportViewModel
 
 /**
  * 人物信息编辑全屏页（Ardot People 页设计稿落地）。
  *
  * 结构：圆形头像（右下相机角标进相机拍封面，点头像本体打开封面选择）→ 姓名输入框 → 「这是我」胶囊 →
  * Relationship 分组卡片（家庭/社会 chips + 自定义称呼）→ Photos 预览条。
- * 右上角提供「重新打分」「不设置」与「保存」。
+ * 右上角提供「导出」「重新打分」「不设置」与「保存」。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +104,21 @@ fun PersonInfoScreen(
     var showCoverPicker by remember { mutableStateOf(false) }
     val rescoreScope = rememberCoroutineScope()
     var rescoring by remember { mutableStateOf(false) }
+    val app = LocalContext.current.applicationContext as PoLangApplication
+    val exportViewModel: PersonExportViewModel = viewModel(
+        key = "person-export-${person.personId}-${person.name}",
+        factory = remember(person.personId, person.name) {
+            PersonExportViewModel.factory(
+                personId = person.personId,
+                personName = person.name,
+                repository = app.container.personExportRepository
+            )
+        }
+    )
+    val exportState by exportViewModel.state.collectAsStateWithLifecycle()
+    var exportFolder by remember(person.personId) {
+        mutableStateOf<PersonExportResult?>(null)
+    }
 
     val doSave = {
         val effectiveRelation = if (editState.customLabel.isNotBlank()) {
@@ -128,7 +151,10 @@ fun PersonInfoScreen(
                     }
                 },
                 onResetRelation = { editState.clearRelation() },
-                onSave = doSave
+                onSave = doSave,
+                onExport = exportViewModel::prepare,
+                exportEnabled = exportState !is PersonExportUiState.Preparing &&
+                    exportState !is PersonExportUiState.Running
             )
         }
     ) { innerPadding ->
@@ -153,6 +179,23 @@ fun PersonInfoScreen(
             onDismiss = { showCoverPicker = false }
         )
     }
+
+    PersonExportDialogs(
+        state = exportState,
+        onConfirm = exportViewModel::confirmExport,
+        onCancel = exportViewModel::cancel,
+        onDismiss = exportViewModel::dismiss,
+        onOpenFolder = { result ->
+            exportViewModel.dismiss()
+            exportFolder = result
+        }
+    )
+    exportFolder?.let { result ->
+        PersonExportFolderDialog(
+            result = result,
+            onDismiss = { exportFolder = null }
+        )
+    }
 }
 
 /** 详情页可变编辑态（聚合持有，避免向子组件透传长参数列表） */
@@ -174,7 +217,7 @@ private class PersonEditState(
     }
 }
 
-/** 顶栏：返回 + 标题 + 重新打分（可选）/清空关系/保存 */
+/** 顶栏：返回 + 标题 + 导出/重新打分（可选）/清空关系/保存 */
 @Composable
 private fun PersonInfoTopBar(
     onNavigateBack: () -> Unit,
@@ -182,7 +225,9 @@ private fun PersonInfoTopBar(
     rescoring: Boolean,
     onRescoreClick: () -> Unit,
     onResetRelation: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onExport: () -> Unit,
+    exportEnabled: Boolean
 ) {
     AppTopBar(
         title = {
@@ -192,6 +237,12 @@ private fun PersonInfoTopBar(
             AppTopBarNavBack(onClick = onNavigateBack)
         },
         actions = {
+            IconButton(enabled = exportEnabled, onClick = onExport) {
+                Icon(
+                    imageVector = Icons.Rounded.Upload,
+                    contentDescription = stringResource(R.string.person_export)
+                )
+            }
             // 仅给该聚类（重新）打美学/人脸画质分 + 刷新封面
             if (onRescore != null) {
                 IconButton(enabled = !rescoring, onClick = onRescoreClick) {

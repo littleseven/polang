@@ -49,6 +49,8 @@ import com.mamba.picme.data.repository.ChatImageStoreImpl
 import com.mamba.picme.data.repository.MediaFeedbackRepository
 import com.mamba.picme.data.repository.MediaFeedbackRepositoryImpl
 import com.mamba.picme.data.repository.MediaRepositoryImpl
+import com.mamba.picme.data.repository.MediaStorePersonExportStorage
+import com.mamba.picme.data.repository.PersonExportRepositoryImpl
 import com.mamba.picme.data.repository.OrganizeRepositoryImpl
 import com.mamba.picme.data.repository.PhotoEditRecipeRepository
 import com.mamba.picme.domain.aesthetic.AestheticScoreWorker
@@ -56,6 +58,7 @@ import com.mamba.picme.domain.model.AppLanguage
 import com.mamba.picme.domain.repository.ChatImageStore
 import com.mamba.picme.domain.repository.AndroidMediaRepository
 import com.mamba.picme.domain.repository.OrganizeRepository
+import com.mamba.picme.domain.repository.PersonExportRepository
 import com.mamba.picme.domain.repository.UserSettingsRepository
 import com.mamba.picme.domain.search.ExplicitFirstSearchPipeline
 import com.mamba.picme.domain.search.MediaFeedbackUseCase
@@ -479,6 +482,8 @@ interface AppContainer {
     val database: AppDatabase
     /** 人物领域仓库（命名 / "我"标记 / 人物关系图谱收口，命名对话框与聊天工具共用） */
     val personRepository: PersonRepository
+    /** 人物聚类照片导出公共素材目录 */
+    val personExportRepository: PersonExportRepository
     /** 通用事实记忆仓库（"帮我记住…"事实的收口，聊天工具 / JS 通路 / 设置页共用） */
     val memoryRepository: MemoryRepository
 
@@ -635,6 +640,13 @@ class AppContainerImpl(
             personDao = database.personDao(),
             relationDao = database.personRelationDao(),
             mediaDao = database.mediaDao()
+        )
+    }
+
+    override val personExportRepository: PersonExportRepository by lazy {
+        PersonExportRepositoryImpl(
+            personDao = database.personDao(),
+            storage = MediaStorePersonExportStorage(context)
         )
     }
 

@@ -199,12 +199,16 @@ person_detail:
   type: full_screen_overlay                      # 列表层 infoTarget!=null 时覆盖
   background: "colorScheme.background"
   layout: vstack                                 # 顶栏 + 滚动主体
-  local_state: [ currentRelation, customLabel, currentIsSelf, showCoverPicker, nameText ]   # 2026-08-22：移除 isEditingName（姓名常开编辑态）
+  local_state: [ currentRelation, customLabel, currentIsSelf, showCoverPicker, nameText, exportState, showExportFolder ]   # 2026-08-22：移除 isEditingName（姓名常开编辑态）
 
   top_bar:
     title: "person_info_title(Edit person/编辑人物/編輯人物)"   # 2026-08-22：由簇 ID 改为功能标题
     nav_back: { click: "onNavigateBack(关闭)" }
     actions:
+      - id: export
+        icon: { material: upload, sf: "square.and.arrow.up" }
+        desc: "person_export"
+        click: "prepare(personId, 已保存聚类名) → 导出确认框；Preparing/Running 时禁用"
       - id: rescore
         icon: { material: auto_awesome, sf: "sparkles" }
         desc: "people_rescore"
@@ -292,6 +296,18 @@ person_detail:
             layout: "row spacing 8"
             items: "photos.take(4)"
             item: { size: 80, shape: "radius.small+=10", scale: crop, click: "showCoverPicker=true" }
+
+  export_flow:
+    scope: "face_embeddings.personId 纯聚类照片；不含标签提及与视频；原图不变、原始字节流复制"
+    destination: "Pictures/PoLang/Exports/<清洗后聚类名>/；同名聚类追加 -personId；空名 Person-personId"
+    confirmation: "AlertDialog：聚类名/照片数 + 可编辑目录名输入框（默认聚类生成名，留空回退默认，实时显示清洗后路径预览）+ person_export_public_notice（其他有媒体权限的应用可访问）；导出前重新生成计划并检查同名"
+    progress: "AlertDialog：processed/total + LinearProgressIndicator + 取消；禁止返回/点外关闭；取消保留已完成副本"
+    result: "新增/已存在/失败三计数 + 目标路径；主按钮 person_export_open_folder；失败>0 显示保留已完成项提示"
+    folder_viewer: "全屏 Dialog：标题=目录名 + 总数，三列方形网格（spacing 4/padding 8）；点击照片进 Fit 单图全屏预览"
+    idempotence: "文件名=PoLang_<源 mediaId>.<原扩展名>；目标已存在且非 pending 时跳过；再次导出只补缺失项"
+    snapshot_semantics: "人物改名/重聚类不自动修改已导出目录；使用已保存聚类名，未保存编辑不参与本次导出"
+    indexing_isolation: "Pictures/PoLang/Exports/% 不进 PoLang 首页同步/TAG/人脸/去重；仍对系统 MediaStore 和其他应用可见"
+    privacy: "100% 端侧流复制，无网络请求；公共可见提示为确认必经步骤"
 
 # ============================================================================
 # 5. 关系选择器（PersonRelationPicker，stateless）
@@ -394,6 +410,7 @@ states:
   list_mode: [ default_show_all_false, show_all_true ]
   name_state: [ named, unnamed, editing ]
   save_error: [ none, self_not_declared, subject_not_found ]   # 详情保存被拒类型化原因（UI 映射本地化引导文案）
+  export_state: [ idle, preparing, confirm, running, completed, failed(no_photos|prepare_failed|export_failed) ]
 
 # ============================================================================
 # 10. 允许的平台差异 / 平台差异台账
@@ -411,7 +428,7 @@ platform_differences:
     rescore: "Android=aestheticScoreWorker；iOS=无打分器（Stage2 暂缓）"
     gallery_person_filter: "Android=onRequestGallerySearch(personId)；iOS=相册按 faceId 分组（Stage2 桥接 personId↔faceId）"
     person_edit_surface: "Android=人物页 + 相册人物信息 overlay 双编辑入口（2026-09 修复两处均透出结果）；iOS=仅人物详情页单入口（无相册 overlay）→ 本次跟随只落单入口，台账登记"
-  privacy_disclosure: "无变更（人物/照片关联 100% 端侧，不触远程）"
+  privacy_disclosure: "人物/照片关联 100% 端侧；用户主动导出时复制到公共 MediaStore 目录，确认框明确其他有媒体权限的应用可访问"
 
 # ============================================================================
 # 11. iOS 偏离登记（Stage1 已知 interim 差异，Stage2 收敛）
@@ -421,3 +438,4 @@ ios_interim_deviations:
   - cover_tap: "Stage1 封面点击→进详情（Android→相册筛选）；Stage2 接相册 personId 筛选后收敛"
   - rescore_button: "Stage1 不渲染重打分按钮；Stage2 接 NIMA 打分器后补"
   - entry_shell_bg: "iOS MainTabView page3 为黑底相册 shell；列表卡片用半透明深色材质近似 surfaceContainerLow（暗色场景）"
+  - person_export: "2026-12-06 Android 新增聚类照片公共目录导出/确认进度结果/应用内目录查看；iOS 未实现，待 /ios-follow 按 §4 export_flow 跟随"
