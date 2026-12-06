@@ -50,6 +50,9 @@ interface PersonDao {
     @Query("SELECT * FROM persons WHERE personId = :personId")
     suspend fun getPerson(personId: Long): PersonEntity?
 
+    @Query("SELECT COUNT(*) FROM persons WHERE personId != :personId AND name = :name")
+    suspend fun countOtherPersonsWithExactName(personId: Long, name: String): Int
+
     /** 按人物名称模糊匹配（用于自然语言搜索中按人名找照片） */
     @Query("SELECT * FROM persons WHERE name LIKE '%' || :name || '%' LIMIT 1")
     suspend fun findPersonByName(name: String): PersonEntity?

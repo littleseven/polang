@@ -163,22 +163,25 @@ class MediaRepositoryImplTest {
 
         repository.refreshMediaLibrary()
 
-        assertEquals(listOf("is_trashed = 0"), imageSelections)
-        assertEquals(listOf("is_trashed = 0"), videoSelections)
+        val expected = "is_trashed = 0 AND " +
+            "(relative_path IS NULL OR relative_path NOT LIKE 'Pictures/PoLang/Exports/%')"
+        assertEquals(listOf(expected), imageSelections)
+        assertEquals(listOf(expected), videoSelections)
     }
 
     @Test
     @Config(sdk = [28])
-    fun `refresh queries keep null selection below API 29`() = runTest {
-        // IS_TRASHED 为 API 29+ 列，低版本保持无过滤（避免查询未知列）
+    fun `refresh queries exclude export copies below API 29 without IS_TRASHED`() = runTest {
+        // IS_TRASHED 为 API 29+ 列，低版本仅按 DATA 排除人物导出副本。
         val imageSelections = mutableListOf<String?>()
         val videoSelections = mutableListOf<String?>()
         val repository = repositoryWith(resolverRecordingSelections(imageSelections, videoSelections))
 
         repository.refreshMediaLibrary()
 
-        assertEquals(listOf<String?>(null), imageSelections)
-        assertEquals(listOf<String?>(null), videoSelections)
+        val expected = "(_data IS NULL OR _data NOT LIKE '%/Pictures/PoLang/Exports/%')"
+        assertEquals(listOf(expected), imageSelections)
+        assertEquals(listOf(expected), videoSelections)
     }
 
     // ---------- removeTrashedFromLocalCache（Trashed 后乐观本地移除） ----------
