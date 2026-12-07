@@ -1621,6 +1621,11 @@
     <string name="media_info_person_group">Groupe de personnes</string>
     <string name="media_info_ocr_text">Texte OCR</string>
     <string name="person_unnamed">Personne %1$s</string>
+    <string name="memory_section_group_photos">Photos de groupe</string>
+    <string name="group_photo_name_separator"> &amp; </string>
+    <string name="group_photo_self_name">Moi</string>
+    <string name="group_photo_card_subtitle">%1$d personnes · %2$d photos</string>
+    <string name="group_photo_empty">Après un scan, les photos de groupe seront regroupées par personnes</string>
     <string name="search_result_group_title">Recherche %1$s (%2$d photos)</string>
     <string name="search_no_matching_photos">Aucune photo correspondant à « %1$s »</string>
     <!-- SettingsScreen 引用但缺失的键（前序 i18n 改动遗留，补齐以通过编译） -->

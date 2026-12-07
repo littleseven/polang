@@ -1654,6 +1654,11 @@
     <string name="media_info_person_group">人物分組</string>
     <string name="media_info_ocr_text">辨識文字</string>
     <string name="person_unnamed">人物 %1$s</string>
+    <string name="memory_section_group_photos">合影</string>
+    <string name="group_photo_name_separator">、</string>
+    <string name="group_photo_self_name">我</string>
+    <string name="group_photo_card_subtitle">%1$d 人 · %2$d 張</string>
+    <string name="group_photo_empty">掃描照片後，多人合影會按人物組合自動分組</string>
     <string name="search_result_group_title">搜尋 %1$s（%2$d 張）</string>
     <string name="search_no_matching_photos">未找到符合 \"%1$s\" 的照片</string>
 
