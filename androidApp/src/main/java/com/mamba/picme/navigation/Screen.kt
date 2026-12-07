@@ -69,6 +69,9 @@ sealed class Screen(val route: String) {
     /** 全部人物列表页（2026-12-05 晚三轮 Ardot sec_more）：故事融合页人物分区「全部」入口，双列网格列全部人物 */
     data object PersonList : Screen("person_list")
 
+    /** 全部合影列表页（2026-12-07 合影组合聚类）：故事融合页合影分区「全部」入口，双列网格列全部人物组合 */
+    data object GroupPhotoList : Screen("group_photo_list")
+
     data object ModelCenter : Screen("model_center/{categoryTag}") {
         fun createRoute(categoryTag: String): String {
             return if (categoryTag.isNotBlank()) {

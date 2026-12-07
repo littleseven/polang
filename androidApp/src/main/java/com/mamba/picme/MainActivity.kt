@@ -75,6 +75,7 @@ import com.mamba.picme.features.editor.PhotoEditorScreen
 import com.mamba.picme.features.editor.PhotoEditorViewModel
 import com.mamba.picme.features.idphoto.IDPhotoScreen
 import com.mamba.picme.features.idphoto.IDPhotoViewModel
+import com.mamba.picme.features.gallery.GalleryViewFilter
 import com.mamba.picme.features.gallery.GalleryViewRequest
 import com.mamba.picme.features.gallery.organize.OrganizeCategoriesScreen
 import com.mamba.picme.features.gallery.organize.OrganizeCategoryScreen
@@ -104,8 +105,10 @@ import com.mamba.picme.features.main.MAIN_PAGE_DEDUP
 import com.mamba.picme.features.main.MAIN_PAGE_GALLERY
 import com.mamba.picme.features.main.MAIN_PAGE_MEMORY
 import com.mamba.picme.features.main.MainPagerHost
+import com.mamba.picme.features.person.GroupPhotoListScreen
 import com.mamba.picme.features.person.PersonListScreen
 import com.mamba.picme.features.person.PersonViewModel
+import com.mamba.picme.features.person.components.GroupPhotoTexts
 import com.mamba.picme.features.settings.MemoryFactsViewModel
 import com.mamba.picme.features.settings.CommunicationChannelScreen
 import com.mamba.picme.features.settings.CommunicationChannelViewModel
@@ -716,6 +719,24 @@ class MainActivity : ComponentActivity() {
                                         navController.navigate(Screen.Camera.route) {
                                             launchSingleTop = true
                                         }
+                                    },
+                                    onBack = { navController.popBackStack() },
+                                )
+                            }
+                            // 全部合影列表页（2026-12-07，故事融合页合影分区「全部」入口）
+                            composable(Screen.GroupPhotoList.route) {
+                                val comboContext = LocalContext.current
+                                GroupPhotoListScreen(
+                                    personViewModel = personViewModel,
+                                    onComboClick = { combo ->
+                                        // 列表页是栈顶路由：先弹栈回主页面再切相册页 COMBO 过滤
+                                        navController.popBackStack()
+                                        galleryViewRequest = GalleryViewRequest(
+                                            GalleryViewFilter.COMBO,
+                                            personIds = combo.memberIds,
+                                            label = GroupPhotoTexts.title(comboContext, combo),
+                                        )
+                                        switchMainPage(MAIN_PAGE_GALLERY)
                                     },
                                     onBack = { navController.popBackStack() },
                                 )
