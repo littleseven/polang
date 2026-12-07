@@ -79,13 +79,13 @@ class PersonViewModel(
     @OptIn(FlowPreview::class)
     val groupPhotoCombos: StateFlow<List<GroupPhotoCombo>> =
         combine(
-            db.personDao().observeGroupPhotoFaceRows().debounce(500),
+            db.personDao().observeGroupPhotoFaceRows().debounce(GROUP_PHOTO_DEBOUNCE_MS),
             db.personDao().observeAll(),
         ) { rows, persons -> rows to persons }
             .map { (rows, persons) ->
                 val grouped = GroupPhotoCombos.groupMediaByCombo(rows)
                 val media = grouped.values.flatten().distinct()
-                    .chunked(999).flatMap { db.mediaDao().getMediaInfoByIds(it) }
+                    .chunked(IN_QUERY_CHUNK_SIZE).flatMap { db.mediaDao().getMediaInfoByIds(it) }
                 GroupPhotoCombos.buildCombos(
                     grouped,
                     persons.associate { p ->
@@ -313,6 +313,12 @@ class PersonViewModel(
     }
 
     companion object {
+        /** 合影流上游防抖（扫描期每张照片写 face_embeddings，防逐张重算）。 */
+        private const val GROUP_PHOTO_DEBOUNCE_MS = 500L
+
+        /** SQLite IN 变量上限（minSdk 24 为 999）；MediaDao.getMediaInfoByIds 不分块，调用侧分块。 */
+        private const val IN_QUERY_CHUNK_SIZE = 999
+
         private val ROMANTIC_PREDICATES = setOf(
             RelationPredicate.PARTNER,
             RelationPredicate.SPOUSE
