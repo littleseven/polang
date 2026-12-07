@@ -71,17 +71,18 @@ class MediaDaoExactFaceCountTest {
 
     private suspend fun insertPhoto(faceCount: Int = 0): Long =
         insertPhotoWithRoi(
-            """{"hasFace":${faceCount > 0},"faceCount":$faceCount,"isSelfie":false,"isGroupPhoto":${faceCount >= 2}}"""
+            faceCount = faceCount,
+            faceRoiJson = """{"hasFace":${faceCount > 0},"faceCount":$faceCount,"isSelfie":false,"isGroupPhoto":${faceCount >= 2}}"""
         )
 
-    private suspend fun insertPhotoWithRoi(faceRoiJson: String?): Long {
+    private suspend fun insertPhotoWithRoi(faceCount: Int = 0, faceRoiJson: String?): Long {
         return db.mediaDao().insertMedia(
             MediaEntity(
                 uri = "content://media/${System.nanoTime()}",
                 type = MediaType.PHOTO,
                 captureDate = 1L,
                 fileName = "photo.jpg",
-                hasFace = false,
+                hasFace = faceCount > 0,
                 faceRoiResult = faceRoiJson,
             )
         )

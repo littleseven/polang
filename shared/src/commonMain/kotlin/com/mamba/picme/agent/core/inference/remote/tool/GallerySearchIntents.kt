@@ -41,7 +41,7 @@ object GallerySearchIntents {
         val end = parseEpochMs(toMs, endInclusive = true, timeZone = timeZone)
         val personName = person.trim().ifBlank { null }
         val wantsFace = hasFace.trim().equals("true", ignoreCase = true)
-        val exactFaceCount = faceCount.trim().toIntOrNull()?.takeIf { it >= 2 }
+        val exactFaceCount = faceCount.trim().toIntOrNull()?.takeIf { it >= 1 }
         if (personName == null && start == null && end == null && !wantsFace && exactFaceCount == null) return null
         return SearchIntent(
             query = query,

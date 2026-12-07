@@ -2,6 +2,7 @@ package com.mamba.picme.domain.search
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -61,5 +62,13 @@ class QueryParserFaceCountTest {
     fun `parse without count leaves exactFaceCount null`() {
         assertNull(QueryParser.parse("合照")?.exactFaceCount)
         assertNull(QueryParser.parse("去年夏天的照片")?.exactFaceCount)
+    }
+
+    @Test
+    fun `parse drops the count token from content keywords`() {
+        // 人数 token 若留在 keywords 里，与标签/文件名 LIKE 求交恒空（评审实证）
+        val filter = QueryParser.parse("双人合照")
+        assertEquals(2, filter?.exactFaceCount)
+        assertTrue(filter?.keywords?.isEmpty() == true)
     }
 }

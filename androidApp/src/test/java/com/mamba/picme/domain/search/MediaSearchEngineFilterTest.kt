@@ -279,4 +279,29 @@ class MediaSearchEngineFilterTest {
             fileName = "img_$id.jpg"
         )
     }
+
+    @Test
+    fun `exactFaceCount intersects with hasFaces`() = runTest {
+        // 「双人合照」：含人脸 {1,2,3} ∩ 恰好 2 脸 {2,4} = {2}
+        val filter = StructuredFilter(hasFaces = true, exactFaceCount = 2)
+        coEvery { mediaDao.getHasFaceIds() } returns listOf(1L, 2L, 3L)
+        coEvery { mediaDao.getMediaIdsByExactFaceCount(2) } returns listOf(2L, 4L)
+        coEvery { mediaDao.getMediaByIds(listOf(2L)) } returns listOf(mediaEntity(2L))
+
+        val result = engine.search(filter)
+
+        assertEquals(listOf(2L), result.media.map { it.id })
+    }
+
+    @Test
+    fun `empty exactFaceCount intersection returns empty without widening`() = runTest {
+        // 含人脸 {1} ∩ 恰好 2 脸 {2} = 空——不得放宽回全部人脸照
+        val filter = StructuredFilter(hasFaces = true, exactFaceCount = 2)
+        coEvery { mediaDao.getHasFaceIds() } returns listOf(1L)
+        coEvery { mediaDao.getMediaIdsByExactFaceCount(2) } returns listOf(2L)
+
+        val result = engine.search(filter)
+
+        assertTrue(result.media.isEmpty())
+    }
 }

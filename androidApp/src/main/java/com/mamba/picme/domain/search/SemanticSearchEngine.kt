@@ -338,6 +338,12 @@ class SemanticSearchEngine(
             if (result.isEmpty()) return emptySet()
         }
 
+        // 画面人数过滤（「双人合照」）：语义召回同样必须尊重，否则任意人数照片混入
+        filter.exactFaceCount?.let { count ->
+            result = result.intersect(mediaDao.getMediaIdsByExactFaceCount(count).toSet())
+            if (result.isEmpty()) return emptySet()
+        }
+
         // OCR 关键词（SQL 层面过滤，不加载实体到内存）
         if (!filter.ocrKeywords.isNullOrEmpty()) {
             val ocrMatchedIds = mutableSetOf<Long>()

@@ -13,7 +13,8 @@ final class ChatSearchMappingTests: XCTestCase {
         ocrKeywords: [String] = [],
         locationKeywords: [String] = [],
         personName: String? = nil,
-        hasFaces: KotlinBoolean? = nil
+        hasFaces: KotlinBoolean? = nil,
+        exactFaceCount: KotlinInt? = nil
     ) -> SearchIntent {
         SearchIntent(
             query: query,
@@ -22,7 +23,8 @@ final class ChatSearchMappingTests: XCTestCase {
             ocrKeywords: ocrKeywords,
             locationKeywords: locationKeywords,
             personName: personName,
-            hasFaces: hasFaces
+            hasFaces: hasFaces,
+            exactFaceCount: exactFaceCount
         )
     }
 

@@ -45,7 +45,11 @@ object QueryParser {
         // 通用人物触发词（如“人脸”“自拍”）只用于触发人脸列查询，
         // 不应再作为内容关键词去标签/OCR 中匹配。
         val genericPersonTriggers = SearchVocabulary.PERSON_GENERIC_TRIGGERS
+        // 画面人数约束（「双人合照」）：人数 token 同样不是内容关键词——
+        // 否则与标签/文件名 LIKE '%双人合照%' 求交恒空（评审实证）。
+        val exactFaceCount = parseExactFaceCount(trimmed)
         val contentKeywords = rawContentKeywords.filter { it !in genericPersonTriggers }
+            .filterNot { keyword -> exactFaceCount != null && parseExactFaceCount(keyword) != null }
 
         // 人物相关搜索（含具体人物词如“宝宝”）统一开启人脸列查询
         val isPeople = isPeopleSearch(trimmed)
@@ -62,7 +66,7 @@ object QueryParser {
             keywords = contentKeywords,
             locationKeywords = locationKeywords,
             hasFaces = if (isPeople) true else null,
-            exactFaceCount = parseExactFaceCount(trimmed),
+            exactFaceCount = exactFaceCount,
             needsLlm = false
         )
     }

@@ -110,7 +110,12 @@ class GallerySearchIntentsTest {
         assertNull(blank)
         val invalid = GallerySearchIntents.structuredSearchIntent("合照", "", "", "", "", shanghai, faceCount = "abc")
         assertNull(invalid)
-        val one = GallerySearchIntents.structuredSearchIntent("合照", "", "", "", "", shanghai, faceCount = "1")
-        assertNull(one)
+    }
+
+    @Test
+    fun `faceCount 1 is honoured for single person photos`() {
+        val intent = GallerySearchIntents.structuredSearchIntent("单人照", "", "", "", "", shanghai, faceCount = "1")
+        assertNotNull(intent)
+        assertEquals(1, intent.exactFaceCount)
     }
 }

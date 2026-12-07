@@ -43,7 +43,7 @@ object ChatToolManifest {
         @property:LLMDescription("时间起点（毫秒，据当前日期算）；query 含时间词（如'去年夏天''3月'）时**必须**换算填入；空串=不限") val fromMs: String,
         @property:LLMDescription("时间终点（毫秒）；query 含时间词时**必须**换算填入；空串=不限") val toMs: String,
         @property:LLMDescription("true=只要含人脸的照片；空串=不限") val hasFace: String,
-        @property:LLMDescription("画面人数：'双人合照'→'2'、'三人合影'→'3'（恰好 N 个人）；无人数限定传空串") val faceCount: String,
+        @property:LLMDescription("画面人数：'双人合照'→'2'、'三人合影'→'3'、单人照→'1'（恰好 N 个人）；无人数限定传空串") val faceCount: String,
         @property:LLMDescription("媒体类型：'photo'=只搜照片（默认）；'video'=只搜视频（用户提到视频/录像/vlog 时必传）；'all'=照片+视频；空串=photo") val mediaType: String,
     )
 
@@ -107,7 +107,7 @@ object ChatToolManifest {
     private class SearchMediaTool : SimpleTool<SearchMediaArgs>(
         argsType = typeToken<SearchMediaArgs>(),
         name = "search_media",
-        description = "搜索本地相册，返回命中总数与前 24 个媒体 id（命中 ≤24 时全量返回；需要更多 id 用 run_gallery_script 的 gallery.query 获取）。结果不再自动出卡——展示方式遵循系统提示词的展示规则：OpenUI 契约段在场时，终结程序直接用尾部数据句柄出 PhotoGrid 照片墙，不再调任何渲染工具收尾。结果尾部附数据句柄 handle: scan/<id>，OpenUI 程序绑定照片/视频展示时使用；media id 保留供写工具（收藏/删除等）与 render_html 非常规自定义展示。query 为自然语言搜索词，如'去年夏天海边的小孩'。人物精确查询用 person 传人物分组名或称谓（如'大宝''儿子'），并可与 fromMs/toMs 组合做「人物 ∩ 时间」精确交集（fromMs/toMs 为毫秒时间戳，据当前日期换算，如 2025-01-01 → 1735660800000；按时间筛选务必传毫秒数，不要传日期字符串）——不要把人物名只拼进 query（会丢人物维度，误回他人照片）。只要含人脸/人像的照片（'有人脸''有人的''人像''自拍/合照'类诉求）必须传 hasFace='true'——只把'人脸'写进 query 会丢人脸维度。画面人数限定（'双人合照''三人合影''两个人的照片'类诉求）必须传 faceCount='2'/'3'（恰好 N 个人，含未聚类成功的脸；'多人/大合照'无人数不传）——只写进 query 会退化成全部含人脸照片。找视频时 mediaType 传 'video'，照片+视频传 'all'。",
+        description = "搜索本地相册，返回命中总数与前 24 个媒体 id（命中 ≤24 时全量返回；需要更多 id 用 run_gallery_script 的 gallery.query 获取）。结果不再自动出卡——展示方式遵循系统提示词的展示规则：OpenUI 契约段在场时，终结程序直接用尾部数据句柄出 PhotoGrid 照片墙，不再调任何渲染工具收尾。结果尾部附数据句柄 handle: scan/<id>，OpenUI 程序绑定照片/视频展示时使用；media id 保留供写工具（收藏/删除等）与 render_html 非常规自定义展示。query 为自然语言搜索词，如'去年夏天海边的小孩'。人物精确查询用 person 传人物分组名或称谓（如'大宝''儿子'），并可与 fromMs/toMs 组合做「人物 ∩ 时间」精确交集（fromMs/toMs 为毫秒时间戳，据当前日期换算，如 2025-01-01 → 1735660800000；按时间筛选务必传毫秒数，不要传日期字符串）——不要把人物名只拼进 query（会丢人物维度，误回他人照片）。只要含人脸/人像的照片（'有人脸''有人的''人像''自拍/合照'类诉求）必须传 hasFace='true'——只把'人脸'写进 query 会丢人脸维度。画面人数限定（'双人合照''三人合影''两个人的照片'类诉求）必须传 faceCount='2'/'3'（恰好 N 个人，含未聚类成功的脸；单人照传 '1'；'多人/大合照'无人数不传）——只写进 query 会退化成全部含人脸照片。找视频时 mediaType 传 'video'，照片+视频传 'all'。",
     ) {
         override suspend fun execute(args: SearchMediaArgs): String =
             ChatToolService.getInstance().searchMedia(args.query, args.person, args.fromMs, args.toMs, args.hasFace, args.faceCount, args.mediaType)
