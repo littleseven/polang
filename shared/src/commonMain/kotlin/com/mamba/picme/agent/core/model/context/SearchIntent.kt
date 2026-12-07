@@ -24,7 +24,9 @@ data class SearchIntent(
     val ocrKeywords: List<String> = emptyList(),
     val locationKeywords: List<String> = emptyList(),
     val personName: String? = null,
-    val hasFaces: Boolean? = null
+    val hasFaces: Boolean? = null,
+    /** 恰好 N 张人脸（画面人数口径；「双人合照」→2），对应 [StructuredFilter.exactFaceCount]。 */
+    val exactFaceCount: Int? = null
 )
 
 /**

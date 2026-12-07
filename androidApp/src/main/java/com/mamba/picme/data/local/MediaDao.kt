@@ -49,6 +49,14 @@ interface MediaDao {
     @Query("SELECT id, uri, captureDate, aestheticScore FROM media_assets WHERE id IN (:ids)")
     suspend fun getMediaInfoByIds(ids: List<Long>): List<GroupPhotoMediaInfo>
 
+    /**
+     * 恰好 N 张人脸的照片（「双人合照」→2；画面人数口径，含未聚类成功的脸——与合影组合的
+     * 已识别人物口径互补）。faceRoiResult 为手写 JSON（TagGenerationPipeline.faceRoiToJson，
+     * 字段间无空格）；逗号后缀防 faceCount=2 误中 faceCount=20。
+     */
+    @Query("""SELECT id FROM media_assets WHERE faceRoiResult LIKE '%"faceCount":' || :count || ',%'""")
+    suspend fun getMediaIdsByExactFaceCount(count: Int): List<Long>
+
     // ── 搜索查询 ─────────────────────────────────────────────
 
     /** 按标签搜索（labels JSON 数组模糊匹配） */

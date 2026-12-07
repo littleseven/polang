@@ -125,6 +125,12 @@ object ChatGallerySearch {
         if (result.hasFaces == null && QueryParser.isPeopleSearch(rawText)) {
             result = result.copy(hasFaces = true)
         }
+        // 画面人数（「双人合照」）规则兜底：上游漏填时按原始文本补回，防泛化成 hasFace 全量人脸照
+        if (result.exactFaceCount == null) {
+            QueryParser.parseExactFaceCount(rawText)?.let { count ->
+                result = result.copy(exactFaceCount = count)
+            }
+        }
         if (result.timeRange == null) {
             QueryParser.parseTimeRange(rawText)?.let { parsed ->
                 result = result.copy(
@@ -153,6 +159,7 @@ object ChatGallerySearch {
             locationKeywords = sanitized.locationKeywords,
             personName = sanitized.personName,
             hasFaces = sanitized.hasFaces,
+            exactFaceCount = sanitized.exactFaceCount,
             needsLlm = false
         )
     }

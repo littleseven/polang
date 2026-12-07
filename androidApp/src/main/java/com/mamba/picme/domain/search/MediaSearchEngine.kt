@@ -384,6 +384,11 @@ class MediaSearchEngine(
             explicitCandidateSets.add(mediaDao.getHasFaceIds().toSet())
         }
 
+        // 画面人数约束（「双人合照」→恰好 2 张脸）：与 hasFaces 等显式维度取交集
+        filter.exactFaceCount?.let { count ->
+            explicitCandidateSets.add(mediaDao.getMediaIdsByExactFaceCount(count).toSet())
+        }
+
         val otherExplicitIds: Set<Long>? = if (explicitCandidateSets.isEmpty()) {
             null
         } else {

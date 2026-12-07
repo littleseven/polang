@@ -19,6 +19,8 @@ data class StructuredFilter(
     val personName: String? = null,
     /** 是否包含人脸 */
     val hasFaces: Boolean? = null,
+    /** 恰好 N 张人脸（画面人数口径，faceRoiResult.faceCount；「双人合照」→2）。与 hasFaces 并存时取交集（更严）。 */
+    val exactFaceCount: Int? = null,
     /** 是否需要 LLM 兜底（规则引擎无法解析时） */
     val needsLlm: Boolean = false
 )

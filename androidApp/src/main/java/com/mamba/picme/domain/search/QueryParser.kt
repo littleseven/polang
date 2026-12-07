@@ -62,8 +62,32 @@ object QueryParser {
             keywords = contentKeywords,
             locationKeywords = locationKeywords,
             hasFaces = if (isPeople) true else null,
+            exactFaceCount = parseExactFaceCount(trimmed),
             needsLlm = false
         )
+    }
+
+    // ── 画面人数约束（「双人合照」「三人合影」） ─────────────────
+
+    /** 人数词生效的照片语境（防"双人舞""三人行"误触发）。 */
+    private val faceCountContext = Regex("合照|合影|照片|相片|人像|photo|picture", RegexOption.IGNORE_CASE)
+    private val faceCountNumber = Regex("([一二三四五六七八九十两\\d]+)\\s*(?:个)?人")
+    private val faceCountNumberMap = mapOf(
+        "一" to 1, "二" to 2, "两" to 2, "三" to 3, "四" to 4, "五" to 5,
+        "六" to 6, "七" to 7, "八" to 8, "九" to 9, "十" to 10
+    )
+
+    /**
+     * 解析画面人数约束：「双人/俩人」→2，「N 人」（中文数字或阿拉伯数字）→N（仅 ≥2 的合影语义）。
+     * 仅在合照/合影/照片语境下生效；无人数词或非合影语境返回 null。
+     */
+    fun parseExactFaceCount(query: String): Int? {
+        val text = query.trim()
+        if (text.isEmpty() || !faceCountContext.containsMatchIn(text)) return null
+        if (text.contains("双人") || text.contains("俩")) return 2
+        val raw = faceCountNumber.find(text)?.groupValues?.get(1) ?: return null
+        val count = raw.toIntOrNull() ?: faceCountNumberMap[raw]
+        return count?.takeIf { it >= 2 }
     }
 
     /**
