@@ -100,6 +100,11 @@ root_page:
     content: "人物封面卡（person.yaml §1 list_item 同构：1:1 封面 + 张数角标 + 名称行 + 关系胶囊/「+ 添加关系」+ more_vert 32；r16 + y2/blur10/8% 投影 ≈ M3 2dp 海拔）"
     interactions: "点封面 → 相册按人物过滤；点名称行内改名；more_vert/关系胶囊 → PersonInfoScreen 编辑覆盖层（person.yaml §4）；「全部」→ person_list 全部人物列表页"
     removed_person_memories: "PERSON 类型故事（「与某人的时刻」大卡）自本版从 feed 下线——人物分区由聚类卡替代；MemoriesGenerator 仍生成 PERSON 类型（详情页直达不受影响），feed 不再渲染该分区"
+  group_photos_section:                 # 2026-12-07 合影组合聚类：人物分区之后（空组合不挂槽位）
+    ref: "group-photos.yaml §1"         # 分区/组合卡/全部页/相册 COMBO 过滤态完整规格
+    layout: "wrap_grid_2col             # 同人物区：双列竖排随整页滚动，只露前 4 个组合"
+    content: "合影组合卡（group-photos.yaml §2：1:1 封面 + 张数角标 + 组合名 + N 人 · M 张副行）"
+    interactions: "整卡点击 → 相册 COMBO 过滤态（恰好该人物集合）；「全部」→ group_photo_list 全部合影页"
   hero_card:                            # MemoryHeroCard 时光大卡（Ardot hero_time；2026-12-05 晚三轮全出血无圆角）
     size: { width: screen_width, height: token.memoryPage.heroCardHeight } # 宽=屏宽（token 393 为画布参考值），高 221
     corner_radius: token.memoryPage.heroCardCornerRadius # 0（全出血无圆角）

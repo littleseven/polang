@@ -166,7 +166,7 @@ platform_differences:
     - feature: 故事+人物融合页
       android: "MemoriesHomeRoute：AppTopBar（filter + settings）+ 单 feed（故事分区 + 人物 section 轮播）+ PersonInfoScreen 覆盖层；2026-12-05 去分段"
       ios: "待 /ios-follow 跟随（读本 spec §0.1 + §1，不读 Android 源码）；现仍为旧五页独立 PersonView/MemoriesView"
-      shared_semantics: "顶栏标题恒「故事」；feed 分区顺序 时光 | 旅程 | 人物；人物 section = 人脸聚类卡横滑轮播"
+      shared_semantics: "顶栏标题恒「故事」；feed 分区顺序 时光 | 旅程 | 人物 | 合影（2026-12-07 新增，group-photos.yaml）；人物 section = 人脸聚类卡横滑轮播"
     - feature: 相机全出血
       android: "edge-to-edge 路由页"
       ios: "fullScreenCover + 自身 ignoresSafeArea(.all)；Pager 容器不再为相机页保留底部出血例外（原 tag0 例外删除）"

@@ -50,7 +50,8 @@ import com.mamba.picme.features.person.components.PersonSection
 /**
  * 故事融合页（主页面 Pager 页 1，Ardot `memory/feed` 297:7，2026-12-05 融合改版）：
  * 人物与故事合并为单页 feed，不再分段——顶栏（标题「故事」+ 筛选 + 设置）→ 故事分区
- * 大卡 feed（`MemoryScreen`）→ 末尾人物 section（`PersonSection` 人脸聚类卡轮播）。
+ * 大卡 feed（`MemoryScreen`）→ 末尾人物 section（`PersonSection` 人脸聚类卡轮播）
+ * → 合影 section（2026-12-07，`GroupPhotoSection` 合影组合卡双列网格，空不挂槽位）。
  *
  * - 顶栏 actions：筛选（显示全部 / 隐藏未命名单人分组，作用于人物数据源）+ 设置；
  *   评分与重聚类顶栏入口按 Ardot 融合页设计移除（能力保留，见 spec person.yaml §1）

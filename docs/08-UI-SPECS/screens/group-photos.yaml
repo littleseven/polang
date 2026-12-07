@@ -45,7 +45,8 @@ group_photo_section:
 # ============================================================================
 group_photo_card:
   container: "Card r16 / surfaceContainerLow / 2dp 海拔（同 person_card 外观）"
-  click: "整卡封面区点击 → 相册 COMBO 过滤态（见 §4）；无行内改名/更多菜单（组合一期不可编辑）"
+  click: "整卡可点（clickable 在 Card 级）→ 相册 COMBO 过滤态（见 §4）；无行内改名/更多菜单（组合一期不可编辑）"
+  semantics: "Card 级 semantics(mergeDescendants=true) contentDescription=\"title · subtitle\"；封面/文字子节点 clearAndSetSemantics 去重，读屏单节点"
   cover:
     aspect: "1:1"
     image: "组内 aestheticScore 最高（null 排最后），并列 captureDate 最新；Coil size(512) crossfade(false)"
@@ -57,9 +58,8 @@ group_photo_card:
     member_name: "name 非空 → name；未命名 is_self → group_photo_self_name(我/Me)；其他未命名 → person_unnamed(人物 N)"
     style: "15sp SemiBold onSurface，maxLines=1 ellipsis"
   subtitle:
-    text: "group_photo_card_subtitle（%1$d 人 · %2$d 张；人数=memberIds.size，张数=存活媒体数）"
+    text: "plurals.group_photo_card_subtitle（%1$d 人 · %2$d 张；单张组合走 one 单数形式；人数=memberIds.size，张数=存活媒体数）"
     style: "12sp onSurfaceVariant，top 6"
-  accessibility: "整卡 contentDescription = \"title · subtitle\""
   padding_text_block: 12
 
 # ============================================================================

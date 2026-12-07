@@ -1622,9 +1622,12 @@
     <string name="media_info_ocr_text">Texte OCR</string>
     <string name="person_unnamed">Personne %1$s</string>
     <string name="memory_section_group_photos">Photos de groupe</string>
-    <string name="group_photo_name_separator"> &amp; </string>
+    <string name="group_photo_name_separator">" &amp; "</string>
     <string name="group_photo_self_name">Moi</string>
-    <string name="group_photo_card_subtitle">%1$d personnes · %2$d photos</string>
+    <plurals name="group_photo_card_subtitle">
+        <item quantity="one">%1$d personnes · %2$d photo</item>
+        <item quantity="other">%1$d personnes · %2$d photos</item>
+    </plurals>
     <string name="group_photo_empty">Après un scan, les photos de groupe seront regroupées par personnes</string>
     <string name="search_result_group_title">Recherche %1$s (%2$d photos)</string>
     <string name="search_no_matching_photos">Aucune photo correspondant à « %1$s »</string>

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
@@ -95,6 +96,11 @@ class PersonViewModel(
                 )
             }
             .flowOn(Dispatchers.IO)
+            // 合影是非关键内容：取数/分组异常降级为空分区，不击穿 viewModelScope 崩溃
+            .catch { e ->
+                Log.w("PersonViewModel", "groupPhotoCombos failed", e)
+                emit(emptyList())
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _errorMessage = MutableStateFlow<String?>(null)

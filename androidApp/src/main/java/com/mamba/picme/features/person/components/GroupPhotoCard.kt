@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,7 +53,8 @@ fun GroupPhotoCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .semantics { contentDescription = "$title · $subtitle" },
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = "$title · $subtitle" },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -60,7 +62,7 @@ fun GroupPhotoCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            ComboCover(combo = combo, title = title, onClick = onClick)
+            ComboCover(combo = combo)
             ComboTextBlock(title = title, subtitle = subtitle)
         }
     }
@@ -68,13 +70,13 @@ fun GroupPhotoCard(
 
 /** 封面区：1:1 图（Coil size512 crossfade(false)）+ 右下张数角标；无封面 = 图标占位。 */
 @Composable
-private fun ComboCover(combo: GroupPhotoCombo, title: String, onClick: () -> Unit) {
+private fun ComboCover(combo: GroupPhotoCombo) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-            .clickable(onClick = onClick)
+            .clearAndSetSemantics { }  // 语义并入整卡（Card 已 mergeDescendants），封面不再独立成节点
     ) {
         if (combo.coverUri != null) {
             AsyncImage(
@@ -83,7 +85,7 @@ private fun ComboCover(combo: GroupPhotoCombo, title: String, onClick: () -> Uni
                     .size(512)
                     .crossfade(false)
                     .build(),
-                contentDescription = title,
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f)
             )

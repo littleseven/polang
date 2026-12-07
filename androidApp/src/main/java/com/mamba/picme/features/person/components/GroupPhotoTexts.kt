@@ -17,9 +17,14 @@ object GroupPhotoTexts {
             memberName(context, member)
         }
 
-    /** 副行：N 人 · M 张（人数取 memberIds.size，与占位成员口径一致）。 */
+    /** 副行：N 人 · M 张（人数取 memberIds.size；张数走 plurals，单张组合显示单数）。 */
     fun subtitle(context: Context, combo: GroupPhotoCombo): String =
-        context.getString(R.string.group_photo_card_subtitle, combo.memberIds.size, combo.photoCount)
+        context.resources.getQuantityString(
+            R.plurals.group_photo_card_subtitle,
+            combo.photoCount,
+            combo.memberIds.size,
+            combo.photoCount,
+        )
 
     private fun memberName(context: Context, member: GroupPhotoMember): String {
         member.name?.takeIf { it.isNotBlank() }?.let { return it }
