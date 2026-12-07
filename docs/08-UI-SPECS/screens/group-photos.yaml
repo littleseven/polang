@@ -1,0 +1,94 @@
+# ============================================================================
+# 合影组合屏完整产品规格书（Group Photo Combos Spec）
+# ============================================================================
+# 2026-12-07 新增：故事融合页 feed「合影」分区 + 全部合影页 + 相册 COMBO 过滤态。
+# 语义：每张照片的已识别人物集合（face_embeddings personId 非空去重）完全相同
+#       （≥2 人）的照片归为一个组合——二人/三人/任意人物组合按实际共现分组。
+#       「恰好这 N 人」语义：排斥集合外人物；未聚类成功的脸（personId null）不算第三者。
+#       动态派生不落库（重聚类 personId 漂移免疫），无 Room schema 变更。
+# 基准端：Android features/person/components/GroupPhotoSection.kt（feed 分区）
+#        / components/GroupPhotoCard.kt（卡片）/ components/GroupPhotoTexts.kt（文案收口）
+#        / GroupPhotoListScreen.kt（全部页，路由 group_photo_list）
+#        / features/gallery/GalleryScreen.kt（GalleryViewFilter.COMBO 过滤态）
+#        / domain/person/GroupPhotoCombos.kt（分组纯函数，JVM 测试 GroupPhotoCombosTest）
+# 用途：iOS 跟随的唯一输入，不读 Android 源码
+# 数据源：iOS TagDatabase（persons/face_embeddings/media_assets）同构派生
+
+# ============================================================================
+# 1. 合影 section（故事融合页 feed 内，人物分区之后）
+# ============================================================================
+group_photo_section:
+  type: feed_section                            # 嵌入融合页 LazyColumn（memories.yaml group_photos_section slot）
+  host: memories_people_fused_page              # Pager 页 1（底 bar 故事项）
+  visibility: "组合列表非空才挂；空 = 整体不渲染（无占位）"
+  data_source: "PersonViewModel.groupPhotoCombos（Activity 级 StateFlow；上游 face_embeddings Flow debounce 500ms × persons observeAll，IO 线程分组）"
+  independent_of: "人物区顶栏 showAll 筛选不作用于本分区"
+
+  section_header:
+    text: "memory_section_group_photos(合影)"
+    style: "17sp SemiBold onSurface"            # 同其他分区头（MemoryPageTokens.sectionTitleFontSize）
+    view_all:
+      text: "memory_view_all(全部)"              # 12sp onSurfaceVariant
+      click: "路由 group_photo_list（launchSingleTop）"
+    padding: { horizontal: 16 }                  # MemoryPageTokens.sectionHorizontalPadding
+    top_spacing: "MemoryPageTokens.sectionTopSpacing"
+
+  grid:
+    layout: "wrap_grid_2col（FlowRow maxItemsInEachRow=2，随整页滚动）"
+    item_width: "(行宽 - 12 - 1) / 2"             # 减 1dp 容差同人物区
+    spacing: "spacing.md=12（横纵同）"
+    limit: 4                                     # feed 只露前 4 个组合（2×2），其余进全部页
+    sort: "photoCount 降序 → latestCaptureDate 降序"
+
+# ============================================================================
+# 2. 组合卡（GroupPhotoCard）
+# ============================================================================
+group_photo_card:
+  container: "Card r16 / surfaceContainerLow / 2dp 海拔（同 person_card 外观）"
+  click: "整卡封面区点击 → 相册 COMBO 过滤态（见 §4）；无行内改名/更多菜单（组合一期不可编辑）"
+  cover:
+    aspect: "1:1"
+    image: "组内 aestheticScore 最高（null 排最后），并列 captureDate 最新；Coil size(512) crossfade(false)"
+    empty_cover: "surfaceVariant 底 + 合影图标（Material group / SF person.2）48"
+    count_badge: "右下黑 60% 胶囊，plurals.people_photos_count（11sp SemiBold 白）"
+  title:
+    text: "成员名以 group_photo_name_separator 连接（zh「、」/ en,es,fr「 & 」）"
+    member_order: "是我(is_self) > 已命名 > faceCount 降序 > personId 升序"
+    member_name: "name 非空 → name；未命名 is_self → group_photo_self_name(我/Me)；其他未命名 → person_unnamed(人物 N)"
+    style: "15sp SemiBold onSurface，maxLines=1 ellipsis"
+  subtitle:
+    text: "group_photo_card_subtitle（%1$d 人 · %2$d 张；人数=memberIds.size，张数=存活媒体数）"
+    style: "12sp onSurfaceVariant，top 6"
+  accessibility: "整卡 contentDescription = \"title · subtitle\""
+  padding_text_block: 12
+
+# ============================================================================
+# 3. 全部合影页（路由 group_photo_list）
+# ============================================================================
+group_photo_list_page:
+  route: group_photo_list
+  entry: "合影分区头「全部」"
+  top_bar: "AppTopBar 标题 = memory_section_group_photos + 返回"
+  content: "LazyVerticalGrid 双列全部组合卡（key = memberIds 逗号连接）；contentPadding 16"
+  empty_state: "group_photo_empty（扫描照片后，多人合影会按人物组合自动分组）居中"
+  data_source: "同一 Activity 级 groupPhotoCombos 流；本页不触发 reconcileAndLoad（纯浏览）"
+  combo_click: "popBackStack → 置 galleryViewRequest(COMBO, personIds, label=组合名) → 切相册页"
+
+# ============================================================================
+# 4. 相册 COMBO 过滤态（GalleryViewFilter.COMBO）
+# ============================================================================
+gallery_combo_filter:
+  request: "GalleryViewRequest(filter=COMBO, personIds=组合 memberIds, label=组合名)"
+  query: "getExactComboMediaIds：HAVING COUNT(DISTINCT personId)=size AND COUNT(DISTINCT CASE WHEN personId IN (ids) THEN personId END)=size（集合恰好相等）"
+  results: "media 按 captureDate 降序；IN 查询调用侧 chunked(999)（SQLite 变量上限）"
+  search_bar_label: "request.label（组合名，与卡片标题同口径 GroupPhotoTexts）；加载期占位同 label 不闪默认文案"
+  back: "关闭过滤态回故事融合页（沿用人物过滤返回机制）"
+
+# ============================================================================
+# 5. 平台差异台账
+# ============================================================================
+platform_differences:
+  - id: ios_group_photos_pending
+    platform: ios
+    status: pending
+    note: "iOS 未实现合影组合聚类（分区/全部页/COMBO 过滤态均缺），待 /ios-follow 跟随；数据层 TagDatabase 同构可直接派生"
