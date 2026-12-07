@@ -21,10 +21,12 @@ object GallerySearchIntents {
     private val OFFSET = Regex("""^([+-])(\d{2}):?(\d{2})$""")
 
     /**
-     * 把 search_media 的 person/fromMs/toMs/hasFace 组装成 [SearchIntent]（参数透传；
+     * 把 search_media 的 person/fromMs/toMs/hasFace/faceCount 组装成 [SearchIntent]（参数透传；
      * hasFace 必须走结构化槽位——只写进 query 的人脸约束会被结构化路径整句丢弃）。
-     * 四者全空 → null（走字符串搜索路径）；任一非空 → 结构化过滤精确执行。
+     * 五者全空 → null（走字符串搜索路径）；任一非空 → 结构化过滤精确执行。
      * person 槽位原样透传（称谓→人物名的消歧由引擎层 PersonQueryResolver / 调用方先做）。
+     * faceCount = 画面人数（"双人合照"→"2"），解析为 [SearchIntent.exactFaceCount]；
+     * 非法/空值视为未填（端侧另有规则兜底从原始 query 补回）。
      */
     fun structuredSearchIntent(
         query: String,
@@ -33,12 +35,14 @@ object GallerySearchIntents {
         toMs: String,
         hasFace: String,
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
+        faceCount: String = "",
     ): SearchIntent? {
         val start = parseEpochMs(fromMs, endInclusive = false, timeZone = timeZone)
         val end = parseEpochMs(toMs, endInclusive = true, timeZone = timeZone)
         val personName = person.trim().ifBlank { null }
         val wantsFace = hasFace.trim().equals("true", ignoreCase = true)
-        if (personName == null && start == null && end == null && !wantsFace) return null
+        val exactFaceCount = faceCount.trim().toIntOrNull()?.takeIf { it >= 2 }
+        if (personName == null && start == null && end == null && !wantsFace && exactFaceCount == null) return null
         return SearchIntent(
             query = query,
             timeRange = if (start != null || end != null) {
@@ -48,6 +52,7 @@ object GallerySearchIntents {
             },
             personName = personName,
             hasFaces = if (wantsFace) true else null,
+            exactFaceCount = exactFaceCount,
         )
     }
 

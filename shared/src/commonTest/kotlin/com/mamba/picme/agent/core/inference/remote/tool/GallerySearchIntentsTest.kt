@@ -83,4 +83,34 @@ class GallerySearchIntentsTest {
         assertEquals("大宝", intent.personName)
         assertEquals(true, intent.hasFaces)
     }
+
+    @Test
+    fun `faceCount slot maps to exactFaceCount`() {
+        val intent = GallerySearchIntents.structuredSearchIntent(
+            "双人合照", "", "", "", "true", shanghai, faceCount = "2",
+        )
+        assertNotNull(intent)
+        assertEquals(2, intent.exactFaceCount)
+        assertEquals(true, intent.hasFaces)
+    }
+
+    @Test
+    fun `faceCount alone produces a structured intent`() {
+        val intent = GallerySearchIntents.structuredSearchIntent(
+            "三人合影", "", "", "", "", shanghai, faceCount = "3",
+        )
+        assertNotNull(intent)
+        assertEquals(3, intent.exactFaceCount)
+        assertNull(intent.hasFaces)
+    }
+
+    @Test
+    fun `blank or invalid faceCount is treated as absent`() {
+        val blank = GallerySearchIntents.structuredSearchIntent("合照", "", "", "", "", shanghai, faceCount = "")
+        assertNull(blank)
+        val invalid = GallerySearchIntents.structuredSearchIntent("合照", "", "", "", "", shanghai, faceCount = "abc")
+        assertNull(invalid)
+        val one = GallerySearchIntents.structuredSearchIntent("合照", "", "", "", "", shanghai, faceCount = "1")
+        assertNull(one)
+    }
 }

@@ -101,7 +101,7 @@ object ChatIntentContract {
             uiContract = UiArtifact.RICH_HTML_CARD,
             allowedTools = listOf("search_media", "refine_media_search", "list_person_relations", "render_html"),
             forbiddenTools = listOf("run_gallery_script"),
-            ruleText = "看/找照片：search_media 取数（人物/时间/人脸走 person/fromMs/toMs/hasFace 结构化参数）" +
+            ruleText = "看/找照片：search_media 取数（人物/时间/人脸走 person/fromMs/toMs/hasFace 结构化参数；画面人数限定如「双人合照」走 faceCount='2'）" +
                 "→ render_html 出图集卡（media://{id} 引用）；可先 load_skill photo-browse 取版式技能；" +
                 "禁止绕脚本路径拿 ids 假装已展示",
             // search(1) → [load_skill(2)] → [refine(3)] → 终稿(4)，+2 轮余量
