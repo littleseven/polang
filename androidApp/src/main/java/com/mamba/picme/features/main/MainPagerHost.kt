@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.navOptions
 import com.mamba.picme.agent.core.runtime.state.SceneManager
@@ -27,6 +28,7 @@ import com.mamba.picme.features.chat.ChatTaskAnchor
 import com.mamba.picme.features.chat.ChatViewModel
 import com.mamba.picme.features.chat.openui.OpenUiNavigateTarget
 import com.mamba.picme.features.gallery.GalleryScreen
+import com.mamba.picme.features.gallery.GalleryViewFilter
 import com.mamba.picme.features.gallery.GalleryViewRequest
 import com.mamba.picme.features.gallery.MediaViewModel
 import com.mamba.picme.features.gallery.dedup.DedupViewModel
@@ -35,6 +37,7 @@ import com.mamba.picme.features.gallery.memories.MemoriesViewModel
 import com.mamba.picme.features.gallery.organize.OrganizeHomeRoute
 import com.mamba.picme.features.gallery.organize.OrganizeTab
 import com.mamba.picme.features.person.PersonViewModel
+import com.mamba.picme.features.person.components.GroupPhotoTexts
 import com.mamba.picme.features.settings.SettingsViewModel
 import com.mamba.picme.navigation.Screen
 import com.mamba.picme.service.tag.TagGenerationService
@@ -119,6 +122,7 @@ fun MainPagerHost(
 ) {
     var gallerySwipeEnabled by remember { mutableStateOf(true) }
     var chatSwipeEnabled by remember { mutableStateOf(true) }
+    val context = LocalContext.current
     // 合并页 Tab 选择：页内手动切换直接写；外部入口经请求一次性驱动
     var organizeTab by rememberSaveable { mutableStateOf(OrganizeTab.ORGANIZE) }
     LaunchedEffect(organizeTabRequest) {
@@ -320,6 +324,19 @@ fun MainPagerHost(
                 },
                 onViewAllPersons = {
                     navController.navigate(Screen.PersonList.route, navOptions { launchSingleTop = true })
+                },
+                // 合影组合卡 → 相册 COMBO 过滤态（恰好该人物集合）；label 与卡片标题同口径
+                onComboClick = { combo ->
+                    onRequestGalleryView(
+                        GalleryViewRequest(
+                            GalleryViewFilter.COMBO,
+                            personIds = combo.memberIds,
+                            label = GroupPhotoTexts.title(context, combo),
+                        )
+                    )
+                },
+                onViewAllGroupPhotos = {
+                    navController.navigate(Screen.GroupPhotoList.route, navOptions { launchSingleTop = true })
                 },
             )
         }

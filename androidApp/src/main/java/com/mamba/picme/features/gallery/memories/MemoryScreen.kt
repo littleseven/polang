@@ -89,7 +89,8 @@ private fun buildSections(memories: List<Memory>): List<MemorySection> = listOf(
  * 顶栏由宿主统一渲染，本页画分区 feed——时光分区 = 全出血 hero（屏宽 × heroCardHeight，无圆角，
  * 底部渐变蒙层）横滑吸附 + 居中 pager dots（>1 张时，无分区标题），旅程分区 = 分区头（标题 +
  * 右侧「全部」）+ trip 卡横滑（贴边无 inset、蒙层）——+ 末尾人物 section（[peopleSection]
- * slot，宿主在有人物时挂 `PersonSection` 双列网格）→ 整页空态（两内容皆空时）；
+ * slot，宿主在有人物时挂 `PersonSection` 双列网格）→ 合影 section（[groupPhotosSection] slot，
+ * 宿主在有合影组合时挂 `GroupPhotoSection` 双列网格）→ 整页空态（三内容皆空时）；
  * 长按卡片弹隐藏确认。悬浮底 bar 与 snackbar 由宿主持有。
  * PERSON 类型故事的 feed 分区已于 2026-12-05 随融合改版下线（生成器保留）。
  */
@@ -102,13 +103,15 @@ fun MemoryScreen(
     onViewAllTrips: () -> Unit,
     /** 人物 section slot（融合页 feed 末尾分区）；null = 不渲染（无人物时）。 */
     peopleSection: (@Composable () -> Unit)? = null,
+    /** 合影 section slot（人物分区之后）；null = 不渲染（无合影组合时）。 */
+    groupPhotosSection: (@Composable () -> Unit)? = null,
 ) {
     val memories by memoriesViewModel.memories.collectAsStateWithLifecycle()
     var pendingHide by remember { mutableStateOf<Memory?>(null) }
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val sections = remember(memories) { buildSections(memories) }
-        if (sections.isEmpty() && peopleSection == null) {
+        if (sections.isEmpty() && peopleSection == null && groupPhotosSection == null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = stringResource(R.string.memory_empty_page),
@@ -138,6 +141,9 @@ fun MemoryScreen(
                 }
                 if (peopleSection != null) {
                     item(key = "people_section") { peopleSection() }
+                }
+                if (groupPhotosSection != null) {
+                    item(key = "group_photos_section") { groupPhotosSection() }
                 }
             }
         }

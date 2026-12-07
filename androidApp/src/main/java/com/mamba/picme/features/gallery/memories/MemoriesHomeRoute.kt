@@ -26,11 +26,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mamba.picme.PoLangApplication
 import com.mamba.picme.R
 import com.mamba.picme.core.designsystem.MemoryPageTokens
 import com.mamba.picme.data.local.entity.PersonEntity
 import com.mamba.picme.data.model.MediaEntity
+import com.mamba.picme.domain.person.GroupPhotoCombo
 import com.mamba.picme.features.common.avatar.AvatarCaptureController
 import com.mamba.picme.features.common.avatar.AvatarCaptureOrigin
 import com.mamba.picme.features.common.avatar.AvatarCaptureTarget
@@ -41,6 +43,7 @@ import com.mamba.picme.features.main.MAIN_PAGE_MEMORY
 import com.mamba.picme.features.main.MainFloatingBottomBar
 import com.mamba.picme.features.person.PersonSaveError
 import com.mamba.picme.features.person.PersonViewModel
+import com.mamba.picme.features.person.components.GroupPhotoSection
 import com.mamba.picme.features.person.components.PersonInfoScreen
 import com.mamba.picme.features.person.components.PersonSection
 
@@ -76,6 +79,10 @@ fun MemoriesHomeRoute(
     onViewAllTrips: () -> Unit,
     /** 人物分区头「全部」（Ardot sec_more）→ 全部人物列表页。 */
     onViewAllPersons: () -> Unit,
+    /** 合影组合卡点击 → 相册 COMBO 过滤态（恰好该人物集合）。 */
+    onComboClick: (GroupPhotoCombo) -> Unit,
+    /** 合影分区头「全部」→ 全部合影列表页。 */
+    onViewAllGroupPhotos: () -> Unit,
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { personViewModel.reconcileAndLoad() }
@@ -88,6 +95,7 @@ fun MemoriesHomeRoute(
     val errorMessage by personViewModel.errorMessage.collectAsState()
     val showAll by personViewModel.showAll.collectAsState()
     val totalPersonCount by personViewModel.totalPersonCount.collectAsState()
+    val groupPhotoCombos by personViewModel.groupPhotoCombos.collectAsStateWithLifecycle()
 
     var infoTarget by remember { mutableStateOf<PersonEntity?>(null) }
     var infoPhotos by remember { mutableStateOf<List<MediaEntity>>(emptyList()) }
@@ -182,6 +190,17 @@ fun MemoriesHomeRoute(
                             onNameCancel = { personViewModel.stopEditing() },
                             onInfoClick = { person -> infoTarget = person },
                             onViewAllClick = onViewAllPersons,
+                        )
+                    }
+                } else {
+                    null
+                },
+                groupPhotosSection = if (groupPhotoCombos.isNotEmpty()) {
+                    {
+                        GroupPhotoSection(
+                            combos = groupPhotoCombos,
+                            onComboClick = onComboClick,
+                            onViewAllClick = onViewAllGroupPhotos,
                         )
                     }
                 } else {
