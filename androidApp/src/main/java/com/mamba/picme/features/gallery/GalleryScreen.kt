@@ -118,10 +118,16 @@ private const val SEARCH_DEBOUNCE_MS = 300L
  * TAGGED=已生成 AI 标签 / FACES=含人脸 / BEST=美学分降序照片。
  * 经 MainPagerHost 的 viewFilterRequest 通道进入，落 GalleryScreen 本地过滤态（isPersonFilter 同语义复用）。
  */
-enum class GalleryViewFilter { TAGGED, FACES, BEST, GROUP, SELF, CITY }
+enum class GalleryViewFilter { TAGGED, FACES, BEST, GROUP, SELF, CITY, COMBO }
 
-/** 相册确定性视图请求（扫描页成果格发起）：filter + CITY 时的城市名参数 */
-data class GalleryViewRequest(val filter: GalleryViewFilter, val city: String? = null)
+/** 相册确定性视图请求（扫描页成果格/故事页合影组合卡发起）：
+ * filter + CITY 时的城市名参数 + COMBO 时的成员 personIds 与展示 label（组合名，发起方生成） */
+data class GalleryViewRequest(
+    val filter: GalleryViewFilter,
+    val city: String? = null,
+    val personIds: List<Long>? = null,
+    val label: String? = null,
+)
 
 
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
@@ -277,6 +283,8 @@ fun GalleryScreen(
             GalleryViewFilter.SELF -> context.getString(R.string.gallery_view_self)
             // 城市名本身即搜索标签（与人物过滤 label=人名同范式）
             GalleryViewFilter.CITY -> request.city.orEmpty()
+            // 组合名由发起方（合影卡标题同口径）经 label 传入，本层取不到 persons
+            GalleryViewFilter.COMBO -> request.label.orEmpty()
         }
         val finalMedia = withContext(Dispatchers.IO) {
             val db = AppDatabase.getDatabase(context)
@@ -321,6 +329,19 @@ fun GalleryScreen(
                 }
                 GalleryViewFilter.CITY ->
                     db.mediaDao().searchByLocation(request.city.orEmpty()).map { it.toMediaAsset() }
+                // 合影组合：恰好该人物集合（排斥集合外人物，与共现搜索不同）；
+                // getMediaByIds 不分块，调用侧显式 chunked(999)（SQLite 变量上限）
+                GalleryViewFilter.COMBO -> {
+                    val personIds = request.personIds.orEmpty()
+                    if (personIds.isEmpty()) {
+                        emptyList()
+                    } else {
+                        val ids = db.personDao().getExactComboMediaIds(personIds, personIds.size)
+                        ids.chunked(999).flatMap { db.mediaDao().getMediaByIds(it) }
+                            .map { it.toMediaAsset() }
+                            .sortedByDescending { it.captureDate }
+                    }
+                }
                 // hasFace 为 MediaAsset 内建字段，直接过滤全量列表
                 // （allFlatMedia 声明于本函数之后；allMedia 为同一数据的前置 StateFlow 值）
                 GalleryViewFilter.FACES -> allMedia.filter { it.hasFace }
@@ -336,8 +357,9 @@ fun GalleryScreen(
 
     LaunchedEffect(viewFilterRequest) {
         val request = viewFilterRequest ?: return@LaunchedEffect
-        // 立即占位防闪烁（同 personId 分支）：DB 查询完成前不渲染全量相册
-        searchQuery = context.getString(R.string.gallery_view_tagged)
+        // 立即占位防闪烁（同 personId 分支）：DB 查询完成前不渲染全量相册；
+        // COMBO 用发起方给的组合名占位，避免加载期闪默认文案
+        searchQuery = request.label ?: context.getString(R.string.gallery_view_tagged)
         isSearchActive = true
         isPersonFilter = true
         searchResultMedia = emptyList()
