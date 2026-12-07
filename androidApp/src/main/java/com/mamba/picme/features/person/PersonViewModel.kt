@@ -9,12 +9,22 @@ import com.mamba.picme.data.local.entity.PersonEntity
 import com.mamba.picme.data.model.MediaEntity
 import com.mamba.picme.data.repository.PersonRepository
 import com.mamba.picme.data.repository.RelationDisplayItem
+import com.mamba.picme.domain.person.GroupPhotoCombo
+import com.mamba.picme.domain.person.GroupPhotoCombos
+import com.mamba.picme.domain.person.GroupPhotoMember
 import com.mamba.picme.domain.person.RelationPredicate
 import com.mamba.picme.domain.tag.FaceClusterEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -58,6 +68,34 @@ class PersonViewModel(
 
     private val _editingPersonId = MutableStateFlow<Long?>(null)
     val editingPersonId: StateFlow<Long?> = _editingPersonId.asStateFlow()
+
+    /**
+     * 合影组合流（故事页「合影」分区 / 全部合影页数据源）：
+     * face_embeddings 轻量投影 × persons → [GroupPhotoCombos] 纯函数分组（恰好集合语义，不落库）。
+     * 上游 debounce 500ms——扫描期每张照片都写 face_embeddings，防逐张重算；
+     * 封面取数分块 IN（≤999，SQLite 变量上限），全程 IO 线程。
+     * 流只观察 face_embeddings 与 persons：事后补写的美学分不触发封面重选（接受，下次表变更自愈）。
+     */
+    @OptIn(FlowPreview::class)
+    val groupPhotoCombos: StateFlow<List<GroupPhotoCombo>> =
+        combine(
+            db.personDao().observeGroupPhotoFaceRows().debounce(500),
+            db.personDao().observeAll(),
+        ) { rows, persons -> rows to persons }
+            .map { (rows, persons) ->
+                val grouped = GroupPhotoCombos.groupMediaByCombo(rows)
+                val media = grouped.values.flatten().distinct()
+                    .chunked(999).flatMap { db.mediaDao().getMediaInfoByIds(it) }
+                GroupPhotoCombos.buildCombos(
+                    grouped,
+                    persons.associate { p ->
+                        p.personId to GroupPhotoMember(p.personId, p.name, p.isSelf, p.faceCount)
+                    },
+                    media,
+                )
+            }
+            .flowOn(Dispatchers.IO)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
