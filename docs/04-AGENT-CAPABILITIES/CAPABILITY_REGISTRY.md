@@ -97,7 +97,7 @@
 > - `ChatSearchCapability.SearchOutcome` 新增 `errorMessage` 字段：无基数 refine 映射为 `AgentAction.Error(INVALID_PARAMS)` 如实告知 LLM
 >
 > **变更说明（2026-11-08，横滑图集卡退役）**：
-> - chat 工具面移除 `record_feedback` / `more_like_this` / `exclude_constraint` 三反馈工具（`FeedbackTarget`/`FeedbackAction`/`AgentAction.MediaResults` 同步删除）；`search_media` 的 `display` 参数下线（现 6 参：query/person/fromMs/toMs/hasFace/mediaType）
+> - chat 工具面移除 `record_feedback` / `more_like_this` / `exclude_constraint` 三反馈工具（`FeedbackTarget`/`FeedbackAction`/`AgentAction.MediaResults` 同步删除）；`search_media` 的 `display` 参数下线（现 6 参：query/person/fromMs/toMs/hasFace/mediaType）；2026-12-07 `search_media` 增 `faceCount` 画面人数槽位（现 7 参，「双人合照」→'2'），iOS 手工清单逐字节对齐
 > - search/refine 回执统一为 `TextReply` 计数文案（上文「脚本 ids 自动补横滑卡片」机制一并删除）；图集展示改走技能驱动出卡（端侧 render_html / 云端 OpenUI photo-browse、album-maker）
 > - iOS 对等：`IosChatGalleryCapability` 同步删除 feedback/more/exclude 三命令，`IosChatSearchBridge.recordFeedback` 桥方法下线（media_feedback 写路径整删，存量分数仍供搜索排序读路径消费）
 > - 新增意图路由层（`agent/core/intent/`：ChatIntentContract / IntentRouter / ChatRoutingPolicy），详见 `AGENT_ARCHITECTURE.md` §2.4.4 与 ADR-015（~~VIEW_PHOTOS/REFINE_RESULTS 直执~~已随 2026-11-08 横滑图集卡退役删除，一切意图恒走完整 agent loop）
