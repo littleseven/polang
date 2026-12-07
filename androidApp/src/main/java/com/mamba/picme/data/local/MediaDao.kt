@@ -8,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.mamba.picme.agent.core.model.context.MediaType
 import com.mamba.picme.data.model.MediaEntity
+import com.mamba.picme.domain.person.GroupPhotoMediaInfo
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -43,6 +44,10 @@ interface MediaDao {
 
     @Query("SELECT * FROM media_assets WHERE id IN (:ids)")
     suspend fun getMediaByIds(ids: List<Long>): List<MediaEntity>
+
+    /** 合影组合封面候选：四列轻量投影（禁止全列）。调用侧必须 chunked(999) 分块（SQLite 变量上限）。 */
+    @Query("SELECT id, uri, captureDate, aestheticScore FROM media_assets WHERE id IN (:ids)")
+    suspend fun getMediaInfoByIds(ids: List<Long>): List<GroupPhotoMediaInfo>
 
     // ── 搜索查询 ─────────────────────────────────────────────
 

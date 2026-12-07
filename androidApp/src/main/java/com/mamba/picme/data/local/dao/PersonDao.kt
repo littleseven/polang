@@ -8,6 +8,7 @@ import androidx.room.Update
 import com.mamba.picme.data.local.entity.FaceEmbeddingEntity
 import com.mamba.picme.data.local.entity.PersonEntity
 import com.mamba.picme.data.model.MediaEntity
+import com.mamba.picme.domain.person.GroupPhotoFaceRow
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -130,6 +131,41 @@ interface PersonDao {
         """
     )
     suspend fun getGroupPhotoMediaIds(): List<Long>
+
+    /**
+     * 合影组合派生：全部合影照片（≥2 个已识别人物）的 (mediaId, personId) 两列轻量投影。
+     * 严禁改成 SELECT *——本表单行含 2KB embedding BLOB，全列全量读取会撞 CursorWindow。
+     * 分组逻辑在 `domain/person/GroupPhotoCombos`（恰好集合语义，动态派生不落库）。
+     */
+    @Query(
+        """
+        SELECT mediaId, personId FROM face_embeddings
+        WHERE personId IS NOT NULL
+          AND mediaId IN (
+            SELECT mediaId FROM face_embeddings
+            WHERE personId IS NOT NULL
+            GROUP BY mediaId
+            HAVING COUNT(DISTINCT personId) >= 2
+          )
+        """
+    )
+    fun observeGroupPhotoFaceRows(): Flow<List<GroupPhotoFaceRow>>
+
+    /**
+     * 恰好该人物集合的合影 media id（合影组合详情/相册 COMBO 过滤态）：
+     * 与 [getMediaByPersonsCooccurrence] 的关键差异——排斥集合外人物（无第三者）。
+     * size 必须 = personIds.size。
+     */
+    @Query(
+        """
+        SELECT mediaId FROM face_embeddings
+        WHERE personId IS NOT NULL
+        GROUP BY mediaId
+        HAVING COUNT(DISTINCT personId) = :size
+           AND COUNT(DISTINCT CASE WHEN personId IN (:personIds) THEN personId END) = :size
+        """
+    )
+    suspend fun getExactComboMediaIds(personIds: List<Long>, size: Int): List<Long>
 
     /** 「我」本人照片 media id（is_self 人物的全部出现；未标记时返回空） */
     @Query(
