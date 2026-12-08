@@ -1154,6 +1154,11 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
   Image（图文混排）渲染期经 AppContainer `openUiPhotoResolver` 端侧 id→uri 解析
   （[PRIVACY] uri 不出端），Coil AsyncImage + faceAwareVerticalAlignment(faceFocusY)，
   aspect 渲染期缺省 4:3 clamp [0.5,2.5]，解析不到/加载中 = 同形 surfaceVariant 占位；
+  2026-12-08 韧性修复：合成负 id 在 DAO 未命中时经 `MediaRepositoryImpl.syntheticMediaUri`
+  反推 MediaStore content uri + `isSystemMediaLive` 探活（IO + 并发闸）——媒体库重建/Room 行被清后
+  句柄里的 id 仍能渲染与翻页（此前 PhotoGrid 消失、查看全部失效）；
+  预览层 `placeholderMediaAsset` 对 content://media/ uri 合成真实负 id（分享/删除不再被当占位图静默）；
+  接缝外同根因路径（HTML 卡 `mediaUriResolver`、`onShareMedia` 仍只走 `getMediaById`）未覆盖，登记待后续统一；
   M2 渲染细则：Text.text BINDABLE_STRING（Binding 从 state 读，解析不出丢该 Text 不炸卡）；
   Icon name→Material 图标映射 `OpenUiIconMap`（59 枚枚举，shared schema/server 白名单/prompt 清单三处同源，跨 build 残余漂移风险见 `OpenUiLibrary.iconNames` KDoc）；
   List VERTICAL 限高 320dp 纵向滚动（嵌套滚动规避）、HORIZONTAL 横滑行；Tabs 选中页签 =
