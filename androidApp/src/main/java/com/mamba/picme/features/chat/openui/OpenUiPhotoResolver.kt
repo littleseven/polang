@@ -25,8 +25,10 @@ private val EMPTY_DELETED_MEDIA_URIS: StateFlow<Set<String>> = MutableStateFlow(
 
 /**
  * OpenUI Image 组件 photoId → 端侧媒体解析接缝（DI 显式注入，Agent First §2.1）。
- * 实现 = AppContainer 内 `AndroidMediaRepository.getMediaById` 双通道：Room 正 id 直查
- * DAO；未索引系统媒体的负 synthetic id 经 allMedia 合并流反查（直查 DAO 对负 id 恒 null）。
+ * 实现 = AppContainer 内：先 `getMediaByIds`（DAO 直查，正/负 id 均可命中）；
+ * 未命中且为合成负 id 时回退 `MediaRepositoryImpl.syntheticMediaUri` 反推 MediaStore
+ * content uri + `isSystemMediaLive` 探活（IO + 并发闸）——媒体库重建/Room 行被清后
+ * 句柄里的 id 仍能还原真实媒体引用，真已删除的文件不落卡。
  * 解析不到（已删除/未索引）→ null，渲染层落占位（半信任输入防御，不炸整卡）。
  *
  * [deletedMediaUris] = 本进程已成功删除（回收站/永久）的媒体 uri 累积集：持有静态

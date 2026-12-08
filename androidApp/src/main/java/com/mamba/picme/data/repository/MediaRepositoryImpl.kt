@@ -43,6 +43,31 @@ class MediaRepositoryImpl(
         /** 按 id 批查的 IN 分块大小（SQLite 变量数上限 999 以下留余量）。 */
         private const val BATCH_ID_CHUNK = 500
 
+        /** 合成负 id 编码：-(mediaStoreId*10+类型盐)（PHOTO=1 / VIDEO=2）。 */
+        internal fun syntheticMediaId(mediaStoreId: Long, mediaType: MediaType): Long {
+            val typeSalt = when (mediaType) {
+                MediaType.VIDEO -> 2L
+                else -> 1L
+            }
+            return -((mediaStoreId * 10L) + typeSalt)
+        }
+
+        /**
+         * 逆运算：合成负 id → MediaStore content uri（不查 Room）。
+         * 句柄 payload 的 id 在媒体库重建/Room 行被清后仍可还原真实媒体引用；
+         * 与 [syntheticMediaId] 同文件伴生，正逆不失配（往返测试钉住）。
+         */
+        internal fun syntheticMediaUri(photoId: Long): String? {
+            if (photoId >= 0) return null
+            val mediaStoreId = (-photoId) / 10
+            if (mediaStoreId <= 0) return null
+            return when ((-photoId) % 10) {
+                1L -> "content://media/external/images/media/$mediaStoreId"
+                2L -> "content://media/external/video/media/$mediaStoreId"
+                else -> null
+            }
+        }
+
         /**
          * stale 探活：行不存在或已入回收站（IS_TRASHED != 0）均视为「不存在」，
          * 让 Room 行走过期删除。HyperOS/Android 16 对已 trash 行的 item-URI 直查
@@ -728,14 +753,6 @@ class MediaRepositoryImpl(
             dateAddedSeconds > 0L -> dateAddedSeconds * 1000L
             else -> 0L
         }
-    }
-
-    private fun syntheticMediaId(mediaStoreId: Long, mediaType: MediaType): Long {
-        val typeSalt = when (mediaType) {
-            MediaType.VIDEO -> 2L
-            else -> 1L
-        }
-        return -((mediaStoreId * 10L) + typeSalt)
     }
 
     private fun MediaEntity.toDomain(): MediaAsset = MediaAsset(

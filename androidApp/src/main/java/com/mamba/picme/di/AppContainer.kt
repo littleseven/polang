@@ -32,7 +32,6 @@ import com.mamba.picme.data.local.HandleLookup
 import com.mamba.picme.data.local.LocalHandleStore
 import com.mamba.picme.features.chat.openui.OpenUiPhoto
 import com.mamba.picme.features.chat.openui.OpenUiPhotoResolver
-import com.mamba.picme.features.chat.openui.syntheticMediaUri
 import com.mamba.picme.data.local.MediaDao
 import com.mamba.picme.data.local.RoomUserTaskStore
 import com.mamba.picme.data.local.dao.PersonDao
@@ -1633,10 +1632,9 @@ class AppContainerImpl(
                 get() = repository.deletedMediaUris
 
             override suspend fun resolve(photoId: Long): OpenUiPhoto? {
-                // repository.getMediaById 双通道：Room 正 id 直查 DAO；未索引系统媒体的负
-                // synthetic id（-(mediaStoreId*10+typeSalt)，扫描快照持有此类 id）经 allMedia
-                // 合并流反查——真机事故：直查 DAO 恒 null → Image 永久占位
-                repository.getMediaById(photoId)?.let { asset ->
+                // DAO 直查（正 id/负合成 id 均可命中）；不走的 getMediaById 的 allMedia 全库
+                // 反查——合成负 id 在 DAO 未命中时直接走下方 uri 回退，输出等价且省一次全库加载。
+                repository.getMediaByIds(listOf(photoId)).firstOrNull()?.let { asset ->
                     return OpenUiPhoto(
                         uri = asset.uri,
                         faceFocusY = asset.faceFocusY,
@@ -1645,16 +1643,21 @@ class AppContainerImpl(
                 }
                 // 回退：合成负 id 直接反推 MediaStore content uri（不依赖 Room 行）——
                 // 媒体库重建/Room 行被清后，句柄里的 id 仍能还原真实媒体引用；
-                // 探活（含 IS_TRASHED 列）挡住真已删除的文件，死 uri 不落卡。
-                val uri = syntheticMediaUri(photoId) ?: return null
-                if (!MediaRepositoryImpl.isSystemMediaLive(context.contentResolver, Uri.parse(uri))) {
-                    return null
-                }
+                // 探活走 IO + 并发闸（主线程 binder 查询曾致 ANR 前科），死 uri 不落卡。
+                val uri = MediaRepositoryImpl.syntheticMediaUri(photoId) ?: return null
+                if (!isMediaLive(uri)) return null
                 return OpenUiPhoto(
                     uri = uri,
                     faceFocusY = null,
                     aspectRatio = queryMediaAspectRatio(uri),
                 )
+            }
+
+            /** 探活（含 IS_TRASHED 列）必须 off-main + 并发闸：MediaStore 无响应挂起 120s+ 前科。 */
+            private suspend fun isMediaLive(uri: String): Boolean = withContext(Dispatchers.IO) {
+                mediaStoreQuerySemaphore.withPermit {
+                    MediaRepositoryImpl.isSystemMediaLive(context.contentResolver, Uri.parse(uri))
+                }
             }
         }
     }

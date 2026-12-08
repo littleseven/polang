@@ -28,6 +28,7 @@ import com.mamba.picme.R
 import com.mamba.picme.agent.core.model.context.MediaAsset
 import com.mamba.picme.agent.core.model.context.MediaType
 import com.mamba.picme.core.common.Logger
+import com.mamba.picme.data.repository.MediaRepositoryImpl
 import com.mamba.picme.features.chat.ChatImagePreviewState
 import com.mamba.picme.features.chat.ImagePreviewPage
 import com.mamba.picme.features.chat.resolvePreviewUri
@@ -52,6 +53,24 @@ const val CHAT_PLACEHOLDER_ASSET_ID = 0L
  * uri 归一化为 file://（Coil/分享需要带 scheme），日期取文件 mtime（取不到为 0）。
  */
 fun placeholderMediaAsset(rawUri: String, nowMs: Long = System.currentTimeMillis()): MediaAsset {
+    // content://media/ 的系统媒体（如 OpenUI 句柄回退 uri）：不是 chat 私有图——
+    // 合成真实合成负 id（非 0）让分享/删除等依赖 Room 行的回调走正常通路，
+    // 而非被当成占位图静默空操作（type 按 uri 段区分视频）。
+    if (rawUri.startsWith("content://media/")) {
+        val mediaStoreId = rawUri.substringAfterLast('/').toLongOrNull() ?: 0L
+        val isVideo = rawUri.contains("/video/")
+        return MediaAsset(
+            id = if (mediaStoreId > 0) {
+                MediaRepositoryImpl.syntheticMediaId(mediaStoreId, if (isVideo) MediaType.VIDEO else MediaType.PHOTO)
+            } else {
+                CHAT_PLACEHOLDER_ASSET_ID
+            },
+            uri = rawUri,
+            type = if (isVideo) MediaType.VIDEO else MediaType.PHOTO,
+            captureDate = 0L,
+            fileName = rawUri.substringAfterLast('/'),
+        )
+    }
     val resolved = resolvePreviewUri(rawUri)
     val file = File(resolved.path ?: rawUri)
     return MediaAsset(
