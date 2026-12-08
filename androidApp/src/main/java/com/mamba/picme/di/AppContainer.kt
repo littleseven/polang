@@ -32,6 +32,7 @@ import com.mamba.picme.data.local.HandleLookup
 import com.mamba.picme.data.local.LocalHandleStore
 import com.mamba.picme.features.chat.openui.OpenUiPhoto
 import com.mamba.picme.features.chat.openui.OpenUiPhotoResolver
+import com.mamba.picme.features.chat.openui.syntheticMediaUri
 import com.mamba.picme.data.local.MediaDao
 import com.mamba.picme.data.local.RoomUserTaskStore
 import com.mamba.picme.data.local.dao.PersonDao
@@ -1635,13 +1636,25 @@ class AppContainerImpl(
                 // repository.getMediaById 双通道：Room 正 id 直查 DAO；未索引系统媒体的负
                 // synthetic id（-(mediaStoreId*10+typeSalt)，扫描快照持有此类 id）经 allMedia
                 // 合并流反查——真机事故：直查 DAO 恒 null → Image 永久占位
-                return repository.getMediaById(photoId)?.let { asset ->
-                    OpenUiPhoto(
+                repository.getMediaById(photoId)?.let { asset ->
+                    return OpenUiPhoto(
                         uri = asset.uri,
                         faceFocusY = asset.faceFocusY,
                         aspectRatio = queryMediaAspectRatio(asset.uri),
                     )
                 }
+                // 回退：合成负 id 直接反推 MediaStore content uri（不依赖 Room 行）——
+                // 媒体库重建/Room 行被清后，句柄里的 id 仍能还原真实媒体引用；
+                // 探活（含 IS_TRASHED 列）挡住真已删除的文件，死 uri 不落卡。
+                val uri = syntheticMediaUri(photoId) ?: return null
+                if (!MediaRepositoryImpl.isSystemMediaLive(context.contentResolver, Uri.parse(uri))) {
+                    return null
+                }
+                return OpenUiPhoto(
+                    uri = uri,
+                    faceFocusY = null,
+                    aspectRatio = queryMediaAspectRatio(uri),
+                )
             }
         }
     }
