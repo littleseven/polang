@@ -3509,7 +3509,23 @@ class ChatViewModel(
     /** 分享：解析 id → MediaAsset 后直接拉系统分享面板（无需相册页在场）。 */
     override suspend fun onShareMedia(mediaIds: List<String>): String {
         val assets = mediaIds.mapNotNull { it.toLongOrNull() }
-            .mapNotNull { id -> runCatching { mediaRepository.getMediaById(id) }.getOrNull() }
+            .mapNotNull { id ->
+                runCatching { mediaRepository.getMediaById(id) }.getOrNull()
+                    // Room 行缺失（媒体库重建）时走统一回退：合成负 id 反推 content uri + 探活
+                    ?: runCatching { mediaRepository.resolveMediaUri(id) }.getOrNull()?.let { uri ->
+                        MediaAsset(
+                            id = id,
+                            uri = uri,
+                            type = if (uri.contains("/video/")) {
+                                com.mamba.picme.agent.core.model.context.MediaType.VIDEO
+                            } else {
+                                com.mamba.picme.agent.core.model.context.MediaType.PHOTO
+                            },
+                            captureDate = 0L,
+                            fileName = uri.substringAfterLast('/'),
+                        )
+                    }
+            }
         if (assets.isEmpty()) return stringContext().getString(R.string.chat_write_no_valid_ids)
         shareMediaAssets(context, assets)
         return stringContext().getString(R.string.chat_share_opened_n, assets.size)

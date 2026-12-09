@@ -261,11 +261,11 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         container.startUserTaskAdapters()
 
         // HTML 卡本地媒体注入层（LocalMediaWebViewAssets）：chat 媒体 id → content:// Uri 解析器。
-        // id 双命名空间（正数 = Room media_assets 行 id；负数 = 未落库系统媒体合成 id），
-        // 解析真源 = MediaRepositoryImpl.getMediaById；在 WebView 子资源加载线程同步调用，
+        // 解析真源 = AndroidMediaRepository.resolveMediaUri（DAO 直查 + 合成负 id 反推 +
+        // 探活，媒体库重建/Room 行被清后仍有效）；在 WebView 子资源加载线程同步调用，
         // 短时阻塞可接受（主键查询 / 内存快照过滤）
         LocalMediaWebViewAssets.mediaUriResolver = { id ->
-            runBlocking { container.repository.getMediaById(id) }?.uri?.let(Uri::parse)
+            runBlocking { container.repository.resolveMediaUri(id) }?.let(Uri::parse)
         }
 
         // 注入媒体搜索引擎到 GalleryCapability（自然语言图片搜索）

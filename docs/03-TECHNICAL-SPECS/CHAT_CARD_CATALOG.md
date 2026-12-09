@@ -1158,7 +1158,8 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
   反推 MediaStore content uri + `isSystemMediaLive` 探活（IO + 并发闸）——媒体库重建/Room 行被清后
   句柄里的 id 仍能渲染与翻页（此前 PhotoGrid 消失、查看全部失效）；
   预览层 `placeholderMediaAsset` 对 content://media/ uri 合成真实负 id（分享/删除不再被当占位图静默）；
-  接缝外同根因路径（HTML 卡 `mediaUriResolver`、`onShareMedia` 仍只走 `getMediaById`）未覆盖，登记待后续统一；
+  2026-12-09 接缝统一：id→uri 真源收口 `AndroidMediaRepository.resolveMediaUri`（DAO 直查 + 合成回推 + 探活），
+  HTML 卡 `mediaUriResolver`（PoLangApplication）与 `onShareMedia`（ChatViewModel）同源接入，OpenUI 卡 resolver 同口径；
   M2 渲染细则：Text.text BINDABLE_STRING（Binding 从 state 读，解析不出丢该 Text 不炸卡）；
   Icon name→Material 图标映射 `OpenUiIconMap`（59 枚枚举，shared schema/server 白名单/prompt 清单三处同源，跨 build 残余漂移风险见 `OpenUiLibrary.iconNames` KDoc）；
   List VERTICAL 限高 320dp 纵向滚动（嵌套滚动规避）、HORIZONTAL 横滑行；Tabs 选中页签 =

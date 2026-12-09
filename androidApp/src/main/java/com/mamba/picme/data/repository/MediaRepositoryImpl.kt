@@ -362,6 +362,13 @@ class MediaRepositoryImpl(
         refreshVersion.value = refreshVersion.value + 1
     }
 
+    override suspend fun resolveMediaUri(id: Long): String? = withContext(Dispatchers.IO) {
+        getMediaByIds(listOf(id)).firstOrNull()?.uri
+            ?: syntheticMediaUri(id)?.takeIf { uri ->
+                isSystemMediaLive(appContext.contentResolver, Uri.parse(uri))
+            }
+    }
+
     /**
      * 回收站 Trashed 后的乐观本地移除（网格即时收缩，不等全量重扫）：
      * ① 内存 systemMediaCache 剔除这些 URI；② Room 行删除（复用 sync 过期清理同款的

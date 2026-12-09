@@ -26,6 +26,15 @@ interface AndroidMediaRepository : MediaRepository {
     suspend fun markMediaViewed(uri: String)
 
     /**
+     * id → uri 统一解析真源（2026-12-08 媒体库重建韧性）：DAO 直查（正/负 id 均可），
+     * 未命中且为合成负 id 时回退 `MediaRepositoryImpl.syntheticMediaUri` 反推 MediaStore
+     * content uri + `isSystemMediaLive` 探活（含 IS_TRASHED）——Room 行被清/重建后
+     * 句柄里的 id 仍能还原真实媒体引用；真已删除文件返回 null。
+     * HTML 卡 media://、OpenUI 卡、分享等 id→uri 消费方统一走这里，不再各自只查 Room。
+     */
+    suspend fun resolveMediaUri(id: Long): String?
+
+    /**
      * 本进程内已成功删除（回收站 Trashed / 永久删除）的媒体 uri 累积集（单调只增）。
      * 供持有静态 uri 快照的消费方（OpenUI 卡 PhotoGrid / 翻页全集预解析）失效剔除——
      * 否则 chat 预览上滑删除后卡内缩略图黑洞（Coil 缓存被清、uri 已回收，
