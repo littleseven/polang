@@ -1130,11 +1130,11 @@ class ChatViewModel(
     private suspend fun resolvePreviewUris(previewIds: List<String>): List<String> {
         val idSet = previewIds.mapNotNull { it.toLongOrNull() }.toSet()
         if (idSet.isEmpty()) return emptyList()
-        return runCatching {
-            mediaRepository.allMedia.first()
-                .filter { it.id in idSet }
-                .map { it.uri }
-        }.getOrDefault(emptyList())
+        // 统一 id→uri 真源（DAO + 合成回退），不再全库加载过滤
+        return idSet.mapNotNull { id ->
+            runCatching { mediaRepository.resolveMediaUri(id) }
+                .getOrElse { if (it is CancellationException) throw it else null }
+        }
     }
 
     /** session -> 上一轮搜索全量命中（供 in-set 细化）。 */
@@ -3508,24 +3508,24 @@ class ChatViewModel(
 
     /** 分享：解析 id → MediaAsset 后直接拉系统分享面板（无需相册页在场）。 */
     override suspend fun onShareMedia(mediaIds: List<String>): String {
-        val assets = mediaIds.mapNotNull { it.toLongOrNull() }
-            .mapNotNull { id ->
-                runCatching { mediaRepository.getMediaById(id) }.getOrNull()
-                    // Room 行缺失（媒体库重建）时走统一回退：合成负 id 反推 content uri + 探活
-                    ?: runCatching { mediaRepository.resolveMediaUri(id) }.getOrNull()?.let { uri ->
-                        MediaAsset(
-                            id = id,
-                            uri = uri,
-                            type = if (uri.contains("/video/")) {
-                                com.mamba.picme.agent.core.model.context.MediaType.VIDEO
-                            } else {
-                                com.mamba.picme.agent.core.model.context.MediaType.PHOTO
-                            },
-                            captureDate = 0L,
-                            fileName = uri.substringAfterLast('/'),
-                        )
-                    }
-            }
+        val ids = mediaIds.mapNotNull { it.toLongOrNull() }
+        // 批量 DAO 直查优先（不触发 getMediaById 的 allMedia 全库反查），回退只补缺口
+        val byId = runCatching { mediaRepository.getMediaByIds(ids) }
+            .getOrElse { if (it is CancellationException) throw it else emptyList() }
+            .associateBy { it.id }
+        val assets = ids.mapNotNull { id ->
+            byId[id] ?: runCatching { mediaRepository.resolveMediaUri(id) }
+                .getOrElse { if (it is CancellationException) throw it else null }
+                ?.let { uri ->
+                    MediaAsset(
+                        id = id,
+                        uri = uri,
+                        type = if (uri.contains("/video/")) MediaType.VIDEO else MediaType.PHOTO,
+                        captureDate = 0L,
+                        fileName = uri.substringAfterLast('/'),
+                    )
+                }
+        }
         if (assets.isEmpty()) return stringContext().getString(R.string.chat_write_no_valid_ids)
         shareMediaAssets(context, assets)
         return stringContext().getString(R.string.chat_share_opened_n, assets.size)

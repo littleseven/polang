@@ -19,7 +19,8 @@ import com.mamba.picme.core.common.Logger
  *    对 `media://` scheme 请求直接拦截开流（与路径 handler 共用 [openMediaStream]）。
  * 落库 HTML 保持 `media://` 契约形态，URL 机制演进不影响已存消息。
  *
- * id 命名空间（与 chat 取数结果同源，`MediaRepositoryImpl.getMediaById` 双空间解析）：
+ * id 命名空间（与 chat 取数结果同源，`AndroidMediaRepository.resolveMediaUri` 统一真源：
+ * DAO 直查 + 合成负 id 反推 + 探活，媒体库重建/Room 行被清后仍有效）：
  * - 正数：Room `media_assets` 行 id（已索引媒体）；
  * - 负数：未落库系统媒体的合成 id（`-(mediaStoreId*10+typeSalt)`，salt 1=图片 2=视频）。
  *
@@ -62,9 +63,9 @@ object LocalMediaWebViewAssets {
 
     /**
      * chat 媒体 id → content:// Uri 解析器，由组合根（PoLangApplication）注入
-     * （实现 = `MediaRepositoryImpl.getMediaById(id)?.uri`，双 id 命名空间解析的唯一真源）。
+     * （实现 = `AndroidMediaRepository.resolveMediaUri`，id→uri 统一真源）。
      * 未注入时本地媒体引用不生效（拦截返回 null → 破图，其余行为不变）。
-     * 在 WebView 子资源加载线程上同步调用（实现内部允许短时阻塞：DB 主键查询/内存快照过滤）。
+     * 在 WebView 子资源加载线程上同步调用（实现内部允许短时阻塞：DAO 查询 + MediaStore 探活）。
      */
     @Volatile
     var mediaUriResolver: ((Long) -> Uri?)? = null

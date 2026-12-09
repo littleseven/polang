@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import android.app.RecoverableSecurityException
 import android.content.IntentSender
@@ -362,10 +363,16 @@ class MediaRepositoryImpl(
         refreshVersion.value = refreshVersion.value + 1
     }
 
+    /** 合成回退探活的并发闸（同 AppContainer 的 mediaStoreQuerySemaphore 口径：
+     *  MediaStore 无响应挂起 120s+ 前科，HTML 卡逐子资源调用时的扇出上限）。 */
+    private val mediaStoreProbeSemaphore = kotlinx.coroutines.sync.Semaphore(4)
+
     override suspend fun resolveMediaUri(id: Long): String? = withContext(Dispatchers.IO) {
         getMediaByIds(listOf(id)).firstOrNull()?.uri
             ?: syntheticMediaUri(id)?.takeIf { uri ->
-                isSystemMediaLive(appContext.contentResolver, Uri.parse(uri))
+                mediaStoreProbeSemaphore.withPermit {
+                    isSystemMediaLive(appContext.contentResolver, Uri.parse(uri))
+                }
             }
     }
 

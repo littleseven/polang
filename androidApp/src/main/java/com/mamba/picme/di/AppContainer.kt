@@ -1641,23 +1641,14 @@ class AppContainerImpl(
                         aspectRatio = queryMediaAspectRatio(asset.uri),
                     )
                 }
-                // 回退：合成负 id 直接反推 MediaStore content uri（不依赖 Room 行）——
-                // 媒体库重建/Room 行被清后，句柄里的 id 仍能还原真实媒体引用；
-                // 探活走 IO + 并发闸（主线程 binder 查询曾致 ANR 前科），死 uri 不落卡。
-                val uri = MediaRepositoryImpl.syntheticMediaUri(photoId) ?: return null
-                if (!isMediaLive(uri)) return null
+                // 回退走仓库统一真源（合成负 id 反推 + 探活带并发闸）：
+                // 媒体库重建/Room 行被清后，句柄里的 id 仍能还原真实媒体引用，死 uri 不落卡。
+                val uri = repository.resolveMediaUri(photoId) ?: return null
                 return OpenUiPhoto(
                     uri = uri,
                     faceFocusY = null,
                     aspectRatio = queryMediaAspectRatio(uri),
                 )
-            }
-
-            /** 探活（含 IS_TRASHED 列）必须 off-main + 并发闸：MediaStore 无响应挂起 120s+ 前科。 */
-            private suspend fun isMediaLive(uri: String): Boolean = withContext(Dispatchers.IO) {
-                mediaStoreQuerySemaphore.withPermit {
-                    MediaRepositoryImpl.isSystemMediaLive(context.contentResolver, Uri.parse(uri))
-                }
             }
         }
     }

@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -308,4 +309,79 @@ class MediaRepositoryImplTest {
         assertTrue(after.any { asset -> asset.uri == trashedUri101 })
         assertTrue(after.any { asset -> asset.uri == liveUri202 })
     }
+
+private fun mediaDaoReturning(assets: List<MediaEntity>): MediaDao {
+    val dao = mockk<MediaDao>()
+    every { dao.getAllMedia() } returns flowOf(emptyList())
+    coEvery { dao.getMediaByIds(any()) } answers {
+        val ids = firstArg<List<Long>>()
+        assets.filter { it.id in ids }
+    }
+    return dao
+}
+
+private fun entity(id: Long, uri: String) = MediaEntity(
+    id = id,
+    uri = uri,
+    type = MediaType.PHOTO,
+    captureDate = 1L,
+    fileName = "img_$id.jpg",
+)
+
+private fun liveCursor() = MatrixCursor(arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_TRASHED))
+    .apply { addRow(arrayOf(366497L, 0)) }
+
+private fun trashedCursor() = MatrixCursor(arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_TRASHED))
+    .apply { addRow(arrayOf(366497L, 1)) }
+
+@Test
+fun `dao hit returns uri without touching MediaStore`() = runTest {
+    val resolver = mockk<ContentResolver>()
+    val dao = mediaDaoReturning(listOf(entity(7L, "content://media/external/images/media/7")))
+    val repository = MediaRepositoryImpl(dao, mockk<Context>().apply {
+        every { applicationContext } returns this
+        every { contentResolver } returns resolver
+    })
+
+    val uri = repository.resolveMediaUri(7L)
+
+    assertEquals("content://media/external/images/media/7", uri)
+    io.mockk.verify(exactly = 0) { resolver.query(any(), any(), any(), any(), any()) }
+}
+
+@Test
+fun `synthetic id falls back to MediaStore uri when live`() = runTest {
+    val resolver = resolverReturning(liveCursor())
+    val repository = MediaRepositoryImpl(mediaDaoReturning(emptyList()), mockk<Context>().apply {
+        every { applicationContext } returns this
+        every { contentResolver } returns resolver
+    })
+
+    val uri = repository.resolveMediaUri(-3664971L)
+
+    assertEquals("content://media/external/images/media/366497", uri)
+}
+
+@Test
+fun `synthetic id returns null when media trashed`() = runTest {
+    val resolver = resolverReturning(trashedCursor())
+    val repository = MediaRepositoryImpl(mediaDaoReturning(emptyList()), mockk<Context>().apply {
+        every { applicationContext } returns this
+        every { contentResolver } returns resolver
+    })
+
+    assertNull(repository.resolveMediaUri(-3664971L))
+}
+
+@Test
+fun `positive id miss returns null without synthetic fallback`() = runTest {
+    val resolver = mockk<ContentResolver>()
+    val repository = MediaRepositoryImpl(mediaDaoReturning(emptyList()), mockk<Context>().apply {
+        every { applicationContext } returns this
+        every { contentResolver } returns resolver
+    })
+
+    assertNull(repository.resolveMediaUri(12345L))
+    io.mockk.verify(exactly = 0) { resolver.query(any(), any(), any(), any(), any()) }
+}
 }
