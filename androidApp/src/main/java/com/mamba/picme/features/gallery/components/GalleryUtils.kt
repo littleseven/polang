@@ -55,7 +55,9 @@ fun shareMediaAssets(context: Context, assets: List<MediaAsset>) {
         }
     }
 
-    context.startActivity(Intent.createChooser(shareIntent, null))
+    // chooser 从 Application context 拉起（chat onShareMedia 等无 Activity 通路）必须 NEW_TASK，
+    // 否则 AndroidRuntimeException；Activity context 加此旗标行为不变。
+    context.startActivity(Intent.createChooser(shareIntent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 /**
