@@ -1160,6 +1160,9 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
   预览层 `placeholderMediaAsset` 对 content://media/ uri 合成真实负 id（分享/删除不再被当占位图静默）；
   2026-12-09 接缝统一：id→uri 真源收口 `AndroidMediaRepository.resolveMediaUri`（DAO 直查 + 合成回推 + 探活），
   HTML 卡 `mediaUriResolver`（PoLangApplication）与 `onShareMedia`（ChatViewModel）同源接入，OpenUI 卡 resolver 同口径；
+  PhotoGrid 卡内分页（2026-12-09）：全量命中集 > 卡内张数时底部出分页条（‹ 上一页 | 第 x/y 页 | 下一页 ›），
+  页大小 = 卡内张数、卡内 ids 打头 + 全集补余（首屏保持模型选图）、全集只取照片，id 经 CompositionLocal
+  `LocalOpenUiFullPhotoIds` 下发（任意容器嵌套可读），`photoPageOf`/`pagedPhotoIdsOf` 纯函数带 JVM 测试；iOS 待跟随；
   M2 渲染细则：Text.text BINDABLE_STRING（Binding 从 state 读，解析不出丢该 Text 不炸卡）；
   Icon name→Material 图标映射 `OpenUiIconMap`（59 枚枚举，shared schema/server 白名单/prompt 清单三处同源，跨 build 残余漂移风险见 `OpenUiLibrary.iconNames` KDoc）；
   List VERTICAL 限高 320dp 纵向滚动（嵌套滚动规避）、HORIZONTAL 横滑行；Tabs 选中页签 =

@@ -182,7 +182,6 @@ fun OpenUiNodeRenderer(
     photoResolver: OpenUiPhotoResolver,
     onAction: (List<OpenUiAction>) -> Unit,
     modifier: Modifier = Modifier,
-    fullPhotoIds: List<Long> = emptyList(),
 ) {
     when (node.type) {
         // 对帧校准（OpenUILayouts 七帧）：卡壳 16dp 圆角=画布 chat 卡惯例
@@ -217,7 +216,6 @@ fun OpenUiNodeRenderer(
                     OpenUiGappedChildren(
                         node, state, photoResolver, onAction,
                         childModifier = if (alignRaw == "stretch") Modifier.fillMaxWidth() else Modifier,
-                        fullPhotoIds = fullPhotoIds,
                     )
                 }
             }
@@ -286,7 +284,7 @@ fun OpenUiNodeRenderer(
                                 alignRaw == "baseline" -> weightMod.alignByBaseline()
                                 else -> weightMod
                             }
-                            OpenUiNodeRenderer(child, state, photoResolver, onAction, childModifier, fullPhotoIds)
+                            OpenUiNodeRenderer(child, state, photoResolver, onAction, childModifier)
                         } else if (child is OpenUiValue.UnknownComponent) {
                             // 未知组件占位（前向兼容）：与组件子项同占一等宽栏，可见降级
                             OpenUiUnknownComponentPlaceholder(
@@ -319,7 +317,6 @@ fun OpenUiNodeRenderer(
                 OpenUiGappedChildren(
                     node, state, photoResolver, onAction,
                     childModifier = if (alignRaw == "stretch") Modifier.fillMaxWidth() else Modifier,
-                    fullPhotoIds = fullPhotoIds,
                 )
             }
         }
@@ -348,7 +345,7 @@ fun OpenUiNodeRenderer(
                                         alignRaw == "baseline" -> weightMod.alignByBaseline()
                                         else -> weightMod
                                     }
-                                    OpenUiNodeRenderer(child, state, photoResolver, onAction, childModifier, fullPhotoIds)
+                                    OpenUiNodeRenderer(child, state, photoResolver, onAction, childModifier)
                                 } else if (child is OpenUiValue.UnknownComponent) {
                                     OpenUiUnknownComponentPlaceholder(
                                         child.type,
@@ -551,7 +548,7 @@ fun OpenUiNodeRenderer(
         // 68 新组件按域分派四个渲染文件（内容/布局、表单、
         // 图表、卡块）；元素形状组件（Series/Slice 等）不在任何集合 → else 空占位
         // （ListItem 例外：经典 ListTile 实渲染化，入内容域集合）
-        in openUiContentComponentNames -> OpenUiContentNode(node, state, photoResolver, onAction, modifier, fullPhotoIds)
+        in openUiContentComponentNames -> OpenUiContentNode(node, state, photoResolver, onAction, modifier)
         in openUiFormComponentNames -> OpenUiFormNode(node, state, photoResolver, onAction, modifier)
         in openUiChartComponentNames -> OpenUiChartNode(node, state, photoResolver, onAction, modifier)
         in openUiCardBlockComponentNames -> OpenUiCardBlockNode(node, state, photoResolver, onAction, modifier)
@@ -622,7 +619,6 @@ private fun OpenUiGappedChildren(
     onAction: (List<OpenUiAction>) -> Unit,
     // align 治理：stretch 语义由父容器传入（fillMaxWidth 撑满整宽），其余对齐缺省
     childModifier: Modifier = Modifier,
-    fullPhotoIds: List<Long> = emptyList(),
 ) {
     val children = (node.props["children"] as? OpenUiValue.Arr)?.v.orEmpty()
         .filter { child -> child !is OpenUiValue.ComponentVal || child.willRenderTextLike(state) }
@@ -639,7 +635,7 @@ private fun OpenUiGappedChildren(
                     )
                 }
                 first = false
-                OpenUiNodeRenderer(child, state, photoResolver, onAction, childModifier, fullPhotoIds)
+                OpenUiNodeRenderer(child, state, photoResolver, onAction, childModifier)
             }
             is OpenUiValue.UnknownComponent -> {
                 // 未知组件占位（前向兼容）：按组件同径贡献间距，可见降级

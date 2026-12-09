@@ -196,7 +196,7 @@ List([ListItem("海边日落", photo = photos[0].id, subtitle = "2026-07-18 · �
 | 相册列表（封面+名称+计数） | `List([ListItem(title, photo = …, subtitle = 日期, trailing = "128 张"), ...])` | 三家相册 Tab 列表行 |
 | 回忆条（大卡横滑） | `VisualCardBlock([...], layout = "carousel")`（既有件） | Google Photos Memories 条 |
 
-- **PhotoGrid 是照片网格唯一形态**：cell 恒 1:1 Crop + 人脸聚焦 + 2dp 密缝 + 整网格 12dp 圆角（本机相册页 MediaGrid 同形态），columns 2|3|4 缺省 3，单件 ≤12 张（单卡图片上限同口径）；⚠️ 禁用 Grid+Image 拼装照片网格（v7 起 Image 帧随各图真实比例，网格犬牙交错，server lint 会提示）；
+- **PhotoGrid 是照片网格唯一形态**：cell 恒 1:1 Crop + 人脸聚焦 + 2dp 密缝 + 整网格 12dp 圆角（本机相册页 MediaGrid 同形态），columns 2|3|4 缺省 3，单件 ≤12 张（单卡图片上限同口径）；全量命中集 > 卡内张数时底部出**卡内分页条**（‹ 上一页 | 第 x/y 页 | 下一页 ›，2026-12-09 新增，页大小 = 卡内张数、卡内 ids 打头 + 全集补余、全集只取照片），点击缩略图仍走全量预览；iOS 待跟随；⚠️ 禁用 Grid+Image 拼装照片网格（v7 起 Image 帧随各图真实比例，网格犬牙交错，server lint 会提示）；
 - **AvatarRow**：56dp 圆形 Crop + 人脸聚焦 + CAPTION 名字居下，横滑；photo 写相册投影 id；
 - **CardHeader 尾部动作位**：actionLabel/action 可选——「分组标题 + 查看全部 >」是相册 APP 日期分组头签名形态，actionLabel 缺省不渲染尾部；**有 actionLabel 必配 action**（v8.1 真机回归：只传 actionLabel 曾致点击无效——action 缺省端侧兜底合成 `@ToAssistant("查看全部：<标题>")` 以用户消息上行，server lint 会提示）；v13 起浏览卡「查看全部」首选 `action = @Navigate("scan_photos", "<handleId>")`——handleId 即本卡绑定句柄 id 段，端侧就地开全屏翻页看**全量**命中集（不写则兜底发消息绕回模型，模型无全量展示手段只能再出 12 张卡，死循环）；
 - 网格/头像是刻意裁切件（§4.5 例外），人像构图由人脸聚焦保障。

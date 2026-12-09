@@ -12,6 +12,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -230,6 +232,9 @@ private sealed interface OpenUiResolution {
     data class Ready(val session: OpenUiSession) : OpenUiResolution
 }
 
+/** 卡级全量照片 id 的 CompositionLocal：OpenUiReadyContent provide，PhotoGrid 任意嵌套读取。 */
+internal val LocalOpenUiFullPhotoIds = compositionLocalOf { emptyList<Long>() }
+
 /**
  * 进程级已备卡缓存（对齐 HtmlCard measuredHeightCache 先例）：LazyColumn 回收只销毁组合态
  * 不杀缓存，卡片重回视口时 produceState 初值即 Ready，首帧直接以终态高度出现——
@@ -352,29 +357,34 @@ private fun OpenUiReadyContent(
     // 搜索结果，60 cap 只在投影层）+ 投影 id 回退——PhotoGrid 只展示 12 张，点击任一照片
     // → 多页翻页预览展示全量（Google Photos 语义）。预热目的是点击零等待；未就绪时点击
     // 路径会按需同步解析（OPEN_PHOTO 分支），此预解析不保证先于首次点击完成
-    val allSessionPhotoUris by produceState<List<String>>(emptyList(), session) {
-        value = resolveCardFullPhotoUris(
+    // 全量 uri（OPEN_PHOTO 翻页集，含视频）与全量照片 id（PhotoGrid 分页用）
+    // 一次取数计算，避免两条 produceState 重复 payloadOf 与分页条晚帧闪变
+    val cardPhotoData by produceState<Pair<List<String>, List<Long>>>(
+        initialValue = emptyList<String>() to emptyList(),
+        session,
+    ) {
+        val projected = extractProjectedPhotoIds(session.state.values)
+        val uris = resolveCardFullPhotoUris(
             handleLookup = handleLookup,
             photoResolver = photoResolver,
             programText = programText,
-            projectedIds = extractProjectedPhotoIds(session.state.values),
+            projectedIds = projected,
         )
+        val ids = resolveCardFullPhotoIds(
+            handleLookup = handleLookup,
+            programText = programText,
+            projectedIds = projected,
+        )
+        value = uris to ids
     }
+    val allSessionPhotoUris = cardPhotoData.first
+    val fullSessionPhotoIds = cardPhotoData.second
     // 删除失效：预解析翻页集是静态快照，chat 预览上滑
     // 删除等通路成功后剔除死 uri——否则点其他照片进翻页会带着已删页（黑色页面）
     val deletedMediaUris by produceState<Set<String>>(initialValue = emptySet(), photoResolver) {
         photoResolver.deletedMediaUris.collect { value = it }
     }
     val liveSessionPhotoUris = allSessionPhotoUris.filter { uri -> uri !in deletedMediaUris }
-    // 卡级全量照片 id（与全量 uri 同取数口径）：PhotoGrid 卡内分页浏览全量，
-    // 页大小 = 卡内张数（12/9），全量大于页大小时 PhotoGrid 底部出分页条
-    val fullSessionPhotoIds by produceState<List<Long>>(emptyList(), session) {
-        value = resolveCardFullPhotoIds(
-            handleLookup = handleLookup,
-            programText = programText,
-            projectedIds = extractProjectedPhotoIds(session.state.values),
-        )
-    }
     // 已发射 viewState 指纹（归一化后比对，同值不重复持久化；初值取 part 携带态的归一化，
     // 避免冷启动首轮 Set 同值时多写一次 Room）
     var lastEmittedViewState by remember(session) {
@@ -512,14 +522,17 @@ private fun OpenUiReadyContent(
         }
     }
     root?.let { component ->
-        OpenUiNodeRenderer(
-            node = component,
-            state = stateMap,
-            photoResolver = photoResolver,
-            onAction = dispatch,
-            modifier = modifier,
-            fullPhotoIds = fullSessionPhotoIds,
-        )
+        // 全量 id 经 CompositionLocal 下发：PhotoGrid 在任意容器（Box/List/Tabs/Stack…）
+        // 嵌套下都能读到，免去逐层手工透传
+        CompositionLocalProvider(LocalOpenUiFullPhotoIds provides fullSessionPhotoIds) {
+            OpenUiNodeRenderer(
+                node = component,
+                state = stateMap,
+                photoResolver = photoResolver,
+                onAction = dispatch,
+                modifier = modifier,
+            )
+        }
     }
 }
 

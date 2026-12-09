@@ -122,7 +122,6 @@ internal fun OpenUiContentNode(
     photoResolver: OpenUiPhotoResolver,
     onAction: (List<OpenUiAction>) -> Unit,
     modifier: Modifier = Modifier,
-    fullPhotoIds: List<Long> = emptyList(),
 ) {
     when (node.type) {
         "Stack" -> OpenUiContentStack(node, state, photoResolver, onAction, modifier)
@@ -193,7 +192,7 @@ internal fun OpenUiContentNode(
         "Banner" -> OpenUiContentBanner(node, photoResolver, onAction, modifier)
         "ListItem" -> OpenUiContentListItem(node, photoResolver, onAction, modifier)
         // ── 相册 APP 组合方式批次 ──
-        "PhotoGrid" -> OpenUiContentPhotoGrid(node, photoResolver, onAction, modifier, fullPhotoIds)
+        "PhotoGrid" -> OpenUiContentPhotoGrid(node, photoResolver, onAction, modifier)
         "AvatarRow" -> OpenUiContentAvatarRow(node, photoResolver, onAction, modifier)
         // ── 布局可控性批次 ──
         "CompareRow" -> OpenUiContentCompareRow(node, photoResolver, onAction, modifier)
@@ -1971,9 +1970,9 @@ private fun OpenUiContentPhotoGrid(
     photoResolver: OpenUiPhotoResolver,
     onAction: (List<OpenUiAction>) -> Unit,
     modifier: Modifier = Modifier,
-    /** 卡级全量命中集（host 经 resolveCardFullPhotoIds 提供）；> 卡内张数时启用卡内分页。 */
-    fullPhotoIds: List<Long> = emptyList(),
 ) {
+    // 卡级全量命中集（CompositionLocal 下发，任意容器嵌套可读）；> 卡内张数时启用卡内分页
+    val fullPhotoIds = LocalOpenUiFullPhotoIds.current
     val ids = (node.props["photos"] as? OpenUiValue.Arr)?.v.orEmpty()
         .mapNotNull { item -> (item as? OpenUiValue.Num)?.v?.toLong() }
         .take(PHOTO_GRID_MAX)
@@ -1982,9 +1981,10 @@ private fun OpenUiContentPhotoGrid(
         return
     }
     val columns = ((node.props["columns"] as? OpenUiValue.Num)?.v?.toInt() ?: 3).coerceIn(2, 4)
-    // 卡内分页：页大小 = 原卡内张数；全量大于页大小时按页翻看（用户诉求：多页不必先进预览）
+    // 卡内分页：页大小 = 原卡内张数；全集按卡内 ids 打头 + 全集补余
+    // （首屏保持模型选图，后续页接全集其余；全集含视频已在 resolveCardFullPhotoIds 过滤）
     val pageSize = ids.size
-    val allIds = if (fullPhotoIds.size > pageSize) fullPhotoIds else ids
+    val allIds = pagedPhotoIdsOf(ids, fullPhotoIds)
     var pageIndex by remember(ids, fullPhotoIds) { mutableIntStateOf(0) }
     val page = photoPageOf(allIds, pageSize, pageIndex)
     val pageIds = page?.ids ?: ids
@@ -2010,49 +2010,7 @@ private fun OpenUiContentPhotoGrid(
             .clip(RoundedCornerShape(OpenUiCardTokens.imageCornerRadius)),
         verticalArrangement = Arrangement.spacedBy(PHOTO_GRID_GAP),
     ) {
-        displayIds.chunked(columns).forEach { rowIds ->
-            Row(horizontalArrangement = Arrangement.spacedBy(PHOTO_GRID_GAP)) {
-                rowIds.forEach { id ->
-                    val photo = resolvedMap[id]
-                    val frame = Modifier
-                        .weight(1f)
-                        .aspectRatio(1f)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                    if (photo == null) {
-                        Box(modifier = frame)
-                    } else {
-                        AsyncImage(
-                            model = photo.uri,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            alignment = faceAwareVerticalAlignment(photo.faceFocusY),
-                            modifier = frame.clickable(
-                                onClickLabel = stringResource(R.string.cd_image_preview),
-                                role = Role.Image,
-                            ) {
-                                onAction(
-                                    listOf(
-                                        OpenUiAction(
-                                            OpenUiContract.Actions.OPEN_PHOTO,
-                                            run {
-                                                val allUris = displayIds
-                                                    .mapNotNull { gid -> resolvedMap[gid]?.uri }
-                                                (listOf(photo.uri) + (allUris - photo.uri)).map { uri ->
-                                                    OpenUiValue.Str(uri)
-                                                }
-                                            },
-                                        ),
-                                    )
-                                )
-                            },
-                        )
-                    }
-                }
-                repeat(columns - rowIds.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-        }
+        PhotoGridRows(displayIds, columns, resolvedMap, onAction)
         if (page != null && page.count > 1) {
             PhotoGridPageBar(
                 pageIndex = page.index,
@@ -2060,6 +2018,59 @@ private fun OpenUiContentPhotoGrid(
                 onPrev = { if (pageIndex > 0) pageIndex-- },
                 onNext = { if (pageIndex < page.count - 1) pageIndex++ },
             )
+        }
+    }
+}
+
+/** 网格行区（当前页）：cell 解析态 + 点击 OPEN_PHOTO（翻页集 = 当前页，host 负责全量）。 */
+@Composable
+private fun PhotoGridRows(
+    displayIds: List<Long>,
+    columns: Int,
+    resolvedMap: Map<Long, OpenUiPhoto>,
+    onAction: (List<OpenUiAction>) -> Unit,
+) {
+    displayIds.chunked(columns).forEach { rowIds ->
+        Row(horizontalArrangement = Arrangement.spacedBy(PHOTO_GRID_GAP)) {
+            rowIds.forEach { id ->
+                val photo = resolvedMap[id]
+                val frame = Modifier
+                    .weight(1f)
+                    .aspectRatio(1f)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                if (photo == null) {
+                    Box(modifier = frame)
+                } else {
+                    AsyncImage(
+                        model = photo.uri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = faceAwareVerticalAlignment(photo.faceFocusY),
+                        modifier = frame.clickable(
+                            onClickLabel = stringResource(R.string.cd_image_preview),
+                            role = Role.Image,
+                        ) {
+                            onAction(
+                                listOf(
+                                    OpenUiAction(
+                                        OpenUiContract.Actions.OPEN_PHOTO,
+                                        run {
+                                            val allUris = displayIds
+                                                .mapNotNull { gid -> resolvedMap[gid]?.uri }
+                                            (listOf(photo.uri) + (allUris - photo.uri)).map { uri ->
+                                                OpenUiValue.Str(uri)
+                                            }
+                                        },
+                                    ),
+                                )
+                            )
+                        },
+                    )
+                }
+            }
+            repeat(columns - rowIds.size) {
+                Spacer(modifier = Modifier.weight(1f))
+            }
         }
     }
 }

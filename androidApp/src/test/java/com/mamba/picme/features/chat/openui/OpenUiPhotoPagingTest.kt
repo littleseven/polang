@@ -49,4 +49,37 @@ class OpenUiPhotoPagingTest {
         assertEquals(0, page?.index)
         assertEquals(1, page?.count)
     }
+
+    // ── pagedPhotoIdsOf：卡内 ids 打头 + 全集补余 ──
+
+    @Test
+    fun `card ids stay first and full set fills the rest`() {
+        val result = pagedPhotoIdsOf(cardIds = listOf(5L, 6L, 7L), fullIds = (1L..20L).toList())
+        assertEquals(listOf(5L, 6L, 7L), result.take(3))
+        assertEquals(20, result.size)
+        assertEquals(listOf(1L, 2L, 3L, 4L), result.drop(3).take(4))
+    }
+
+    @Test
+    fun `non prefix card selection keeps its own first page`() {
+        val result = pagedPhotoIdsOf(cardIds = listOf(11L, 12L, 13L), fullIds = (1L..20L).toList())
+        assertEquals(listOf(11L, 12L, 13L), result.take(3))
+    }
+
+    @Test
+    fun `no paging when full set is not larger`() {
+        val result = pagedPhotoIdsOf(cardIds = listOf(1L, 2L, 3L), fullIds = listOf(1L, 2L, 3L))
+        assertEquals(listOf(1L, 2L, 3L), result)
+    }
+
+    @Test
+    fun `card ids not belonging to full set falls back to card ids`() {
+        val result = pagedPhotoIdsOf(cardIds = listOf(99L, 100L), fullIds = (1L..20L).toList())
+        assertEquals(listOf(99L, 100L), result)
+    }
+
+    @Test
+    fun `empty card ids yields empty`() {
+        assertEquals(emptyList<Long>(), pagedPhotoIdsOf(emptyList(), (1L..20L).toList()))
+    }
 }
