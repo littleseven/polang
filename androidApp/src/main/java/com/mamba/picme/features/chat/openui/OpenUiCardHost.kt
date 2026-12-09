@@ -366,6 +366,15 @@ private fun OpenUiReadyContent(
         photoResolver.deletedMediaUris.collect { value = it }
     }
     val liveSessionPhotoUris = allSessionPhotoUris.filter { uri -> uri !in deletedMediaUris }
+    // 卡级全量照片 id（与全量 uri 同取数口径）：PhotoGrid 卡内分页浏览全量，
+    // 页大小 = 卡内张数（12/9），全量大于页大小时 PhotoGrid 底部出分页条
+    val fullSessionPhotoIds by produceState<List<Long>>(emptyList(), session) {
+        value = resolveCardFullPhotoIds(
+            handleLookup = handleLookup,
+            programText = programText,
+            projectedIds = extractProjectedPhotoIds(session.state.values),
+        )
+    }
     // 已发射 viewState 指纹（归一化后比对，同值不重复持久化；初值取 part 携带态的归一化，
     // 避免冷启动首轮 Set 同值时多写一次 Room）
     var lastEmittedViewState by remember(session) {
@@ -509,6 +518,7 @@ private fun OpenUiReadyContent(
             photoResolver = photoResolver,
             onAction = dispatch,
             modifier = modifier,
+            fullPhotoIds = fullSessionPhotoIds,
         )
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -121,6 +122,7 @@ internal fun OpenUiContentNode(
     photoResolver: OpenUiPhotoResolver,
     onAction: (List<OpenUiAction>) -> Unit,
     modifier: Modifier = Modifier,
+    fullPhotoIds: List<Long> = emptyList(),
 ) {
     when (node.type) {
         "Stack" -> OpenUiContentStack(node, state, photoResolver, onAction, modifier)
@@ -191,7 +193,7 @@ internal fun OpenUiContentNode(
         "Banner" -> OpenUiContentBanner(node, photoResolver, onAction, modifier)
         "ListItem" -> OpenUiContentListItem(node, photoResolver, onAction, modifier)
         // ── 相册 APP 组合方式批次 ──
-        "PhotoGrid" -> OpenUiContentPhotoGrid(node, photoResolver, onAction, modifier)
+        "PhotoGrid" -> OpenUiContentPhotoGrid(node, photoResolver, onAction, modifier, fullPhotoIds)
         "AvatarRow" -> OpenUiContentAvatarRow(node, photoResolver, onAction, modifier)
         // ── 布局可控性批次 ──
         "CompareRow" -> OpenUiContentCompareRow(node, photoResolver, onAction, modifier)
@@ -1969,6 +1971,8 @@ private fun OpenUiContentPhotoGrid(
     photoResolver: OpenUiPhotoResolver,
     onAction: (List<OpenUiAction>) -> Unit,
     modifier: Modifier = Modifier,
+    /** 卡级全量命中集（host 经 resolveCardFullPhotoIds 提供）；> 卡内张数时启用卡内分页。 */
+    fullPhotoIds: List<Long> = emptyList(),
 ) {
     val ids = (node.props["photos"] as? OpenUiValue.Arr)?.v.orEmpty()
         .mapNotNull { item -> (item as? OpenUiValue.Num)?.v?.toLong() }
@@ -1978,22 +1982,28 @@ private fun OpenUiContentPhotoGrid(
         return
     }
     val columns = ((node.props["columns"] as? OpenUiValue.Num)?.v?.toInt() ?: 3).coerceIn(2, 4)
+    // 卡内分页：页大小 = 原卡内张数；全量大于页大小时按页翻看（用户诉求：多页不必先进预览）
+    val pageSize = ids.size
+    val allIds = if (fullPhotoIds.size > pageSize) fullPhotoIds else ids
+    var pageIndex by remember(ids, fullPhotoIds) { mutableIntStateOf(0) }
+    val page = photoPageOf(allIds, pageSize, pageIndex)
+    val pageIds = page?.ids ?: ids
     // 删除失效：已删 uri 累积集驱动死格剔除——chat 预览
     // 上滑删除等通路成功后，静态 program id 列表里的死 uri 不再渲染成占位黑洞
     val deletedUris by produceState<Set<String>>(initialValue = emptySet(), photoResolver) {
         photoResolver.deletedMediaUris.collect { value = it }
     }
-    val resolved = remember(ids) { mutableStateOf<Map<Long, OpenUiPhoto>>(emptyMap()) }
-    var resolveDone by remember(ids) { mutableStateOf(false) }
-    LaunchedEffect(ids) {
+    val resolved = remember(pageIds) { mutableStateOf<Map<Long, OpenUiPhoto>>(emptyMap()) }
+    var resolveDone by remember(pageIds) { mutableStateOf(false) }
+    LaunchedEffect(pageIds) {
         resolveDone = false
-        photoResolver.resolveAllProgressively(ids) { id, photo ->
+        photoResolver.resolveAllProgressively(pageIds) { id, photo ->
             resolved.value = resolved.value + (id to photo)
         }
         resolveDone = true
     }
     val resolvedMap by resolved
-    val displayIds = filterLiveGridIds(ids, resolvedMap, deletedUris, resolveDone)
+    val displayIds = filterLiveGridIds(pageIds, resolvedMap, deletedUris, resolveDone)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -2043,6 +2053,57 @@ private fun OpenUiContentPhotoGrid(
                 }
             }
         }
+        if (page != null && page.count > 1) {
+            PhotoGridPageBar(
+                pageIndex = page.index,
+                pageCount = page.count,
+                onPrev = { if (pageIndex > 0) pageIndex-- },
+                onNext = { if (pageIndex < page.count - 1) pageIndex++ },
+            )
+        }
+    }
+}
+
+/** 卡内分页条：‹ 上一页 | 第 x/y 页 | 下一页 ›（到边界侧按钮置灰）。 */
+@Composable
+private fun PhotoGridPageBar(
+    pageIndex: Int,
+    pageCount: Int,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val enabledColor = MaterialTheme.colorScheme.primary
+        val disabledColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+        Text(
+            text = stringResource(R.string.openui_photo_grid_prev_page),
+            style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
+            color = if (pageIndex > 0) enabledColor else disabledColor,
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .clickable(enabled = pageIndex > 0, onClick = onPrev)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+        Text(
+            text = stringResource(R.string.openui_photo_grid_page_indicator, pageIndex + 1, pageCount),
+            style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.openui_photo_grid_next_page),
+            style = OpenUiCardTokens.textStyle(OpenUiTextRole.CAPTION),
+            color = if (pageIndex < pageCount - 1) enabledColor else disabledColor,
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .clickable(enabled = pageIndex < pageCount - 1, onClick = onNext)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
     }
 }
 

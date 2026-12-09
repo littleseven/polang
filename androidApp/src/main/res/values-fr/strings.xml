@@ -1224,6 +1224,9 @@
     <string name="openui_action_failed">Échec de l\'action</string>
     <string name="openui_unknown_component_hint">Mettez à jour l\'appli pour voir ce contenu</string>
     <string name="openui_lang_newer_hint">Un nouveau format de contenu est disponible. Mettez à jour l\'appli pour tout voir.</string>
+    <string name="openui_photo_grid_prev_page">‹ Précédent</string>
+    <string name="openui_photo_grid_next_page">Suivant ›</string>
+    <string name="openui_photo_grid_page_indicator">Page %1$d/%2$d</string>
     <string name="chat_example_group_search">Trouver des photos</string>
     <string name="chat_example_group_ask">Questions sur votre galerie</string>
     <string-array name="chat_example_prompts_search">

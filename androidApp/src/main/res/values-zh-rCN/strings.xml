@@ -1250,6 +1250,9 @@
     <string name="openui_action_failed">操作失败</string>
     <string name="openui_unknown_component_hint">此内容需更新应用后查看</string>
     <string name="openui_lang_newer_hint">已推出新版内容格式，升级应用后可完整查看</string>
+    <string name="openui_photo_grid_prev_page">‹ 上一页</string>
+    <string name="openui_photo_grid_next_page">下一页 ›</string>
+    <string name="openui_photo_grid_page_indicator">第 %1$d/%2$d 页</string>
     <string name="chat_example_group_search">找照片</string>
     <string name="chat_example_group_ask">问相册</string>
     <string-array name="chat_example_prompts_search">

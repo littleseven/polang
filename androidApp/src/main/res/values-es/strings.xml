@@ -1224,6 +1224,9 @@
     <string name="openui_action_failed">Error en la acción</string>
     <string name="openui_unknown_component_hint">Actualiza la app para ver este contenido</string>
     <string name="openui_lang_newer_hint">Hay un nuevo formato de contenido. Actualiza la app para verlo completo.</string>
+    <string name="openui_photo_grid_prev_page">‹ Anterior</string>
+    <string name="openui_photo_grid_next_page">Siguiente ›</string>
+    <string name="openui_photo_grid_page_indicator">Página %1$d/%2$d</string>
     <string name="chat_example_group_search">Buscar fotos</string>
     <string name="chat_example_group_ask">Pregunta sobre tu galería</string>
     <string-array name="chat_example_prompts_search">
