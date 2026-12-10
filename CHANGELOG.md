@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.0.132] - 2026-12-10
+
+### ✨ Features
+- feat(gallery): 合影组合聚类——故事页人物区下方新增「合影」分区，二人/三人及任意人物组合按实际共现自动分组，点组合看恰好这几位的全部合照（`group_photo_list` + 相册 COMBO 过滤态，动态派生不落库）
+- feat(chat): 画面人数精确检索——「双人合照」「三人合影」「单人照」按 faceRoiResult.faceCount 过滤（含未聚类成功的脸），search_media 新增 faceCount 槽位（端云工具面同步）
+- feat(openui): PhotoGrid 卡内分页——照片多于 12 张时底部出「上一页/下一页」，不用先点进预览即可逐页翻看全部
+
+### 🐛 Bug Fixes
+- fix(chat): 「双人合照」不再泛化成全部含人脸照片（此前 110 张混回）
+- fix(openui): 媒体库重建后照片卡缩略图与「查看全部」恢复可用（合成负 id 反推 MediaStore uri + 探活，不再依赖 Room 行）
+- fix(openui): id→uri 解析统一真源（AndroidMediaRepository.resolveMediaUri），HTML 卡 media://、分享、确认框缩略图同源
+- fix(chat): 对话里分享照片报「分享面板调用出错」——Application context 起 chooser 补 FLAG_ACTIVITY_NEW_TASK
+
+### 🧪 Tests
+- test: 新增 45+ 用例（合影分组/恰好集合 SQL/人数解析/分页/id→uri 回退），androidApp 全量套件零失败
+
 ## [1.0.124] - 2026-12-04
 
 ### ✨ Features
