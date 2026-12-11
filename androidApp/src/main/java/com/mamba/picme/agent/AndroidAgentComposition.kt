@@ -9,6 +9,7 @@ import com.mamba.picme.agent.core.facade.AgentOrchestrator
 import com.mamba.picme.agent.core.inference.local.llm.LocalLlmEngine
 import com.mamba.picme.agent.core.inference.remote.tool.CameraToolService
 import com.mamba.picme.agent.core.inference.remote.tool.ChatToolService
+import com.mamba.picme.agent.core.mcp.McpServerRegistry
 import com.mamba.picme.agent.core.inference.remote.tool.RemoteControlToolService
 import com.mamba.picme.agent.core.platform.logging.Logger
 import com.mamba.picme.agent.core.platform.storage.KoogMessageMemoryStore
@@ -55,7 +56,11 @@ object AndroidAgentComposition {
      *   本组合根只负责注入；null = 不接线（load_skill 恒回 unknown_skill、prompt 无技能段）。
      */
     @Synchronized
-    fun initialize(context: Context, skillRepository: SkillRepository? = null) {
+    fun initialize(
+        context: Context,
+        skillRepository: SkillRepository? = null,
+        mcpServerRegistry: McpServerRegistry? = null,
+    ) {
         if (initialized) {
             Logger.w(TAG, "initialize called twice, skipping")
             return
@@ -90,6 +95,8 @@ object AndroidAgentComposition {
                     ToolRegistry { tools(RemoteControlToolService(wm)) }
                 },
                 skillRepository = skillRepository,
+                externalChatToolsProvider = { mcpServerRegistry?.modelTools().orEmpty() },
+                externalToolSetVersionProvider = { mcpServerRegistry?.catalogVersion ?: 0 },
             ),
         )
         initialized = true

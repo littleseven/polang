@@ -325,7 +325,11 @@ class PoLangApplication : Application(), ImageLoaderFactory {
             ),
             store = FileSkillCacheStore(this),
         )
-        AndroidAgentComposition.initialize(this, skillRepository = skillRepository)
+        AndroidAgentComposition.initialize(
+            this,
+            skillRepository = skillRepository,
+            mcpServerRegistry = container.mcpServerRegistry,
+        )
 
         // 注册应用级 Capability（只注册一次，永不注销）
         initializeCapabilities()

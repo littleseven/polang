@@ -188,6 +188,9 @@ class UserPreferencesRepository(private val context: Context) : UserSettingsRepo
         // 云端回合 AG-UI(v2) 回滚闸（默认开=v2 端点；关=强制 v1 kind 帧链路）
         val CLOUD_AG_UI_ENABLED = booleanPreferencesKey("cloud_ag_ui_enabled")
 
+        // 外部 MCP 服务
+        val MCP_SERVERS_JSON = stringPreferencesKey("mcp_servers_json")
+
         // 服务端邮箱认证
         val SERVER_AUTH_TOKEN = stringPreferencesKey("server_auth_token")
         val SERVER_AUTH_EMAIL = stringPreferencesKey("server_auth_email")
@@ -1449,6 +1452,13 @@ class UserPreferencesRepository(private val context: Context) : UserSettingsRepo
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.CLOUD_AG_UI_ENABLED] = enabled
         }
+    }
+
+    override val mcpServersJsonFlow: Flow<String> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.MCP_SERVERS_JSON] ?: "[]" }
+
+    override suspend fun updateMcpServersJson(value: String) {
+        context.dataStore.edit { preferences -> preferences[PreferencesKeys.MCP_SERVERS_JSON] = value }
     }
 
     // ── 服务端邮箱认证 ──────────────────────────────────────────
