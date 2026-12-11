@@ -111,6 +111,15 @@ object OpenUiPromptAssets {
             "photos[4].id, photos[5].id], columns = 3), " +
             "AvatarRow([{photo: photos[0].id, label: \"妈妈\"}, {photo: photos[1].id, label: \"宝宝\"}])])"
 
+    /** 人物组合/合影卡：左侧标题 + 右侧张数 + 时间范围副题 + 方形照片网格。 */
+    const val GOLDEN_GROUP_PHOTO_PROGRAM =
+        "photos = Query(\"local_handle\", { handle: \"local://scan/f9d33db29ed6#photos\" }, [])\n" +
+            "root = Card([Row([Text(\"郭帅 & 大宝 合影\", \"HEADLINE\"), Text(\"12 张\", \"CAPTION\")], " +
+            "weights = [1, 0]), Text(\"按时间倒序 · 2024.02 → 2026.02\", \"CAPTION\"), " +
+            "PhotoGrid(photos = [photos[0].id, photos[1].id, photos[2].id, photos[3].id, " +
+            "photos[4].id, photos[5].id, photos[6].id, photos[7].id, photos[8].id, " +
+            "photos[9].id, photos[10].id, photos[11].id], columns = 3)])"
+
     /** 前后对比黄金示例：CompareRow 统一双图帧。 */
     const val GOLDEN_COMPARE_PROGRAM =
         "photos = Query(\"local_handle\", { handle: \"local://scan/f9d33db29ed6#photos\" }, [])\n" +
@@ -479,6 +488,8 @@ object OpenUiPromptAssets {
    lint 会提示）；
    相册 APP 构图黄金示例（时间分组网格 + 人物头像条——相册卡签名骨架）：
 """ + GOLDEN_PHOTO_PROGRAM + """
+   人物组合/合影卡（左侧标题 + 右侧张数 + 时间范围副题 + 方形照片网格）：
+""" + GOLDEN_GROUP_PHOTO_PROGRAM + """
    版式范式菜单（2026-10-31 布局可控性批次；标准骨架——结构照此组合）：
    - 统计报告（月度/年度回顾）→ Banner 题图 + StatRow 关键数字 + 图表（单图直排 / 双图
      ChartGrid）+ Callout 结论；

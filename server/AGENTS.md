@@ -13,7 +13,7 @@
 
 **阅读对象**：RD、CR、AI Agent
 
-**版本**：0.9.73
+**版本**：0.9.74
 
 **最后更新**：2026-12-05
 
@@ -295,6 +295,8 @@ App → 后续请求带 X-App-Token: <pl-*>
 ---
 
 > **OpenUI v15（2026-11-29，在途）**：shared validator 增加 CompareRow 完整双源校验（photo 对或 src 对）；公开 prompt 清理无行为可选 prop、补 `DatePicker.placeholder`，`LANG_VERSION` 保持 2。`server/skills/html-card/SKILL.md` 的 OpenUI 示例由不存在的 `Card(content=)` 修正为 `children=`，避免模型照写后整卡被丢。部署仍遵循 App 发包 + server 部署双交付铁律。
+>
+> **OpenUI v17（2026-12-11，0.9.74）**：shared `OpenUiPromptAssets` 新增 `GOLDEN_GROUP_PHOTO_PROGRAM` 与合影卡提示段，协议组件总数与 `LANG_VERSION` 不变；`OpenUiPromptAssetsTest` 覆盖协议校验、布局门禁与 shared 引擎完整求值。线上 LLM 要看到该构图引导须按双交付铁律 bump server 版本并部署；本批按用户要求部署。
 
 ## 6. 构建与部署
 

@@ -1,6 +1,6 @@
 # OpenUI 卡内设计语言（OpenUI Card Design Language）
 
-> **状态**：生效中（v16，2026-11-30「克制的深色」风格模板；批次史见 §6 变更记录）
+> **状态**：生效中（v17，2026-12-11 合影卡范式与 PhotoGrid 状态占位；批次史见 §6 变更记录）
 > **适用**：OpenUI 协议渲染的全部聊天卡片（`data_genui_program`，2026-11-08 自 `data_ui_openui` 语义化改名），Android 先行，iOS 跟随
 > **上位约束**：根 `AGENTS.md`（[PARITY]/[I18N] 红线）、`docs/08-UI-SPECS/PARITY_MASTER_PLAN.md`
 > **实现锚点**：`shared/src/commonMain/resources/design-tokens.json` 的 `openUiCard` 组（原始视觉值 SSOT）→ `scripts/gen-design-tokens.py` 生成双端 `OpenUiCardTokens`；`androidApp/.../openui/OpenUiCardTokens.kt` 与 iOS `OpenUiTokens.swift` 仅做语义映射 + 卡内上下文；`OpenUiNodeRenderer.kt`（组件皮肤）、`OpenUiCalloutSurface.kt`（Callout / TextCallout 共用左导轨表面，v14）、server `OpenUiTurnNative.SYSTEM_PROMPT`（= shared `OpenUiTurnNativeContract.buildSystemPrompt()` 组装；LLM 构图引导 = `OpenUiPromptAssets.DSL_RULES`）
@@ -191,12 +191,14 @@ List([ListItem("海边日落", photo = photos[0].id, subtitle = "2026-07-18 · �
 | 签名形态 | 固化构图 | 出处 |
 |----------|----------|------|
 | 时间分组网格（相册主视图） | `CardHeader("2026年7月", subtitle = "128 张", actionLabel = "查看全部", action = @Navigate("scan_photos", "<handleId>")) + PhotoGrid(photos = [...], columns = 3)` | 三家主视图 = 日期/月份分组头 + 方形等宽网格 |
+| 人物组合/合影卡 | `Row([Text(标题, "HEADLINE"), Text("12 张", "CAPTION")], weights = [1, 0]) + Text(时间范围, "CAPTION") + PhotoGrid` | 左侧标题 + 右侧张数 + 时间范围副题 + 方形照片网格；黄金程序 = `GOLDEN_GROUP_PHOTO_PROGRAM` |
 | 人物区（面孔） | `AvatarRow([{photo: photos[i].id, label: "妈妈"}, ...])` | Google Photos/Apple 人物页 = 圆形头像 + 名字 |
 | 回顾卡（年度/月度杂志感） | Banner 首屏 + StatRow 关键数字 + PhotoGrid 摘选 | Apple 回忆 / Google Photos 年度回顾 |
 | 相册列表（封面+名称+计数） | `List([ListItem(title, photo = …, subtitle = 日期, trailing = "128 张"), ...])` | 三家相册 Tab 列表行 |
 | 回忆条（大卡横滑） | `VisualCardBlock([...], layout = "carousel")`（既有件） | Google Photos Memories 条 |
 
 - **PhotoGrid 是照片网格唯一形态**：cell 恒 1:1 Crop + 人脸聚焦 + 2dp 密缝 + 整网格 12dp 圆角（本机相册页 MediaGrid 同形态），columns 2|3|4 缺省 3，单件 ≤12 张（单卡图片上限同口径）；全量命中集 > 卡内张数时底部出**卡内分页条**（‹ 上一页 | 第 x/y 页 | 下一页 ›，2026-12-09 新增，页大小 = 卡内张数、卡内 ids 打头 + 全集补余、全集只取照片），点击缩略图仍走全量预览；iOS 待跟随；⚠️ 禁用 Grid+Image 拼装照片网格（v7 起 Image 帧随各图真实比例，网格犬牙交错，server lint 会提示）；
+- **PhotoGrid 状态占位（v17，双端一致）**：id 解析中 = 同形灰底（Android 另有进度指示）；URI 已解析但缩略图加载中 = 同形灰底 + 进度指示；图片解码失败 = 同形灰底 + `IconSize.lg`（24）错误图标（Material `ImageNotSupported` / SF `photo.slash`）+ 五语 `chat_image_load_failed` / `Failed to load image` 无障碍文案；失败格恒正方形，不使用 WebView 破图图标，也不退化为无内容空白；
 - **AvatarRow**：56dp 圆形 Crop + 人脸聚焦 + CAPTION 名字居下，横滑；photo 写相册投影 id；
 - **CardHeader 尾部动作位**：actionLabel/action 可选——「分组标题 + 查看全部 >」是相册 APP 日期分组头签名形态，actionLabel 缺省不渲染尾部；**有 actionLabel 必配 action**（v8.1 真机回归：只传 actionLabel 曾致点击无效——action 缺省端侧兜底合成 `@ToAssistant("查看全部：<标题>")` 以用户消息上行，server lint 会提示）；v13 起浏览卡「查看全部」首选 `action = @Navigate("scan_photos", "<handleId>")`——handleId 即本卡绑定句柄 id 段，端侧就地开全屏翻页看**全量**命中集（不写则兜底发消息绕回模型，模型无全量展示手段只能再出 12 张卡，死循环）；
 - 网格/头像是刻意裁切件（§4.5 例外），人像构图由人脸聚焦保障。
@@ -315,7 +317,7 @@ root = Column([Card([
 | ListItem | 经典列表行（§4.2.1，实渲染化；v16 对帧 `style-template-samples`）：**S2 `surfaceVariant` 底 + hairline 描边 + 圆角 12 + 内边距 12**；前件 photo 48dp 图 > image https 图 > icon（S3 圆角方块徽章内 15dp 图标）三选一 + 标题 BODY（≤2 行）/副题 CAPTION 次级色 + trailing 弱色小字（Caption 12）/ actionLabel 胶囊；**有 action 时尾部 16dp chevron**（v16）；action 整行可点 |
 | 元素形状 18 件（*Item/Series/Slice/Point/ScatterSeries） | 仅作父组件数组元素的对象形状，独立出现渲染空占位（ListItem 2026-10-31 起升格出组） |
 | **相册 APP 组合方式批次（2026-10-31，97 项注册）** | |
-| PhotoGrid | 方形照片网格（§4.6 固化件）：photos* 相册投影 id 数组 + columns 2\|3\|4 缺省 3；cell 恒 1:1 Crop + 人脸聚焦 + 2dp 密缝，整网格 12dp 圆角；≤12 张；点击 OpenPhoto |
+| PhotoGrid | 方形照片网格（§4.6 固化件）：photos* 相册投影 id 数组 + columns 2\|3\|4 缺省 3；cell 恒 1:1 Crop + 人脸聚焦 + 2dp 密缝，整网格 12dp 圆角；≤12 张；点击 OpenPhoto；加载中 = 进度指示，解码失败 = 同形错误图标 + 五语无障碍文案（v17） |
 | AvatarRow | 人物圆形头像横滑条（§4.6 固化件）：items [{photo*, label?}]；56dp 圆形 Crop + 人脸聚焦 + CAPTION 名字居下，头像间距 md=12（v9 对帧校准）；点击 OpenPhoto |
 | CardHeader+actionLabel/action | 分组标题尾部动作位（§4.6）：「标题/副题 + 查看全部 >」相册 APP 日期分组头签名形态；actionLabel 缺省不渲染尾部 |
 | **布局可控性批次（2026-10-31 v9，100 项注册）** | |
@@ -348,3 +350,5 @@ root = Column([Card([
 - v15（2026-11-29，spec 已随 2026-11-30 合 main 沉淀清理，git 历史可查；**iOS 真机皮肤测试待设备连接后补验**——模拟器 x86_64 受 MNN arm64-only 限制无法链接，Swift 全量编译已通过）：Design Token 与双端语义完整性收口。① `openUiCard` 纳入全局 JSON/codegen，字阶/几何/alpha/图表色双端同源，平台 token 文件仅做语义映射；② shared 组件增加 CONTAINER / LEAF / ELEMENT_SHAPE 类别与父槽位，18 个 Item 形组件独立出现双端空占位，StatItem 独立实渲染，DISPLAY 统一入 `OpenUiTextRole`；③ iOS 表单统一 `$name` 并回读，Text 支持 Str/Num/Bool，EditableTable 双端恢复编辑值；④ iOS Html 复用 shared sanitizer、远程媒体 HTTPS fail-closed，SURFACE/PRIMARY/ERROR/Tag tone/趋势色对齐；⑤ Grid/Stack/CardBlock/Carousel/BoldText/Image 真实比例/LineChart null 等布局语义跟随 Android；⑥ iOS 字阶接 Dynamic Type、自定义 Row/Flow 支持 RTL、主要图表补数据摘要与选择控件 selected traits；⑦ 无行为可选 prop 从公开签名清理但存量 unknown-prop 容错不变，`DatePicker.placeholder` 入 schema，CompareRow 支持 photo 或 src 完整双源，`LANG_VERSION` 保持 2，viewState 明确继续只持久化 String。
 
 - v16（2026-11-30，无独立 spec，结论直落本文件；Ardot OpenUILayouts 页 9→13 帧）：**「克制的深色」风格模板跟进**——Ardot 新增两块展板（`style-template-quiet-dark` 令牌与四条硬规则、`style-template-samples` 组件样板）并把全部正典帧按其重做，设计稿里写死的字体属性整体改为具名文本样式绑定。零协议变更（组件集仍 104 项、`LANG_VERSION` 仍 2）：①**字阶七级归一**（§2）——DISPLAY 32/38 → 28/36、HEADLINE 20 Bold → 17 SemiBold/24、SUBHEAD 15/21 → 14/20、BODY 行高 20 → 22、CAPTION 行高 16 → 18、新增 MICRO 11/16（轴标签 / 图例 / StatRow 标签 / Tag / 输入框标签）与 Banner 标题 20 SemiBold/28；v14 的卡内 CAPTION 13/17、卡内 Markdown 15/22 两个中间值按硬规则 03 退役（卡内 CAPTION 只换色不升档、卡内 Markdown = BODY 14/22）；帧内 22 / 13 两处手滑按展板归一（§2 帧内偏差裁决）；②**表面阶梯 + hairline**（§1.2）——`colorScheme` 新增 `surfaceHigh`（dark `#2A2A2E` / light `#EDEDF2`，S3 胶囊与悬浮档），Card 不加描边不用阴影，Divider 0.5dp onSurface × 0.08 → 1dp `outlineVariant`；③**强调色收敛**（§1.3 硬规则 01）——图表色板改主色优先（`chartPrimary` / `chartAmber` / `chartGray` 为正典帧三色，蓝 / 紫 / 青保留给 ≥4 系列），单系列柱图未选中透明度 0.45 → 0.30、绘图区 72 → 84；Tabs 选中态由 primary 胶囊改 S3 表面提亮；Tag `tone` 实心 chip 改 soft 底（× 0.12）；CardHeader 尾部动作改 primary Caption 12 + chevron；④**组件对帧**（§5）——Progress 6dp → 4dp / 圆角 2 / S3 轨道；Callout 内边距 14/12、内部 gap 6、导轨随表面左圆角、标题 SUBHEAD 14、正文 Caption 12；图表标题卡内 SUBHEAD 14（ChartGrid 内 MICRO 11）、轴标签 / 图例 / StatRow 标签 MICRO 11；Button 次级 = S2 + hairline、控件圆角 8；ListItem / FollowupBar / 输入框 S2 + hairline；⑤**帧内 P2 构件**（§4.10）：`pattern-album-groups` 的马赛克照片网格与人物胶囊、Callout 动作行不随 v16（语言面扩容）。
+
+- v17（2026-12-11，无独立 spec，结论直落本文件）：**人物组合/合影卡范式 + PhotoGrid 状态占位**。合影卡使用现有 `Card + Row/Text + PhotoGrid` 组合，不新增业务组件、不改协议版本：标题行 `weights = [1, 0]` 左侧 HEADLINE 标题 / 右侧 CAPTION 张数，下接时间范围 CAPTION 与三列方形网格；提示资产新增 `GOLDEN_GROUP_PHOTO_PROGRAM`，经协议校验、布局门禁和 shared 引擎完整求值。PhotoGrid 加载中显示进度指示，URI 解码失败显示同形错误图标（Material `ImageNotSupported` / SF `photo.slash`，`IconSize.lg` 24）与五语无障碍文案；Android / iOS / spec 同步，保持格子恒 1:1，不引入 HTML 破图样式。
