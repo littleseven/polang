@@ -110,7 +110,7 @@
 | `gallery.stats_by_city` | `{topN?}`（默认 10 上限 50） | `{城市:照片数}` | 按城市分组的媒体计数分布（逆地理编码城市，DB 层聚合） |
 | `media.meta` | `id` 或 `[id]` | 单张元数据对象 | `{id,type,captureMs,fileName,labels,locationName,city,hasFace,faceId,aestheticScore,faceQualityScore}` |
 | `media.batch_meta` | `[id1,id2,...]` 或 `{ids:[...]}` | `[{...},...]` | 批量元数据，上限 50，避免循环调 media.meta |
-| `face.cluster` | `{topN?}`（默认 10 上限 50） | `{clusterCount,namedCount,totalEmbeddings,unassignedEmbeddings,topPersons:[{personId,name,faceCount,coverMediaId}]}` | 人脸聚类盘点；**不含 embedding 原始数据** |
+| `face.cluster` | `{topN?}`（默认 10 上限 50） | `{selfName,clusterCount,namedCount,totalEmbeddings,unassignedEmbeddings,topPersons:[{personId,name,faceCount,coverMediaId}]}` | 人脸聚类盘点；`selfName` 来自已命名 `is_self` 行且不受 topN 影响；**不含 embedding 原始数据** |
 | `tag.audit` | `{topN?}`（默认 10 上限 50） | `{totalMedia,unlabeledCount,neverScannedCount,lastScanAt,outOfVocabTags:{标签:照片数}}` | 打标覆盖与词表外标签审计 |
 | `tag.scan_status` | `{}` | `{active,state,...}` 或 `{active:false,state:null}` | TAG 扫描会话状态快照（active/state/sessionId/currentPass/processed/total/pending/failed/estimatedRemainingMs）；只读查询，**绝不触发扫描** |
 
@@ -246,7 +246,7 @@ LLM 感知 handler 的唯一渠道是 `@Tool` 描述文本（`ChatToolService` /
 
 - 取数 handler **全部只读**，数据不出端；仅脚本 return 的聚合结果（counts/比率）作为文本 observation 回传远程 LLM；
 - `GalleryJs` 白名单转换：`media.meta` / `batch_meta` **不回** uri / latitude / longitude / ocrText / 任何 embedding/ROI；
-- `face.cluster` 只回聚类统计与 topPersons 基本信息，**不含 embedding 原始数据**；
+- `face.cluster` 只回聚类统计、本人姓名与 topPersons 基本信息，**不含 embedding 原始数据**；
 - 图片/人脸/OCR 原始内容 100% 端侧。
 
 ---

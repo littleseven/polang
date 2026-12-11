@@ -10,20 +10,25 @@ data class FactLine(val content: String, val category: String?, val createdAt: L
 private const val SECTION_HEADER = "【关于用户（系统已记住的最新记忆，直接引用即可，不要重复调 recall_memory 核对）】"
 
 /**
- * 生成"关于用户"快照文本。无关系且无事实返回 ""（→ systemMessageProvider 不追加，零开销）。
+ * 生成"关于用户"快照文本。无本人姓名、关系及事实时返回 ""（→ systemMessageProvider 不追加，零开销）。
  *
- * 关系全量，拼成 "名字=称谓"（分号分隔）。事实按 createdAt 倒序填进"扣除头部+关系段后的剩余
- * 字符预算"，超限截断并在末尾追加 recall_memory 兜底提示（与既有 recall_memory 工具闭环）。
+ * 本人姓名与关系全量，关系拼成 "名字=称谓"（分号分隔）。事实按 createdAt 倒序填进"扣除头部+身份+
+ * 关系段后的剩余字符预算"，超限截断并在末尾追加 recall_memory 兜底提示（与既有 recall_memory 工具闭环）。
  */
 fun formatMemoryContext(
     relations: List<RelationLine>,
     facts: List<FactLine>,
-    charBudget: Int = MEMORY_CONTEXT_CHAR_BUDGET
+    charBudget: Int = MEMORY_CONTEXT_CHAR_BUDGET,
+    selfName: String? = null,
 ): String {
-    if (relations.isEmpty() && facts.isEmpty()) return ""
+    val normalizedSelfName = selfName?.trim()?.ifEmpty { null }
+    if (normalizedSelfName == null && relations.isEmpty() && facts.isEmpty()) return ""
 
     val sb = StringBuilder()
     sb.append(SECTION_HEADER).append('\n')
+    if (normalizedSelfName != null) {
+        sb.append("本人姓名：").append(normalizedSelfName).append('\n')
+    }
 
     if (relations.isNotEmpty()) {
         sb.append("关系：")

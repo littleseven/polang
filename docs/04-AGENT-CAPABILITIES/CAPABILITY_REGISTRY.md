@@ -151,7 +151,7 @@
 | `gallery.stats_by_city` | `{topN?}` | `{城市:照片数}` | — | 按城市分组的媒体计数分布 |
 | `media.meta` | `id` | 单张元数据 | — | 不含路径/GPS/OCR/向量；含 city/aestheticScore/faceQualityScore |
 | `media.batch_meta` | `[ids]`（上限 50） | `[{...}]` | — | 批量元数据 |
-| `face.cluster` | `{topN?}` | 聚类盘点 | — | 不含 embedding 原始数据 |
+| `face.cluster` | `{topN?}` | 聚类盘点 + `selfName` | — | 本人姓名独立于 topN 返回；不含 embedding 原始数据 |
 | `tag.audit` | `{topN?}` | 打标覆盖审计 | — | 词表外标签分布 |
 | `tag.scan_status` | `{}` | 扫描会话状态快照 | — | 只读查询（active/state/进度），绝不触发扫描 |
 

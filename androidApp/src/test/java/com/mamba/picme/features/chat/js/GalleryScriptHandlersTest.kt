@@ -148,6 +148,25 @@ class GalleryScriptHandlersTest {
     }
 
     @Test
+    fun `face_cluster returns self name even when self is outside topN`() = runTest {
+        val f = newFixture(this)
+        coEvery { f.personDao.getPersonCount() } returns 2
+        coEvery { f.personDao.getNamedPersonCount() } returns 2
+        coEvery { f.personDao.getAllEmbeddingCount() } returns 60
+        coEvery { f.personDao.getUnassignedEmbeddingCount() } returns 0
+        coEvery { f.personDao.getAllPersons() } returns listOf(
+            PersonEntity(personId = 1, name = "其他人物", faceCount = 50),
+            PersonEntity(personId = 2, name = "测试用户", faceCount = 10, isSelf = true),
+        )
+
+        val args = JsValue.Obj(linkedMapOf("topN" to JsValue.Num(1.0)))
+        val result = f.bridge.callAsync("face.cluster", args) as JsValue.Obj
+        assertEquals("测试用户", (result.entries["selfName"] as JsValue.Str).value)
+        assertEquals(1, (result.entries["topPersons"] as JsValue.Arr).items.size)
+        f.runtime.close()
+    }
+
+    @Test
     fun `face_cluster topN is capped at 50`() = runTest {
         val f = newFixture(this)
         val many = (1..60).map { PersonEntity(personId = it.toLong(), faceCount = 60 - it) }

@@ -55,6 +55,11 @@ class PersonRepository(
 
     suspend fun getSelfPerson(): PersonEntity? = personDao.getSelfPerson()
 
+    /** Agent 被动记忆只观察本人姓名；标记切换、改名与清空均触发重发。 */
+    fun observeSelfName(): Flow<String?> = personDao.observeSelfPerson()
+        .map { person -> person?.name?.trim()?.ifEmpty { null } }
+        .distinctUntilChanged()
+
     /**
      * 设置页账户头像数据源：观察"我"本人，解析封面媒体 uri + 人脸纵向聚焦点。
      *

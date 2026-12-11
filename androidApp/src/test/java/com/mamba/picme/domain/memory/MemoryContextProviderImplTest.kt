@@ -39,6 +39,16 @@ class MemoryContextProviderImplTest {
     }
 
     @Test
+    fun mapsEntities_namedSelfWithoutRelationsOrFacts_includesSelfName() {
+        val snap = MemoryContextProviderImpl.formatMemoryContextFromEntities(
+            facts = emptyList(),
+            relations = emptyList(),
+            selfName = "测试用户",
+        )
+        assertTrue(snap.contains("本人姓名：测试用户"))
+    }
+
+    @Test
     fun mapsEntities_emptyFactsAndRelations_returnsBlank() {
         assertEquals("", MemoryContextProviderImpl.formatMemoryContextFromEntities(emptyList(), emptyList()))
     }

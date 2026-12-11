@@ -13,6 +13,19 @@ class MemoryContextFormatterTest {
     }
 
     @Test
+    fun selfNameOnly_includesIdentityWithoutRelationsOrFacts() {
+        val out = formatMemoryContext(emptyList(), emptyList(), selfName = "测试用户")
+        assertTrue(out.contains("本人姓名：测试用户"))
+        assertFalse(out.contains("关系："))
+        assertFalse(out.contains("事实："))
+    }
+
+    @Test
+    fun blankSelfNameWithNoOtherMemory_returnsBlank() {
+        assertEquals("", formatMemoryContext(emptyList(), emptyList(), selfName = "  "))
+    }
+
+    @Test
     fun relationsOnly_noFactsSection() {
         val relations = listOf(RelationLine("小宝", "女儿"))
         val out = formatMemoryContext(relations, emptyList())

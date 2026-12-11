@@ -106,7 +106,7 @@ object CloudAgentToolCatalog {
                 CloudToolParam("code", CloudAgentToolContract.DESC_PARAM_CODE),
             ),
             resultSchema = "JS return 的任意 JSON 值（聚合统计对象/数组/opaque 媒体 id）",
-            projectionSchema = "脚本 return 的聚合结果：计数/分布/opaque id 清单，不含文件路径/uri（CloudToolProjectionGate 机器校验，命中即 fail-closed）",
+            projectionSchema = "脚本 return 的聚合结果：计数/分布/opaque id 清单/本人姓名等文本元数据，不含文件路径/uri（CloudToolProjectionGate 机器校验，命中即 fail-closed）",
         ),
     ).associateBy { spec -> spec.name }
 

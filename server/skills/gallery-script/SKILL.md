@@ -1,6 +1,6 @@
 ---
 name: gallery-script
-description: run_gallery_script 端侧 JS 沙箱的完整 handler 参考与调用约定——gallery.*/media.*/face.*/tag.* 只读取数目录、capability.dispatch 写操作清单、并发取数与批量删除示例。当需要用 run_gallery_script 执行相册盘点/统计/批量操作脚本时，先加载本技能。
+description: run_gallery_script 端侧 JS 沙箱的完整 handler 参考与调用约定——gallery.*/media.*/face.*/tag.* 只读取数目录、人物盘点与本人姓名查询、capability.dispatch 写操作清单、并发取数与批量删除示例。当需要用 run_gallery_script 执行相册盘点/统计/人物查询/批量操作脚本时，先加载本技能。
 ---
 
 # 相册 JS 沙箱（run_gallery_script）handler 参考
@@ -34,9 +34,11 @@ var s = r[0], t = r[1];
 | `gallery.stats_by_city` | `{topN?}` | 按城市分组的媒体计数分布 `{城市:照片数}`（topN 默认 10 上限 50） |
 | `media.meta` | `id` | 单张元数据 `{id,type,captureMs,fileName,labels:[...],locationName,city,hasFace,faceId,aestheticScore,faceQualityScore}`（不含路径/GPS/OCR/向量） |
 | `media.batch_meta` | `[id1,id2,...]` | 批量元数据 `[{...},...]`（上限 50，避免循环调 media.meta） |
-| `face.cluster` | `{topN?}` | 人脸聚类盘点 `{clusterCount,namedCount,totalEmbeddings,unassignedEmbeddings,topPersons:[{personId,name,faceCount,coverMediaId}]}`（topN 默认 10 上限 50，不含 embedding 原始数据） |
+| `face.cluster` | `{topN?}` | 人脸聚类盘点 `{selfName,clusterCount,namedCount,totalEmbeddings,unassignedEmbeddings,topPersons:[{personId,name,faceCount,coverMediaId}]}`（`selfName` 为已命名本人姓名，不受 topN 影响；topN 默认 10 上限 50，不含 embedding 原始数据） |
 | `tag.audit` | `{topN?}` | 打标覆盖审计 `{totalMedia,unlabeledCount,neverScannedCount,lastScanAt,outOfVocabTags:{标签:照片数}}`（词表外标签 topN 默认 10 上限 50） |
 | `tag.scan_status` | `{}` | TAG 扫描会话状态快照 `{active,state,sessionId,currentPass,processed,total,pending,failed,estimatedRemainingMs}`（只读查询，绝不触发扫描；无会话时仅回 `{active:false,state:null}`） |
+
+用户问「我是谁」「我的名字是什么」时，调用 `face.cluster` 并直接读取 `selfName`；返回 null 表示尚未在人物分组设置本人姓名，不要猜测。
 
 ## 写操作（capability.dispatch，弹窗确认）
 

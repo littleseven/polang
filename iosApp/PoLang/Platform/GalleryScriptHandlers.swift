@@ -286,12 +286,13 @@ enum GalleryScriptHandlers {
         return JsValue.Obj(entries: out)
     }
 
-    /// face.cluster：人脸聚类盘点（计数 + topPersons，不回 embedding 原始数据）。
+    /// face.cluster：人脸聚类盘点（本人姓名 + 计数 + topPersons，不回 embedding 原始数据）。
     static func buildFaceCluster(args: JsValue) -> JsValue {
         let topN = parseTopN(args)
         let persons = TagDatabase.shared.allPersonRows()
         let embeddings = TagDatabase.shared.embeddingCounts()
         let topPersons = persons.sorted { $0.faceCount > $1.faceCount }.prefix(topN)
+        let selfName = persons.first { $0.isSelf }?.name?.trimmingCharacters(in: .whitespacesAndNewlines)
         var topItems: [JsValue] = []
         for person in topPersons {
             var item: [String: JsValue] = [:]
@@ -302,6 +303,7 @@ enum GalleryScriptHandlers {
             topItems.append(JsValue.Obj(entries: item))
         }
         var out: [String: JsValue] = [:]
+        out["selfName"] = optStr(selfName?.isEmpty == false ? selfName : nil)
         out["clusterCount"] = JsValue.Num(value: Double(persons.count))
         out["namedCount"] = JsValue.Num(value: Double(persons.filter { !($0.name ?? "").isEmpty }.count))
         out["totalEmbeddings"] = JsValue.Num(value: Double(embeddings.total))
@@ -484,7 +486,7 @@ final class GalleryCityHandler: NSObject, NativeHandlerAsync {
     }
 }
 
-/// face.cluster：人脸聚类盘点（计数 + topPersons，不回 embedding 原始数据）。
+/// face.cluster：人脸聚类盘点（本人姓名 + 计数 + topPersons，不回 embedding 原始数据）。
 final class FaceClusterHandler: NSObject, NativeHandlerAsync {
     let name = "face.cluster"
     func __invoke(args: JsValue, completionHandler: @escaping (JsValue?, (any Error)?) -> Void) {
