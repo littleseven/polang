@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.134] - 2026-12-11
+
+### 🐛 Bug Fixes
+- fix(agent): 人物页已命名且标记为「这是我」的本人姓名接入 Agent 记忆与 face.cluster.selfName，本地/云端均可读取；改名与本人标记变化自动刷新
+
 ## [1.0.132] - 2026-12-10
 
 ### ✨ Features
