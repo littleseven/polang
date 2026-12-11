@@ -66,7 +66,7 @@
 
 `domain/chat/`：新增交互 App part、投影、回灌与拍平支持；大型内容只存引用。
 
-官方 Kotlin SDK 0.16.0 先做兼容性验证。只有它能被项目 Kotlin 2.3.10 消费、能表达扩展握手且不与现有 Koog/Ktor 依赖冲突时才采用；否则在 `McpTransport` 后实现本项目所需窄范围 Streamable HTTP，不升级整个工具链。业务层不依赖 SDK 类型，因此该选择不影响上层设计。
+官方 Kotlin SDK 0.16.0 已完成只读依赖验证：其 POM 将 `kotlin-stdlib` 拉至 2.4.21、Ktor 拉至 3.5.2，且不提供原生 MCP Apps Host 封装。决定不引入该依赖，在 `McpTransport` 后实现本项目所需窄范围 Streamable HTTP，保持项目 Kotlin 2.3.10 与现有 Koog/Ktor 依赖不变。shared 承载协议核心，M1 Android 使用 OkHttp；M3 iOS 实现同一传输接口。业务层不依赖具体 HTTP 类型。
 
 ### 3.2 Android
 
@@ -88,7 +88,7 @@
 
 线格式：`tool_interactive_app`。字段：
 
-- `partId`、`toolCallId`、`serverId`、`toolName`。
+- `partId`、`toolCallId`、`serverId`、`toolName`（服务原始名）、`internalToolName`（Koog 命名空间名）。
 - `resourceUri`、`resourceHash`。
 - `argumentsJson`：原始完整入参；入站调用在传输前限制为 64 KiB。
 - `resultText`：模型回灌文本，最多 32 KiB；HTML 永不进入该字段。
