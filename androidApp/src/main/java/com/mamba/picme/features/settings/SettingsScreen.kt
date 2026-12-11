@@ -587,6 +587,10 @@ private fun SettingsContent(
                     onCloudOverrideChange = onCloudAgentModelOverrideChange,
                 )
                 Spacer(modifier = Modifier.height(SettingsTokens.listSectionSpacing))
+                SettingsSection(title = stringResource(R.string.mcp_servers_title)) {
+                    McpServerSettingsEntry()
+                }
+                Spacer(modifier = Modifier.height(SettingsTokens.listSectionSpacing))
                 SettingsListSection {
                     DebugOptionRow(
                         title = stringResource(R.string.cloud_agent_entry_title),

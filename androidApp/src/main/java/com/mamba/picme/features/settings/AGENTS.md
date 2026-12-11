@@ -141,6 +141,11 @@
 - **隐私级别**：`STRICT` / `PERMISSIVE`；运行时输入分级为 `PUBLIC` / `SENSITIVE` / `RESTRICTED`
 - **助手性格（2026-08-22 新增）**：远程模型页「助手性格」单选（默认/温暖贴心/活泼幽默/简洁干练，`assistant_persona` DataStore 枚举），经 `AgentContext.persona` 注入 chat system prompt 尾段；DEFAULT 不注入
 
+### 2.6.1 外部 MCP 服务（2026-12-12）
+
+- 远程模型二级页新增 `McpServerSettingsEntry`：粘贴 HTTPS MCP endpoint，默认提供免鉴权 WeatherSG 示例；支持连接、停用/启用、删除和进程恢复。云端 Agent 开启时提示需切回端侧编排，不发起连接。
+- 配置经 `UserPreferencesRepository.mcpServersJsonFlow` 落 DataStore，UI 不直接读写 DataStore；`McpServerRegistry` 由 AppContainer 单例注入。连接错误只显示本地化文案，不展示服务端响应体或 token。
+
 ### 2.7 相册功能入口（2026-06 新增，2026-08-26 入口升级）
 
 **入口位置**：设置主菜单「功能」分组（`SettingsMainMenu`）

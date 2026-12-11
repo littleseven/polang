@@ -1989,4 +1989,14 @@
     <string name="cleanup_report_undo">Deshacer</string>
     <string name="cleanup_report_restored">%1$d elementos restaurados</string>
     <string name="cleanup_report_undo_failed">La restauración no se completó</string>
+    <string name="mcp_servers_title">Aplicaciones MCP</string>
+    <string name="mcp_servers_subtitle">Conecta herramientas MCP externas y aplicaciones interactivas</string>
+    <string name="mcp_server_endpoint_label">URL del servidor MCP</string>
+    <string name="mcp_server_connect">Conectar</string>
+    <string name="mcp_server_connecting">Conectando…</string>
+    <string name="mcp_server_delete">Eliminar servidor MCP</string>
+    <string name="mcp_server_cloud_required">MCP externo requiere orquestación Agent en el dispositivo. Desactiva primero Cloud Agent.</string>
+    <string name="mcp_server_close">Cerrar</string>
+    <string name="mcp_server_weathersg_hint">Prueba la demo gratuita WeatherSG; no se requiere API key.</string>
+    <string name="mcp_server_connect_failed">No se pudo conectar. Comprueba la URL e inténtalo de nuevo.</string>
 </resources>

@@ -1989,4 +1989,14 @@
     <string name="cleanup_report_undo">Annuler</string>
     <string name="cleanup_report_restored">%1$d éléments restaurés</string>
     <string name="cleanup_report_undo_failed">La restauration n\'a pas abouti</string>
+    <string name="mcp_servers_title">Applications MCP</string>
+    <string name="mcp_servers_subtitle">Connectez des outils MCP externes et des applications interactives</string>
+    <string name="mcp_server_endpoint_label">URL du serveur MCP</string>
+    <string name="mcp_server_connect">Connecter</string>
+    <string name="mcp_server_connecting">Connexion…</string>
+    <string name="mcp_server_delete">Supprimer le serveur MCP</string>
+    <string name="mcp_server_cloud_required">MCP externe nécessite l’orchestration Agent sur l’appareil. Désactivez d’abord Cloud Agent.</string>
+    <string name="mcp_server_close">Fermer</string>
+    <string name="mcp_server_weathersg_hint">Essayez la démo gratuite WeatherSG ; aucune clé API n’est requise.</string>
+    <string name="mcp_server_connect_failed">Échec de la connexion. Vérifiez l’URL et réessayez.</string>
 </resources>

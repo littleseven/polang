@@ -1,0 +1,161 @@
+package com.mamba.picme.features.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.mamba.picme.BuildConfig
+import com.mamba.picme.PoLangApplication
+import com.mamba.picme.R
+import com.mamba.picme.data.remote.mcp.McpEndpointPolicy
+import com.mamba.picme.core.designsystem.AppColors
+import kotlinx.coroutines.launch
+
+data class McpServerConnectionUiState(val connecting: Boolean = false, val error: String? = null)
+
+object McpServerSettingsReducer {
+    fun started(state: McpServerConnectionUiState) = state.copy(connecting = true, error = null)
+    fun succeeded(state: McpServerConnectionUiState) = state.copy(connecting = false, error = null)
+    fun failed(state: McpServerConnectionUiState, error: String) = state.copy(connecting = false, error = error)
+}
+
+@Composable
+internal fun McpServerSettingsEntry() {
+    val context = LocalContext.current
+    val app = context.applicationContext as PoLangApplication
+    val registry = app.container.mcpServerRegistry
+    val scope = rememberCoroutineScope()
+    val servers by registry.servers.collectAsState(initial = emptyList())
+    val cloudAgent by app.container.userPreferencesRepository.cloudAgentEnabledFlow.collectAsState(initial = false)
+    var showDialog by remember { mutableStateOf(false) }
+    var endpoint by remember { mutableStateOf("https://weathersg.sausheong.dev/mcp") }
+    var state by remember { mutableStateOf(McpServerConnectionUiState()) }
+
+    LaunchedEffect(Unit) { registry.restoreConnections() }
+
+    SettingsListRow(
+        title = stringResource(R.string.mcp_servers_title),
+        subtitle = stringResource(R.string.mcp_servers_subtitle),
+        valueText = servers.size.takeIf { it > 0 }?.toString(),
+        icon = Icons.Outlined.Cloud,
+        iconBlockColor = AppColors.vibrantBlue,
+        onClick = { showDialog = true },
+    )
+
+    if (!showDialog) return
+    AlertDialog(
+        onDismissRequest = { if (!state.connecting) showDialog = false },
+        title = { Text(stringResource(R.string.mcp_servers_title)) },
+        text = {
+            Column {
+                Text(
+                    text = stringResource(R.string.mcp_server_weathersg_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = endpoint,
+                    onValueChange = { endpoint = it },
+                    label = { Text(stringResource(R.string.mcp_server_endpoint_label)) },
+                    singleLine = true,
+                    enabled = !state.connecting,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
+                if (cloudAgent) {
+                    Text(
+                        text = stringResource(R.string.mcp_server_cloud_required),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                state.error?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                servers.forEach { server ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(server.name, style = MaterialTheme.typography.bodyLarge)
+                            Text(server.endpoint, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = server.enabled,
+                            onCheckedChange = { enabled ->
+                                scope.launch { registry.setEnabled(server.id, enabled) }
+                            },
+                        )
+                        IconButton(onClick = {
+                            scope.launch {
+                                registry.remove(server.id)
+                                app.container.mcpAppArtifactRepository.deleteServer(server.id)
+                            }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Delete,
+                                contentDescription = stringResource(R.string.mcp_server_delete),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !state.connecting && !cloudAgent &&
+                    McpEndpointPolicy.isAllowed(endpoint, BuildConfig.DEBUG),
+                onClick = {
+                    state = McpServerSettingsReducer.started(state)
+                    scope.launch {
+                        runCatching { registry.connect(endpoint.trim()) }
+                            .onSuccess { state = McpServerSettingsReducer.succeeded(state) }
+                            .onFailure {
+                                state = McpServerSettingsReducer.failed(
+                                    state,
+                                    context.getString(R.string.mcp_server_connect_failed),
+                                )
+                            }
+                    }
+                },
+            ) {
+                Text(stringResource(if (state.connecting) R.string.mcp_server_connecting else R.string.mcp_server_connect))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { if (!state.connecting) showDialog = false }) {
+                Text(stringResource(R.string.mcp_server_close))
+            }
+        },
+    )
+}

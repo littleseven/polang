@@ -2025,4 +2025,14 @@
     <string name="cleanup_report_undo">復原</string>
     <string name="cleanup_report_restored">已復原 %1$d 項</string>
     <string name="cleanup_report_undo_failed">復原未完成</string>
+    <string name="mcp_servers_title">MCP 應用</string>
+    <string name="mcp_servers_subtitle">連接外部 MCP 工具與互動式應用</string>
+    <string name="mcp_server_endpoint_label">MCP 服務網址</string>
+    <string name="mcp_server_connect">連接</string>
+    <string name="mcp_server_connecting">正在連接…</string>
+    <string name="mcp_server_delete">刪除 MCP 服務</string>
+    <string name="mcp_server_cloud_required">外部 MCP 需要使用裝置端 Agent 編排，請先關閉雲端 Agent。</string>
+    <string name="mcp_server_close">關閉</string>
+    <string name="mcp_server_weathersg_hint">可免費體驗 WeatherSG 範例，無需 API Key。</string>
+    <string name="mcp_server_connect_failed">連接失敗，請檢查服務網址後重試。</string>
 </resources>
