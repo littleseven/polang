@@ -31,7 +31,7 @@
 }
 ```
 
-`type` part 鉴别值全集（**2026-11-08 终态，4+1 分类 13 值；2026-11-29 AI 清理闭环 M2 增补两值 → 15 值**；演进编年已出清，git 历史可查；命名规约立法全文——单数 snake_case 语义名/集合负载可复数/禁嵌技术名/前缀即分类/新增值过审查 + codec Tombstone 兜底钉——见 ADR-016 D1 末条）：
+`type` part 鉴别值全集（**2026-11-08 终态，4+1 分类 13 值；2026-11-29 AI 清理闭环 M2 增补两值 → 15 值；2026-12-12 MCP Apps 增补 `tool_interactive_app` → 16 值**；演进编年已出清，git 历史可查；命名规约立法全文——单数 snake_case 语义名/集合负载可复数/禁嵌技术名/前缀即分类/新增值过审查 + codec Tombstone 兜底钉——见 ADR-016 D1 末条）：
 
 | 分类 | 值 | 语义 | 回灌 LLM |
 |---|---|---|---|
@@ -43,6 +43,7 @@
 | tool_ | `tool_task` | 工程师任务卡 | tool-call/result 对 |
 | tool_ | `tool_image_edit` | 编辑结果卡 | 回灌 description |
 | tool_ | `tool_browser` | 浏览器直播定格卡 | tool-call/result 对（摘要投影） |
+| tool_ | `tool_interactive_app` | 外部 MCP App（独立沙箱/资源快照） | 原始入参 + 文本结果；HTML/完整 UI 数据剥离 |
 | data_ | `data_optimize_candidates` | AI 优化抽卡候选组 | ❌ 剥离 |
 | data_ | `data_genui_program` | GenUI 卡（OpenUI 程序；自 `data_ui_openui` 语义化改名） | ❌ 剥离 |
 | data_ | `data_cleanup_report` | AI 清理战报卡（2026-11-29；端侧生成，数字由引擎算；§4.11） | ❌ 剥离 |
@@ -59,7 +60,7 @@
 
 协议演进下旧版本读新版本数据的兜底机制，三铁律：**不崩溃、不丢消息、可感知（升级提示）**。
 
-- **`tombstone` 鉴别值**：`MessagePart.Tombstone(partId, originalType, summary?)`（sealed 15 子类型之一；category 归 DATA 属**特例**——仅按 category 过滤挡不住它，判型锚/剥离逻辑须显式类型排除；不回灌 LLM，bare 无前缀）。**读时合成，永不出现于生产写路径**（parts-first 写点不构造、流式瞬态不落库；例外 = 备份 v6 恢复对退役卡行落 Tombstone——粗映射表产物）；原始 payload 保留在 `partsJson` 原文，升级新版本后同一行自动恢复为正式卡片（解码幂等）。
+- **`tombstone` 鉴别值**：`MessagePart.Tombstone(partId, originalType, summary?)`（sealed 16 子类型之一；category 归 DATA 属**特例**——仅按 category 过滤挡不住它，判型锚/剥离逻辑须显式类型排除；不回灌 LLM，bare 无前缀）。**读时合成，永不出现于生产写路径**（parts-first 写点不构造、流式瞬态不落库；例外 = 备份 v6 恢复对退役卡行落 Tombstone——粗映射表产物）；原始 payload 保留在 `partsJson` 原文，升级新版本后同一行自动恢复为正式卡片（解码幂等）。
 - **part 级细粒度解码**（`MessagePartsCodec.decode`）：逐元素独立解码——未知 part 类型 / 已知类型字段损坏 → 原位合成 `Tombstone(originalType)` 占位（块序保住，同消息其余 part 正常渲染）；payload 携带可读摘要字段（`fallbackSummary`/`summary`/`text`/`markdown`）时提升为 `summary`；仅整体结构损坏（非 JSON 数组）才返回 null。前向兼容钉：伪造未来值 `data_future_x` 编解码往返 → `Tombstone(originalType="data_future_x")`（commonTest + iosTest 双钉）。
 - **Room 行级兜底**（`decodeParts`）：partsJson 损坏行降级原文 Text part，不丢消息（v28 重置后无 legacy 标量列回退路径）。
 - **iOS 同口径**：`ChatHistoryStoreCodec` parts 数组逐元素 `decodePartOrTombstone`；history 文件 envelope v6 门禁（version < 6 整体忽略）后无 legacy 格式读者。
@@ -170,6 +171,23 @@ M1 期 partsJson 曾为标量列的纯函数双写，2026-11-08 值域终态批�
     "measuredHeightPx": null,
     "summary": "NVIDIA 2026 Q3 业绩概览"
   }
+}
+
+// tool_interactive_app（外部 MCP App；resourceHash/resultSnapshotId 指向私有文件，HTML 不进 partsJson）
+{
+  "type": "tool_interactive_app",
+  "partId": "p2",
+  "toolCallId": "mcp-7f3…",
+  "serverId": "weathersg",
+  "toolName": "show_singapore_weather_map",
+  "internalToolName": "mcp_weathersg__show_singapore_weather_map",
+  "resourceUri": "ui://weathersg/singapore-weather-map/v1.html",
+  "resourceHash": "sha256…",
+  "argumentsJson": "{\"layer\":\"all\"}",
+  "resultText": "No forecast areas currently indicate rain…",
+  "resultSnapshotId": "result-7f3…",
+  "state": "OUTPUT_AVAILABLE",
+  "summary": "Singapore weather map"
 }
 
 // tool_task ← task_card（state = ToolPartState 七态投影；task 内字段与 legacy engineer_task 键同名）

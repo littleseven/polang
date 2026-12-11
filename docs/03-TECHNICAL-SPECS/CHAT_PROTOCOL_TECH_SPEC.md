@@ -348,13 +348,14 @@ Android 以 DataStore `koog_memory_<sessionId>` 保存。`KoogSessionHistoryProv
 ## 4. 设计不变式
 
 1. **媒体隐私**：图片/视频字节不进入远程推理；URI 与图片历史仅作受控文本/占位。
-2. **HTML 沙箱**：无卡内到原生的 JS 指令桥；清洗上限 128KB，剔除远程 script、iframe、form 等高危内容。
+2. **HTML 沙箱**：第一方 `tool_html` 无卡内到原生的 JS 指令桥；清洗上限 128KB，剔除远程 script、iframe、form 等高危内容。外部 `tool_interactive_app` 使用独立 MCP Apps Host：可信 shell + sandboxed iframe + CSP + 白名单 JSON-RPC；不继承该清洗器，也绝不开放相册媒体或通用原生桥。
 3. **文案分离**：observation 可硬编码中文供模型消费；用户文案必须平台本地化。
 4. **瞬态不落库**：流式快照、OpenUI 预览和浏览器帧不写 Room；结构性任务事件、测高和 viewState 的持久化不属于瞬态快照。
 5. **parts-first**：partsJson 为权威，标量列只能由 projection 派生，运行时不得绕过 parts 写接缝。
 6. **解码保底**：损坏行降级 Text；未知 part 类型用 Tombstone 保留位置。
 7. **终稿附带物**：reasoning/source 只随成功终稿落库；普通文本与 OpenUI 的 parts 顺序按 §2.10，不混用规则。
-8. **工具同源**：Android registry/prompt 共用反射真源；iOS 手工清单必须由一致性测试约束。
+8. **工具同源**：Android 内建 registry/prompt 共用反射真源；iOS 手工清单必须由一致性测试约束。外部 MCP 工具由 `McpServerRegistry` 按目录版本注入，registry/prompt 同源，App-only 工具不得进入模型目录。
+9. **外部 App 恢复**：`tool_interactive_app` 的 partsJson 只存引用与文本结果；HTML/完整结果走私有缓存，历史恢复禁止自动重新执行外部工具。
 
 ---
 
