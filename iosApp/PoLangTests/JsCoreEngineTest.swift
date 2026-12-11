@@ -143,6 +143,7 @@ final class JsCoreEngineTest: XCTestCase {
         XCTAssertTrue(keys.contains("clusterCount"))
         XCTAssertTrue(keys.contains("namedCount"))
         XCTAssertTrue(keys.contains("totalEmbeddings"))
+        XCTAssertTrue(keys.contains("selfName"))
         XCTAssertTrue(keys.contains("topPersons"))
     }
 

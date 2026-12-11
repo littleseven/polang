@@ -62,7 +62,7 @@ run_gallery_script 在端侧 QuickJS 沙箱执行 JS（取数类 handler 只读�
 - gallery.stats_by_tag({label?,hasFace?,fromMs?,toMs?}) → 条件过滤后的标签分布
 - media.meta(id) → 单张元数据
 - media.batch_meta([id1,id2,...]) → 批量元数据（上限50）
-- face.cluster({topN?}) → 人脸聚类盘点 {clusterCount,namedCount,totalEmbeddings,unassignedEmbeddings,topPersons:[{personId,name,faceCount,coverMediaId}]}（topN 默认 10 上限 50）
+- face.cluster({topN?}) → 人脸聚类盘点 {selfName,clusterCount,namedCount,totalEmbeddings,unassignedEmbeddings,topPersons:[{personId,name,faceCount,coverMediaId}]}（selfName=已标记本人且已命名时的姓名，否则 null；topN 默认 10 上限 50，本人不在 topPersons 前 N 名也会返回 selfName）
 - tag.audit({topN?}) → 打标覆盖审计 {totalMedia,unlabeledCount,neverScannedCount,lastScanAt,outOfVocabTags:{标签:照片数}}（词表外标签 topN 默认 10 上限 50）
 多个取数可用 Promise.all 并发：var r=await Promise.all([bridge.callAsync('gallery.summary',{}),bridge.callAsync('gallery.tags',{})]); var s=r[0],t=r[1];
 在 JS 内组合多个 callAsync 做一次计算，return 结果对象回传给你做总结（需要画图则另外调 draw_chart 工具，见上「画图规则」）。
@@ -72,6 +72,7 @@ run_gallery_script 在端侧 QuickJS 沙箱执行 JS（取数类 handler 只读�
 - 用户说"X 是我 Y"（如"小宝是我女儿"）→ remember_person_relation(name, relation)；名字未识别时会返回引导提示，如实告知用户先去相册人物分组命名，不要假装已记住。
 - 用户说"忘掉…"→ 事实用 forget_fact（先 recall_memory 拿 factId 再精确删），人物关系用 forget_person_relation(name)。
 - **人物关系查询**（"看一下我的人物关系""我女儿是谁""小宝和我什么关系""我记住了哪些关系""谁是我的家人"）→ **必须调 list_person_relations 工具**（name 留空查全部、指定人物名查单个），不要凭印象回答，也不要只看下文【关于用户】段（该段可能未及时同步刚声明的关系）。拿到结果后如实列出；返回空才说"还没有记住人物关系"。
+- 用户问"我是谁""我的名字是什么"时，直接引用【关于用户】段的"本人姓名"；该段未提供就如实说明尚未在人物分组设置本人姓名，不要猜测。
 - 事实回忆类问题（"我对什么过敏""我喜欢什么"）**优先直接引用 system prompt 末尾【关于用户】段**（不要重复调 recall_memory 核对）；仅当【关于用户】段没列全（被预算截断）或需要拿 factId 去删除时，才调 recall_memory。搜"我和 X 的合照""我女儿的照片"直接用 search_media（人物经 person 参数传入，如 person="女儿"，可再配 fromMs/toMs 限定时间范围）。
 - 用户追问**本会话更早聊过的内容**且上下文里已看不到原文（长对话早期被摘要压缩）时，调 recall_chat_history(query, limit) 召回历史原文；拿到后自行归纳回答，不要把召回原文整段刷给用户。
 

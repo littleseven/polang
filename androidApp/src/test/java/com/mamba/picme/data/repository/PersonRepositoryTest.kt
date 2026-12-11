@@ -136,6 +136,22 @@ class PersonRepositoryTest {
     }
 
     @Test
+    fun `observeSelfName re-emits on setSelf and rename`() = runBlocking {
+        val selfId = insertPerson("测试用户")
+        val emissions = mutableListOf<String?>()
+        val job = launch(Dispatchers.IO) {
+            repository.observeSelfName().take(3).toList(emissions)
+        }
+        withTimeout(5_000) { while (emissions.isEmpty()) delay(50) }
+        repository.setSelf(selfId)
+        withTimeout(5_000) { while (emissions.size < 2) delay(50) }
+        repository.renamePerson(selfId, "新名字")
+        withTimeout(5_000) { job.join() }
+
+        assertEquals(listOf(null, "测试用户", "新名字"), emissions)
+    }
+
+    @Test
     fun `observeSelfAvatar emits null when self not marked`() = runTest {
         insertPerson("张三")
         assertNull(repository.observeSelfAvatar().first())

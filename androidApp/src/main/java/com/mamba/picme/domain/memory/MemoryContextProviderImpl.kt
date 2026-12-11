@@ -12,8 +12,9 @@ import kotlinx.coroutines.launch
 
 /**
  * [MemoryContextProvider] 的 app 层实现：合并 [MemoryRepository.observeAllFacts] +
- * [PersonRepository.observeRelationsToSelf]，经 [formatMemoryContextFromEntities] 格式化后
- * 缓存到 @Volatile 字段。Flow 收集异常 fail-open（保留上次有效值或 ""）。
+ * [PersonRepository.observeRelationsToSelf] + [PersonRepository.observeSelfName]，
+ * 经 [formatMemoryContextFromEntities] 格式化后缓存到 @Volatile 字段。
+ * Flow 收集异常 fail-open（保留上次有效值或 ""）。
  *
  * **线程模型**：收集在 [scope]（app 应用级作用域）跑；[snapshot] 在 langchain4j AiServices
  * 线程读。`@Volatile` 单引用原子替换，无竞态。
@@ -33,8 +34,11 @@ class MemoryContextProviderImpl(
         scope.launch {
             combine(
                 memoryRepository.observeAllFacts(),
-                personRepository.observeRelationsToSelf()
-            ) { facts, relations -> formatMemoryContextFromEntities(facts, relations) }
+                personRepository.observeRelationsToSelf(),
+                personRepository.observeSelfName(),
+            ) { facts, relations, selfName ->
+                formatMemoryContextFromEntities(facts, relations, selfName)
+            }
                 .catch { cause -> Logger.w(tag, "snapshot flow failed, keep last cached", cause) }
                 .collect { cached = it }
         }
@@ -44,17 +48,19 @@ class MemoryContextProviderImpl(
 
     companion object {
         /**
-         * 实体 → 快照文本的纯映射（internal，可纯 JVM 单测）。无 Android/Room 运行时依赖——
-         * 入参是普通 data class，测试中直接构造即可。customLabel 非空优先，否则用谓词的中文称谓。
+         * 实体与本人姓名 → 快照文本的纯映射（internal，可纯 JVM 单测）。无 Android/Room 运行时依赖——
+         * 实体入参是普通 data class，测试中直接构造即可。customLabel 非空优先，否则用谓词的中文称谓。
          */
         internal fun formatMemoryContextFromEntities(
             facts: List<MemoryFactEntity>,
-            relations: List<RelationDisplayItem>
+            relations: List<RelationDisplayItem>,
+            selfName: String? = null,
         ): String = formatMemoryContext(
             relations = relations.map {
                 RelationLine(it.subjectName, it.customLabel ?: it.predicate.labelZh)
             },
-            facts = facts.map { FactLine(it.content, it.category, it.createdAt) }
+            facts = facts.map { FactLine(it.content, it.category, it.createdAt) },
+            selfName = selfName,
         )
     }
 }

@@ -96,9 +96,12 @@ fun registerGalleryHandlers(
     // face.cluster：人脸聚类盘点（只读，不回 embedding 原始数据）
     runtime.register(asyncHandler("face.cluster") { args ->
         val topN = parseTopN(args)
-        val topPersons = personDao.getAllPersons().take(topN)
+        val persons = personDao.getAllPersons()
+        val topPersons = persons.take(topN)
+        val selfName = persons.firstOrNull { it.isSelf }?.name?.trim()?.ifEmpty { null }
         JsValue.Obj(
             linkedMapOf(
+                "selfName" to (selfName?.let { JsValue.Str(it) } ?: JsValue.Null),
                 "clusterCount" to JsValue.Num(personDao.getPersonCount().toDouble()),
                 "namedCount" to JsValue.Num(personDao.getNamedPersonCount().toDouble()),
                 "totalEmbeddings" to JsValue.Num(personDao.getAllEmbeddingCount().toDouble()),

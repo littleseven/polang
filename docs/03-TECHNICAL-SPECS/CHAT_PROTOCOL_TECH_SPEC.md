@@ -74,7 +74,7 @@ base
 ```
 
 - **base**：角色、`ToolInventory` 工具清单、`ChatPromptRules` 11 个规则节，以及日期、RenderEnvironment、persona、回复语言等动态尾段。
-- **关于用户**：记忆快照预算 1500 字符，截断后提示可用 recall_memory。
+- **关于用户**：本人姓名（人物表已命名 `is_self` 行）+ 人物关系 + 事实；姓名与关系完整保留，事实按 1500 字符总预算截断，截断后提示可用 recall_memory。
 - **技能清单**：`SkillRepository` 按 TTL 同步，经 `skillPromptProvider` 注入；load_skill 是跨意图元能力。
 - **OpenUI 契约**：本地变体覆盖旧的 render_html 图集卡引导，数据工具结果改用句柄绑定 PhotoGrid；draw_chart 豁免。
 - **契约按意图注入（2026-12-02）**：契约段（DSL 规则 + 105 组件清单 + 黄金示例）≈12~14k token/次调用，是单次请求最大的固定开销（真机 `llm_call_log`：单次 25~26k，其中历史不足 5%），只给交付物是 OpenUI 程序的意图注入——`ChatIntentContract.IntentDef.turnNativeProgram`：VIEW_PHOTOS / REFINE_RESULTS / ANALYZE_STATS / DRAW_CHART / RENDER_RICH_HTML 开，其余关（ANALYZE_STATS 虽 TEXT_ONLY，turn-native 下出统计卡，故不可从 uiContract 派生）。OPEN_QA 按 `RoutePath` 定：门控直通（无相册信号的闲聊）关、超时/低置信等降级路径保守开（`ChatRoutingPolicy.decide`）。契约关的回合**流式保留**（打字机不变）、**终结程序守卫同关**（守卫对非程序文本会白烧一次纠正轮）、终稿按纯文本落库；程序形态文本仍过 `ensureValidProgram` 归一。effective = 设置开关 ∧ 本回合开关；IM/飞书等非 chat 调用方不传决策，行为不变。
