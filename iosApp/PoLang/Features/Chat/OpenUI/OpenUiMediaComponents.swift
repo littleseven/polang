@@ -172,6 +172,15 @@ private struct OpenUiRemotePhoto: View {
     }
 }
 
+enum OpenUiPhotoLoadResult {
+    case success(UIImage)
+    case failure
+
+    static func afterLoad(_ image: UIImage?) -> OpenUiPhotoLoadResult {
+        image.map(OpenUiPhotoLoadResult.success) ?? .failure
+    }
+}
+
 /// localIdentifier → PHAsset 缩略图（渐进：单张完成即上屏）。
 struct OpenUiLocalPhoto: View {
     let localIdentifier: String
@@ -180,19 +189,36 @@ struct OpenUiLocalPhoto: View {
     var cornerRadius: CGFloat = OpenUiTokens.imageCornerRadius
     var onTap: (() -> Void)? = nil
     var square: Bool = false
+    var showsFailurePlaceholder: Bool = false
     var load: (String) async -> UIImage? = OpenUiMediaSources.loadViaThumbnailLoader
 
-    @State private var image: UIImage? = nil
+    @State private var result: OpenUiPhotoLoadResult? = nil
     @State private var loadedAspect: Double? = nil
 
     var body: some View {
         ZStack {
-            if let image {
+            switch result {
+            case .success(let image):
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-            } else {
+            case .failure where showsFailurePlaceholder:
                 Color(.tertiarySystemBackground)
+                    .overlay {
+                        Image(systemName: "photo.slash")
+                            .font(.system(size: IconSize.lg))
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(Text("Failed to load image"))
+                    }
+            case .failure:
+                Color(.tertiarySystemBackground)
+            case nil:
+                if showsFailurePlaceholder {
+                    Color(.tertiarySystemBackground)
+                        .overlay { ProgressView().controlSize(.small) }
+                } else {
+                    Color(.tertiarySystemBackground)
+                }
             }
         }
         .aspectRatio(square ? 1 : (useIntrinsicAspect ? (loadedAspect ?? aspect) : aspect), contentMode: .fill)
@@ -200,8 +226,8 @@ struct OpenUiLocalPhoto: View {
         .contentShape(Rectangle())
         .onTapGesture { onTap?() }
         .task(id: localIdentifier) {
-            image = await load(localIdentifier)
-            if let image, image.size.height > 0 {
+            result = .afterLoad(await load(localIdentifier))
+            if case .success(let image) = result, image.size.height > 0 {
                 loadedAspect = image.size.width / image.size.height
             }
         }
@@ -361,7 +387,8 @@ private struct OpenUiGridCell: View {
         Group {
             if let localId = cell.localId {
                 OpenUiLocalPhoto(localIdentifier: localId, aspect: 1, cornerRadius: 0,
-                                 onTap: { [ctx] in ctx.onPhotoTap(localId) }, load: load)
+                                 onTap: { [ctx] in ctx.onPhotoTap(localId) },
+                                 showsFailurePlaceholder: true, load: load)
             } else {
                 Color(.tertiarySystemBackground).opacity(0.6)
             }

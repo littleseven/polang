@@ -254,6 +254,41 @@ class OpenUiPromptAssetsTest {
     }
 
     @Test
+    fun `group photo golden program evaluates the complete native card`() {
+        val golden = OpenUiPromptAssets.GOLDEN_GROUP_PHOTO_PROGRAM
+        assertTrue("合影卡黄金示例应进入提示资产", OpenUiPromptAssets.DSL_RULES.contains(golden))
+        assertNull("协议校验应过：$golden", RenderOpenUiValidator.validateToError(golden))
+        assertTrue("布局门禁应过：$golden", OpenUiLayoutValidator.validate(golden).isEmpty())
+        assertTrue("黄金程序不应被矫正改写", OpenUiLayoutNormalizer.normalize(golden) == golden)
+
+        val photoRefs = OpenUiValue.Arr(
+            List(12) { index ->
+                OpenUiValue.Obj(
+                    mapOf(
+                        "id" to OpenUiValue.Num(index.toDouble()),
+                        "date" to OpenUiValue.Str("2026-02-01"),
+                    ),
+                )
+            },
+        )
+        val result = runBlocking {
+            OpenUiSession(golden, tools = { _, _ -> photoRefs }).prepare()
+        }
+        assertTrue("引擎求值应成功：$result", result is OpenUiResult.Rendered)
+        val root = (result as OpenUiResult.Rendered).root
+        assertEquals("Card", root.type)
+        val children = (root.props["children"] as? OpenUiValue.Arr)?.v.orEmpty()
+            .filterIsInstance<OpenUiValue.ComponentVal>()
+        assertEquals(listOf("Row", "Text", "PhotoGrid"), children.map { it.type })
+        val titleRow = (children[0].props["children"] as? OpenUiValue.Arr)?.v.orEmpty()
+            .filterIsInstance<OpenUiValue.ComponentVal>()
+        assertEquals(listOf("Text", "Text"), titleRow.map { it.type })
+        assertEquals("郭帅 & 大宝 合影", (titleRow[0].props["text"] as? OpenUiValue.Str)?.v)
+        assertEquals("12 张", (titleRow[1].props["text"] as? OpenUiValue.Str)?.v)
+        assertEquals("按时间倒序 · 2024.02 → 2026.02", (children[1].props["text"] as? OpenUiValue.Str)?.v)
+    }
+
+    @Test
     fun `follow-up rules teach followup bar semantics`() {
         // 2026-11-28 FollowupBar 重设计：后续选项段是 LLM 唯一可见的 follow-up 规则文档
         assertTrue(OpenUiPromptAssets.DSL_RULES.contains("后续选项"))

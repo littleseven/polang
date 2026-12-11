@@ -422,6 +422,15 @@ final class OpenUiCardSkinTest: XCTestCase {
         XCTAssertEqual(ready.height, 240, accuracy: 1, "解析成功保留图帧")
     }
 
+    func testLocalPhotoLoadResultDistinguishesFailureFromLoading() {
+        guard case .failure = OpenUiPhotoLoadResult.afterLoad(nil) else {
+            return XCTFail("加载完成仍无图片必须映射为失败，而不是继续加载中")
+        }
+        guard case .success = OpenUiPhotoLoadResult.afterLoad(UIImage()) else {
+            return XCTFail("有效图片必须映射为成功")
+        }
+    }
+
     func testPhotoGridDropsDeletedCellsAndReflows() throws {
         let cells = OpenUiGridCellRef.cells(ids: [1, 2, 3, 4], resolved: [1: "a", 2: nil, 3: "c", 4: "d"])
         XCTAssertEqual(cells.map(\.photoId), [1, 3, 4], "已删除的 #2 剔除、存活格保持原序")

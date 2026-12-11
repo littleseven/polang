@@ -2038,33 +2038,21 @@ private fun PhotoGridRows(
                     .weight(1f)
                     .aspectRatio(1f)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                if (photo == null) {
-                    Box(modifier = frame)
-                } else {
-                    AsyncImage(
-                        model = photo.uri,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = faceAwareVerticalAlignment(photo.faceFocusY),
-                        modifier = frame.clickable(
-                            onClickLabel = stringResource(R.string.cd_image_preview),
-                            role = Role.Image,
-                        ) {
-                            onAction(
-                                listOf(
-                                    OpenUiAction(
-                                        OpenUiContract.Actions.OPEN_PHOTO,
-                                        run {
-                                            val allUris = displayIds
-                                                .mapNotNull { gid -> resolvedMap[gid]?.uri }
-                                            (listOf(photo.uri) + (allUris - photo.uri)).map { uri ->
-                                                OpenUiValue.Str(uri)
-                                            }
-                                        },
-                                    ),
-                                )
-                            )
-                        },
+                PhotoGridCell(photo = photo, modifier = frame) {
+                    val clickedUri = photo?.uri ?: return@PhotoGridCell
+                    onAction(
+                        listOf(
+                            OpenUiAction(
+                                OpenUiContract.Actions.OPEN_PHOTO,
+                                run {
+                                    val allUris = displayIds
+                                        .mapNotNull { gid -> resolvedMap[gid]?.uri }
+                                    (listOf(clickedUri) + (allUris - clickedUri)).map { uri ->
+                                        OpenUiValue.Str(uri)
+                                    }
+                                },
+                            ),
+                        )
                     )
                 }
             }

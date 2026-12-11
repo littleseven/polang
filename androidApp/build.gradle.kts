@@ -106,8 +106,8 @@ android {
         applicationId = "com.mamba.picme"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10132
-        versionName = "1.0.132"
+        versionCode = 10133
+        versionName = "1.0.133"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -125,7 +125,7 @@ android {
     androidResources {
         noCompress += "task"
         // echarts.min.js（>1MB）压缩存储时 WebView 拦截流式读真机中途出错，免压缩存储
-        //（assets/js/*.js 仅几 KB，随之免压无损）；见 LocalWebViewLibs.intercept
+        // （assets/js/*.js 仅几 KB，随之免压无损）；见 LocalWebViewLibs.intercept
         noCompress += "js"
     }
 
@@ -309,6 +309,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.mockwebserver)
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     // 让 JVM 单元测试能使用真实的 org.json 实现，而非 Android stub
     testImplementation("org.json:json:20231013")
     androidTestImplementation(libs.androidx.junit)
