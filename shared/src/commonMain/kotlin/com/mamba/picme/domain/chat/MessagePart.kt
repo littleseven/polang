@@ -120,6 +120,29 @@ sealed interface MessagePart {
         override val category: PartCategory get() = PartCategory.TOOL
     }
 
+    /** 外部 MCP App 的持久化引用；HTML 与完整结果在平台私有缓存，不进 partsJson。 */
+    @Serializable
+    @SerialName("tool_interactive_app")
+    data class InteractiveApp(
+        override val partId: String,
+        val toolCallId: String,
+        val serverId: String,
+        val toolName: String,
+        val internalToolName: String,
+        val resourceUri: String,
+        val resourceHash: String,
+        val argumentsJson: String,
+        val resultText: String,
+        val resultSnapshotId: String,
+        val modelContextText: String? = null,
+        val state: ToolPartState = ToolPartState.OUTPUT_AVAILABLE,
+        val displayMode: McpAppDisplayMode = McpAppDisplayMode.INLINE,
+        val measuredHeightPx: Int? = null,
+        val summary: String? = null,
+    ) : MessagePart {
+        override val category: PartCategory get() = PartCategory.TOOL
+    }
+
     /**
      * 工具调用状态机投影（工程师任务卡）。
      * [toolCallId] 关联 tool-call/tool-result 语义对；M1 legacy 迁移期等于 [EngineerTaskState.taskId]。
@@ -320,6 +343,8 @@ data class BrowserActionEntry(
     val description: String,
     val ok: Boolean = true,
 )
+
+enum class McpAppDisplayMode { INLINE, FULLSCREEN }
 
 /** 正文段流式状态。 */
 enum class PartState { STREAMING, DONE }

@@ -268,6 +268,7 @@ private fun contentTypeOf(message: ChatMessage, part: MessagePart): String = whe
     is MessagePart.Text -> ChatListItem.TYPE_AGENT_TEXT
     is MessagePart.Chart -> cardContentType(part.state, ChatListItem.TYPE_CHART)
     is MessagePart.HtmlCard -> cardContentType(part.state, ChatListItem.TYPE_HTML_CARD)
+    is MessagePart.InteractiveApp -> cardContentType(part.state, ChatListItem.TYPE_INTERACTIVE_APP)
     is MessagePart.TaskCard -> ChatListItem.TYPE_TASK_CARD
     is MessagePart.OptimizeCandidates -> ChatListItem.TYPE_OPTIMIZE_CANDIDATES
     is MessagePart.OpenUiCard -> ChatListItem.TYPE_OPENUI_CARD
@@ -324,6 +325,7 @@ data class ChatListItem(
         const val TYPE_AGENT_TEXT = "agent_text"
         const val TYPE_CHART = "chart"
         const val TYPE_HTML_CARD = "html_card"
+        const val TYPE_INTERACTIVE_APP = "interactive_app"
         const val TYPE_TASK_CARD = "task_card"
         const val TYPE_OPTIMIZE_CANDIDATES = "optimize_candidates"
 
