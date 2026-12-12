@@ -28,7 +28,7 @@ final class ChatSearchMappingTests: XCTestCase {
         )
     }
 
-    // MARK: - SearchIntent → SearchFilter（契约 §9.3 字段一一对应）
+    // MARK: - SearchIntent → SearchFilter（契约 §9.3 字段一一对应 + 时间词清洗）
 
     func testFilterMapsFieldsOneToOne() {
         let intent = makeIntent(
@@ -50,27 +50,22 @@ final class ChatSearchMappingTests: XCTestCase {
         XCTAssertFalse(filter.needsLlm, "chat 命令层已标准化，needsLlm 恒 false（契约 §9.3）")
     }
 
-    func testFilterWithoutTimeRangeKeepsKeywordsUnsanitized() {
+    func testTimeKeywordSanitizingOnlyWhenTimeRangePresent() {
         // timeRange 为 nil 时不做时间词清洗（契约 §9.3：仅当 timeRange 非空才剔除）
-        let intent = makeIntent(keywords: ["夏天", "海边"])
-        let filter = ChatSearchMapping.filter(from: intent)
-        XCTAssertEqual(filter.keywords, ["夏天", "海边"])
-        XCTAssertNil(filter.timeRange)
-    }
+        let unsanitized = ChatSearchMapping.filter(from: makeIntent(keywords: ["夏天", "海边"]))
+        XCTAssertEqual(unsanitized.keywords, ["夏天", "海边"])
+        XCTAssertNil(unsanitized.timeRange)
 
-    // MARK: - 时间词清洗 sanitizeTimeKeywords（契约 §9.3）
-
-    func testSanitizeRemovesTimeOnlyKeywordsWhenTimeRangePresent() {
-        let intent = makeIntent(
+        // timeRange 非空 → 三个字段中的时间专属词剔除
+        let sanitized = ChatSearchMapping.filter(from: makeIntent(
             timeRange: SharedKit.TimeRange(startMs: 0, endMs: 1),
             keywords: ["夏天", "海边"],
             ocrKeywords: ["去年", "发票"],
             locationKeywords: ["4月", "上海"]
-        )
-        let filter = ChatSearchMapping.filter(from: intent)
-        XCTAssertEqual(filter.keywords, ["海边"], "「夏天」是时间专属词，应剔除")
-        XCTAssertEqual(filter.ocrKeywords, ["发票"], "「去年」应剔除")
-        XCTAssertEqual(filter.locationKeywords, ["上海"], "「4月」命中 monthKeywordRegex，应剔除")
+        ))
+        XCTAssertEqual(sanitized.keywords, ["海边"], "「夏天」是时间专属词，应剔除")
+        XCTAssertEqual(sanitized.ocrKeywords, ["发票"], "「去年」应剔除")
+        XCTAssertEqual(sanitized.locationKeywords, ["上海"], "「4月」命中 monthKeywordRegex，应剔除")
     }
 
     func testIsTimeOnlyKeywordCoversSetAndMonthRegex() {
@@ -121,7 +116,7 @@ final class ChatSearchMappingTests: XCTestCase {
         )
     }
 
-    func testItemMapsRowFields() {
+    func testItemMapsRowFieldsTypesAndNullables() {
         let item = ChatSearchMapping.item(from: makeRow(duration: 5000))
         XCTAssertEqual(item.dbId, 42)   // Kotlin Long → Swift Int64，直接比较
         XCTAssertEqual(item.localIdentifier, "ABC-123")
@@ -134,11 +129,9 @@ final class ChatSearchMappingTests: XCTestCase {
         XCTAssertEqual(item.ocrText, "发票")
         XCTAssertEqual(item.locationName, "三亚")
         XCTAssertEqual(item.city, "三亚")
-    }
 
-    func testItemMapsVideoTypeAndNullables() {
-        let item = ChatSearchMapping.item(from: makeRow(type: "VIDEO"))
-        XCTAssertEqual(item.mediaType, "VIDEO")
-        XCTAssertNil(item.durationMs)
+        let video = ChatSearchMapping.item(from: makeRow(type: "VIDEO"))
+        XCTAssertEqual(video.mediaType, "VIDEO")
+        XCTAssertNil(video.durationMs)
     }
 }

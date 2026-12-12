@@ -20,42 +20,23 @@ final class MediaPipe468AdapterTests: XCTestCase {
     // X 镜像逻辑测试（核心 bug 场景）
     // ================================================================
 
-    func testFrontCameraMirrorsXCoordinate() {
-        let landmarks = fakeLandmarks(centerX: 0.3, centerY: 0.4)
-        let result = MediaPipe468Adapter.map(landmarks, isFrontCamera: true)
-        XCTAssertNotNil(result)
-        XCTAssertEqual(result!.count, 106)
-
-        // 106 点中第 0 点（轮廓 M0）对应 MediaPipe 127
-        // 原始 x=0.3，前置镜像后应为 1-0.3=0.7
-        XCTAssertEqual(result![0].x, 0.7, accuracy: 0.001, "Front camera should mirror X: 0.3 -> 0.7")
-        // Y 坐标不应被镜像
-        XCTAssertEqual(result![0].y, 0.4, accuracy: 0.001, "Y should not be mirrored")
-    }
-
-    func testBackCameraDoesNotMirrorX() {
-        let landmarks = fakeLandmarks(centerX: 0.3, centerY: 0.4)
-        let result = MediaPipe468Adapter.map(landmarks, isFrontCamera: false)
-        XCTAssertNotNil(result)
-        XCTAssertEqual(result![0].x, 0.3, accuracy: 0.001, "Back camera should not mirror X")
-        XCTAssertEqual(result![0].y, 0.4, accuracy: 0.001, "Y should remain unchanged")
-    }
-
-    func testCenterXRemainsHalfForBothLensFacing() {
-        let landmarks = fakeLandmarks(centerX: 0.5, centerY: 0.5)
-        let frontResult = MediaPipe468Adapter.map(landmarks, isFrontCamera: true)
-        XCTAssertNotNil(frontResult)
-        XCTAssertEqual(frontResult![0].x, 0.5, accuracy: 0.001, "Center X should remain 0.5 for front")
-        let backResult = MediaPipe468Adapter.map(landmarks, isFrontCamera: false)
-        XCTAssertNotNil(backResult)
-        XCTAssertEqual(backResult![0].x, 0.5, accuracy: 0.001, "Center X should remain 0.5 for back")
-    }
-
-    func testFrontCameraLeftSideBecomesRightSide() {
-        let landmarks = fakeLandmarks(centerX: 0.2, centerY: 0.5)
-        let result = MediaPipe468Adapter.map(landmarks, isFrontCamera: true)
-        XCTAssertNotNil(result)
-        XCTAssertEqual(result![0].x, 0.8, accuracy: 0.001, "Left side should become right side")
+    func testLensFacingDoesNotDoubleMirrorNativeCoordinates() throws {
+        // iOS 检测/渲染使用同源纹理坐标，lensFacing 不参与映射，避免二次镜像。
+        let cases: [(Bool, Float)] = [
+            (true, 0.3),
+            (false, 0.3),
+            (true, 0.5),
+            (false, 0.5),
+            (true, 0.2),
+        ]
+        for (isFront, inputX) in cases {
+            let result = try XCTUnwrap(
+                MediaPipe468Adapter.map(fakeLandmarks(centerX: inputX, centerY: 0.4), isFrontCamera: isFront),
+                "isFront=\(isFront) x=\(inputX) 映射失败")
+            XCTAssertEqual(result.count, 106, "isFront=\(isFront)")
+            XCTAssertEqual(result[0].x, inputX, accuracy: 0.001, "isFront=\(isFront) x=\(inputX)")
+            XCTAssertEqual(result[0].y, 0.4, accuracy: 0.001, "Y 保持不变")
+        }
     }
 
     // ================================================================
@@ -64,22 +45,15 @@ final class MediaPipe468AdapterTests: XCTestCase {
 
     func testInsufficientLandmarksReturnsNil() {
         let landmarks = (0..<10).map { _ in MediaPipe468Adapter.Landmark(x: 0, y: 0) }
-        let result = MediaPipe468Adapter.map(landmarks, isFrontCamera: true)
-        XCTAssertNil(result, "Should fail with insufficient landmarks")
+        XCTAssertNil(MediaPipe468Adapter.map(landmarks, isFrontCamera: true), "Should fail with insufficient landmarks")
     }
 
     // ================================================================
     // 结构验证
     // ================================================================
 
-    func testNonContourMappingHas73Entries() {
+    func testMappingTablesProduce106Points() {
         XCTAssertEqual(MediaPipe468Adapter.nonContourMapping.count, 73, "NON_CONTOUR_MAPPING must have exactly 73 entries")
-    }
-
-    func testResultAlwaysHas106Points() {
-        let landmarks = fakeLandmarks(centerX: 0.5, centerY: 0.5)
-        let result = MediaPipe468Adapter.map(landmarks)
-        XCTAssertNotNil(result)
-        XCTAssertEqual(result!.count, 106)
+        XCTAssertEqual(MediaPipe468Adapter.map(fakeLandmarks(centerX: 0.5, centerY: 0.5))?.count, 106)
     }
 }

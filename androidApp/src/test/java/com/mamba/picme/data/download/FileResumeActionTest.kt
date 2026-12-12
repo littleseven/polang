@@ -5,68 +5,29 @@ import org.junit.Test
 
 /**
  * 校验 [LlmModelDownloadManager.decideFileResumeAction] 的续传盘点决策。
- *
- * 回归背景：并行分块下载用 setLength 预分配全长，进程被杀后留下「长度正确、
- * 内容空洞」的半截文件；若按长度信任 .part 断点续传，会把空洞文件当作已下载
- * 部分，产出损坏模型（glintr100/mobileclip 四项归零事故根因）。
  */
 class FileResumeActionTest {
 
     @Test
-    fun `dest file exists means verified complete, always skip`() {
-        // 正式文件名提升前已过完整性校验，任何 part 状态都应跳过
-        assertEquals(
-            FileResumeAction.SKIP_COMPLETED,
-            LlmModelDownloadManager.decideFileResumeAction(destExists = true, partLength = null, expectedSize = 100)
-        )
-        assertEquals(
-            FileResumeAction.SKIP_COMPLETED,
-            LlmModelDownloadManager.decideFileResumeAction(destExists = true, partLength = 50, expectedSize = 100)
-        )
-    }
+    fun `decideFileResumeAction handles verified dest, valid partial, preallocated full, corrupt, and unknown size`() {
+        data class Case(val name: String, val destExists: Boolean, val partLength: Long?, val expectedSize: Long, val expected: FileResumeAction)
 
-    @Test
-    fun `missing part restarts download`() {
-        assertEquals(
-            FileResumeAction.RESTART_DOWNLOAD,
-            LlmModelDownloadManager.decideFileResumeAction(destExists = false, partLength = null, expectedSize = 100)
+        val cases = listOf(
+            Case("dest exists no part", true, null, 100, FileResumeAction.SKIP_COMPLETED),
+            Case("dest exists with part", true, 50, 100, FileResumeAction.SKIP_COMPLETED),
+            Case("missing part", false, null, 100, FileResumeAction.RESTART_DOWNLOAD),
+            Case("shorter part resumes", false, 50, 100, FileResumeAction.RESUME_PARTIAL),
+            Case("full-length preallocated part restarts", false, 100, 100, FileResumeAction.RESTART_DOWNLOAD),
+            Case("over-length part restarts", false, 150, 100, FileResumeAction.RESTART_DOWNLOAD),
+            Case("zero-length part restarts", false, 0, 100, FileResumeAction.RESTART_DOWNLOAD),
+            Case("unknown expected size restarts", false, 50, 0, FileResumeAction.RESTART_DOWNLOAD),
         )
-    }
-
-    @Test
-    fun `shorter part is trusted as real single-stream prefix, resume from it`() {
-        assertEquals(
-            FileResumeAction.RESUME_PARTIAL,
-            LlmModelDownloadManager.decideFileResumeAction(destExists = false, partLength = 50, expectedSize = 100)
-        )
-    }
-
-    @Test
-    fun `full-length part is untrusted (parallel preallocated holes), restart`() {
-        // 关键回归：part 长度 == 期望大小 ≠ 内容完整（setLength 预分配），必须重下
-        assertEquals(
-            FileResumeAction.RESTART_DOWNLOAD,
-            LlmModelDownloadManager.decideFileResumeAction(destExists = false, partLength = 100, expectedSize = 100)
-        )
-    }
-
-    @Test
-    fun `over-length or zero-length part is corrupt, restart`() {
-        assertEquals(
-            FileResumeAction.RESTART_DOWNLOAD,
-            LlmModelDownloadManager.decideFileResumeAction(destExists = false, partLength = 150, expectedSize = 100)
-        )
-        assertEquals(
-            FileResumeAction.RESTART_DOWNLOAD,
-            LlmModelDownloadManager.decideFileResumeAction(destExists = false, partLength = 0, expectedSize = 100)
-        )
-    }
-
-    @Test
-    fun `unknown expected size cannot validate part, restart`() {
-        assertEquals(
-            FileResumeAction.RESTART_DOWNLOAD,
-            LlmModelDownloadManager.decideFileResumeAction(destExists = false, partLength = 50, expectedSize = 0)
-        )
+        for (c in cases) {
+            assertEquals(
+                c.name,
+                c.expected,
+                LlmModelDownloadManager.decideFileResumeAction(c.destExists, c.partLength, c.expectedSize),
+            )
+        }
     }
 }

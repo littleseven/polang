@@ -16,53 +16,32 @@ final class LanguageSwitchTest: XCTestCase {
     }
 
     func testLprojBundlesExist() {
-        XCTAssertNotNil(Bundle.main.path(forResource: "en", ofType: "lproj"))
-        XCTAssertNotNil(Bundle.main.path(forResource: "zh-Hans", ofType: "lproj"))
-        XCTAssertNotNil(Bundle.main.path(forResource: "es", ofType: "lproj"))
-        XCTAssertNotNil(Bundle.main.path(forResource: "fr", ofType: "lproj"))
+        for lang in ["en", "zh-Hans", "es", "fr"] {
+            XCTAssertNotNil(Bundle.main.path(forResource: lang, ofType: "lproj"), "缺 \(lang).lproj")
+        }
     }
 
-    func testTranslateChinese() {
+    func testTranslatePerLanguageAndSwitchBack() {
         let lm = LanguageManager.shared
+        // (语言, L("Settings") 期望)
+        let cases: [(String, String)] = [
+            ("chinese_simplified", "设置"),
+            ("english", "Settings"),
+            ("spanish", "Ajustes"),
+            ("french", "Réglages"),
+        ]
+        for (language, expected) in cases {
+            lm.currentLanguage = language
+            XCTAssertEqual(L("Settings"), expected, "language=\(language)")
+        }
+        // 来回切换后仍取到对应语言文案
         lm.currentLanguage = "chinese_simplified"
-        let val = L("Settings")
-        print("📋 L(Settings) Chinese: '\(val)'")
-        XCTAssertEqual(val, "设置")
-    }
-
-    func testTranslateEnglish() {
-        let lm = LanguageManager.shared
+        XCTAssertEqual(L("Settings"), "设置")
         lm.currentLanguage = "english"
-        let val = L("Settings")
-        print("📋 L(Settings) English: '\(val)'")
-        XCTAssertEqual(val, "Settings")
-    }
+        XCTAssertEqual(L("Settings"), "Settings")
 
-    func testChineseThenEnglish() {
-        let lm = LanguageManager.shared
-        lm.currentLanguage = "chinese_simplified"
-        let zh = L("Settings")
-        print("📋 After Chinese: '\(zh)'")
-        XCTAssertEqual(zh, "设置")
-
-        lm.currentLanguage = "english"
-        let en = L("Settings")
-        print("📋 After English: '\(en)'")
-        XCTAssertEqual(en, "Settings")
-    }
-
-    func testSystemLanguage() {
-        let lm = LanguageManager.shared
+        // 跟随系统语言不得崩溃（取值随设备语言，不断言具体文案）
         lm.currentLanguage = "system"
-        // 不应该 crash
-        let _ = L("Settings")
-    }
-
-    func testTranslateSpanishAndFrench() {
-        let lm = LanguageManager.shared
-        lm.currentLanguage = "spanish"
-        XCTAssertEqual(L("Settings"), "Ajustes")
-        lm.currentLanguage = "french"
-        XCTAssertEqual(L("Settings"), "Réglages")
+        _ = L("Settings")
     }
 }

@@ -12,6 +12,7 @@ import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -20,14 +21,6 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException
 
-/**
- * decodeDownscaled 输入来源回归：chat 附件持久化为无 scheme 裸路径
- * （/data/user/0/.../picme_images/img_xxx.jpg），真机上
- * ContentResolver.openInputStream 抛 "No content provider" 导致抽卡整体降级单发。
- *
- * Robolectric 的 ShadowContentResolver 对裸路径过于宽容（伪造 Bitmap），
- * 无法复现真机行为，因此路由正确性由 openImageInputStream 的 mockk 测试保证。
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class CandidateRendererDecodeTest {
@@ -45,58 +38,34 @@ class CandidateRendererDecodeTest {
     }
 
     @Test
-    fun `decodeDownscaled supports bare file path without scheme`() {
+    fun `decodeDownscaled supports bare path and file scheme and returns null when missing`() {
         val file = writeTempImage()
+        val bare = newRenderer().decodeDownscaled(file.absolutePath)
+        assertNotNull(bare)
+        assertEquals(128, bare!!.width)
+        assertEquals(64, bare.height)
 
-        val out = newRenderer().decodeDownscaled(file.absolutePath)
-
-        assertNotNull(out)
-        assertEquals(128, out!!.width)
-        assertEquals(64, out.height)
-    }
-
-    @Test
-    fun `decodeDownscaled still supports file scheme uri`() {
-        val file = writeTempImage()
-
-        val out = newRenderer().decodeDownscaled("file://${file.absolutePath}")
-
-        assertNotNull(out)
-    }
-
-    @Test
-    fun `decodeDownscaled returns null for nonexistent bare path`() {
+        assertNotNull(newRenderer().decodeDownscaled("file://${file.absolutePath}"))
         assertNull(newRenderer().decodeDownscaled("/nonexistent/path/img_000.jpg"))
     }
 
     @Test
-    fun `openImageInputStream opens bare path as file without touching contentResolver`() {
-        val mockContext = mockk<Context>(relaxed = true)
+    fun `openImageInputStream routes bare path to file, content uri to resolver, and throws when missing`() {
         val file = writeTempImage()
+        val bareCtx = mockk<Context>(relaxed = true)
+        openImageInputStream(bareCtx, file.absolutePath)!!.use { }
+        verify(exactly = 0) { bareCtx.contentResolver }
 
-        val stream = openImageInputStream(mockContext, file.absolutePath)
-
-        assertNotNull(stream)
-        stream!!.close()
-        verify(exactly = 0) { mockContext.contentResolver }
-    }
-
-    @Test
-    fun `openImageInputStream delegates content uri to contentResolver`() {
         val resolver = mockk<ContentResolver>()
         val payload = ByteArrayInputStream(byteArrayOf(1, 2, 3))
         every { resolver.openInputStream(any()) } returns payload
-        val mockContext = mockk<Context>()
-        every { mockContext.contentResolver } returns resolver
-
-        val stream = openImageInputStream(mockContext, "content://media/123")
-
-        assertEquals(payload, stream)
+        val contentCtx = mockk<Context>()
+        every { contentCtx.contentResolver } returns resolver
+        assertEquals(payload, openImageInputStream(contentCtx, "content://media/123"))
         verify(exactly = 1) { resolver.openInputStream(any()) }
-    }
 
-    @Test(expected = FileNotFoundException::class)
-    fun `openImageInputStream throws for nonexistent bare path`() {
-        openImageInputStream(mockk(relaxed = true), "/nonexistent/path/img_000.jpg")
+        assertThrows(FileNotFoundException::class.java) {
+            openImageInputStream(mockk(relaxed = true), "/nonexistent/path/img_000.jpg")
+        }
     }
 }

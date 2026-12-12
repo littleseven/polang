@@ -29,22 +29,18 @@ final class OrganizeBlurAnalyzerTests: XCTestCase {
         }
     }
 
-    func testFlatImageHasNearZeroBlurVariance() {
+    func testLaplacianVarianceSeparatesFlatFromTexturedImages() {
         let variance = BlurAnalyzer.laplacianVariance(flatImage(128), width: size, height: size)
         XCTAssertLessThan(variance, 1.0, "flat variance=\(variance) should be < 1")
-    }
 
-    func testNoisyAndCheckerImagesHaveHighVariance() {
         let noisy = BlurAnalyzer.laplacianVariance(noisyImage(), width: size, height: size)
         let checker = BlurAnalyzer.laplacianVariance(checkerImage(), width: size, height: size)
         XCTAssertGreaterThan(noisy, OrganizeThresholds.blurVarianceLow * 10, "noisy=\(noisy)")
         XCTAssertGreaterThan(checker, OrganizeThresholds.blurVarianceLow * 10, "checker=\(checker)")
-    }
 
-    func testMeanLuminanceNormalized0To1() {
-        XCTAssertEqual(0.0, BlurAnalyzer.meanLuminance(flatImage(0)), accuracy: 0.001)
-        XCTAssertEqual(1.0, BlurAnalyzer.meanLuminance(flatImage(255)), accuracy: 0.001)
-        XCTAssertEqual(128.0 / 255.0, BlurAnalyzer.meanLuminance(flatImage(128)), accuracy: 0.01)
+        // 退化输入不崩溃：哨兵 0
+        XCTAssertEqual(0.0, BlurAnalyzer.laplacianVariance([], width: 0, height: 0))
+        XCTAssertEqual(0.0, BlurAnalyzer.meanLuminance([]))
     }
 
     func testNonSquareShortArrayAndBorderOnlyInputsHandled() {
@@ -80,12 +76,11 @@ final class OrganizeBlurAnalyzerTests: XCTestCase {
         XCTAssertEqual(28900.0, BlurAnalyzer.laplacianVariance(ring, width: 8, height: 8), accuracy: 0.5)
     }
 
-    func testDegenerateInputsDoNotCrash() {
-        XCTAssertEqual(0.0, BlurAnalyzer.laplacianVariance([], width: 0, height: 0))
-        XCTAssertEqual(0.0, BlurAnalyzer.meanLuminance([]))
-    }
+    func testMeanLuminanceAndBt601GrayFormula() {
+        XCTAssertEqual(0.0, BlurAnalyzer.meanLuminance(flatImage(0)), accuracy: 0.001)
+        XCTAssertEqual(1.0, BlurAnalyzer.meanLuminance(flatImage(255)), accuracy: 0.001)
+        XCTAssertEqual(128.0 / 255.0, BlurAnalyzer.meanLuminance(flatImage(128)), accuracy: 0.01)
 
-    func testBt601GrayIntegerFormula() {
         // 对齐 Android (299r + 587g + 114b) / 1000 整数口径
         XCTAssertEqual(0, BlurAnalyzer.bt601Gray(r: 0, g: 0, b: 0))
         XCTAssertEqual(255, BlurAnalyzer.bt601Gray(r: 255, g: 255, b: 255))

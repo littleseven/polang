@@ -12,7 +12,6 @@ class FormatBytesTest {
 
     @Before
     fun setUp() {
-        // `%.1f` 走默认 locale（fr 下输出 1,5），钉 US 保断言确定性
         defaultLocale = Locale.getDefault()
         Locale.setDefault(Locale.US)
     }
@@ -23,19 +22,16 @@ class FormatBytesTest {
     }
 
     @Test
-    fun `bytes below 1KB render as B`() {
-        assertEquals("0 B", FormatBytes.format(0))
-        assertEquals("1023 B", FormatBytes.format(1023))
-    }
-
-    @Test
-    fun `KB and MB boundaries render with one decimal`() {
-        assertEquals("1.0 KB", FormatBytes.format(1024))
-        assertEquals("1.5 MB", FormatBytes.format(1572864))
-    }
-
-    @Test
-    fun `GB boundary renders with one decimal`() {
-        assertEquals("2.3 GB", FormatBytes.format(2469606195L))
+    fun `format renders B, KB, MB, and GB boundaries with expected precision`() {
+        val cases = listOf(
+            0L to "0 B",
+            1023L to "1023 B",
+            1024L to "1.0 KB",
+            1572864L to "1.5 MB",
+            2469606195L to "2.3 GB",
+        )
+        for ((bytes, expected) in cases) {
+            assertEquals("bytes=$bytes", expected, FormatBytes.format(bytes))
+        }
     }
 }

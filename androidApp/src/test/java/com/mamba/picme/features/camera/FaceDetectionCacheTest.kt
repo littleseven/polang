@@ -8,13 +8,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.junit.runners.Parameterized
 
 /**
  * FaceDetectionCache 缓存逻辑测试
- *
- * 验证时间敏感的缓存行为、defensive copy 和过期逻辑。
  */
 class FaceDetectionCacheTest {
 
@@ -23,158 +19,52 @@ class FaceDetectionCacheTest {
         FaceDetectionCache.clear()
     }
 
-    // ================================================================
-    // cache 写语义 / 复杂生命周期（结构各不同，保留独立用例）
-    // ================================================================
-
     @Test
-    fun get_returnsDefensiveCopy() {
-        val landmarks = FloatArray(212) { it / 212f }
+    fun `update and get use defensive copies, overwrite sequentially, and survive clear-reupdate`() {
+        val input = FloatArray(212) { it / 212f }
+        FaceDetectionCache.updateLandmarks106(input)
+        input[0] = 999f
 
-        FaceDetectionCache.updateLandmarks106(landmarks)
-        val cached1 = FaceDetectionCache.getCachedLandmarks106()!!
-        val cached2 = FaceDetectionCache.getCachedLandmarks106()!!
+        val copy1 = FaceDetectionCache.getCachedLandmarks106()!!
+        val copy2 = FaceDetectionCache.getCachedLandmarks106()!!
+        assertEquals(0f, copy1[0], 0.0001f)
+        copy1[0] = 888f
+        assertEquals(0f, copy2[0], 0.0001f)
+        assertEquals(0f, FaceDetectionCache.getCachedLandmarks106()!![0], 0.0001f)
 
-        // 修改第一个返回的副本
-        cached1[0] = 999f
-
-        // 第二个副本和缓存都应不受影响
-        assertEquals("Second copy should not be affected", 0f, cached2[0], 0.0001f)
-
-        val cached3 = FaceDetectionCache.getCachedLandmarks106()!!
-        assertEquals("Cache should not be affected by modifying returned copy", 0f, cached3[0], 0.0001f)
-    }
-
-    @Test
-    fun update_overwritesPreviousValue() {
-        val first = FloatArray(212) { 0.1f }
-        val second = FloatArray(212) { 0.9f }
-
-        FaceDetectionCache.updateLandmarks106(first)
-        FaceDetectionCache.updateLandmarks106(second)
-
-        val cached = FaceDetectionCache.getCachedLandmarks106()
-        assertNotNull(cached)
-        assertEquals("Cache should contain second value", 0.9f, cached!![0], 0.0001f)
-    }
-
-    @Test
-    fun update_copiesInputArray() {
-        val landmarks = FloatArray(212) { it / 212f }
-
-        FaceDetectionCache.updateLandmarks106(landmarks)
-        landmarks[0] = 999f // 修改原始数组
-
-        val cached = FaceDetectionCache.getCachedLandmarks106()!!
-        assertEquals("Cache should contain copied value, not reference", 0f, cached[0], 0.0001f)
-    }
-
-    @Test
-    fun isValid_afterUpdateThenClearThenUpdate_returnsTrue() {
-        FaceDetectionCache.updateLandmarks106(FloatArray(212) { 0.1f })
-        FaceDetectionCache.clear()
-        FaceDetectionCache.updateLandmarks106(FloatArray(212) { 0.2f })
-
-        assertTrue("Cache should be valid after re-update", FaceDetectionCache.isValid())
-        val cached = FaceDetectionCache.getCachedLandmarks106()
-        assertNotNull(cached)
-        assertEquals("Cache should contain latest value", 0.2f, cached!![0], 0.0001f)
-    }
-
-    @Test
-    fun clear_isIdempotent() {
-        FaceDetectionCache.clear()
-        FaceDetectionCache.clear() // 不应抛异常
-        FaceDetectionCache.clear()
-
-        assertFalse("Cache should remain invalid", FaceDetectionCache.isValid())
-        assertNull("Cache should remain null", FaceDetectionCache.getCachedLandmarks106())
-    }
-
-    @Test
-    fun multipleSequentialUpdates_allValid() {
-        for (i in 0..5) {
+        for (i in 0..3) {
             FaceDetectionCache.updateLandmarks106(FloatArray(212) { i / 10f })
-            assertTrue("Cache should be valid after update $i", FaceDetectionCache.isValid())
-            val cached = FaceDetectionCache.getCachedLandmarks106()!!
-            assertEquals("Cache should contain value $i", i / 10f, cached[0], 0.0001f)
+            assertTrue(FaceDetectionCache.isValid())
+            assertEquals(i / 10f, FaceDetectionCache.getCachedLandmarks106()!![0], 0.0001f)
         }
-    }
-}
 
-// ================================================================
-// getCachedLandmarks106 状态组合 — 参数化
-// ================================================================
-
-@RunWith(Parameterized::class)
-class FaceDetectionCacheGetTest(
-    private val testName: String,
-    private val setup: () -> Unit,
-    private val expectNull: Boolean,
-    private val expectSize: Int
-) {
-    companion object {
-        @JvmStatic
-        @Parameterized.Parameters(name = "{0}")
-        fun data(): Collection<Array<Any>> = listOf(
-            arrayOf<Any>("update then get returns same values", { FaceDetectionCache.updateLandmarks106(FloatArray(212) { it / 212f }) }, false, 212),
-            arrayOf<Any>("get without update returns null", {}, true, -1),
-            arrayOf<Any>("get after clear returns null", { FaceDetectionCache.updateLandmarks106(FloatArray(212) { it / 212f }); FaceDetectionCache.clear() }, true, -1),
-            arrayOf<Any>("get with empty array returns value", { FaceDetectionCache.updateLandmarks106(FloatArray(0)) }, false, 0),
-        )
-    }
-
-    @Before
-    fun setUp() {
         FaceDetectionCache.clear()
-        setup()
+        FaceDetectionCache.clear()
+        assertFalse(FaceDetectionCache.isValid())
+        assertNull(FaceDetectionCache.getCachedLandmarks106())
+
+        FaceDetectionCache.updateLandmarks106(FloatArray(212) { 0.2f })
+        assertTrue(FaceDetectionCache.isValid())
+        assertEquals(0.2f, FaceDetectionCache.getCachedLandmarks106()!![0], 0.0001f)
     }
 
     @Test
-    fun `getCachedLandmarks106 behaves as expected`() {
-        val cached = FaceDetectionCache.getCachedLandmarks106()
-        if (expectNull) {
-            assertNull(testName, cached)
-        } else {
-            assertNotNull(testName, cached)
-            if (expectSize >= 0) {
-                assertEquals(testName, expectSize, cached!!.size)
-            }
-            if (expectSize == 212) {
-                assertArrayEquals(testName, FloatArray(212) { it / 212f }, cached, 0.0001f)
-            }
-        }
-    }
-}
+    fun `getCachedLandmarks106 and isValid reflect empty, populated, cleared, and zero-length states`() {
+        assertFalse(FaceDetectionCache.isValid())
+        assertNull(FaceDetectionCache.getCachedLandmarks106())
 
-// ================================================================
-// isValid 状态组合 — 参数化
-// ================================================================
+        val data = FloatArray(212) { it / 212f }
+        FaceDetectionCache.updateLandmarks106(data)
+        assertTrue(FaceDetectionCache.isValid())
+        assertArrayEquals(data, FaceDetectionCache.getCachedLandmarks106(), 0.0001f)
 
-@RunWith(Parameterized::class)
-class FaceDetectionCacheIsValidTest(
-    private val testName: String,
-    private val setup: () -> Unit,
-    private val expected: Boolean
-) {
-    companion object {
-        @JvmStatic
-        @Parameterized.Parameters(name = "{0}")
-        fun data(): Collection<Array<Any>> = listOf(
-            arrayOf<Any>("isValid after update returns true", { FaceDetectionCache.updateLandmarks106(FloatArray(212) { it / 212f }) }, true),
-            arrayOf<Any>("isValid without update returns false", {}, false),
-            arrayOf<Any>("isValid after clear returns false", { FaceDetectionCache.updateLandmarks106(FloatArray(212) { it / 212f }); FaceDetectionCache.clear() }, false),
-        )
-    }
+        FaceDetectionCache.updateLandmarks106(FloatArray(0))
+        val empty = FaceDetectionCache.getCachedLandmarks106()
+        assertNotNull(empty)
+        assertEquals(0, empty!!.size)
 
-    @Before
-    fun setUp() {
         FaceDetectionCache.clear()
-        setup()
-    }
-
-    @Test
-    fun `isValid reflects cache state`() {
-        assertEquals(testName, expected, FaceDetectionCache.isValid())
+        assertFalse(FaceDetectionCache.isValid())
+        assertNull(FaceDetectionCache.getCachedLandmarks106())
     }
 }

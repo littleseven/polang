@@ -32,9 +32,8 @@ final class OrganizeSwipeMonthsTests: XCTestCase {
         let oct = months[1]
         XCTAssertEqual(2, oct.count)
         XCTAssertNil(oct.coverUri, "整月只有截图 → 无封面（由瓷贴层跳过取下一个有封面的月份）")
-    }
 
-    func testBucketizeEmptyWithoutDatedPhotos() {
+        // 视频与未知时间戳不入桶 → 无月份
         XCTAssertTrue(SwipeMonths.bucketize([F.item("v", isVideo: true), F.item("u", captureDate: 0)],
                                             now: now, calendar: cal).isEmpty)
     }

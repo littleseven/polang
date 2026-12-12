@@ -14,45 +14,42 @@ class CutoutRecipeSerializationTest {
     private val repo = PhotoEditRecipeRepository(mockk<PhotoEditRecipeDao>(relaxed = true))
 
     @Test
-    fun `recipe without cutout round-trips to null cutout`() {
-        val original = EditRecipe(sourceUri = "file://a.jpg")
-        val json = repo.toJsonForTest(original)
-        val parsed = PhotoEditRecipeRepository.fromJsonForTest(json, "file://a.jpg")
-        assertNull(parsed.cutout)
-    }
-
-    @Test
-    fun `recipe with transparent cutout round-trips`() {
-        val original = EditRecipe(
-            sourceUri = "file://a.jpg",
-            cutout = CutoutRecipe(
-                maskSource = MaskSource.U2NETP,
-                threshold = 0.5f,
-                bgMode = CutoutRecipe.BgMode.TRANSPARENT
-            )
+    fun `cutout recipe round-trips null transparent and solid color modes`() {
+        val without = PhotoEditRecipeRepository.fromJsonForTest(
+            repo.toJsonForTest(EditRecipe(sourceUri = "file://a.jpg")),
+            "file://a.jpg"
         )
-        val json = repo.toJsonForTest(original)
-        val parsed = PhotoEditRecipeRepository.fromJsonForTest(json, "file://a.jpg")
-        val cutout = parsed.cutout
-        assertNotNull(cutout)
-        assertEquals(MaskSource.U2NETP, cutout!!.maskSource)
-        assertEquals(0.5f, cutout.threshold, 0.0001f)
-        assertEquals(CutoutRecipe.BgMode.TRANSPARENT, cutout.bgMode)
-        assertNull(cutout.bgColor)
-    }
+        assertNull(without.cutout)
 
-    @Test
-    fun `recipe with color cutout round-trips bg color`() {
+        val transparent = PhotoEditRecipeRepository.fromJsonForTest(
+            repo.toJsonForTest(
+                EditRecipe(
+                    sourceUri = "file://a.jpg",
+                    cutout = CutoutRecipe(
+                        maskSource = MaskSource.U2NETP,
+                        threshold = 0.5f,
+                        bgMode = CutoutRecipe.BgMode.TRANSPARENT
+                    )
+                )
+            ),
+            "file://a.jpg"
+        ).cutout
+        assertNotNull(transparent)
+        assertEquals(MaskSource.U2NETP, transparent!!.maskSource)
+        assertEquals(0.5f, transparent.threshold, 0.0001f)
+        assertEquals(CutoutRecipe.BgMode.TRANSPARENT, transparent.bgMode)
+        assertNull(transparent.bgColor)
+
         val red = 0xFFFF0000.toInt()
-        val original = EditRecipe(
-            sourceUri = "file://a.jpg",
-            cutout = CutoutRecipe(
-                bgMode = CutoutRecipe.BgMode.COLOR,
-                bgColor = red
-            )
+        val colored = PhotoEditRecipeRepository.fromJsonForTest(
+            repo.toJsonForTest(
+                EditRecipe(
+                    sourceUri = "file://a.jpg",
+                    cutout = CutoutRecipe(bgMode = CutoutRecipe.BgMode.COLOR, bgColor = red)
+                )
+            ),
+            "file://a.jpg"
         )
-        val json = repo.toJsonForTest(original)
-        val parsed = PhotoEditRecipeRepository.fromJsonForTest(json, "file://a.jpg")
-        assertEquals(red, parsed.cutout?.bgColor)
+        assertEquals(red, colored.cutout?.bgColor)
     }
 }

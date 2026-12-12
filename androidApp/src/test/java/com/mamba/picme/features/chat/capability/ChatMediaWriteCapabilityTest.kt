@@ -15,9 +15,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * [ChatMediaWriteCapability] 命令映射单测（参照 [ChatRunScriptCapabilityTest]）。
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ChatMediaWriteCapabilityTest {
@@ -58,44 +55,17 @@ class ChatMediaWriteCapabilityTest {
     }
 
     @Test
-    fun `declares CHAT scene and four write commands`() {
+    fun `declares CHAT write commands and delegates delete favorite and select`() = runBlocking {
         assertEquals(listOf(SceneManager.Scene.CHAT), capability.activeScenes())
-        assertEquals(
-            listOf("delete_media", "favorite_media", "select_media", "share_media"),
-            capability.supportedCommands(),
-        )
-    }
+        assertEquals(listOf("delete_media", "favorite_media", "select_media", "share_media"), capability.supportedCommands())
 
-    @Test
-    fun `delete_media maps to delegate and returns TextReply`() = runBlocking {
         val delegate = RecordingDelegate()
         capability.bindDelegate(delegate)
-        val result = capability.execute(
-            AgentCommand.DeleteMedia(mediaIds = listOf("1", "2")),
-            context,
-            null,
-        ).getOrNull()
+
+        val deleteResult = capability.execute(AgentCommand.DeleteMedia(mediaIds = listOf("1", "2")), context, null).getOrNull()
+        assertEquals("已删除 2 项", (deleteResult as AgentAction.TextReply).message)
         assertEquals(listOf(listOf("1", "2")), delegate.deleted)
-        assertTrue("expected TextReply, got $result", result is AgentAction.TextReply)
-        assertEquals("已删除 2 项", (result as AgentAction.TextReply).message)
-    }
 
-    @Test
-    fun `delete_media with empty ids returns INVALID_PARAMS`() = runBlocking {
-        capability.bindDelegate(RecordingDelegate())
-        val result = capability.execute(
-            AgentCommand.DeleteMedia(mediaIds = emptyList()),
-            context,
-            null,
-        ).getOrNull()
-        assertTrue(result is AgentAction.Error)
-        assertEquals(AgentErrorCode.INVALID_PARAMS, (result as AgentAction.Error).errorCode)
-    }
-
-    @Test
-    fun `favorite_media and select_media map to delegate`() = runBlocking {
-        val delegate = RecordingDelegate()
-        capability.bindDelegate(delegate)
         capability.execute(AgentCommand.FavoriteMedia(mediaId = "9", favorite = false), context, null)
         capability.execute(AgentCommand.SelectMedia(mediaId = "8", selected = true), context, null)
         assertEquals(listOf("9" to false), delegate.favorited)
@@ -103,32 +73,17 @@ class ChatMediaWriteCapabilityTest {
     }
 
     @Test
-    fun `execute reports unavailable when no delegate`() = runBlocking {
+    fun `empty ids unbound delegate and unsupported command return expected errors`() = runBlocking {
         capability.unbindDelegate()
-        val result = capability.execute(
-            AgentCommand.DeleteMedia(mediaIds = listOf("1")),
-            context,
-            null,
-        ).getOrNull()
-        assertTrue(result is AgentAction.Error)
-        assertEquals(
-            AgentErrorCode.CAPABILITY_UNAVAILABLE,
-            (result as AgentAction.Error).errorCode,
-        )
-    }
+        val unavailable = capability.execute(AgentCommand.DeleteMedia(mediaIds = listOf("1")), context, null).getOrNull()
+        assertEquals(AgentErrorCode.CAPABILITY_UNAVAILABLE, (unavailable as AgentAction.Error).errorCode)
 
-    @Test
-    fun `unsupported command reports method not found`() = runBlocking {
         capability.bindDelegate(RecordingDelegate())
-        val result = capability.execute(
-            AgentCommand.TextReply(message = "hi"),
-            context,
-            null,
-        ).getOrNull()
-        assertTrue(result is AgentAction.Error)
-        assertEquals(
-            AgentErrorCode.METHOD_NOT_FOUND,
-            (result as AgentAction.Error).errorCode,
-        )
+        val invalid = capability.execute(AgentCommand.DeleteMedia(mediaIds = emptyList()), context, null).getOrNull()
+        assertEquals(AgentErrorCode.INVALID_PARAMS, (invalid as AgentAction.Error).errorCode)
+
+        val unsupported = capability.execute(AgentCommand.TextReply(message = "hi"), context, null).getOrNull()
+        assertTrue(unsupported is AgentAction.Error)
+        assertEquals(AgentErrorCode.METHOD_NOT_FOUND, (unsupported as AgentAction.Error).errorCode)
     }
 }

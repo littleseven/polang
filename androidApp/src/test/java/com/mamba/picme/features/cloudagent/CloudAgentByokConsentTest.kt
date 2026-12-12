@@ -15,36 +15,21 @@ class CloudAgentByokConsentTest {
     )
 
     @Test
-    fun `no user config selects gateway regardless of consent`() {
+    fun `channel resolver enforces gateway fallback and BYOK consent gating`() {
         assertEquals(CloudAgentChannelChoice.Gateway, CloudAgentChannelResolver.resolve(null, consent = false))
         assertEquals(CloudAgentChannelChoice.Gateway, CloudAgentChannelResolver.resolve(null, consent = true))
-    }
+        assertEquals(CloudAgentChannelChoice.Gateway, CloudAgentChannelResolver.resolve(byokConfig.copy(apiKey = ""), consent = false))
 
-    @Test
-    fun `config without apiKey selects gateway`() {
-        val noKey = byokConfig.copy(apiKey = "")
-        assertEquals(CloudAgentChannelChoice.Gateway, CloudAgentChannelResolver.resolve(noKey, consent = false))
-    }
-
-    @Test
-    fun `byok config with consent selects byok`() {
+        assertEquals(CloudAgentChannelChoice.NeedConsent, CloudAgentChannelResolver.resolve(byokConfig, consent = false))
         val choice = CloudAgentChannelResolver.resolve(byokConfig, consent = true)
         assertTrue(choice is CloudAgentChannelChoice.Byok)
         val byok = choice as CloudAgentChannelChoice.Byok
         assertEquals("kimi-k2.6", byok.model)
         assertEquals("https://api.moonshot.cn/v1/", byok.baseUrl)
         assertEquals("sk-user-key", byok.apiKey)
-    }
 
-    @Test
-    fun `legacy local only flag keeps normal consent and byok behavior`() {
-        val plan = byokConfig.copy(cloudAgentAllowed = false)
-        assertEquals(CloudAgentChannelChoice.NeedConsent, CloudAgentChannelResolver.resolve(plan, consent = false))
-        assertTrue(CloudAgentChannelResolver.resolve(plan, consent = true) is CloudAgentChannelChoice.Byok)
-    }
-
-    @Test
-    fun `byok config without consent requires consent dialog`() {
-        assertEquals(CloudAgentChannelChoice.NeedConsent, CloudAgentChannelResolver.resolve(byokConfig, consent = false))
+        val legacyLocalOnly = byokConfig.copy(cloudAgentAllowed = false)
+        assertEquals(CloudAgentChannelChoice.NeedConsent, CloudAgentChannelResolver.resolve(legacyLocalOnly, consent = false))
+        assertTrue(CloudAgentChannelResolver.resolve(legacyLocalOnly, consent = true) is CloudAgentChannelChoice.Byok)
     }
 }

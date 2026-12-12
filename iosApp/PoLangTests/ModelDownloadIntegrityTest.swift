@@ -40,69 +40,53 @@ final class ModelDownloadIntegrityTest: XCTestCase {
 
     // MARK: - Cases
 
-    /// T1：size + SHA256 全符 → true，文件保留（正常下载转正）
-    func testPassesWhenSizeAndShaMatch() {
-        let data = Data("hello polang integrity".utf8)
-        let file = writeTempFile(data)
-        let info = ModelFileInfo(name: "fake_model.bin",
-                                 size: Int64(data.count),
-                                 sha256: sha256Hex(data))
+    /// T1/T4/T5：校验通过 → true 且文件保留（size+SHA 全符 / 无清单 / SHA 为空只校验 size）
+    func testPassesAndKeepsFileWhenChecksSatisfied() {
+        let matched = Data("hello polang integrity".utf8)
+        let matchedFile = writeTempFile(matched, name: "matched.bin")
+        XCTAssertTrue(ModelDownloadManager.verifyDownloadedFile(
+            matchedFile,
+            info: ModelFileInfo(name: "fake_model.bin", size: Int64(matched.count), sha256: sha256Hex(matched))))
+        XCTAssertTrue(fileExists(matchedFile), "校验通过不应删文件")
 
-        XCTAssertTrue(ModelDownloadManager.verifyDownloadedFile(file, info: info))
-        XCTAssertTrue(fileExists(file), "校验通过不应删文件")
+        // API 无文件清单（info=nil）→ 无从校验，存在即完整（对齐既有语义）
+        let noManifest = writeTempFile(Data("any bytes".utf8), name: "no_manifest.bin")
+        XCTAssertTrue(ModelDownloadManager.verifyDownloadedFile(noManifest, info: nil))
+        XCTAssertTrue(fileExists(noManifest), "无清单信息不应删文件")
+
+        // SHA256 期望为空串 → 只校验 size
+        let sizeOnly = Data("size only".utf8)
+        let sizeOnlyFile = writeTempFile(sizeOnly, name: "size_only.bin")
+        XCTAssertTrue(ModelDownloadManager.verifyDownloadedFile(
+            sizeOnlyFile,
+            info: ModelFileInfo(name: "fake_model.bin", size: Int64(sizeOnly.count), sha256: "")))
+        XCTAssertTrue(fileExists(sizeOnlyFile))
     }
 
-    /// T2：size 不符 → false + 文件被删（单流下载标 FAILED 的判定源）
-    func testSizeMismatchDeletesFileAndFails() {
-        let data = Data((0..<2048).map { byte in UInt8(byte % 251) })
-        let file = writeTempFile(data)
-        let info = ModelFileInfo(name: "fake_model.bin",
-                                 size: Int64(data.count) + 1,  // 篡改期望 size
-                                 sha256: sha256Hex(data))
+    /// T2/T3/T6：校验失败 → false 且文件被删（size 不符 / SHA 不符 / 空文件）
+    func testFailsAndDeletesFileWhenChecksFail() {
+        // size 不符（单流下载标 FAILED 的判定源）
+        let sized = Data((0..<2048).map { byte in UInt8(byte % 251) })
+        let sizedFile = writeTempFile(sized, name: "sized.bin")
+        XCTAssertFalse(ModelDownloadManager.verifyDownloadedFile(
+            sizedFile,
+            info: ModelFileInfo(name: "fake_model.bin", size: Int64(sized.count) + 1, sha256: sha256Hex(sized))))
+        XCTAssertFalse(fileExists(sizedFile), "size 不符应删除已下载文件")
 
-        XCTAssertFalse(ModelDownloadManager.verifyDownloadedFile(file, info: info))
-        XCTAssertFalse(fileExists(file), "size 不符应删除已下载文件")
-    }
+        // SHA256 不符（size 恰好相符）
+        let corrupt = Data("corrupt me".utf8)
+        let corruptFile = writeTempFile(corrupt, name: "corrupt.bin")
+        XCTAssertFalse(ModelDownloadManager.verifyDownloadedFile(
+            corruptFile,
+            info: ModelFileInfo(name: "fake_model.bin", size: Int64(corrupt.count),
+                                sha256: String(repeating: "0", count: 64))))
+        XCTAssertFalse(fileExists(corruptFile), "SHA256 不符应删除已下载文件")
 
-    /// T3：SHA256 不符（size 恰好相符）→ false + 文件被删
-    func testShaMismatchDeletesFileAndFails() {
-        let data = Data("corrupt me".utf8)
-        let file = writeTempFile(data)
-        let wrongSha = String(repeating: "0", count: 64)  // 与真实 hash 必不同
-        let info = ModelFileInfo(name: "fake_model.bin",
-                                 size: Int64(data.count),
-                                 sha256: wrongSha)
-
-        XCTAssertFalse(ModelDownloadManager.verifyDownloadedFile(file, info: info))
-        XCTAssertFalse(fileExists(file), "SHA256 不符应删除已下载文件")
-    }
-
-    /// T4：API 无文件清单（info=nil）→ 无从校验，存在即完整（对齐既有语义），文件保留
-    func testNilInfoSkipsVerification() {
-        let file = writeTempFile(Data("any bytes".utf8))
-
-        XCTAssertTrue(ModelDownloadManager.verifyDownloadedFile(file, info: nil))
-        XCTAssertTrue(fileExists(file), "无清单信息不应删文件")
-    }
-
-    /// T5：SHA256 期望为空串 → 只校验 size（API 有 size 时），文件保留
-    func testEmptyShaChecksSizeOnly() {
-        let data = Data("size only".utf8)
-        let file = writeTempFile(data)
-        let info = ModelFileInfo(name: "fake_model.bin",
-                                 size: Int64(data.count),
-                                 sha256: "")
-
-        XCTAssertTrue(ModelDownloadManager.verifyDownloadedFile(file, info: info))
-        XCTAssertTrue(fileExists(file))
-    }
-
-    /// T6：空文件（0 字节，如下载中断残留）→ false + 文件被删
-    func testEmptyFileFailsAndDeleted() {
-        let file = writeTempFile(Data())
-        let info = ModelFileInfo(name: "fake_model.bin", size: 0, sha256: "")
-
-        XCTAssertFalse(ModelDownloadManager.verifyDownloadedFile(file, info: info))
-        XCTAssertFalse(fileExists(file), "空文件应删除")
+        // 空文件（0 字节，如下载中断残留）
+        let emptyFile = writeTempFile(Data(), name: "empty.bin")
+        XCTAssertFalse(ModelDownloadManager.verifyDownloadedFile(
+            emptyFile,
+            info: ModelFileInfo(name: "fake_model.bin", size: 0, sha256: "")))
+        XCTAssertFalse(fileExists(emptyFile), "空文件应删除")
     }
 }

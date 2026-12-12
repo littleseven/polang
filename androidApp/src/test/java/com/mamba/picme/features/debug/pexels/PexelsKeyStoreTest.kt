@@ -20,26 +20,16 @@ class PexelsKeyStoreTest {
     }
 
     @Test
-    fun `no key saved returns null`() {
-        assertNull(PexelsKeyStore(context).getKey())
-    }
-
-    @Test
-    fun `saved key is readable and trimmed`() {
+    fun `keyStore handles absent trimmed blank and cleared keys`() {
         val store = PexelsKeyStore(context)
+        assertNull(store.getKey())
+
         store.saveKey("  abc123  ")
         assertEquals("abc123", PexelsKeyStore(context).getKey())
-    }
 
-    @Test
-    fun `blank key is treated as absent`() {
-        PexelsKeyStore(context).saveKey("   ")
+        store.saveKey("   ")
         assertNull(PexelsKeyStore(context).getKey())
-    }
 
-    @Test
-    fun `clear removes key`() {
-        val store = PexelsKeyStore(context)
         store.saveKey("abc123")
         store.clear()
         assertNull(store.getKey())

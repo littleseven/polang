@@ -49,14 +49,13 @@ final class OrganizeStorageStoryTests: XCTestCase {
         XCTAssertEqual([.wechat, .whatsapp, .telegram, .qq], story.namedSourceLedgers.map(\.source))
         XCTAssertTrue(OrganizeStorageStory.shouldShowSourceListEntry(story.sourceLedgers), "含 OTHER 共 5 > 3")
         XCTAssertFalse(OrganizeStorageStory.shouldShowSourceListEntry(Array(story.sourceLedgers.prefix(3))))
-    }
 
-    func testZeroByteSourcesAreNotListed() {
-        let story = OrganizeStorageStory.of([
+        // 零字节来源不进账本
+        let zeroByte = OrganizeStorageStory.of([
             F.item("cam", sizeBytes: 100, relativePath: "DCIM/Camera/a.jpg"),
             F.item("wx", sizeBytes: 0, relativePath: "Pictures/WeChat/a.jpg"),
         ])
-        XCTAssertEqual([.camera], story.sourceLedgers.map(\.source))
-        XCTAssertEqual(1, story.sourceLedgers[0].count)
+        XCTAssertEqual([.camera], zeroByte.sourceLedgers.map(\.source))
+        XCTAssertEqual(1, zeroByte.sourceLedgers[0].count)
     }
 }

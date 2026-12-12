@@ -6,34 +6,30 @@ final class SwipeKeepHistoryTests: XCTestCase {
 
     private let now: Int64 = 10_000_000_000_000
 
-    func testEncodeDecodeRoundtrip() {
+    func testEncodeDecodeRoundtripAndTimestampSuffixStripped() {
         let entry = SwipeKeepHistory.encode(uri: "content://media/1", keptAtMs: now)
         XCTAssertEqual(["content://media/1"], SwipeKeepHistory.activeUris([entry]))
         XCTAssertEqual([entry], SwipeKeepHistory.activeEntries([entry], nowMs: now))
-    }
 
-    func testEntriesWithinTtlStayActive() {
-        let entry = SwipeKeepHistory.encode(uri: "a", keptAtMs: now - SwipeKeepHistory.ttlMs + 1)
-        XCTAssertEqual([entry], SwipeKeepHistory.activeEntries([entry], nowMs: now))
-    }
-
-    func testEntriesAtTtlBoundaryExpire() {
-        let entry = SwipeKeepHistory.encode(uri: "a", keptAtMs: now - SwipeKeepHistory.ttlMs)
-        XCTAssertTrue(SwipeKeepHistory.activeEntries([entry], nowMs: now).isEmpty)
-    }
-
-    func testDirtyEntriesWithoutTimestampAreDropped() {
-        XCTAssertTrue(SwipeKeepHistory.activeEntries(["no-separator", "tail|"], nowMs: now).isEmpty)
-        XCTAssertTrue(SwipeKeepHistory.activeEntries(["a|not-a-number"], nowMs: now).isEmpty)
-    }
-
-    func testActiveUrisStripsTimestampSuffix() {
+        // uri 自身含分隔符：取最后一段为时间戳
         let entries: Set<String> = [
             SwipeKeepHistory.encode(uri: "a", keptAtMs: now),
-            SwipeKeepHistory.encode(uri: "b|c", keptAtMs: now), // uri 自身含分隔符：取最后一段为时间戳
+            SwipeKeepHistory.encode(uri: "b|c", keptAtMs: now),
         ]
         XCTAssertEqual(["a", "b|c"], SwipeKeepHistory.activeUris(entries))
         XCTAssertEqual(entries, SwipeKeepHistory.activeEntries(entries, nowMs: now))
+    }
+
+    func testTtlExpiryAndDirtyEntriesDropped() {
+        // TTL 内（差 1ms）保持有效；恰在 TTL 边界过期
+        let within = SwipeKeepHistory.encode(uri: "a", keptAtMs: now - SwipeKeepHistory.ttlMs + 1)
+        XCTAssertEqual([within], SwipeKeepHistory.activeEntries([within], nowMs: now))
+        let boundary = SwipeKeepHistory.encode(uri: "a", keptAtMs: now - SwipeKeepHistory.ttlMs)
+        XCTAssertTrue(SwipeKeepHistory.activeEntries([boundary], nowMs: now).isEmpty)
+
+        // 脏数据：无分隔符 / 无时间戳 / 非数字时间戳 → 丢弃
+        XCTAssertTrue(SwipeKeepHistory.activeEntries(["no-separator", "tail|"], nowMs: now).isEmpty)
+        XCTAssertTrue(SwipeKeepHistory.activeEntries(["a|not-a-number"], nowMs: now).isEmpty)
     }
 
     func testUserDefaultsStoreRoundtripAndPruneOnRecord() {

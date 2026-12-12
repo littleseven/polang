@@ -20,9 +20,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * U2-3：RemoteChatEngine OpenUI turn-native 开关契约——engine 层终结输出兜底
- * （[RemoteChatEngine.wrapFinalOutput] 纯函数直测）+ getChatAgent 缓存失效
- *（开关现值入 configChanged 比对，翻转即重建 agent）。
+ * U2-3：RemoteChatEngine OpenUI turn-native 开关契约——wrapFinalOutput + effectiveOpenUiContract + getChatAgent 缓存失效。
  */
 class RemoteChatEngineTest {
 
@@ -41,12 +39,7 @@ class RemoteChatEngineTest {
         override suspend fun loadModel(modelId: String, useOpencl: Boolean): Result<Unit> =
             Result.failure(UnsupportedOperationException("no local model in test"))
         override fun unload() {}
-        override suspend fun imageInference(
-            imageBytes: ByteArray,
-            systemPrompt: String,
-            userPrompt: String,
-            maxTokens: Int,
-        ): String = ""
+        override suspend fun imageInference(imageBytes: ByteArray, systemPrompt: String, userPrompt: String, maxTokens: Int): String = ""
         override suspend fun imageInferenceWithTimeout(
             imageBytes: ByteArray,
             systemPrompt: String,
@@ -64,10 +57,8 @@ class RemoteChatEngineTest {
             remoteImToolRegistryProvider = { ToolRegistry {} },
         ).apply {
             provider?.let { setOpenUiTurnNativeProvider(it) }
-            // getChatAgent 兜底走 PICME_SERVER_DEFAULT（空 key 过不了 Builder 校验），
-            // 测试显式配一份可用远程配置，走真实重建路径。
             updateRemoteRuntimeConfig(
-                RemoteModelConfig(modelId = "test-model", baseUrl = "https://example.com/", apiKey = "test-key")
+                RemoteModelConfig(modelId = "test-model", baseUrl = "https://example.com/", apiKey = "test-key"),
             )
         }
         return RemoteChatEngine(
@@ -77,63 +68,28 @@ class RemoteChatEngineTest {
         )
     }
 
-    // ── wrapFinalOutput：off 原样（逐字节不变红线）──
-
     @Test
-    fun `wrapFinalOutput off returns summary byte-identically`() {
-        val summary = "你好呀，我是小浪\n\n含引号\"与反斜杠\\的纯文本"
-        assertEquals(
-            summary,
-            RemoteChatEngine.wrapFinalOutput(summary, enabled = false, language = ReplyLanguage.SIMPLIFIED_CHINESE),
-        )
-    }
+    fun `wrapFinalOutput handles off passthrough on wrapping escaping language and valid programs`() {
+        val plain = "你好呀，我是小浪\n\n含引号\"与反斜杠\\的纯文本"
+        assertEquals(plain, RemoteChatEngine.wrapFinalOutput(plain, enabled = false, language = ReplyLanguage.SIMPLIFIED_CHINESE))
 
-    // ── wrapFinalOutput：on 时非程序 summary 兜底包装 ──
-
-    @Test
-    fun `wrapFinalOutput on wraps plain text as Markdown program`() {
-        val wrapped = RemoteChatEngine.wrapFinalOutput(
-            "你好呀，我是小浪",
-            enabled = true,
-            language = ReplyLanguage.SIMPLIFIED_CHINESE,
-        )
-        assertTrue(wrapped.startsWith("// summary: 文本回复\n"), "应带简中包装标签首行，实际：$wrapped")
-        assertTrue(wrapped.contains("root = Markdown(\"你好呀，我是小浪\")"), "正文应收进 root Markdown 程序")
-    }
-
-    @Test
-    fun `wrapFinalOutput on escapes quotes backslash and newline in wrapped text`() {
-        val wrapped = RemoteChatEngine.wrapFinalOutput(
-            "第一行\"引号\"\n第二行\\反斜杠",
-            enabled = true,
-            language = ReplyLanguage.SIMPLIFIED_CHINESE,
-        )
-        assertTrue(
-            wrapped.contains("root = Markdown(\"第一行\\\"引号\\\"\\n第二行\\\\反斜杠\")"),
-            "包装应对正文做 OpenUI 字符串转义，实际：$wrapped",
-        )
-    }
-
-    @Test
-    fun `wrapFinalOutput on passes already-valid program through`() {
         val program = "// summary: 测试\nroot = Markdown(\"你好\")"
-        assertEquals(
-            program,
-            RemoteChatEngine.wrapFinalOutput(program, enabled = true, language = ReplyLanguage.SIMPLIFIED_CHINESE),
-        )
+        assertEquals(program, RemoteChatEngine.wrapFinalOutput(program, enabled = false, language = ReplyLanguage.SIMPLIFIED_CHINESE))
+        assertEquals(program, RemoteChatEngine.wrapFinalOutput(program, enabled = true, language = ReplyLanguage.SIMPLIFIED_CHINESE))
+
+        val wrappedZh = RemoteChatEngine.wrapFinalOutput("你好呀，我是小浪", enabled = true, language = ReplyLanguage.SIMPLIFIED_CHINESE)
+        assertTrue(wrappedZh.startsWith("// summary: 文本回复\n"))
+        assertTrue(wrappedZh.contains("root = Markdown(\"你好呀，我是小浪\")"))
+
+        val escaped = RemoteChatEngine.wrapFinalOutput("第一行\"引号\"\n第二行\\反斜杠", enabled = true, language = ReplyLanguage.SIMPLIFIED_CHINESE)
+        assertTrue(escaped.contains("root = Markdown(\"第一行\\\"引号\\\"\\n第二行\\\\反斜杠\")"))
+
+        val wrappedEn = RemoteChatEngine.wrapFinalOutput("hello", enabled = true, language = ReplyLanguage.ENGLISH)
+        assertTrue(wrappedEn.startsWith("// summary: Text reply\n"))
     }
 
     @Test
-    fun `wrapFinalOutput on respects reply language for wrapped label`() {
-        val wrapped = RemoteChatEngine.wrapFinalOutput("hello", enabled = true, language = ReplyLanguage.ENGLISH)
-        assertTrue(wrapped.startsWith("// summary: Text reply\n"), "包装标签应随回复语言五语化，实际：$wrapped")
-    }
-
-    // ── 逐回合契约开关（2026-12-02）：effective 口径 + 无契约回合程序形态仍归一 ──
-
-    @Test
-    fun `effective contract defaults to setting when no turn and ANDs with turn flag`() {
-        // IM/飞书等非 chat 调用方不传 turn：必须保持完整 turn-native 行为
+    fun `effectiveOpenUiContract defaults to setting when no turn and ANDs with turn flag`() {
         assertTrue(RemoteChatEngine.effectiveOpenUiContract(settingOn = true, turn = null))
         assertFalse(RemoteChatEngine.effectiveOpenUiContract(settingOn = false, turn = null))
         assertFalse(
@@ -151,60 +107,23 @@ class RemoteChatEngineTest {
     }
 
     @Test
-    fun `wrapFinalOutput off still normalizes program-shaped text but leaves plain text byte-identical`() {
-        // 无契约回合没有纠正器：模型若仍吐出程序形态文本，须过 ensureValidProgram 归一，
-        // 不能把未校验程序当文本落库；普通文本仍逐字节原样（既有 off 红线）。
-        val program = "// summary: 测试\nroot = Markdown(\"你好\")"
-        assertEquals(
-            program,
-            RemoteChatEngine.wrapFinalOutput(program, enabled = false, language = ReplyLanguage.SIMPLIFIED_CHINESE),
-        )
-        assertEquals(
-            "plain text",
-            RemoteChatEngine.wrapFinalOutput("plain text", enabled = false, language = ReplyLanguage.SIMPLIFIED_CHINESE),
-        )
-    }
+    fun `getChatAgent caches when switch unchanged and rebuilds on toggle`() {
+        val defaultEngine = newEngine(provider = null)
+        val cached = defaultEngine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
+        assertNotNull(cached)
+        assertSame(cached, defaultEngine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE))
 
-    // ── getChatAgent 缓存失效：开关现值入 configChanged 比对 ──
-
-    @Test
-    fun `switch false to true rebuilds chat agent`() {
         var enabled = false
         val engine = newEngine(provider = { enabled })
-        val before = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
-        assertNotNull(before)
-        assertSame(
-            before,
-            engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE),
-            "开关现值不变时应复用缓存 agent",
-        )
+        val off1 = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
+        assertSame(off1, engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE))
 
         enabled = true
-        val after = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
-        assertNotNull(after)
-        assertNotSame(before, after, "开关 false→true 应触发 agent 重建")
-    }
-
-    @Test
-    fun `switch true to false rebuilds chat agent`() {
-        var enabled = true
-        val engine = newEngine(provider = { enabled })
-        val onAgent = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
-        assertNotNull(onAgent)
+        val on1 = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
+        assertNotSame(off1, on1)
 
         enabled = false
-        val offAgent = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
-        assertNotNull(offAgent)
-        assertNotSame(onAgent, offAgent, "开关 true→false 同属配置变更，应触发重建回退")
-    }
-
-    @Test
-    fun `provider not injected keeps single cached agent`() {
-        // 默认 null provider = off：非 Android 平台零行为变化——重复调用恒复用
-        val engine = newEngine(provider = null)
-        val a = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
-        val b = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
-        assertNotNull(a)
-        assertSame(a, b)
+        val off2 = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
+        assertNotSame(on1, off2)
     }
 }

@@ -1,29 +1,21 @@
 package com.mamba.picme.domain.agent.remote
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TelegramMessageFilterTest {
 
     @Test
-    fun allowed_blank_refuses_all_fail_closed() {
-        assertFalse(TelegramMessageFilter.shouldAccept("123", "  "))
-        assertFalse(TelegramMessageFilter.shouldAccept("123", ""))
-    }
-
-    @Test
-    fun matches_allowed_chat_id() {
-        assertTrue(TelegramMessageFilter.shouldAccept("123", "123"))
-    }
-
-    @Test
-    fun mismatch_rejected() {
-        assertFalse(TelegramMessageFilter.shouldAccept("123", "999"))
-    }
-
-    @Test
-    fun null_chat_id_rejected() {
-        assertFalse(TelegramMessageFilter.shouldAccept(null, "123"))
+    fun `shouldAccept fails closed on blank or mismatched chatId and accepts exact match`() {
+        val cases = listOf(
+            Triple("123", "  ", false),
+            Triple("123", "", false),
+            Triple("123", "123", true),
+            Triple("123", "999", false),
+            Triple(null, "123", false),
+        )
+        for ((chatId, allowed, expected) in cases) {
+            assertEquals("chatId=$chatId allowed='$allowed'", expected, TelegramMessageFilter.shouldAccept(chatId, allowed))
+        }
     }
 }

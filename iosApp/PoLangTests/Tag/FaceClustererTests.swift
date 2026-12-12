@@ -30,16 +30,15 @@ final class FaceClustererTests: XCTestCase {
         XCTAssertEqual(setB.sorted(), [3, 4, 5])
     }
 
-    func testSingleSampleIsNoise() {
-        let (clusters, noise) = FaceClusterer.cluster([[1, 0, 0, 0]])
-        XCTAssertTrue(clusters.isEmpty)
-        XCTAssertEqual(noise, [0])
-    }
-
-    func testEmpty() {
-        let (clusters, noise) = FaceClusterer.cluster([])
-        XCTAssertTrue(clusters.isEmpty)
-        XCTAssertTrue(noise.isEmpty)
+    func testDegenerateInputsProduceNoClusters() {
+        // 单样本 → 噪声
+        let single = FaceClusterer.cluster([[1, 0, 0, 0]])
+        XCTAssertTrue(single.clusters.isEmpty)
+        XCTAssertEqual(single.noise, [0])
+        // 空输入
+        let empty = FaceClusterer.cluster([])
+        XCTAssertTrue(empty.clusters.isEmpty)
+        XCTAssertTrue(empty.noise.isEmpty)
     }
 
     func testAllSimilarIsOneCluster() {

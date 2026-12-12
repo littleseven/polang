@@ -16,12 +16,33 @@ final class OrganizeCleanupSuggestionsTests: XCTestCase {
         s.rows.first { $0.kind == kind }
     }
 
-    // MARK: - 空输入
+    // MARK: - 不进建议的输入
 
-    func testEmptyItemsProduceNoRowsAndZeroTotal() {
-        let s = suggestions([])
-        XCTAssertTrue(s.rows.isEmpty)
-        XCTAssertEqual(0, s.totalBytes)
+    func testEmptyPartialGroupVideoAndLowQualityInputsProduceNoRows() {
+        // 空输入
+        let empty = suggestions([])
+        XCTAssertTrue(empty.rows.isEmpty)
+        XCTAssertEqual(0, empty.totalBytes)
+
+        // 组成员只有一条在列（聚类输入部分列表）→ 不扣 keeper 也不进建议（守卫 group.count == exactDupGroupSize）
+        // 视频永不进建议：含录屏在内一切视频在 of() 入口即滤除
+        let partial = suggestions([
+            F.item("p1", sizeBytes: 100, exactDupGroupSize: 2, exactDupGroupKey: "g1"),
+            F.item("v1", isVideo: true, sizeBytes: 100, exactDupGroupSize: 2, exactDupGroupKey: "g2"),
+            F.item("v2", isVideo: true, sizeBytes: 100, exactDupGroupSize: 2, exactDupGroupKey: "g2"),
+        ])
+        XCTAssertTrue(partial.rows.isEmpty)
+        XCTAssertEqual(0, partial.totalBytes)
+
+        // 低质量类目与视频不进建议
+        let lowQuality = suggestions([
+            F.item("blurry", sizeBytes: 10, blurScore: 10),
+            F.item("portrait", sizeBytes: 20, hasFace: true, faceQualityScore: 0.1),
+            F.item("recording", isVideo: true, sizeBytes: 30, isScreenRecording: true),
+            F.item("video", isVideo: true, sizeBytes: 40),
+        ])
+        XCTAssertTrue(lowQuality.rows.isEmpty)
+        XCTAssertEqual(0, lowQuality.totalBytes)
     }
 
     // MARK: - EXACT_DUP
@@ -43,18 +64,6 @@ final class OrganizeCleanupSuggestionsTests: XCTestCase {
         XCTAssertEqual(.dedupSheet, r.target)
         XCTAssertEqual(r.bytes, s.totalBytes)
         XCTAssertEqual([.exactDup], s.rows.map(\.kind))
-    }
-
-    func testExactDupIgnoresPartialGroupAndVideoOnlyGroups() {
-        // 组成员只有一条在列（聚类输入部分列表）→ 不扣 keeper 也不进建议（守卫 group.count == exactDupGroupSize）
-        // 视频永不进建议：含录屏在内一切视频在 of() 入口即滤除
-        let s = suggestions([
-            F.item("p1", sizeBytes: 100, exactDupGroupSize: 2, exactDupGroupKey: "g1"),
-            F.item("v1", isVideo: true, sizeBytes: 100, exactDupGroupSize: 2, exactDupGroupKey: "g2"),
-            F.item("v2", isVideo: true, sizeBytes: 100, exactDupGroupSize: 2, exactDupGroupKey: "g2"),
-        ])
-        XCTAssertTrue(s.rows.isEmpty)
-        XCTAssertEqual(0, s.totalBytes)
     }
 
     // MARK: - VISUAL_DUP
@@ -130,7 +139,7 @@ final class OrganizeCleanupSuggestionsTests: XCTestCase {
 
     // MARK: - APP_NOISE
 
-    func testAppNoiseCountsIMSourcePhotosExcludingFavorites() {
+    func testAppNoiseCountsIMSourcePhotosExcludingFavoritesAndEarlierRows() {
         let s = suggestions([
             F.item("wx1", sizeBytes: 10, relativePath: "Pictures/WeChat/wx1.jpg"),
             F.item("wx2", sizeBytes: 20, relativePath: "Pictures/WeChat/wx2.jpg", isFavorite: true),
@@ -144,19 +153,17 @@ final class OrganizeCleanupSuggestionsTests: XCTestCase {
         XCTAssertTrue(r.preselected)
         XCTAssertEqual(.sourceList, r.target)
         XCTAssertEqual(40, s.totalBytes)
-    }
 
-    func testAppNoiseSkipsItemsAlreadyTakenByEarlierRows() {
-        let s = suggestions([
-            // 微信来源且在精确组 → 先到先得归完全重复行
+        // 微信来源且在精确组 → 先到先得归完全重复行
+        let taken = suggestions([
             F.item("wx-dup", sizeBytes: 10, relativePath: "Pictures/WeChat/a.jpg",
                    exactDupGroupSize: 2, exactDupGroupKey: "g1"),
             F.item("wx-dup2", sizeBytes: 10, relativePath: "Pictures/WeChat/b.jpg",
                    exactDupGroupSize: 2, exactDupGroupKey: "g1"),
             F.item("wx-solo", sizeBytes: 20, relativePath: "Pictures/WeChat/c.jpg"),
         ])
-        XCTAssertEqual(1, row(s, .appNoise)!.count)
-        XCTAssertEqual(20, row(s, .appNoise)!.bytes)
+        XCTAssertEqual(1, row(taken, .appNoise)!.count)
+        XCTAssertEqual(20, row(taken, .appNoise)!.bytes)
     }
 
     // MARK: - LARGE_PHOTO
@@ -177,19 +184,6 @@ final class OrganizeCleanupSuggestionsTests: XCTestCase {
         XCTAssertEqual(CleanupSuggestionTarget.category(.largeFiles), r.target)
         XCTAssertEqual(10, s.totalBytes, "Hero 不含大文件照片")
         XCTAssertEqual(10, row(s, .staleScreenshot)!.displayBytes)
-    }
-
-    // MARK: - 不进建议
-
-    func testLowQualityCategoriesAndVideosNeverEnterSuggestions() {
-        let s = suggestions([
-            F.item("blurry", sizeBytes: 10, blurScore: 10),
-            F.item("portrait", sizeBytes: 20, hasFace: true, faceQualityScore: 0.1),
-            F.item("recording", isVideo: true, sizeBytes: 30, isScreenRecording: true),
-            F.item("video", isVideo: true, sizeBytes: 40),
-        ])
-        XCTAssertTrue(s.rows.isEmpty)
-        XCTAssertEqual(0, s.totalBytes)
     }
 
     // MARK: - 行序 / 对账

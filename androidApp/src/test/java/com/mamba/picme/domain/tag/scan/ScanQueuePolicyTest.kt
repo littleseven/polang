@@ -7,32 +7,11 @@ import org.junit.Test
 class ScanQueuePolicyTest {
 
     @Test
-    fun `default policy runs pass1 and pass2 in first phase`() {
-        val policy = ScanQueuePolicy()
-        assertEquals(
-            listOf(TagScanPass.FACE_DETECTION, TagScanPass.DBSCAN),
-            policy.passes
-        )
-    }
-
-    @Test
-    fun `default policy defers pass3 to second phase`() {
-        val policy = ScanQueuePolicy()
-        assertEquals(
-            listOf(TagScanPass.IMAGE_TAGGING),
-            policy.deferredPasses
-        )
-    }
-
-    @Test
-    fun `conservative preset inherits two-phase defaults`() {
-        val policy = ScanQueuePolicy.conservative()
-        assertEquals(listOf(TagScanPass.IMAGE_TAGGING), policy.deferredPasses)
-    }
-
-    @Test
-    fun `overnight preset inherits two-phase defaults`() {
-        val policy = ScanQueuePolicy.overnight()
-        assertEquals(listOf(TagScanPass.IMAGE_TAGGING), policy.deferredPasses)
+    fun `default, conservative, and overnight policies preserve two-phase pass split`() {
+        val defaultPolicy = ScanQueuePolicy()
+        assertEquals(listOf(TagScanPass.FACE_DETECTION, TagScanPass.DBSCAN), defaultPolicy.passes)
+        assertEquals(listOf(TagScanPass.IMAGE_TAGGING), defaultPolicy.deferredPasses)
+        assertEquals(listOf(TagScanPass.IMAGE_TAGGING), ScanQueuePolicy.conservative().deferredPasses)
+        assertEquals(listOf(TagScanPass.IMAGE_TAGGING), ScanQueuePolicy.overnight().deferredPasses)
     }
 }

@@ -27,32 +27,21 @@ class TurnRecordMergerTest {
     )
 
     @Test
-    fun `merges three layers sorted by createdAt ascending`() {
+    fun `merges three layers sorted by createdAt counts by kind and handles empty`() {
+        assertTrue(mergeTurnRecords(emptyList(), emptyList(), emptyList()).isEmpty())
+
         val merged = mergeTurnRecords(
             llm = listOf(llm(300), llm(100)),
-            tool = listOf(tool(200)),
+            tool = listOf(tool(200), tool(250), tool(350)),
             js = listOf(js(400))
         )
-        assertEquals(4, merged.size)
-        assertEquals(100L, merged[0].createdAt)
+        assertEquals(6, merged.size)
+        assertEquals(100L, merged.first().createdAt)
         assertEquals(400L, merged.last().createdAt)
-    }
 
-    @Test
-    fun `counts per kind correct`() {
-        val merged = mergeTurnRecords(
-            llm = listOf(llm(100), llm(200)),
-            tool = listOf(tool(150), tool(250), tool(350)),
-            js = listOf(js(300))
-        )
         val counts = countByKind(merged)
         assertEquals(2, counts[TurnKind.LLM])
         assertEquals(3, counts[TurnKind.TOOL])
         assertEquals(1, counts[TurnKind.JS])
-    }
-
-    @Test
-    fun `empty inputs yield empty`() {
-        assertTrue(mergeTurnRecords(emptyList(), emptyList(), emptyList()).isEmpty())
     }
 }

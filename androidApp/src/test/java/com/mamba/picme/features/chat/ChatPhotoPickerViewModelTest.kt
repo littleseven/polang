@@ -23,58 +23,35 @@ class ChatPhotoPickerViewModelTest {
     )
 
     @Test
-    fun `blank query never searches and keeps results empty`() = runTest {
+    fun `search debounces non-blank queries clears on blank and skips when unavailable`() = runTest {
+        val fake = listOf(asset(1), asset(2))
         val calls = mutableListOf<String>()
         val vm = ChatPhotoPickerViewModel(
-            search = { q -> calls.add(q); emptyList() },
+            search = { q -> calls.add(q); if (q == "cat") fake else emptyList() },
             searchAvailable = true,
             coroutineScope = backgroundScope
         )
         vm.setQuery("")
         advanceTimeBy(300); advanceUntilIdle()
-        assertTrue(calls.isEmpty())
-        assertTrue(vm.results.value.isEmpty())
-        assertFalse(vm.isSearching.value)
-    }
+        assertTrue(calls.isEmpty() && vm.results.value.isEmpty() && !vm.isSearching.value)
 
-    @Test
-    fun `non-blank query searches after debounce and populates results`() = runTest {
-        val fake = listOf(asset(1), asset(2))
-        val vm = ChatPhotoPickerViewModel(
-            search = { q -> if (q == "cat") fake else emptyList() },
-            searchAvailable = true,
-            coroutineScope = backgroundScope
-        )
         vm.setQuery("cat")
         advanceTimeBy(300); advanceUntilIdle()
         assertEquals(fake, vm.results.value)
         assertFalse(vm.isSearching.value)
-    }
 
-    @Test
-    fun `search unavailable never invokes search`() = runTest {
-        val calls = mutableListOf<String>()
-        val vm = ChatPhotoPickerViewModel(
-            search = { q -> calls.add(q); emptyList() },
+        vm.setQuery("")
+        advanceTimeBy(300); advanceUntilIdle()
+        assertTrue(vm.results.value.isEmpty())
+
+        val unavailableCalls = mutableListOf<String>()
+        val unavailableVm = ChatPhotoPickerViewModel(
+            search = { q -> unavailableCalls.add(q); emptyList() },
             searchAvailable = false,
             coroutineScope = backgroundScope
         )
-        vm.setQuery("cat")
+        unavailableVm.setQuery("cat")
         advanceTimeBy(300); advanceUntilIdle()
-        assertTrue(calls.isEmpty())
-    }
-
-    @Test
-    fun `clearing query after a search empties results`() = runTest {
-        val fake = listOf(asset(1))
-        val vm = ChatPhotoPickerViewModel(
-            search = { fake },
-            searchAvailable = true,
-            coroutineScope = backgroundScope
-        )
-        vm.setQuery("cat"); advanceTimeBy(300); advanceUntilIdle()
-        assertEquals(fake, vm.results.value)
-        vm.setQuery(""); advanceTimeBy(300); advanceUntilIdle()
-        assertTrue(vm.results.value.isEmpty())
+        assertTrue(unavailableCalls.isEmpty())
     }
 }

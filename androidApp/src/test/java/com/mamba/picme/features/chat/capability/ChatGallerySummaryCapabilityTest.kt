@@ -8,6 +8,8 @@ import com.mamba.picme.agent.core.model.context.GallerySummary
 import com.mamba.picme.agent.core.model.context.MediaAsset
 import com.mamba.picme.agent.core.model.context.MediaType
 import com.mamba.picme.data.local.FakeLocalHandleDao
+import com.mamba.picme.data.local.LocalHandleDao
+import com.mamba.picme.data.local.LocalHandleEntity
 import com.mamba.picme.data.local.LocalHandleStore
 import com.mamba.picme.domain.chat.openui.OpenUiContract
 import com.mamba.picme.domain.chat.openui.ScanPhotoEntry
@@ -21,11 +23,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * [ChatGallerySummaryCapability] 句柄回执单测（U2-7，对齐
- * CloudAgentGalleryTools.getGallerySummary 全库句柄先例）：摘要回执尾部注册
- * 全库媒体 local://scan 句柄，查询/注册失败静默降级纯文本。
- */
 class ChatGallerySummaryCapabilityTest {
 
     private val context = AgentContext(scene = AgentScene.CHAT)
@@ -60,89 +57,53 @@ class ChatGallerySummaryCapabilityTest {
         capability.resetScanHandleSupport()
     }
 
-    private suspend fun execute(): AgentAction =
-        capability.execute(AgentCommand.GetGallerySummary(includeDetails = false), context, null).getOrThrow()
-
-    private suspend fun entriesOf(reply: AgentAction.TextReply): List<ScanPhotoEntry> {
-        val handleId = Regex("handle: scan/([0-9a-f]{12})").find(reply.message)!!.groupValues[1]
-        return Json.decodeFromString(store.payloadOf(OpenUiContract.DOMAIN_SCAN, handleId)!!)
-    }
+    private suspend fun execute(): AgentAction.TextReply =
+        capability.execute(AgentCommand.GetGallerySummary(includeDetails = false), context, null).getOrThrow() as AgentAction.TextReply
 
     private fun expectedPlainText(): String = formatGallerySummaryForReply(summary)
 
     @Test
-    fun `summary receipt appends full-library scan handle`() = runTest {
-        val reply = execute() as AgentAction.TextReply
-        assertTrue("摘要回执应携带全库数据句柄：${reply.message}", reply.message.contains("（数据句柄 handle: scan/"))
-        val entries = entriesOf(reply)
-        assertEquals(listOf(11L, 22L), entries.map { entry -> entry.id })
-        assertEquals(listOf("PHOTO", "VIDEO"), entries.map { entry -> entry.mediaType })
-    }
-
-    @Test
-    fun `summary text prefix stays intact before suffix`() = runTest {
-        val reply = execute() as AgentAction.TextReply
+    fun `summary and unavailable hint append full-library scan handle when library non-empty`() = runTest {
+        val reply = execute()
         assertTrue(reply.message.startsWith(expectedPlainText() + "（数据句柄 handle: scan/"))
+        val handleId = Regex("handle: scan/([0-9a-f]{12})").find(reply.message)!!.groupValues[1]
+        val entries: List<ScanPhotoEntry> = Json.decodeFromString(store.payloadOf(OpenUiContract.DOMAIN_SCAN, handleId)!!)
+        assertEquals(listOf(11L, 22L), entries.map { it.id })
+        assertEquals(listOf("PHOTO", "VIDEO"), entries.map { it.mediaType })
+
+        delegate.summary = null
+        val unavailable = execute()
+        assertTrue(unavailable.message.contains(GALLERY_SUMMARY_UNAVAILABLE_HINT))
+        assertTrue(unavailable.message.contains("（数据句柄 handle: scan/"))
     }
 
     @Test
-    fun `all media lookup failure degrades to plain summary text`() = runTest {
+    fun `lookup failure empty library store error and detached store degrade to plain text`() = runTest {
         capability.attachScanHandles(store) { error("allMedia unavailable") }
-        val reply = execute() as AgentAction.TextReply
-        assertEquals(expectedPlainText(), reply.message)
-    }
+        assertEquals(expectedPlainText(), execute().message)
 
-    @Test
-    fun `empty library keeps plain text without handle`() = runTest {
         capability.attachScanHandles(store) { emptyList() }
-        val reply = execute() as AgentAction.TextReply
-        assertEquals(expectedPlainText(), reply.message)
+        assertEquals(expectedPlainText(), execute().message)
         assertTrue(dao.rows.isEmpty())
-    }
 
-    @Test
-    fun `handle registration failure degrades to plain summary text`() = runTest {
-        val throwingStore = LocalHandleStore(object : com.mamba.picme.data.local.LocalHandleDao {
-            override suspend fun upsert(handle: com.mamba.picme.data.local.LocalHandleEntity) {
-                error("disk full")
-            }
-            override suspend fun byId(handleId: String): com.mamba.picme.data.local.LocalHandleEntity? = null
+        delegate.summary = null
+        assertFalse(execute().message.contains("数据句柄"))
+        delegate.summary = summary
+
+        val throwingStore = LocalHandleStore(object : LocalHandleDao {
+            override suspend fun upsert(handle: LocalHandleEntity) = error("disk full")
+            override suspend fun byId(handleId: String): LocalHandleEntity? = null
             override suspend fun deleteOlderThan(beforeMs: Long): Int = 0
         })
         capability.attachScanHandles(throwingStore) { library }
-        val reply = execute() as AgentAction.TextReply
-        assertEquals(expectedPlainText(), reply.message)
-    }
+        assertEquals(expectedPlainText(), execute().message)
 
-    @Test
-    fun `unavailable hint stays plain when library empty`() = runTest {
-        delegate.summary = null
-        capability.attachScanHandles(store) { emptyList() }
-        val reply = execute() as AgentAction.TextReply
-        assertFalse(reply.message.contains("数据句柄"))
-        assertTrue(dao.rows.isEmpty())
-    }
-
-    @Test
-    fun `unavailable hint carries handle when library non-empty (cloud parity)`() = runTest {
-        delegate.summary = null
-        val reply = execute() as AgentAction.TextReply
-        // 云端同口径（CloudAgentGalleryTools.getGallerySummary）：summary null 落引导文案，
-        // 全库媒体非空时仍附句柄——OpenUI 卡有合法绑定源优先于文案语义
-        assertTrue(reply.message.contains(GALLERY_SUMMARY_UNAVAILABLE_HINT))
-        assertTrue(reply.message.contains("（数据句柄 handle: scan/"))
-    }
-
-    @Test
-    fun `without attached store stays plain text`() = runTest {
         capability.resetScanHandleSupport()
-        val reply = execute() as AgentAction.TextReply
-        assertEquals(expectedPlainText(), reply.message)
+        assertEquals(expectedPlainText(), execute().message)
     }
 
     private class StubDelegate : ChatGallerySummaryCapability.Delegate {
         var summary: GallerySummary? = null
-
         override suspend fun onGetGallerySummary(includeDetails: Boolean): GallerySummary? = summary
     }
 }

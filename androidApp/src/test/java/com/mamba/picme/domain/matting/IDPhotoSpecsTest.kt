@@ -7,27 +7,17 @@ import org.junit.Test
 class IDPhotoSpecsTest {
 
     @Test
-    fun `sizes are portrait orientation and non-empty`() {
+    fun `IDPhotoSpecs defines valid portrait sizes, 1-inch standard, and three standard colors`() {
         assertTrue(IDPhotoSpecs.SIZES.isNotEmpty())
         IDPhotoSpecs.SIZES.forEach {
             assertTrue("${it.labelCn} w>0", it.widthPx > 0)
             assertTrue("${it.labelCn} h>0", it.heightPx > 0)
             assertTrue("${it.labelCn} should be portrait", it.heightPx > it.widthPx)
         }
-    }
+        val oneInch = IDPhotoSpecs.SIZES.first { it.labelCn == "1寸" }
+        assertEquals(295, oneInch.widthPx)
+        assertEquals(413, oneInch.heightPx)
 
-    @Test
-    fun `colors include blue red white`() {
-        assertEquals(3, IDPhotoSpecs.COLORS.size)
-        assertTrue(IDPhotoSpecs.COLORS.any { it.labelCn == "标准蓝" })
-        assertTrue(IDPhotoSpecs.COLORS.any { it.labelCn == "标准红" })
-        assertTrue(IDPhotoSpecs.COLORS.any { it.labelCn == "白" })
-    }
-
-    @Test
-    fun `1in size matches national standard 295x413`() {
-        val one = IDPhotoSpecs.SIZES.first { it.labelCn == "1寸" }
-        assertEquals(295, one.widthPx)
-        assertEquals(413, one.heightPx)
+        assertEquals(setOf("标准蓝", "标准红", "白"), IDPhotoSpecs.COLORS.map { it.labelCn }.toSet())
     }
 }

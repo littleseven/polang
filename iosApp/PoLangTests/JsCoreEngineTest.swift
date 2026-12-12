@@ -5,31 +5,23 @@ import SharedKit
 /// JsCoreEngine（JavaScriptCore 实现 commonMain JsEngine）单元测试。
 ///
 /// 覆盖引擎基建三层：
-/// 1. eval 算术 → JsValue.Num（JsValueConverter JSValue→JsValue 正向）
+/// 1. eval 算术/值转换（JsValueConverter JSValue→JsValue 正向）
 /// 2. evalAsync + bridge.callAsync（DispatchSemaphore + Promise 同步 settle + 两段式读回）
 /// 3. 异步 handler 经 JsBridge.dispatchAsync 在后台 scope 执行 → 结果回传（不死锁）
 ///
 /// 真机运行（host = PoLang.app，Intel 机 device 构建）。
 final class JsCoreEngineTest: XCTestCase {
 
-    /// eval("1 + 2") → JsValue.Num(3)。
-    func testEvalArithmetic() {
-        let engine = JsCoreEngine()
-        let result = engine.eval(script: "1 + 2")
-        guard let number = result as? JsValue.Num else {
-            XCTFail("expected JsValue.Num, got \(type(of: result))")
-            return
-        }
-        XCTAssertEqual(number.value, 3.0, accuracy: 0.0001)
-    }
-
-    /// eval 字符串/布尔/数组转换（JsValueConverter 各分支）。
+    /// eval 算术 → JsValue.Num；字符串/布尔/数组转换（JsValueConverter 各分支）。
     func testEvalValueConversion() {
         let engine = JsCoreEngine()
+        guard let number = engine.eval(script: "1 + 2") as? JsValue.Num else {
+            return XCTFail("expected JsValue.Num, got \(type(of: engine.eval(script: "1 + 2")))")
+        }
+        XCTAssertEqual(number.value, 3.0, accuracy: 0.0001)
         XCTAssertTrue((engine.eval(script: "\"hello\"") as? JsValue.Str)?.value == "hello")
         XCTAssertTrue((engine.eval(script: "true") as? JsValue.Bool)?.value == true)
-        let array = engine.eval(script: "[1, 2, 3]")
-        XCTAssertEqual((array as? JsValue.Arr)?.items.count, 3)
+        XCTAssertEqual((engine.eval(script: "[1, 2, 3]") as? JsValue.Arr)?.items.count, 3)
     }
 
     /// evalAsync + bridge.callAsync：注册 stub echo handler，脚本 await 取数并 return，
@@ -49,25 +41,27 @@ final class JsCoreEngineTest: XCTestCase {
         XCTAssertTrue(json.contains("41"), "echo 数值未回传：\(json)")
     }
 
-    /// gallery.summary handler 真实数据通路（端侧 TagDatabase 盘点 → JsValue.Obj 字段齐）。
-    /// 仅校验结构与关键字段存在（计数值随相册而变，不硬断言）。
-    func testGallerySummaryHandler() {
-        let value = GalleryScriptHandlers.buildSummary()
-        guard let object = value as? JsValue.Obj else {
-            XCTFail("gallery.summary 应返回 Obj，got \(type(of: value))")
-            return
+    /// gallery.summary / face.cluster 结果形状：关键字段齐（计数值随相册而变，不硬断言）。
+    func testGallerySummaryAndFaceClusterShapes() {
+        guard let summary = GalleryScriptHandlers.buildSummary() as? JsValue.Obj else {
+            return XCTFail("gallery.summary 应返回 Obj")
         }
-        let keys = Set(object.entries.keys)
-        XCTAssertTrue(keys.contains("totalMedia"), "缺 totalMedia")
-        XCTAssertTrue(keys.contains("totalPhotos"), "缺 totalPhotos")
-        XCTAssertTrue(keys.contains("isScanning"), "缺 isScanning")
-        XCTAssertTrue(keys.contains("recommendation"), "缺 recommendation")
+        for key in ["totalMedia", "totalPhotos", "isScanning", "recommendation"] {
+            XCTAssertNotNil(summary.entries[key], "gallery.summary 缺 \(key)")
+        }
+
+        guard let cluster = GalleryScriptHandlers.buildFaceCluster(args: JsValue.Obj(entries: [:])) as? JsValue.Obj else {
+            return XCTFail("face.cluster 应返回 Obj")
+        }
+        for key in ["clusterCount", "namedCount", "totalEmbeddings", "selfName", "topPersons"] {
+            XCTAssertNotNil(cluster.entries[key], "face.cluster 缺 \(key)")
+        }
     }
 
     // MARK: - Tier 2：query / meta / parseQueryFilter
 
-    /// parseQueryFilter：JS filter 对象 → GalleryQueryFilter（字段映射 + 默认 limit）。
-    func testParseQueryFilter() {
+    func testParseQueryFilterAndGalleryQueryShape() {
+        // parseQueryFilter：JS filter 对象 → GalleryQueryFilter（字段映射 + 默认 limit）
         let filter = GalleryScriptHandlers.parseQueryFilter(
             JsValue.Obj(entries: [
                 "label": JsValue.Str(value: "猫"),
@@ -79,27 +73,20 @@ final class JsCoreEngineTest: XCTestCase {
         XCTAssertEqual(filter.hasFace, true)
         XCTAssertEqual(filter.limit, 10)
         XCTAssertNil(filter.ocr)
-    }
 
-    /// gallery.query 结果形状：{ids: Arr, total: Num}（确定性，不依赖相册内容）。
-    func testGalleryQueryShape() {
-        let result = GalleryScriptHandlers.buildQueryResult(filter: GalleryQueryFilter())
-        guard let object = result as? JsValue.Obj else {
-            XCTFail("gallery.query 应返回 Obj，got \(type(of: result))")
-            return
+        // gallery.query 结果形状：{ids: Arr, total: Num}（确定性，不依赖相册内容）
+        guard let query = GalleryScriptHandlers.buildQueryResult(filter: GalleryQueryFilter()) as? JsValue.Obj else {
+            return XCTFail("gallery.query 应返回 Obj")
         }
-        XCTAssertNotNil(object.entries["ids"], "缺 ids")
-        XCTAssertNotNil(object.entries["total"], "缺 total")
-    }
+        XCTAssertNotNil(query.entries["ids"], "缺 ids")
+        XCTAssertNotNil(query.entries["total"], "缺 total")
 
-    /// media.meta 缺失 id → 无行（handler 据此返回 null）。
-    func testMediaMetaMissing() {
+        // media.meta 缺失 id → 无行（handler 据此返回 null）
         XCTAssertNil(TagDatabase.shared.mediaRow(id: -1), "id=-1 不应命中任何媒体")
     }
 
-    // MARK: - Tier 3：intersect（纯计算，确定性） / face.cluster（形状）
+    // MARK: - Tier 3：intersect（纯计算，确定性）
 
-    /// gallery.intersect：集合交/并/差（纯端侧计算，不依赖相册数据）。
     func testIntersectComputation() {
         let numList: ([Int]) -> JsValue = { ids in
             JsValue.Arr(items: ids.map { JsValue.Num(value: Double($0)) })
@@ -109,42 +96,19 @@ final class JsCoreEngineTest: XCTestCase {
                   let arr = obj.entries["ids"] as? JsValue.Arr else { return [] }
             return arr.items.compactMap { ($0 as? JsValue.Num).map { Int($0.value) } }
         }
-        // intersect
-        let inter = GalleryScriptHandlers.buildIntersect(args: JsValue.Obj(entries: [
-            "idsA": numList([1, 2, 3]),
-            "idsB": numList([2, 3, 4]),
-            "op": JsValue.Str(value: "intersect"),
-        ]))
-        XCTAssertEqual(idsOf(inter), [2, 3], "intersect 应为 [2,3]")
-        // union
-        let union = GalleryScriptHandlers.buildIntersect(args: JsValue.Obj(entries: [
-            "idsA": numList([1, 2]),
-            "idsB": numList([2, 3]),
-            "op": JsValue.Str(value: "union"),
-        ]))
-        XCTAssertEqual(idsOf(union), [1, 2, 3], "union 应为 [1,2,3]（保序去重）")
-        // diff
-        let diff = GalleryScriptHandlers.buildIntersect(args: JsValue.Obj(entries: [
-            "idsA": numList([1, 2, 3]),
-            "idsB": numList([2]),
-            "op": JsValue.Str(value: "diff"),
-        ]))
-        XCTAssertEqual(idsOf(diff), [1, 3], "diff 应为 [1,3]")
-    }
-
-    /// face.cluster 结果形状：关键字段齐（计数值随相册，不硬断言）。
-    func testFaceClusterShape() {
-        let value = GalleryScriptHandlers.buildFaceCluster(args: JsValue.Obj(entries: [:]))
-        guard let object = value as? JsValue.Obj else {
-            XCTFail("face.cluster 应返回 Obj，got \(type(of: value))")
-            return
+        let cases: [(String, [Int], [Int], [Int])] = [
+            ("intersect", [1, 2, 3], [2, 3, 4], [2, 3]),
+            ("union", [1, 2], [2, 3], [1, 2, 3]),       // 保序去重
+            ("diff", [1, 2, 3], [2], [1, 3]),
+        ]
+        for (op, idsA, idsB, expected) in cases {
+            let result = GalleryScriptHandlers.buildIntersect(args: JsValue.Obj(entries: [
+                "idsA": numList(idsA),
+                "idsB": numList(idsB),
+                "op": JsValue.Str(value: op),
+            ]))
+            XCTAssertEqual(idsOf(result), expected, "op=\(op)")
         }
-        let keys = Set(object.entries.keys)
-        XCTAssertTrue(keys.contains("clusterCount"))
-        XCTAssertTrue(keys.contains("namedCount"))
-        XCTAssertTrue(keys.contains("totalEmbeddings"))
-        XCTAssertTrue(keys.contains("selfName"))
-        XCTAssertTrue(keys.contains("topPersons"))
     }
 
     // MARK: - run_gallery_script 脚本产图（相册健康度报告场景）

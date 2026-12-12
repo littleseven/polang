@@ -19,22 +19,20 @@ final class PendingDeleteStoreTests: XCTestCase {
         super.tearDown()
     }
 
-    func testAddAndQueryOrderedByMarkedAt() {
+    func testAddAndQueryOrderedByMarkedAtAndDuplicateIsIdempotent() {
         db.addPendingDelete(uri: "B", source: "media_pager", markedAtMs: 200)
         db.addPendingDelete(uri: "A", source: "media_pager", markedAtMs: 100)
         db.addPendingDelete(uri: "C", source: "media_pager", markedAtMs: 300)
         XCTAssertEqual(db.pendingDeleteUris(), ["A", "B", "C"], "应按标记时间升序返回")
         XCTAssertEqual(db.pendingDeleteCount(), 3)
-    }
 
-    func testDuplicateMarkIsIdempotent() {
-        db.addPendingDelete(uri: "A", source: "media_pager", markedAtMs: 100)
+        // 同 uri 重复标记应幂等覆盖
         db.addPendingDelete(uri: "A", source: "media_pager", markedAtMs: 500)
-        XCTAssertEqual(db.pendingDeleteCount(), 1, "同 uri 重复标记应幂等覆盖")
-        XCTAssertEqual(db.pendingDeleteUris(), ["A"])
+        XCTAssertEqual(db.pendingDeleteCount(), 3, "同 uri 重复标记不得新增行")
+        XCTAssertEqual(db.pendingDeleteUris().filter { $0 == "A" }.count, 1)
     }
 
-    func testRemoveSubset() {
+    func testRemoveSubsetAndClearAll() {
         db.addPendingDelete(uri: "A", source: "media_pager", markedAtMs: 100)
         db.addPendingDelete(uri: "B", source: "media_pager", markedAtMs: 200)
         db.addPendingDelete(uri: "C", source: "media_pager", markedAtMs: 300)
@@ -42,6 +40,10 @@ final class PendingDeleteStoreTests: XCTestCase {
         XCTAssertEqual(db.pendingDeleteUris(), ["B"])
         db.removePendingDeletes([])  // 空入参零开销不崩
         XCTAssertEqual(db.pendingDeleteCount(), 1)
+
+        db.clearPendingDeletes()
+        XCTAssertEqual(db.pendingDeleteCount(), 0)
+        XCTAssertTrue(db.pendingDeleteUris().isEmpty)
     }
 
     /// 🔴 核心契约：进程被杀（DB 重建实例）后标记不丢，恢复执行有据。
@@ -51,12 +53,5 @@ final class PendingDeleteStoreTests: XCTestCase {
         db = nil  // 释放句柄（模拟进程终止）
         let reopened = TagDatabase(dbPath: dbPath)
         XCTAssertEqual(reopened.pendingDeleteUris(), ["A", "B"], "重开库标记应完好")
-    }
-
-    func testClearAll() {
-        db.addPendingDelete(uri: "A", source: "media_pager", markedAtMs: 100)
-        db.clearPendingDeletes()
-        XCTAssertEqual(db.pendingDeleteCount(), 0)
-        XCTAssertTrue(db.pendingDeleteUris().isEmpty)
     }
 }

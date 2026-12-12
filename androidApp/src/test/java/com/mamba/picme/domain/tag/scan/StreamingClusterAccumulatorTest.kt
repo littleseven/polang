@@ -6,35 +6,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StreamingClusterAccumulatorTest {
+
     @Test
-    fun doesNotTriggerBeforeBatchSize() {
+    fun `accumulator triggers at batchSize, supports manual reset, and defaults to config batch`() {
         val acc = StreamingClusterAccumulator(batchSize = 20)
         repeat(19) { idx -> assertFalse("call #$idx", acc.onFacePhoto()) }
-    }
-
-    @Test
-    fun triggersExactlyAtBatchSizeAndResets() {
-        val acc = StreamingClusterAccumulator(batchSize = 20)
-        repeat(19) { acc.onFacePhoto() }
         assertTrue("20th call triggers", acc.onFacePhoto())
-        // reset 后需再攒 20 张才再次触发
-        repeat(19) { idx -> assertFalse("after reset #$idx", acc.onFacePhoto()) }
+        repeat(19) { idx -> assertFalse("after auto-reset #$idx", acc.onFacePhoto()) }
         assertTrue("40th call triggers", acc.onFacePhoto())
-    }
 
-    @Test
-    fun manualResetClearsPending() {
-        val acc = StreamingClusterAccumulator(batchSize = 20)
         repeat(10) { acc.onFacePhoto() }
         acc.reset()
         repeat(19) { idx -> assertFalse("post-reset #$idx", acc.onFacePhoto()) }
         assertTrue(acc.onFacePhoto())
-    }
 
-    @Test
-    fun defaultBatchSizeMatchesConfig() {
-        val acc = StreamingClusterAccumulator()
-        repeat(ClusteringConfig.STREAMING_CLUSTER_BATCH - 1) { acc.onFacePhoto() }
-        assertTrue(acc.onFacePhoto())
+        val defaultAcc = StreamingClusterAccumulator()
+        repeat(ClusteringConfig.STREAMING_CLUSTER_BATCH - 1) { defaultAcc.onFacePhoto() }
+        assertTrue(defaultAcc.onFacePhoto())
     }
 }

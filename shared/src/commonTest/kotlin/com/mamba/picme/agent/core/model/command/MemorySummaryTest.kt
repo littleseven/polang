@@ -10,41 +10,18 @@ import kotlin.test.assertNull
 class MemorySummaryTest {
 
     @Test
-    fun `TextReply returns its message`() {
-        assertEquals(
-            "你好呀",
-            summarizeCommandsForMemory(listOf(AgentCommand.TextReply(message = "你好呀")))
-        )
-    }
+    fun `summarizeCommandsForMemory returns TextReply message and null for media navigation or empty`() {
+        assertEquals("你好呀", summarizeCommandsForMemory(listOf(AgentCommand.TextReply(message = "你好呀"))))
 
-    @Test
-    fun `media commands return null to fall back to raw JSON`() {
-        assertNull(summarizeCommandsForMemory(listOf(AgentCommand.SearchMedia(query = "海边"))))
-        assertNull(summarizeCommandsForMemory(listOf(AgentCommand.RefineMediaSearch(constraint = "日落"))))
-        assertNull(summarizeCommandsForMemory(listOf(AgentCommand.GetGallerySummary(includeDetails = false))))
-    }
-
-    @Test
-    fun `multiple media commands return null`() {
-        assertNull(
-            summarizeCommandsForMemory(
-                listOf(
-                    AgentCommand.SearchMedia(query = "海边"),
-                    AgentCommand.RefineMediaSearch(constraint = "日落")
-                )
-            )
-        )
-    }
-
-    @Test
-    fun `non-text non-media commands return null`() {
-        assertNull(
-            summarizeCommandsForMemory(listOf(AgentCommand.NavigateTo(destination = "gallery")))
-        )
-    }
-
-    @Test
-    fun `empty commands return null`() {
-        assertNull(summarizeCommandsForMemory(emptyList()))
+        listOf(
+            listOf(AgentCommand.SearchMedia(query = "海边")),
+            listOf(AgentCommand.RefineMediaSearch(constraint = "日落")),
+            listOf(AgentCommand.GetGallerySummary(includeDetails = false)),
+            listOf(AgentCommand.SearchMedia(query = "海边"), AgentCommand.RefineMediaSearch(constraint = "日落")),
+            listOf(AgentCommand.NavigateTo(destination = "gallery")),
+            emptyList(),
+        ).forEach { commands ->
+            assertNull(summarizeCommandsForMemory(commands), "commands=$commands")
+        }
     }
 }

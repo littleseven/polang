@@ -27,78 +27,38 @@ class SwipeQueueBuilderTest {
     )
 
     @Test
-    fun `buckets ordered screenshot then blurry then recent`() {
+    fun `build orders buckets, sorts newest first within bucket, and falls back protected or dup items to RECENT`() {
         val queue = SwipeQueueBuilder.build(
             listOf(
-                // 无类目命中（entry==null）→ RECENT
-                item("recent"),
+                item("recent-old", captureDate = now - 3_000),
+                item("recent-new", captureDate = now - 1_000),
+                item("portrait", hasFace = true, faceQualityScore = 0.1f),
                 item("blur", blurScore = 10.0f),
-                item("shot", relativePath = "Pictures/Screenshots/"),
+                item("shot-and-blur", relativePath = "Pictures/Screenshots/", blurScore = 10.0f),
+                item("favBlur", blurScore = 10.0f, isFavorite = true),
+                item("dup", exactDupGroupSize = 2),
             ),
             now = now,
         )
         assertEquals(
-            listOf("shot", "blur", "recent"),
-            queue.map { candidate -> candidate.uri },
+            listOf("shot-and-blur", "blur", "portrait", "favBlur", "dup", "recent-new", "recent-old"),
+            queue.map { it.uri },
         )
+        assertEquals(SwipeReason.SCREENSHOT, queue[0].reason)
+        assertEquals(SwipeReason.LOW_QUALITY_PORTRAIT, queue[2].reason)
+        assertEquals(SwipeReason.RECENT, queue[3].reason)
+        assertEquals(SwipeReason.RECENT, queue[4].reason)
     }
 
     @Test
-    fun `protected low quality photo falls back to RECENT bucket`() {
-        // 收藏过的模糊照片：类目页进保护区，手势队列同样不往废片桶塞（口径一致）
-        val queue = SwipeQueueBuilder.build(
-            listOf(item("favBlur", blurScore = 10.0f, isFavorite = true)),
-            now = now,
-        )
-        assertEquals(SwipeReason.RECENT, queue.single().reason)
-    }
-
-    @Test
-    fun `videos never enqueued`() {
-        val queue = SwipeQueueBuilder.build(
+    fun `build excludes videos, deduplicates repeated uris, and filters by captureRange`() {
+        val noVideos = SwipeQueueBuilder.build(
             listOf(item("v", isVideo = true, relativePath = "Pictures/Screenshots/")),
             now = now,
         )
-        assertEquals(0, queue.size)
-    }
+        assertEquals(0, noVideos.size)
 
-    @Test
-    fun `item lands in first matching bucket only`() {
-        val queue = SwipeQueueBuilder.build(
-            listOf(item("both", relativePath = "Pictures/Screenshots/", blurScore = 10.0f)),
-            now = now,
-        )
-        assertEquals(1, queue.size)
-        assertEquals(SwipeReason.SCREENSHOT, queue.single().reason)
-    }
-
-    @Test
-    fun `within bucket newest first`() {
-        val queue = SwipeQueueBuilder.build(
-            listOf(
-                item("old", captureDate = now - 3_000),
-                item("new", captureDate = now - 1_000),
-                item("mid", captureDate = now - 2_000),
-            ),
-            now = now,
-        )
-        assertEquals(listOf("new", "mid", "old"), queue.map { candidate -> candidate.uri })
-    }
-
-    @Test
-    fun `duplicates photo falls back to RECENT bucket`() {
-        // DUPLICATES 不是 F2 废片桶（去重走类目页/去重主页），照片落 RECENT 兜底
-        val queue = SwipeQueueBuilder.build(
-            listOf(item("dup", exactDupGroupSize = 2)),
-            now = now,
-        )
-        assertEquals(SwipeReason.RECENT, queue.single().reason)
-    }
-
-    @Test
-    fun `duplicate uri rows produce single candidate`() {
-        // media_assets.uri 非唯一索引：重复行进队列只出一张卡（保留最后一条快照）
-        val queue = SwipeQueueBuilder.build(
+        val deduped = SwipeQueueBuilder.build(
             listOf(
                 item("dup", captureDate = now - 1_000),
                 item("dup", captureDate = now - 2_000),
@@ -106,32 +66,14 @@ class SwipeQueueBuilderTest {
             ),
             now = now,
         )
-        assertEquals(listOf("dup", "other"), queue.map { candidate -> candidate.uri })
-        assertEquals(now - 2_000, queue.first().captureDate)
-    }
+        assertEquals(listOf("dup", "other"), deduped.map { it.uri })
+        assertEquals(now - 2_000, deduped.first().captureDate)
 
-    @Test
-    fun `low quality portrait bucket ordered after blurry`() {
-        val queue = SwipeQueueBuilder.build(
-            listOf(
-                item("portrait", hasFace = true, faceQualityScore = 0.1f),
-                item("blur", blurScore = 10.0f),
-            ),
-            now = now,
-        )
-        assertEquals(listOf("blur", "portrait"), queue.map { candidate -> candidate.uri })
-        assertEquals(SwipeReason.LOW_QUALITY_PORTRAIT, queue[1].reason)
-    }
-
-    @Test
-    fun `captureRange filters photos outside the month`() {
-        val inMonth = item(uri = "in", captureDate = 1_000L)
-        val outMonth = item(uri = "out", captureDate = 10_000L)
-        val queue = SwipeQueueBuilder.build(
-            items = listOf(inMonth, outMonth),
+        val ranged = SwipeQueueBuilder.build(
+            items = listOf(item(uri = "in", captureDate = 1_000L), item(uri = "out", captureDate = 10_000L)),
             now = 20_000L,
             captureRange = 500L to 5_000L,
         )
-        assertEquals(listOf("in"), queue.map { candidate -> candidate.uri })
+        assertEquals(listOf("in"), ranged.map { it.uri })
     }
 }

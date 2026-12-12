@@ -8,7 +8,7 @@ import XCTest
 //    byte-encoder/</w>/BPE merge/BOS/EOS/PAD/截断保留 EOS）
 // 2. encodeTextQuery prompt 包装（§5.2）
 // 3. 余弦相似度 / rankCandidates topK / 0.22 阈值过滤（§5.1 步骤 5-6，内存桩替代真实模型）
-// 4. SemanticEmbeddingCodec 联调（§5.5/R6：编码→解码→余弦 集成闭环）
+// 4. SemanticEmbeddingCodec 联调（§5.5/R6：编码→解码→余弦 集成闭环；codec 本身见 SearchDatabaseTests）
 // 5. ChineseQueryTranslator（§5.6-§5.8：纯英文直通、CLIP_QUERY_EXPANSIONS、质量校验）
 //
 // ⚠️ 真实 mobileclip-onnx tokenizer.json（8MB HF 词表）随模型包下载到设备 Documents，
@@ -62,66 +62,48 @@ final class SemanticSearchEngineTests: XCTestCase {
 
     // MARK: - C2 tokenizer 对拍
 
-    func testTokenizerSpecialTokenIdsFromAddedTokens() throws {
+    func testTokenizerSpecialTokensAndEncoding() throws {
         let tokenizer = try makeFixtureTokenizer()
+        // 特殊 token 取自 added_tokens
         XCTAssertEqual(tokenizer.bosTokenId, 49406) // <|startoftext|>
         XCTAssertEqual(tokenizer.eosTokenId, 49407) // <|endoftext|>
         XCTAssertEqual(tokenizer.padTokenId, 0)     // 默认 PAD
-    }
 
-    func testTokenizerEncodeKnownInput() throws {
-        let tokenizer = try makeFixtureTokenizer()
-        // "a photo of a cat" → [BOS, a</w>, photo</w>, of</w>, a</w>, cat</w>, EOS, PAD×70]
+        // 已知输入：[BOS, a</w>, photo</w>, of</w>, a</w>, cat</w>, EOS, PAD×70]
         let ids = try XCTUnwrap(tokenizer.encode("a photo of a cat"))
         XCTAssertEqual(ids.count, 77)
         XCTAssertEqual(Array(ids.prefix(7)), [49406, 1, 5, 9, 1, 13, 49407])
         XCTAssertTrue(ids.suffix(70).allSatisfy { $0 == 0 }, "尾部应补 PAD(0)")
-    }
 
-    func testTokenizerNormalizeLowercaseAndWhitespace() throws {
-        let tokenizer = try makeFixtureTokenizer()
         // 契约 §5.3：NFC → trim → lowercase → 合并连续空白
         XCTAssertEqual(MobileClipTokenizer.normalizeText("  A   Photo \n OF "), "a photo of")
-        let ids = try XCTUnwrap(tokenizer.encode("A  Photo"))
-        XCTAssertEqual(Array(ids.prefix(4)), [49406, 1, 5, 49407], "大写/多空白应 normalize 后命中同一词表")
-    }
+        XCTAssertEqual(Array(try XCTUnwrap(tokenizer.encode("A  Photo")).prefix(4)), [49406, 1, 5, 49407],
+                       "大写/多空白应 normalize 后命中同一词表")
 
-    func testTokenizerTruncateKeepsEos() throws {
-        let tokenizer = try makeFixtureTokenizer()
-        // 7 个 token 截到 contextLength=4：取前 3 + EOS（契约 §5.3）
-        let ids = try XCTUnwrap(tokenizer.encode("a photo of a cat", contextLength: 4))
-        XCTAssertEqual(ids, [49406, 1, 5, 49407])
-    }
+        // 截断保留 EOS：取前 3 + EOS
+        XCTAssertEqual(try XCTUnwrap(tokenizer.encode("a photo of a cat", contextLength: 4)), [49406, 1, 5, 49407])
 
-    func testTokenizerUnknownTokenSkipped() throws {
-        let tokenizer = try makeFixtureTokenizer()
-        // "xyz" 字符不在词表 → BPE token 查不到 id → 跳过（不 crash，对齐 Android 仅告警）
-        let ids = try XCTUnwrap(tokenizer.encode("cat xyz"))
-        XCTAssertEqual(Array(ids.prefix(3)), [49406, 13, 49407])
-    }
-
-    func testTokenizerBytesToUnicodeSpaceMapping() throws {
-        // GPT-2 bytes_to_unicode：空格(0x20) 不在可打印集合 → 映射到 256+n 码点（Ġ）。
-        // 空格在 pre-tokenize 已被剔除不进 BPE，此处验证多字节 UTF-8 不 crash。
-        // Android bpeEncode 是「逐个 BPE token 查表，未知则跳过（Log.w）」而非整词丢弃：
-        // "café" → [c,a,f,Ą,©</w>] 不可合并，已知 "c"=11 仍产出，其余未知 token 跳过。
-        let tokenizer = try makeFixtureTokenizer()
-        let ids = try XCTUnwrap(tokenizer.encode("cat café"))
-        XCTAssertEqual(Array(ids.prefix(4)), [49406, 13, 11, 49407],
-                       "未登录 BPE token 逐个跳过，已知子 token 保留（对齐 Android per-token skip）")
+        // 未知 BPE token 逐个跳过（对齐 Android per-token skip），已知子 token 保留
+        XCTAssertEqual(Array(try XCTUnwrap(tokenizer.encode("cat xyz")).prefix(3)), [49406, 13, 49407])
+        XCTAssertEqual(Array(try XCTUnwrap(tokenizer.encode("cat café")).prefix(4)), [49406, 13, 11, 49407],
+                       "多字节 UTF-8 不 crash，已知子 token 保留")
     }
 
     // MARK: - §5.2 prompt 包装
 
     func testPromptWrap() {
-        XCTAssertEqual(SemanticSearchEngine.promptWrap("cat"), "a photo of a cat")
-        XCTAssertEqual(SemanticSearchEngine.promptWrap("Cat."), "a photo of a cat")
-        XCTAssertEqual(SemanticSearchEngine.promptWrap("A cat"), "a photo of a cat")
-        XCTAssertEqual(SemanticSearchEngine.promptWrap("an old house"), "a photo of a old house")
-        XCTAssertEqual(SemanticSearchEngine.promptWrap("the beach"), "a photo of a beach")
-        XCTAssertEqual(SemanticSearchEngine.promptWrap("young child"), "a photo of a young child")
-        // concept 为空 → 返回原 query
-        XCTAssertEqual(SemanticSearchEngine.promptWrap("  "), "  ")
+        let cases: [(String, String)] = [
+            ("cat", "a photo of a cat"),
+            ("Cat.", "a photo of a cat"),
+            ("A cat", "a photo of a cat"),
+            ("an old house", "a photo of a old house"),
+            ("the beach", "a photo of a beach"),
+            ("young child", "a photo of a young child"),
+            ("  ", "  "),  // concept 为空 → 返回原 query
+        ]
+        for (input, expected) in cases {
+            XCTAssertEqual(SemanticSearchEngine.promptWrap(input), expected, "input=\(input)")
+        }
     }
 
     // MARK: - §5.1 余弦相似度
@@ -145,9 +127,8 @@ final class SemanticSearchEngineTests: XCTestCase {
         return v
     }
 
-    func testRankCandidatesThresholdAndTopK() {
+    func testRankCandidatesThresholdTopKAndMaxAcrossTexts() {
         let query = unit(0)
-        // 构造不同相似度：与 query 夹角递增
         let candidates: [(mediaId: Int64, embedding: [Float])] = [
             (1, [1, 0, 0, 0, 0, 0, 0, 0]),                    // sim = 1.0
             (2, [0.6, 0.8, 0, 0, 0, 0, 0, 0]),                // sim = 0.6
@@ -160,63 +141,38 @@ final class SemanticSearchEngineTests: XCTestCase {
         XCTAssertEqual(ranked.map { $0.mediaId }, [1, 2, 3], "score < 0.22 应被过滤，结果降序")
         XCTAssertEqual(ranked[0].score, 1.0, accuracy: 1e-5)
         XCTAssertEqual(ranked[2].score, 0.3, accuracy: 1e-5)
+        XCTAssertEqual(
+            SemanticSearchEngine.rankCandidates(textEmbeddings: [query], candidates: candidates, topK: 2)
+                .map { $0.mediaId },
+            [1, 2], "topK 截断")
 
-        let top2 = SemanticSearchEngine.rankCandidates(
-            textEmbeddings: [query], candidates: candidates, topK: 2)
-        XCTAssertEqual(top2.map { $0.mediaId }, [1, 2], "topK 截断")
-    }
-
-    func testRankCandidatesMaxAcrossTextEmbeddings() {
         // 多候选英文查询：同一图取所有 text embedding 中的最大相似度（§5.1 步骤 5）
-        let textA = unit(0) // "cat"
-        let textB = unit(1) // "kitten"
-        let candidates: [(mediaId: Int64, embedding: [Float])] = [
+        let maxCandidates: [(mediaId: Int64, embedding: [Float])] = [
             (1, [0.1, 0.9949874, 0, 0, 0, 0, 0, 0]), // vs A: 0.1，vs B: ≈0.995 → 取 max
             (2, [0.5, 0.8660254, 0, 0, 0, 0, 0, 0])  // vs A: 0.5，vs B: ≈0.866 → 取 max
         ]
-        let ranked = SemanticSearchEngine.rankCandidates(
-            textEmbeddings: [textA, textB], candidates: candidates, topK: 50)
-        XCTAssertEqual(ranked[0].mediaId, 1)
-        XCTAssertEqual(ranked[0].score, 0.995, accuracy: 1e-3)
-        XCTAssertEqual(ranked[1].score, 0.866, accuracy: 1e-3)
+        let maxed = SemanticSearchEngine.rankCandidates(
+            textEmbeddings: [unit(0), unit(1)], candidates: maxCandidates, topK: 50)
+        XCTAssertEqual(maxed[0].mediaId, 1)
+        XCTAssertEqual(maxed[0].score, 0.995, accuracy: 1e-3)
+        XCTAssertEqual(maxed[1].score, 0.866, accuracy: 1e-3)
+
+        // NaN 相似度丢弃（§5.1 步骤 5）
+        let withNaN: [(mediaId: Int64, embedding: [Float])] = [(1, [Float.nan, 0, 0, 0, 0, 0, 0, 0]), (2, unit(0))]
+        XCTAssertEqual(SemanticSearchEngine.rankCandidates(textEmbeddings: [query], candidates: withNaN, topK: 50)
+            .map { $0.mediaId }, [2])
     }
 
-    // MARK: - §5.5 / R6 SemanticEmbeddingCodec 联调
+    // MARK: - §5.5 / R6 SemanticEmbeddingCodec 与余弦联调
 
     func testEmbeddingCodecRoundtripIntegratesWithCosine() throws {
         // 编码 → Base64 → 解码 → 余弦：全链路应与原始向量一致（R6 格式钉扎）
         var vec = [Float](repeating: 0, count: SemanticEmbeddingCodec.dimension)
         vec[0] = 0.6; vec[1] = 0.8
         let base64 = try XCTUnwrap(SemanticEmbeddingCodec.encode(vec))
-        XCTAssertEqual(base64.count, 2732, "2048 字节 Base64 无换行应 2732 字符（ceil(2048/3)*4）")
-
         let decoded = try XCTUnwrap(SemanticEmbeddingCodec.decode(base64))
         XCTAssertEqual(decoded.count, 512)
         XCTAssertEqual(SemanticSearchEngine.cosineSimilarity(vec, decoded), 1, accuracy: 1e-6)
-
-        // 大端序钉扎：float 1.0 的 IEEE-754 = 0x3F800000，Base64 前缀应为大端字节 3F 80 00 00
-        let oneBase64 = try XCTUnwrap(SemanticEmbeddingCodec.encode([1.0] + [Float](repeating: 0, count: 511)))
-        let raw = try XCTUnwrap(Data(base64Encoded: oneBase64))
-        XCTAssertEqual([raw[0], raw[1], raw[2], raw[3]], [0x3F, 0x80, 0x00, 0x00], "float32 必须大端序")
-
-        // 解码拒绝（契约 §5.5 校验照抄）
-        XCTAssertNil(SemanticEmbeddingCodec.decode(nil))
-        XCTAssertNil(SemanticEmbeddingCodec.decode(""))
-        XCTAssertNil(SemanticEmbeddingCodec.decode("!!!not-base64!!!"))
-        XCTAssertNil(SemanticEmbeddingCodec.encode([1, 2, 3]), "维度 != 512 拒绝")
-    }
-
-    func testRankCandidatesSkipsLowNormAndNaN() {
-        // §5.1 步骤 5：norm < 1e-6 或 NaN 的候选图跳过（在 engine 加载侧；
-        // rankCandidates 侧对应 NaN 相似度丢弃）
-        let query = unit(0)
-        let candidates: [(mediaId: Int64, embedding: [Float])] = [
-            (1, [Float.nan, 0, 0, 0, 0, 0, 0, 0]), // NaN → 相似度 NaN → 丢弃
-            (2, unit(0))
-        ]
-        let ranked = SemanticSearchEngine.rankCandidates(
-            textEmbeddings: [query], candidates: candidates, topK: 50)
-        XCTAssertEqual(ranked.map { $0.mediaId }, [2])
     }
 
     // MARK: - C4 ChineseQueryTranslator（§5.6-§5.8，注入词表替代 bundle 资源）
@@ -227,51 +183,30 @@ final class SemanticSearchEngineTests: XCTestCase {
             synonyms: ["美女": "女性", "小孩子": "小孩"])
     }
 
-    func testExpandForClipPureEnglishPassthrough() {
+    func testExpandForClipPassthroughAndExpansions() {
         let t = makeTranslator()
+        // 纯英文直通；空串 → 空
         XCTAssertEqual(t.expandForClip("sunset"), ["sunset"])
         XCTAssertEqual(t.expandForClip(""), [])
+        // 契约 §5.7：整词精确匹配 CLIP_QUERY_EXPANSIONS（注入词表无整句翻译 → 仅硬编码扩展）
+        XCTAssertEqual(t.expandForClip("小孩"), ["child", "kid", "children", "young child"])
+        // "美女" 硬编码表命中 + 同义词 "女性"（canonical 方向，§5.6）并入
+        let beauty = t.expandForClip("美女")
+        XCTAssertTrue(beauty.contains("beautiful woman"), "硬编码扩展应命中")
+        XCTAssertTrue(beauty.contains("female"), "canonical「女性」硬编码翻译应并入")
     }
 
-    func testExpandForClipHardcodedExpansions() {
-        let t = makeTranslator()
-        // 契约 §5.7：整词精确匹配 CLIP_QUERY_EXPANSIONS
-        let candidates = t.expandForClip("小孩")
-        XCTAssertTrue(candidates.contains("child"))
-        XCTAssertTrue(candidates.contains("kid"))
-        XCTAssertTrue(candidates.contains("children"))
-        XCTAssertTrue(candidates.contains("young child"))
-        // "小孩" 在注入词表无整句翻译 → 候选仅硬编码扩展
-        XCTAssertEqual(candidates, ["child", "kid", "children", "young child"])
-    }
-
-    func testTranslateForClipVocabExactMatch() {
+    func testTranslateForClipAndTranslationValidity() {
         let t = makeTranslator()
         XCTAssertEqual(t.translateForClip("公园"), "park")
         XCTAssertEqual(t.translateForClip("公园里的猫"), "cat in park")
-        // 纯英文直通
-        XCTAssertEqual(t.translateForClip("beach"), "beach")
-        // 词表未命中（无 OPUS-MT 降级）→ 兜底返回原查询
-        XCTAssertEqual(t.translateForClip("未收录词xyz"), "未收录词xyz")
-    }
+        XCTAssertEqual(t.translateForClip("beach"), "beach", "纯英文直通")
+        XCTAssertEqual(t.translateForClip("未收录词xyz"), "未收录词xyz", "词表未命中（无 OPUS-MT 降级）→ 原查询")
 
-    func testExpandForClipControlledVocabSynonyms() {
-        let t = makeTranslator()
-        // "美女" 硬编码表命中（§5.7）+ 同义词 "女性"（synonym→canonical 方向，§5.6）
-        let candidates = t.expandForClip("美女")
-        XCTAssertTrue(candidates.contains("beautiful woman"), "硬编码扩展应命中")
-        XCTAssertTrue(candidates.contains("female"), "canonical「女性」硬编码翻译应并入")
-    }
-
-    func testIsTranslationValid() {
         // §5.8 拒绝条件逐条
-        XCTAssertFalse(ChineseQueryTranslator.isTranslationValid(input: "猫", output: ""))
-        XCTAssertFalse(ChineseQueryTranslator.isTranslationValid(input: "猫", output: "猫"))
-        XCTAssertFalse(ChineseQueryTranslator.isTranslationValid(input: "猫", output: "cat ♪"))
-        XCTAssertFalse(ChineseQueryTranslator.isTranslationValid(input: "猫", output: "oh oh uh"))
-        XCTAssertFalse(ChineseQueryTranslator.isTranslationValid(input: "猫", output: "oh my god"))
-        XCTAssertFalse(ChineseQueryTranslator.isTranslationValid(input: "猫", output: "c"))
-        XCTAssertFalse(ChineseQueryTranslator.isTranslationValid(input: "猫", output: "aaaa"))
+        for bad in ["", "猫", "cat ♪", "oh oh uh", "oh my god", "c", "aaaa"] {
+            XCTAssertFalse(ChineseQueryTranslator.isTranslationValid(input: "猫", output: bad), "output=\(bad)")
+        }
         XCTAssertTrue(ChineseQueryTranslator.isTranslationValid(input: "猫", output: "cat"))
     }
 

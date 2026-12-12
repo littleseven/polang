@@ -45,14 +45,12 @@ final class QuerySegmenterTests: XCTestCase {
 
     // MARK: - 词典匹配顺序（契约 §14 R2：以代码顺序为准）
 
-    func testSceneBeforeLocation_order_R2() {
+    func testDictionaryMatchOrder_R2() {
         // 「海边」同在 SCENE 与 LOCATION 词表；SCENE 先查 → SCENE 段
-        let segmented = QuerySegmenter.segment("海边")
-        XCTAssertEqual(segmented.segments, [Segment(text: "海边", type: .scene)])
-        XCTAssertFalse(segmented.hasNarrowingExplicit, "SCENE 是 content 段，不构成收窄短路条件")
-    }
+        let seaside = QuerySegmenter.segment("海边")
+        XCTAssertEqual(seaside.segments, [Segment(text: "海边", type: .scene)])
+        XCTAssertFalse(seaside.hasNarrowingExplicit, "SCENE 是 content 段，不构成收窄短路条件")
 
-    func testStopwordBeforePerson_order_R2() {
         // 「我」同在停用词表与 PERSON 词典；停用词先查 → 直接丢弃不产出段
         XCTAssertEqual(QuerySegmenter.segment("我").segments, [])
         // 「我们」不是停用词 → PERSON 段
@@ -61,55 +59,42 @@ final class QuerySegmenterTests: XCTestCase {
 
     // MARK: - 分段：PERSON / OCR / ACTIVITY
 
-    func testPersonSegmentFilters() {
-        let segmented = QuerySegmenter.segment("小孩")
-        XCTAssertEqual(segmented.segments, [Segment(text: "小孩", type: .person)])
-        XCTAssertFalse(segmented.hasNarrowingExplicit, "PERSON 是 explicit 但非 TIME/LOCATION，不短路")
+    func testPersonOcrActivitySegmentFilters() {
+        let kid = QuerySegmenter.segment("小孩")
+        XCTAssertEqual(kid.segments, [Segment(text: "小孩", type: .person)])
+        XCTAssertFalse(kid.hasNarrowingExplicit, "PERSON 是 explicit 但非 TIME/LOCATION，不短路")
+        let kidFilters = kid.toFilters(now: makeNow())
+        XCTAssertEqual(kidFilters.explicit.hasFaces, true)
+        XCTAssertEqual(kidFilters.explicit.personKeywords, ["小孩"])
+        XCTAssertEqual(kidFilters.content.keywords, ["小孩"], "「小孩」非通用触发词，并入 content.keywords")
+        XCTAssertNil(kidFilters.explicit.timeRange)
 
-        let filters = segmented.toFilters(now: makeNow())
-        XCTAssertEqual(filters.explicit.hasFaces, true)
-        XCTAssertEqual(filters.explicit.personKeywords, ["小孩"])
-        XCTAssertEqual(filters.content.keywords, ["小孩"], "「小孩」非通用触发词，并入 content.keywords")
-        XCTAssertNil(filters.explicit.timeRange)
-    }
+        // 通用触发词剔除出 content.keywords
+        let selfie = QuerySegmenter.segment("自拍").toFilters(now: makeNow())
+        XCTAssertEqual(selfie.explicit.personKeywords, ["自拍"])
+        XCTAssertEqual(selfie.explicit.hasFaces, true)
+        XCTAssertEqual(selfie.content.keywords, [])
 
-    func testGenericPersonTriggerExcludedFromContent() {
-        let filters = QuerySegmenter.segment("自拍").toFilters(now: makeNow())
-        XCTAssertEqual(filters.explicit.personKeywords, ["自拍"])
-        XCTAssertEqual(filters.explicit.hasFaces, true)
-        XCTAssertEqual(filters.content.keywords, [], "「自拍」是 PERSON_GENERIC_TRIGGERS，剔除出 content.keywords")
-    }
+        let ocr = QuerySegmenter.segment("发票").toFilters(now: makeNow())
+        XCTAssertEqual(ocr.content.ocrKeywords, ["发票"])
+        XCTAssertEqual(ocr.content.keywords, [])
 
-    func testOcrSegment() {
-        let filters = QuerySegmenter.segment("发票").toFilters(now: makeNow())
-        XCTAssertEqual(filters.content.ocrKeywords, ["发票"])
-        XCTAssertEqual(filters.content.keywords, [])
-    }
-
-    func testActivitySegment() {
-        let segmented = QuerySegmenter.segment("2024年5月的聚餐")
-        XCTAssertEqual(segmented.segments, [
+        let dinner = QuerySegmenter.segment("2024年5月的聚餐")
+        XCTAssertEqual(dinner.segments, [
             Segment(text: "2024年5月", type: .time),
             Segment(text: "聚餐", type: .activity)
         ])
-        let filters = segmented.toFilters(now: makeNow())
-        XCTAssertEqual(filters.content.keywords, ["聚餐"])
+        XCTAssertEqual(dinner.toFilters(now: makeNow()).content.keywords, ["聚餐"])
     }
 
-    // MARK: - 分段：停用词丢弃 / UNKNOWN 合并
+    // MARK: - 停用词丢弃 / UNKNOWN 合并 / TIME 段文本拼接
 
-    func testStopwordsDropped() {
+    func testStopwordDropUnknownMergeAndTimeTextConcatenation() {
         // 「我」「的」是停用词直接丢弃；「猫」OBJECT
         XCTAssertEqual(QuerySegmenter.segment("我的猫").segments, [Segment(text: "猫", type: .object)])
-    }
-
-    func testAdjacentUnknownsMerged() {
+        // 相邻 UNKNOWN 合并为一段
         XCTAssertEqual(QuerySegmenter.segment("XYZabc").segments, [Segment(text: "XYZabc", type: .unknown)])
-    }
 
-    // MARK: - toFilters：TIME 段文本拼接解析
-
-    func testTimeSegmentTextConcatenation() {
         // 「去年」TIME + 空格 UNKNOWN + 「三月」TIME；toFilters 拼接 TIME 段文本 = 「去年三月」再解析
         let segmented = QuerySegmenter.segment("去年 三月")
         XCTAssertEqual(segmented.segments, [
@@ -117,26 +102,23 @@ final class QuerySegmenterTests: XCTestCase {
             Segment(text: " ", type: .unknown),
             Segment(text: "三月", type: .time)
         ])
-        let filters = segmented.toFilters(now: makeNow())
         XCTAssertEqual(
-            filters.explicit.timeRange,
+            segmented.toFilters(now: makeNow()).explicit.timeRange,
             SearchTimeRange(startMs: ms(2025, 3, 1), endMs: ms(2025, 3, 31, 23, 59, 59, milli: 999))
         )
     }
 
-    // MARK: - hasNarrowingExplicit（Layer 0.5 短路条件）
+    // MARK: - hasNarrowingExplicit（Layer 0.5 短路条件）与空查询
 
-    func testHasNarrowingExplicit() {
+    func testHasNarrowingExplicitAndEmptyQuery() {
         XCTAssertFalse(QuerySegmenter.segment("猫").hasNarrowingExplicit, "纯概念查询不短路")
         XCTAssertFalse(QuerySegmenter.segment("小孩").hasNarrowingExplicit, "纯人物查询不短路")
         XCTAssertTrue(QuerySegmenter.segment("上海").hasNarrowingExplicit, "LOCATION 段 → 短路")
         XCTAssertTrue(QuerySegmenter.segment("上周").hasNarrowingExplicit, "TIME 段 → 短路")
-    }
 
-    func testEmptyQuery() {
-        let segmented = QuerySegmenter.segment("   ")
-        XCTAssertEqual(segmented.segments, [])
-        let filters = segmented.toFilters(now: makeNow())
+        let empty = QuerySegmenter.segment("   ")
+        XCTAssertEqual(empty.segments, [])
+        let filters = empty.toFilters(now: makeNow())
         XCTAssertNil(filters.explicit.timeRange)
         XCTAssertNil(filters.explicit.hasFaces)
         XCTAssertEqual(filters.content.keywords, [])

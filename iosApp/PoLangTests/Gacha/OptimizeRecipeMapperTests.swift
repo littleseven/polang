@@ -2,7 +2,7 @@ import XCTest
 @testable import PoLang
 
 /// preset→EditRecipe 映射测试。
-/// 覆盖：映射继承（crop/markup/filterIntensity/vignette 自 base，beauty/filter/adjust 覆盖）、
+/// 覆盖：映射继承（crop/markup/filterIntensity 自 base，beauty/filter/adjust 覆盖）、
 /// 全新基底（baseRecipe=nil）、buildExplanation 8 场景穷举（返回 i18n key 非硬编码文案）、
 /// 滤镜名别名解析（含中英文/空格/连字符归一化）、Android assets presets JSON 原样解码。
 final class OptimizeRecipeMapperTests: XCTestCase {
@@ -34,7 +34,7 @@ final class OptimizeRecipeMapperTests: XCTestCase {
         return base
     }
 
-    // MARK: - 映射继承
+    // MARK: - 映射继承与覆盖
 
     func testMappingInheritsBaseNonAiFields() {
         let mapped = OptimizeRecipeMapper.toEditRecipe(preset: preset(),
@@ -47,11 +47,18 @@ final class OptimizeRecipeMapperTests: XCTestCase {
         XCTAssertEqual(mapped.markup.count, 1)
         // sourceUri 覆盖
         XCTAssertEqual(mapped.sourceUri, "file:///tmp/candidate.jpg")
+
+        // 无 base 时取全新默认
+        let fresh = OptimizeRecipeMapper.toEditRecipe(preset: preset(),
+                                                      sourceUri: "file:///tmp/x.jpg",
+                                                      baseRecipe: nil)
+        XCTAssertEqual(fresh.crop.rotation, 0, "无 base 时 crop 取全新默认")
+        XCTAssertTrue(fresh.markup.isEmpty)
+        XCTAssertEqual(fresh.filterIntensity, 1.0)
     }
 
     func testMappingOverridesAiDimensions() {
-        let p = preset()
-        let mapped = OptimizeRecipeMapper.toEditRecipe(preset: p,
+        let mapped = OptimizeRecipeMapper.toEditRecipe(preset: preset(),
                                                        sourceUri: "file:///tmp/candidate.jpg",
                                                        baseRecipe: baseRecipe())
         // beauty 全字段覆盖
@@ -74,15 +81,6 @@ final class OptimizeRecipeMapperTests: XCTestCase {
         XCTAssertEqual(mapped.adjustments.temperature, 5200)
         XCTAssertEqual(mapped.adjustments.tint, 2)
         XCTAssertEqual(mapped.adjustments.vignette, 0, "对齐 Android：adjustments 整体替换，vignette 不继承 base")
-    }
-
-    func testMappingFromFreshBaseWhenBaseRecipeNil() {
-        let mapped = OptimizeRecipeMapper.toEditRecipe(preset: preset(),
-                                                       sourceUri: "file:///tmp/x.jpg",
-                                                       baseRecipe: nil)
-        XCTAssertEqual(mapped.crop.rotation, 0, "无 base 时 crop 取全新默认")
-        XCTAssertTrue(mapped.markup.isEmpty)
-        XCTAssertEqual(mapped.filterIntensity, 1.0)
     }
 
     // MARK: - buildExplanation 8 场景穷举（i18n key）
@@ -110,33 +108,41 @@ final class OptimizeRecipeMapperTests: XCTestCase {
 
     // MARK: - 滤镜名解析（别名表对齐 Android OptimizeRecipeMapper.kt）
 
-    func testResolveFilterTypeAliases() {
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("NONE"), .none)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("leica_vibrant"), .leicaVibrant)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("leica vibrant"), .leicaVibrant, "空格归一化为下划线")
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("vivid"), .leicaVibrant)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("徕卡鲜艳"), .leicaVibrant)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("LEICA_CLASSIC"), .leicaClassic)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("徕卡黑白"), .leicaBW)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("film-gold"), .filmGold, "连字符归一化为下划线")
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("富士"), .filmFuji)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("RETRO"), .vintage)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("COLD"), .cool)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("暖色调"), .warm)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("WARM"), .warm)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType("not_a_filter"), .none, "未知名回 NONE（对齐 Android 兜底）")
-    }
+    func testResolveFilterAliases() {
+        let colorCases: [(String, FilterType)] = [
+            ("NONE", .none),
+            ("leica_vibrant", .leicaVibrant),
+            ("leica vibrant", .leicaVibrant),   // 空格归一化为下划线
+            ("vivid", .leicaVibrant),
+            ("徕卡鲜艳", .leicaVibrant),
+            ("LEICA_CLASSIC", .leicaClassic),
+            ("徕卡黑白", .leicaBW),
+            ("film-gold", .filmGold),            // 连字符归一化为下划线
+            ("富士", .filmFuji),
+            ("RETRO", .vintage),
+            ("COLD", .cool),
+            ("暖色调", .warm),
+            ("WARM", .warm),
+            ("not_a_filter", .none),             // 未知名回 NONE（对齐 Android 兜底）
+        ]
+        for (name, expected) in colorCases {
+            XCTAssertEqual(OptimizeRecipeMapper.resolveFilterType(name), expected, "colorFilter=\(name)")
+        }
 
-    func testResolveStyleFilterAliases() {
-        XCTAssertEqual(OptimizeRecipeMapper.resolveStyleFilter("NONE"), .none)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveStyleFilter("CARTOON"), .toon)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveStyleFilter("卡通"), .toon)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveStyleFilter("素描"), .sketch)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveStyleFilter("POSTER"), .posterize)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveStyleFilter("浮雕"), .emboss)
-        XCTAssertEqual(OptimizeRecipeMapper.resolveStyleFilter("CROSS HATCH"), .crosshatch, "空格归一化")
-        XCTAssertEqual(OptimizeRecipeMapper.resolveStyleFilter("cross-hatch"), .crosshatch, "连字符归一化")
-        XCTAssertEqual(OptimizeRecipeMapper.resolveStyleFilter("unknown"), .none)
+        let styleCases: [(String, StyleFilter)] = [
+            ("NONE", .none),
+            ("CARTOON", .toon),
+            ("卡通", .toon),
+            ("素描", .sketch),
+            ("POSTER", .posterize),
+            ("浮雕", .emboss),
+            ("CROSS HATCH", .crosshatch),        // 空格归一化
+            ("cross-hatch", .crosshatch),        // 连字符归一化
+            ("unknown", .none),
+        ]
+        for (name, expected) in styleCases {
+            XCTAssertEqual(OptimizeRecipeMapper.resolveStyleFilter(name), expected, "styleFilter=\(name)")
+        }
     }
 
     // MARK: - presets JSON 解码（Android assets 原样数据内联）

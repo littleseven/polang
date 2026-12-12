@@ -26,14 +26,13 @@ private final class FakeMediaSchemeTask: NSObject, WKURLSchemeTask {
 }
 
 final class LocalMediaWebViewAssetsTests: XCTestCase {
-    func testMediaIdsSupportPositiveAndNegativeValuesOnly() {
+    func testMediaIdParsingAndScriptHooks() {
         XCTAssertEqual(LocalMediaWebViewAssets.mediaId(from: URL(string: "media://123")!), 123)
         XCTAssertEqual(LocalMediaWebViewAssets.mediaId(from: URL(string: "media://-456")!), -456)
         XCTAssertNil(LocalMediaWebViewAssets.mediaId(from: URL(string: "media://not-a-number")!))
         XCTAssertNil(LocalMediaWebViewAssets.mediaId(from: URL(string: "https://123")!))
-    }
 
-    func testMediaScriptTurnsVideosIntoPreviewablePosters() {
+        // 注入脚本须把 video[src^="media://"] 替换为可预览海报
         XCTAssertTrue(LocalMediaWebViewAssets.mediaScript.contains("video[src^=\"media://\"]"))
         XCTAssertTrue(LocalMediaWebViewAssets.mediaScript.contains("polang-media-view://"))
         XCTAssertTrue(LocalMediaWebViewAssets.mediaScript.contains("replaceWith"))

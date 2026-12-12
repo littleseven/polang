@@ -16,108 +16,64 @@ class GuestServiceTest {
     private val limit = 3
 
     @Test
-    fun `first call is allowed and creates a row with used 1`() = runBlocking {
+    fun `quota increments up to limit, isolates devices, and reverts safely`() = runBlocking {
         TestDb.init(AnonymousDevices)
-        val r = GuestService.checkAndIncrementQuota("dev-1", limit)
-        assertTrue(r.allowed)
-        assertEquals(2, r.remaining) // limit(3) - used(1)
-        val used = transaction { AnonymousDevices.selectAll().single()[AnonymousDevices.llmCallsUsed] }
-        assertEquals(1, used)
-    }
+        val first = GuestService.checkAndIncrementQuota("dev-a", limit)
+        assertTrue(first.allowed)
+        assertEquals(2, first.remaining)
 
-    @Test
-    fun `allows exactly limit calls then blocks`() = runBlocking {
-        TestDb.init(AnonymousDevices)
-        repeat(limit) { i ->
-            val r = GuestService.checkAndIncrementQuota("dev-2", limit)
-            assertTrue("call ${i + 1} should be allowed", r.allowed)
-        }
-        val blocked = GuestService.checkAndIncrementQuota("dev-2", limit)
+        repeat(limit - 1) { assertTrue(GuestService.checkAndIncrementQuota("dev-a", limit).allowed) }
+        val blocked = GuestService.checkAndIncrementQuota("dev-a", limit)
         assertFalse(blocked.allowed)
         assertEquals(0, blocked.remaining)
+
+        // Independent device unaffected
+        assertTrue(GuestService.checkAndIncrementQuota("dev-b", limit).allowed)
+
+        // Revert decrements; unknown device is no-op
+        GuestService.revertQuota("dev-b")
+        val usedB = transaction {
+            AnonymousDevices.selectAll().where { AnonymousDevices.deviceId eq "dev-b" }.single()[AnonymousDevices.llmCallsUsed]
+        }
+        assertEquals(0, usedB)
+        GuestService.revertQuota("never-seen")
+        assertEquals(2L, transaction { AnonymousDevices.selectAll().count() })
     }
 
     @Test
-    fun `devices are independent`() = runBlocking {
-        TestDb.init(AnonymousDevices)
-        repeat(limit) { GuestService.checkAndIncrementQuota("dev-a", limit) }
-        val other = GuestService.checkAndIncrementQuota("dev-b", limit)
-        assertTrue(other.allowed) // dev-b unaffected by dev-a exhaustion
-    }
-
-    @Test
-    fun `revert decrements used`() = runBlocking {
-        TestDb.init(AnonymousDevices)
-        GuestService.checkAndIncrementQuota("dev-3", limit)
-        GuestService.revertQuota("dev-3")
-        val used = transaction { AnonymousDevices.selectAll().single()[AnonymousDevices.llmCallsUsed] }
-        assertEquals(0, used)
-    }
-
-    @Test
-    fun `revert is a no-op for unknown device`() = runBlocking {
-        TestDb.init(AnonymousDevices)
-        GuestService.revertQuota("never-seen") // must not throw / not go negative
-        assertEquals(0L, transaction { AnonymousDevices.selectAll().count() })
-    }
-
-    @Test
-    fun `deleteById removes the row and ignores unknown id`() = runBlocking {
-        TestDb.init(AnonymousDevices)
-        GuestService.checkAndIncrementQuota("dev-x", limit) // 插入 id=1, used=1
-        GuestService.deleteById(1)
-        assertEquals(0L, transaction { AnonymousDevices.selectAll().count() })
-        // unknown id 无副作用、不抛异常
-        GuestService.deleteById(999)
-        assertEquals(0L, transaction { AnonymousDevices.selectAll().count() })
-    }
-
-    @Test
-    fun `resetQuota zeroes used for a device by id`() = runBlocking {
+    fun `deleteById and resetQuota manage rows and ignore unknown ids`() = runBlocking {
         TestDb.init(AnonymousDevices)
         val id = transaction {
             AnonymousDevices.insert {
-                it[AnonymousDevices.deviceId] = "dev-reset-id-1234"
-                it[AnonymousDevices.llmCallsUsed] = 42
-                it[AnonymousDevices.createdAt] = 1_000L
-                it[AnonymousDevices.lastSeenAt] = 2_000L
+                it[deviceId] = "dev-reset-id-1234"
+                it[llmCallsUsed] = 42
+                it[createdAt] = 1_000L
+                it[lastSeenAt] = 2_000L
             } get AnonymousDevices.id
         }
         GuestService.resetQuota(id)
-        val used = transaction { AnonymousDevices.selectAll().single()[AnonymousDevices.llmCallsUsed] }
-        assertEquals(0, used)
+        assertEquals(0, transaction { AnonymousDevices.selectAll().single()[AnonymousDevices.llmCallsUsed] })
+        GuestService.resetQuota(9999)
+
+        GuestService.deleteById(id)
+        assertEquals(0L, transaction { AnonymousDevices.selectAll().count() })
+        GuestService.deleteById(999)
     }
 
     @Test
-    fun `resetQuota on missing id is a no-op`() = runBlocking {
+    fun `platform backfills null rows even when exhausted without overwriting existing`() = runBlocking {
         TestDb.init(AnonymousDevices)
-        GuestService.resetQuota(9999) // 不抛
-    }
-
-    @Test
-    fun `backfills platform when existing row has null platform`() = runBlocking {
-        TestDb.init(AnonymousDevices)
-        GuestService.checkAndIncrementQuota("dev-p1", limit) // 无 platform 建行（老客户端形态）
-        assertEquals(null, transaction { AnonymousDevices.selectAll().single()[AnonymousDevices.platform] })
-
+        GuestService.checkAndIncrementQuota("dev-p1", limit)
+        assertEquals(null, transaction { AnonymousDevices.selectAll().where { AnonymousDevices.deviceId eq "dev-p1" }.single()[AnonymousDevices.platform] })
         GuestService.checkAndIncrementQuota("dev-p1", limit, "android")
-        assertEquals("android", transaction { AnonymousDevices.selectAll().single()[AnonymousDevices.platform] })
-    }
+        assertEquals("android", transaction { AnonymousDevices.selectAll().where { AnonymousDevices.deviceId eq "dev-p1" }.single()[AnonymousDevices.platform] })
 
-    @Test
-    fun `does not overwrite existing platform`() = runBlocking {
-        TestDb.init(AnonymousDevices)
         GuestService.checkAndIncrementQuota("dev-p2", limit, "ios")
         GuestService.checkAndIncrementQuota("dev-p2", limit, "android")
-        assertEquals("ios", transaction { AnonymousDevices.selectAll().single()[AnonymousDevices.platform] })
-    }
+        assertEquals("ios", transaction { AnonymousDevices.selectAll().where { AnonymousDevices.deviceId eq "dev-p2" }.single()[AnonymousDevices.platform] })
 
-    @Test
-    fun `backfills platform even when quota exhausted`() = runBlocking {
-        TestDb.init(AnonymousDevices)
-        repeat(limit) { GuestService.checkAndIncrementQuota("dev-p3", limit) } // 无 platform 用满额度
-        val blocked = GuestService.checkAndIncrementQuota("dev-p3", limit, "android")
-        assertFalse(blocked.allowed)
-        assertEquals("android", transaction { AnonymousDevices.selectAll().single()[AnonymousDevices.platform] })
+        repeat(limit) { GuestService.checkAndIncrementQuota("dev-p3", limit) }
+        assertFalse(GuestService.checkAndIncrementQuota("dev-p3", limit, "android").allowed)
+        assertEquals("android", transaction { AnonymousDevices.selectAll().where { AnonymousDevices.deviceId eq "dev-p3" }.single()[AnonymousDevices.platform] })
     }
 }

@@ -8,30 +8,23 @@ import kotlin.test.assertTrue
 class AssistantPersonaTest {
 
     @Test
-    fun `default persona injects nothing`() {
+    fun `personaPromptSegment returns null for default and localized segments for others`() {
         ReplyLanguage.entries.forEach { language ->
             assertNull(personaPromptSegment(AssistantPersona.DEFAULT, language))
         }
-    }
 
-    @Test
-    fun `warm persona has segment per language`() {
-        assertTrue(personaPromptSegment(AssistantPersona.WARM, ReplyLanguage.SIMPLIFIED_CHINESE)!!.contains("温暖贴心"))
-        assertTrue(personaPromptSegment(AssistantPersona.WARM, ReplyLanguage.TRADITIONAL_CHINESE)!!.contains("溫暖貼心"))
-        assertTrue(personaPromptSegment(AssistantPersona.WARM, ReplyLanguage.ENGLISH)!!.contains("warm and caring"))
-    }
-
-    @Test
-    fun `lively persona has segment per language`() {
-        assertTrue(personaPromptSegment(AssistantPersona.LIVELY, ReplyLanguage.SIMPLIFIED_CHINESE)!!.contains("emoji"))
-        assertTrue(personaPromptSegment(AssistantPersona.LIVELY, ReplyLanguage.TRADITIONAL_CHINESE)!!.contains("emoji"))
-        assertTrue(personaPromptSegment(AssistantPersona.LIVELY, ReplyLanguage.ENGLISH)!!.contains("lively and humorous"))
-    }
-
-    @Test
-    fun `concise persona has segment per language`() {
-        assertTrue(personaPromptSegment(AssistantPersona.CONCISE, ReplyLanguage.SIMPLIFIED_CHINESE)!!.contains("简洁干练"))
-        assertTrue(personaPromptSegment(AssistantPersona.CONCISE, ReplyLanguage.TRADITIONAL_CHINESE)!!.contains("簡潔幹練"))
-        assertTrue(personaPromptSegment(AssistantPersona.CONCISE, ReplyLanguage.ENGLISH)!!.contains("crisp and efficient"))
+        listOf(
+            Triple(AssistantPersona.WARM, ReplyLanguage.SIMPLIFIED_CHINESE, "温暖贴心"),
+            Triple(AssistantPersona.WARM, ReplyLanguage.TRADITIONAL_CHINESE, "溫暖貼心"),
+            Triple(AssistantPersona.WARM, ReplyLanguage.ENGLISH, "warm and caring"),
+            Triple(AssistantPersona.LIVELY, ReplyLanguage.SIMPLIFIED_CHINESE, "emoji"),
+            Triple(AssistantPersona.LIVELY, ReplyLanguage.TRADITIONAL_CHINESE, "emoji"),
+            Triple(AssistantPersona.LIVELY, ReplyLanguage.ENGLISH, "lively and humorous"),
+            Triple(AssistantPersona.CONCISE, ReplyLanguage.SIMPLIFIED_CHINESE, "简洁干练"),
+            Triple(AssistantPersona.CONCISE, ReplyLanguage.TRADITIONAL_CHINESE, "簡潔幹練"),
+            Triple(AssistantPersona.CONCISE, ReplyLanguage.ENGLISH, "crisp and efficient"),
+        ).forEach { (persona, lang, marker) ->
+            assertTrue(personaPromptSegment(persona, lang)!!.contains(marker), "$persona/$lang")
+        }
     }
 }

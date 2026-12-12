@@ -6,7 +6,7 @@ import org.junit.Test
 
 class CategoryArbiterTest {
 
-    @Suppress("LongParameterList") // 测试夹具工厂：除保护信号（lastViewedAt/isFavorite/personPhotoCount，不参与裁定）外与 OrganizeItem 构造参数一一对应
+    @Suppress("LongParameterList")
     private fun item(
         uri: String = "a",
         isVideo: Boolean = false,
@@ -32,101 +32,44 @@ class CategoryArbiterTest {
     )
 
     @Test
-    fun `exact duplicate group member wins over everything`() {
-        // 截图路径 + 重复组 → DUPLICATES（优先级 1 截走，修复 v1 多属重复计账）
-        val result = CategoryArbiter.classify(
-            item(relativePath = "Pictures/Screenshots/", exactDupGroupSize = 3)
+    fun `classify enforces arbitration priority across all categories`() {
+        val cases = listOf(
+            "exact dup beats screenshot" to (item(relativePath = "Pictures/Screenshots/", exactDupGroupSize = 3) to OrganizeCategory.DUPLICATES),
+            "screenshot beats blur" to (item(relativePath = "Pictures/Screenshots/", aestheticScore = 1.0f, blurScore = 1.0f) to OrganizeCategory.SCREEN_CONTENT),
+            "screen recording" to (item(isVideo = true, relativePath = "Movies/ScreenRecorder/", sizeBytes = 5_000_000) to OrganizeCategory.SCREEN_CONTENT),
+            "document beats blur" to (item(ocrText = "x".repeat(500), pixelArea = 12_000_000, blurScore = 1.0f) to OrganizeCategory.DOCUMENTS),
+            "low face quality" to (item(hasFace = true, faceQualityScore = 0.2f) to OrganizeCategory.LOW_QUALITY_PORTRAITS),
+            "blur photo" to (item(blurScore = 20.0f) to OrganizeCategory.LOW_QUALITY_PHOTOS),
+            "underexposed" to (item(exposureScore = 0.05f) to OrganizeCategory.LOW_QUALITY_PHOTOS),
+            "overexposed" to (item(exposureScore = 0.95f) to OrganizeCategory.LOW_QUALITY_PHOTOS),
+            "large video" to (item(isVideo = true, sizeBytes = 150L * 1024 * 1024) to OrganizeCategory.LARGE_FILES),
+            "large super-res photo" to (item(pixelArea = 60_000_000, sizeBytes = 25L * 1024 * 1024) to OrganizeCategory.LARGE_FILES),
         )
-        assertEquals(OrganizeCategory.DUPLICATES, result)
+        for ((name, pair) in cases) {
+            assertEquals(name, pair.second, CategoryArbiter.classify(pair.first))
+        }
     }
 
     @Test
-    fun `screenshot path classified SCREEN_CONTENT and never blurry`() {
-        // v1 痛点：截图低美学分误落 BLURRY；v2 必须先被 SCREEN_CONTENT 截走
-        val result = CategoryArbiter.classify(
-            item(relativePath = "Pictures/Screenshots/", aestheticScore = 1.0f, blurScore = 1.0f)
+    fun `classify returns null for boundary, uncategorized, and video-excluded inputs`() {
+        val nullCases = listOf(
+            "default item" to item(),
+            "face quality at threshold" to item(hasFace = true, faceQualityScore = 0.35f),
+            "face quality null" to item(hasFace = true, faceQualityScore = null),
+            "low aesthetic alone" to item(aestheticScore = 1.0f),
+            "high pixel small size" to item(pixelArea = 60_000_000, sizeBytes = 5L * 1024 * 1024),
+            "video excluded from doc/quality" to item(
+                isVideo = true, ocrText = "x".repeat(500),
+                faceQualityScore = 0.1f, hasFace = true, blurScore = 1.0f, sizeBytes = 1_000,
+            ),
         )
-        assertEquals(OrganizeCategory.SCREEN_CONTENT, result)
-    }
-
-    @Test
-    fun `screen recording video by path keyword`() {
-        val result = CategoryArbiter.classify(
-            item(isVideo = true, relativePath = "Movies/ScreenRecorder/", sizeBytes = 5_000_000)
-        )
-        assertEquals(OrganizeCategory.SCREEN_CONTENT, result)
-    }
-
-    @Test
-    fun `document via OCR density beats low quality photo`() {
-        // 文档翻拍天然模糊/低美学 → 必须落 DOCUMENTS 而非 LOW_QUALITY_PHOTOS
-        val dense = "x".repeat(500)
-        val result = CategoryArbiter.classify(
-            item(ocrText = dense, pixelArea = 12_000_000, blurScore = 1.0f)
-        )
-        assertEquals(OrganizeCategory.DOCUMENTS, result)
-    }
-
-    @Test
-    fun `low face quality portrait`() {
-        assertEquals(
-            OrganizeCategory.LOW_QUALITY_PORTRAITS,
-            CategoryArbiter.classify(item(hasFace = true, faceQualityScore = 0.2f))
-        )
-        // 阈值边界：恰好等于不命中
-        assertNull(CategoryArbiter.classify(item(hasFace = true, faceQualityScore = 0.35f)))
-        // null 评分不判定
-        assertNull(CategoryArbiter.classify(item(hasFace = true, faceQualityScore = null)))
-    }
-
-    @Test
-    fun `true blur and exposure anomaly classified LOW_QUALITY_PHOTOS`() {
-        assertEquals(
-            OrganizeCategory.LOW_QUALITY_PHOTOS,
-            CategoryArbiter.classify(item(blurScore = 20.0f))
-        )
-        assertEquals(
-            OrganizeCategory.LOW_QUALITY_PHOTOS,
-            CategoryArbiter.classify(item(exposureScore = 0.05f))
-        )
-        assertEquals(
-            OrganizeCategory.LOW_QUALITY_PHOTOS,
-            CategoryArbiter.classify(item(exposureScore = 0.95f))
-        )
-        // NIMA 低分单独不再定类（v1 BLURRY 名实错位修复）
-        assertNull(CategoryArbiter.classify(item(aestheticScore = 1.0f)))
-    }
-
-    @Test
-    fun `large video and super resolution photo are LARGE_FILES`() {
-        assertEquals(
-            OrganizeCategory.LARGE_FILES,
-            CategoryArbiter.classify(item(isVideo = true, sizeBytes = 150L * 1024 * 1024))
-        )
-        assertEquals(
-            OrganizeCategory.LARGE_FILES,
-            CategoryArbiter.classify(
-                item(pixelArea = 60_000_000, sizeBytes = 25L * 1024 * 1024)
-            )
-        )
-        // 高像素但体积小（高效压缩）不判
-        assertNull(
-            CategoryArbiter.classify(item(pixelArea = 60_000_000, sizeBytes = 5L * 1024 * 1024))
-        )
-    }
-
-    @Test
-    fun `domain constraint - videos never enter document or quality categories`() {
-        val video = item(
-            isVideo = true, ocrText = "x".repeat(500),
-            faceQualityScore = 0.1f, hasFace = true, blurScore = 1.0f, sizeBytes = 1_000,
-        )
-        assertNull(CategoryArbiter.classify(video))
+        for ((name, input) in nullCases) {
+            assertNull(name, CategoryArbiter.classify(input))
+        }
     }
 
     @Test
     fun `category declaration order matches arbitration priority`() {
-        // 声明序 = 裁定优先级（先命中先得）；变更须同步 CategoryArbiter.classify 的 if 序列
         assertEquals(
             listOf(
                 "DUPLICATES", "SCREEN_CONTENT", "DOCUMENTS",
@@ -134,10 +77,5 @@ class CategoryArbiterTest {
             ),
             OrganizeCategory.entries.map { entry -> entry.name }
         )
-    }
-
-    @Test
-    fun `uncategorized returns null`() {
-        assertNull(CategoryArbiter.classify(item()))
     }
 }

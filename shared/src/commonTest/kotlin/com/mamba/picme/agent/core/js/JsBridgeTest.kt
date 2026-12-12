@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -14,80 +15,37 @@ class JsBridgeTest {
 
     private fun mathAdd() = syncHandler("math.add") { args ->
         val arr = (args as JsValue.Arr).items
-        val a = (arr.getOrNull(0) as JsValue.Num).value
-        val b = (arr.getOrNull(1) as JsValue.Num).value
-        JsValue.Num(a + b)
+        JsValue.Num((arr[0] as JsValue.Num).value + (arr[1] as JsValue.Num).value)
     }
 
     @Test
-    fun `sync handler returns result`() = runTest {
+    fun `sync handlers register dispatch and wrap errors`() = runTest {
         val b = bridge(this)
         b.register(mathAdd())
-        val r = b.dispatchSync("math.add", JsValue.Arr(listOf(JsValue.Num(1.0), JsValue.Num(2.0))))
-        assertEquals(JsValue.Num(3.0), r)
+        b.register(syncHandler("boom") { error("fail") })
+        b.register(asyncHandler("asyncOnly") { JsValue.Null })
+
+        assertEquals(listOf("math.add", "boom", "asyncOnly"), b.names())
+        assertEquals(JsValue.Num(3.0), b.dispatchSync("math.add", JsValue.Arr(listOf(JsValue.Num(1.0), JsValue.Num(2.0)))))
+
+        assertEquals(JsBridgeException.HANDLER_NOT_FOUND, assertFailsWith<JsBridgeException> { b.dispatchSync("nope", JsValue.Null) }.errorCode)
+        assertEquals(JsBridgeException.HANDLER_ERROR, assertFailsWith<JsBridgeException> { b.dispatchSync("boom", JsValue.Null) }.errorCode)
+        assertEquals(JsBridgeException.HANDLER_NOT_ASYNC_CALLABLE, assertFailsWith<JsBridgeException> { b.dispatchSync("asyncOnly", JsValue.Null) }.errorCode)
     }
 
     @Test
-    fun `unknown handler throws`() = runTest {
+    fun `async handlers deliver result or error callback`() = runTest {
         val b = bridge(this)
-        try {
-            b.dispatchSync("nope", JsValue.Null)
-            error("should throw")
-        } catch (e: JsBridgeException) {
-            assertEquals(JsBridgeException.HANDLER_NOT_FOUND, e.errorCode)
-        }
-    }
+        b.register(asyncHandler("device.info") { JsValue.Obj(mapOf("app" to JsValue.Str("picme"))) })
+        b.register(asyncHandler("boom") { error("kaboom") })
 
-    @Test
-    fun `names lists registered handlers`() = runTest {
-        val b = bridge(this)
-        b.register(syncHandler("a") { JsValue.Null })
-        b.register(syncHandler("b") { JsValue.Null })
-        assertEquals(listOf("a", "b"), b.names())
-    }
-
-    @Test
-    fun `async handler calls back with result`() = runTest {
-        val b = bridge(this)
-        b.register(asyncHandler("device.info") { _ ->
-            JsValue.Obj(mapOf("app" to JsValue.Str("picme")))
-        })
         var captured: JsValue? = null
         b.dispatchAsync("device.info", JsValue.Null, JsCallback { _, result -> captured = result })
-        advanceUntilIdle()
-        assertEquals(JsValue.Obj(mapOf("app" to JsValue.Str("picme"))), captured)
-    }
-
-    @Test
-    fun `async handler failure calls back with error`() = runTest {
-        val b = bridge(this)
-        b.register(asyncHandler("boom") { _ -> error("kaboom") })
         var err: JsValue? = null
         b.dispatchAsync("boom", JsValue.Null, JsCallback { error, _ -> err = error })
         advanceUntilIdle()
-        assertTrue(err is JsValue.Str)
-        assertTrue((err as JsValue.Str).value.contains("kaboom"))
-    }
 
-    @Test
-    fun `sync handler error is wrapped`() = runTest {
-        val b = bridge(this)
-        b.register(syncHandler("x") { error("fail") })
-        try {
-            b.dispatchSync("x", JsValue.Null)
-        } catch (e: JsBridgeException) {
-            assertEquals(JsBridgeException.HANDLER_ERROR, e.errorCode)
-        }
-    }
-
-    @Test
-    fun `async handler called via sync throws not_async_callable`() = runTest {
-        val b = bridge(this)
-        b.register(asyncHandler("a") { JsValue.Null })
-        try {
-            b.dispatchSync("a", JsValue.Null)
-        } catch (e: JsBridgeException) {
-            assertEquals(JsBridgeException.HANDLER_NOT_ASYNC_CALLABLE, e.errorCode)
-        }
+        assertEquals(JsValue.Obj(mapOf("app" to JsValue.Str("picme"))), captured)
+        assertTrue(err is JsValue.Str && (err as JsValue.Str).value.contains("kaboom"))
     }
 }

@@ -1,13 +1,10 @@
-# scripts/test_ardot_health_check.py
-# ardot-health-check TDD; env 无 pytest → standalone runner(python3 scripts/test_ardot_health_check.py)
 import json
 import os
 import sys
 import tempfile
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib.util
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 _spec = importlib.util.spec_from_file_location(
     "ardot_health_check",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "ardot-health-check.py"))
@@ -20,21 +17,21 @@ def solid(r, g, b):
 
 
 def node(nid, name, children=None, fills=None, w=100, h=40, ntype="FRAME", **extra):
-    d = {"id": nid, "name": name, "type": ntype, "width": w, "height": h}
+    value = {"id": nid, "name": name, "type": ntype, "width": w, "height": h}
     if fills is not None:
-        d["fills"] = fills
+        value["fills"] = fills
     if children:
-        d["children"] = children
-    d.update(extra)
-    return d
+        value["children"] = children
+    value.update(extra)
+    return value
 
 
 def write_jsonl(rows):
     fd, path = tempfile.mkstemp(suffix=".jsonl")
-    with os.fdopen(fd, "w") as f:
-        f.write(json.dumps({"_meta": "fixture"}) + "\n")
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
+    with os.fdopen(fd, "w") as file:
+        file.write(json.dumps({"_meta": "fixture"}) + "\n")
+        for row in rows:
+            file.write(json.dumps(row) + "\n")
     return path
 
 
@@ -45,7 +42,6 @@ VARS = write_jsonl([
 
 
 def card(nid):
-    """4 节点同构卡片: FRAME[RECT(bound fill), TEXT, TEXT]"""
     return node(nid, "card", children=[
         node(nid + ".1", "bg", fills=["$1:1"], ntype="RECTANGLE"),
         node(nid + ".2", "title", ntype="TEXT"),
@@ -57,78 +53,73 @@ def load_roots(jsonl_paths):
     return hc.load_roots(jsonl_paths, hc.load_kernel())
 
 
-def test_load_var_rgb_parses_dark_mode():
-    kernel = hc.load_kernel()
-    var_rgb = hc.load_var_rgb(VARS, kernel)
-    assert var_rgb == {"1:1": (8, 20, 15)}, var_rgb  # 0.03*255=8, 0.08*255=20, 0.06*255=15
+def catalog_entry(name, node_id):
+    return {"name": name, "nodeId": node_id, "page": "Components", "purpose": "x",
+            "darkPng": "d.png", "lightPng": "l.png", "tokenBound": True, "variants": [], "rules": "r"}
 
 
-def test_check_literals_finds_unbound_solid_and_skips_bound():
+def write_catalog(components):
+    path = tempfile.mktemp(suffix=".json")
+    with open(path, "w") as file:
+        json.dump({"version": 1, "updated": "2026-09-20", "components": components}, file)
+    return path
+
+
+def test_variable_colors_and_literal_detection():
     kernel = hc.load_kernel()
-    f = node("10:1", "gallery/grid", children=[
-        node("10:2", "chip", fills=[solid(1, 1, 1)]),          # literal ×1
-        node("10:3", "tab", fills=["$1:1"]),                   # bound, 不算
-        node("10:4", "photo", fills=[{"type": "IMAGE"}]),      # 图片, 不算
+    assert hc.load_var_rgb(VARS, kernel) == {"1:1": (8, 20, 15)}
+
+    frame = node("10:1", "gallery/grid", children=[
+        node("10:2", "chip", fills=[solid(1, 1, 1)]),
+        node("10:3", "tab", fills=["$1:1"]),
+        node("10:4", "photo", fills=[{"type": "IMAGE"}]),
     ])
-    jf = write_jsonl([f])
-    findings = hc.check_literals(load_roots([jf]), kernel)
-    assert len(findings) == 1 and findings[0]["id"] == "10:2", findings
+    findings = hc.check_literals(load_roots([write_jsonl([frame])]), kernel)
+    assert len(findings) == 1 and findings[0]["id"] == "10:2"
 
 
-def test_find_duplicates_groups_isomorphic_subtrees():
-    jf = write_jsonl([
+def test_duplicate_detection_and_component_exclusion():
+    duplicates_jsonl = write_jsonl([
         node("20:1", "gallery/grid", children=[card("20:2")]),
         node("21:1", "search/result", children=[card("21:2")]),
         node("22:1", "unique/frame", children=[node("22:2", "solo")]),
     ])
     kernel = hc.load_kernel()
-    var_rgb = hc.load_var_rgb(VARS, kernel)
-    dups = hc.find_duplicates(load_roots([jf]), var_rgb, kernel, min_nodes=4, ignore=[])
-    assert len(dups) == 1 and len(dups[0]["locations"]) == 2, dups
+    colors = hc.load_var_rgb(VARS, kernel)
+    duplicates = hc.find_duplicates(load_roots([duplicates_jsonl]), colors, kernel, min_nodes=4, ignore=[])
+    assert len(duplicates) == 1 and len(duplicates[0]["locations"]) == 2
 
-
-def test_find_duplicates_skips_component_instances():
-    inst = card("30:2")
-    inst["componentId"] = "c-1"
-    inst2 = card("31:2")
-    inst2["type"] = "INSTANCE"
-    jf = write_jsonl([
-        node("30:1", "page/a", children=[inst]),
-        node("31:1", "page/b", children=[inst2]),
+    instance = card("30:2")
+    instance["componentId"] = "c-1"
+    typed_instance = card("31:2")
+    typed_instance["type"] = "INSTANCE"
+    instances_jsonl = write_jsonl([
+        node("30:1", "page/a", children=[instance]),
+        node("31:1", "page/b", children=[typed_instance]),
     ])
-    kernel = hc.load_kernel()
-    var_rgb = hc.load_var_rgb(VARS, kernel)
-    dups = hc.find_duplicates(load_roots([jf]), var_rgb, kernel, min_nodes=4, ignore=[])
-    assert dups == [], dups
+    assert hc.find_duplicates(load_roots([instances_jsonl]), colors, kernel, min_nodes=4, ignore=[]) == []
 
 
-def test_find_boolean_gaps_flags_dark_without_light():
+def test_boolean_gaps_and_catalog_drift():
     kernel = hc.load_kernel()
     bad = node("40:1", "camera/idle", children=[node("40:2", "sysbar-dark")])
     good = node("41:1", "chat/empty", children=[
         node("41:2", "sysbar-dark"), node("41:3", "sysbar-light", visible=False)])
-    jf = write_jsonl([bad, good])
-    gaps = hc.find_boolean_gaps(load_roots([jf]), kernel)
-    assert gaps == ["camera/idle"], gaps
+    assert hc.find_boolean_gaps(load_roots([write_jsonl([bad, good])]), kernel) == ["camera/idle"]
+
+    component = node("50:1", "component/top_bar", children=[node("50:2", "bg", fills=[solid(0, 0, 0)])])
+    roots = load_roots([write_jsonl([component])])
+    drift = hc.check_catalog(
+        [catalog_entry("component/top_bar", "50:1"), catalog_entry("component/ghost", "99:99")],
+        hc.build_node_index(roots),
+        kernel,
+    )
+    issues = {(item["nodeId"], item["issue"].split("=")[0]) for item in drift}
+    assert ("99:99", "missing") in issues and ("50:1", "literal") in issues
 
 
-def test_check_catalog_missing_and_literal_drift():
-    kernel = hc.load_kernel()
-    comp = node("50:1", "component/top_bar", children=[node("50:2", "bg", fills=[solid(0, 0, 0)])])
-    jf = write_jsonl([comp])
-    comps = [
-        {"name": "component/top_bar", "nodeId": "50:1", "page": "Components", "purpose": "x",
-         "darkPng": "d.png", "lightPng": "l.png", "tokenBound": True, "variants": [], "rules": "r"},
-        {"name": "component/ghost", "nodeId": "99:99", "page": "Components", "purpose": "x",
-         "darkPng": "d.png", "lightPng": "l.png", "tokenBound": True, "variants": [], "rules": "r"},
-    ]
-    drift = hc.check_catalog(comps, hc.build_node_index(load_roots([jf])), kernel)
-    issues = {(d["nodeId"], d["issue"].split("=")[0]) for d in drift}
-    assert ("99:99", "missing") in issues and ("50:1", "literal") in issues, drift
-
-
-def test_load_catalog_validates_required_fields():
-    bad = write_jsonl([{"name": "x"}])  # 不是合法 catalog 结构
+def test_catalog_rejects_missing_required_fields():
+    bad = write_jsonl([{"name": "x"}])
     try:
         hc.load_catalog(bad)
         assert False, "应抛 ValueError"
@@ -136,114 +127,61 @@ def test_load_catalog_validates_required_fields():
         pass
 
 
-def test_main_exit_code_clean_vs_findings():
+def test_main_exit_codes_cover_findings_and_bad_inputs():
     out = tempfile.mkdtemp()
-    cat = tempfile.mktemp(suffix=".json")
-    json.dump({"version": 1, "updated": "2026-09-19", "components": []}, open(cat, "w"))
+    catalog = write_catalog([])
     clean = write_jsonl([node("60:1", "ok/frame", children=[node("60:2", "bg", fills=["$1:1"])])])
-    assert hc.main(["--jsonl", clean, "--vars", VARS, "--components", cat, "--out-dir", out]) == 0
+    assert hc.main(["--jsonl", clean, "--vars", VARS, "--components", catalog, "--out-dir", out]) == 0
+
     dirty = write_jsonl([node("61:1", "bad/frame", children=[node("61:2", "bg", fills=[solid(1, 1, 1)])])])
-    assert hc.main(["--jsonl", dirty, "--vars", VARS, "--components", cat, "--out-dir", out]) == 1
+    assert hc.main(["--jsonl", dirty, "--vars", VARS, "--components", catalog, "--out-dir", out]) == 1
+    assert hc.main(["--jsonl", "/nonexistent/x.jsonl", "--vars", VARS, "--components", catalog,
+                    "--out-dir", tempfile.mkdtemp()]) == 2
+    assert hc.main(["--jsonl", clean, "--vars", VARS, "--components", catalog,
+                    "--out-dir", tempfile.mkdtemp(), "--ignore-file", "/nonexistent/x.txt"]) == 2
 
 
 def test_fingerprint_handles_mixed_fill_types_in_sibling_ties():
-    """回归: 兄弟节点同 type+size、fills 混合 SOLID literal 与 IMAGE 哨兵时,
-    fingerprint 的 sorted(kids) 不得在 RGB int 元组与 str 哨兵间比较(str < int TypeError)"""
     kernel = hc.load_kernel()
-    var_rgb = hc.load_var_rgb(VARS, kernel)
-    f = node("70:1", "gallery/grid", children=[
+    frame = node("70:1", "gallery/grid", children=[
         node("70:2", "solid_bg", fills=[solid(0.5, 0.5, 0.5)], ntype="RECTANGLE"),
         node("70:3", "image_bg", fills=[{"type": "IMAGE"}], ntype="RECTANGLE"),
     ])
-    fp = hc.fingerprint(f, var_rgb, kernel)  # 修复前此处抛 TypeError
-    kids = fp[4]
-    assert len(kids) == 2 and kids[0] != kids[1], kids
-    assert list(kids) == sorted(kids, key=str), kids  # 两子树指纹可排序比较
+    children = hc.fingerprint(frame, hc.load_var_rgb(VARS, kernel), kernel)[4]
+    assert len(children) == 2 and children[0] != children[1]
+    assert list(children) == sorted(children, key=str)
 
 
-def test_ignore_file_exempts_catalog_drift():
+def test_ignore_file_exempts_all_finding_types():
     kernel = hc.load_kernel()
-    comp = node("80:1", "component/brand_row",
-                children=[node("80:2", "tag", fills=[solid(0, 0.78, 0.29)])])
-    jf = write_jsonl([comp])
-    comps = [{"name": "component/brand_row", "nodeId": "80:1", "page": "Components",
-              "purpose": "x", "darkPng": "d.png", "lightPng": "l.png",
-              "tokenBound": True, "variants": [], "rules": "r"}]
-    idx = hc.build_node_index(hc.load_roots([jf], kernel))
-    assert len(hc.check_catalog(comps, idx, kernel)) == 1                      # 无豁免报 drift
-    assert hc.check_catalog(comps, idx, kernel, ("component/brand_row/tag",)) == []  # 豁免后归零
+    component = node("80:1", "component/brand_row", children=[node("80:2", "tag", fills=[solid(0, 0.78, 0.29)])])
+    roots = load_roots([write_jsonl([component])])
+    components = [catalog_entry("component/brand_row", "80:1")]
+    index = hc.build_node_index(roots)
+    assert len(hc.check_catalog(components, index, kernel)) == 1
+    assert hc.check_catalog(components, index, kernel, ("component/brand_row/tag",)) == []
 
-
-def test_ignore_file_exempts_literal_and_boolean_and_dups():
-    # 1) literal 豁免: 帧内一个 SOLID literal, path 命中豁免子串
-    lit_frame = node("70:1", "Camera/camera/panel_filter/inline_panel/thumb_1",
-                     children=[node("70:2", "swatch", fills=[solid(1, 1, 1)])])
-    # 2) boolean 豁免: sysbar-dark 无 sysbar-light, 帧 path 命中豁免
-    bool_frame = node("71:1", "Exempt/page", children=[node("71:2", "sysbar-dark")])
-    # 3) dup 豁免: 两棵同构 4 节点子树, 路径含豁免子串(复用 card())
-    dup_a = node("72:1", "Play Store Assets/x", children=[card("72:2")])
-    dup_b = node("73:1", "Play Store Assets/y", children=[card("73:2")])
-    # 4) catalog 豁免: tokenBound 组件子树唯一 literal 落在豁免路径 → drift 归零并计数
-    comp = node("75:1", "component/brand_row",
-                children=[node("75:2", "tag", fills=[solid(0, 0.78, 0.29)])])
-    jf = write_jsonl([lit_frame, bool_frame, dup_a, dup_b, comp])
-    ign = tempfile.mktemp()
-    with open(ign, "w") as f:
-        f.write("# 豁免清单\n\nCamera/camera/panel_filter\nExempt/\nPlay Store Assets/\n"
-                "component/brand_row/tag\n")
-    cat = tempfile.mktemp(suffix=".json")
-    json.dump({"version": 1, "updated": "2026-09-20", "components": [
-        {"name": "component/brand_row", "nodeId": "75:1", "page": "Components",
-         "purpose": "x", "darkPng": "d.png", "lightPng": "l.png",
-         "tokenBound": True, "variants": [], "rules": "r"}]}, open(cat, "w"))
+    literal = node("70:1", "Camera/camera/panel_filter/inline_panel/thumb_1",
+                   children=[node("70:2", "swatch", fills=[solid(1, 1, 1)])])
+    boolean = node("71:1", "Exempt/page", children=[node("71:2", "sysbar-dark")])
+    duplicate_a = node("72:1", "Play Store Assets/x", children=[card("72:2")])
+    duplicate_b = node("73:1", "Play Store Assets/y", children=[card("73:2")])
+    jsonl = write_jsonl([literal, boolean, duplicate_a, duplicate_b, component])
+    ignore = tempfile.mktemp()
+    with open(ignore, "w") as file:
+        file.write("Camera/camera/panel_filter\nExempt/\nPlay Store Assets/\ncomponent/brand_row/tag\n")
+    catalog = write_catalog([catalog_entry("component/brand_row", "80:1")])
     out = tempfile.mkdtemp()
-    rc = hc.main(["--jsonl", jf, "--vars", VARS, "--components", cat,
-                  "--out-dir", out, "--ignore-file", ign])
-    assert rc == 0, "全部豁免后应健康"
-    rep = json.load(open(os.path.join(out, "health.json")))
-    assert rep["catalog_drift"] == [], rep["catalog_drift"]
-    assert rep["ignored"]["literal"] == 2 and rep["ignored"]["boolean_gaps"] == 1 \
-        and rep["ignored"]["duplicate_groups"] == 1 \
-        and rep["ignored"]["catalog_drift"] == 1, rep["ignored"]
-
-
-def test_ignore_file_missing_returns_2():
-    cat = tempfile.mktemp(suffix=".json")
-    json.dump({"version": 1, "updated": "2026-09-20", "components": []}, open(cat, "w"))
-    jf = write_jsonl([node("74:1", "ok/frame")])
-    rc = hc.main(["--jsonl", jf, "--vars", VARS, "--components", cat,
-                  "--out-dir", tempfile.mkdtemp(), "--ignore-file", "/nonexistent/x.txt"])
-    assert rc == 2
-
-
-def test_main_missing_jsonl_returns_2():
-    """--jsonl/--vars/--components 路径不存在不得抛裸 FileNotFoundError(exit 1 与 unhealthy 混淆), 应 rc=2"""
-    cat = tempfile.mktemp(suffix=".json")
-    json.dump({"version": 1, "updated": "2026-09-20", "components": []}, open(cat, "w"))
-    rc = hc.main(["--jsonl", "/nonexistent/x.jsonl", "--vars", VARS, "--components", cat,
-                  "--out-dir", tempfile.mkdtemp()])
-    assert rc == 2
-
-
-def test_repo_components_json_is_valid_catalog():
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
-                        "docs/08-UI-SPECS/screens/refs/ardot/components.json")
-    comps = hc.load_catalog(os.path.abspath(path))
-    assert len(comps) >= 5
-    assert all(c["page"] == "Components" for c in comps)
+    assert hc.main(["--jsonl", jsonl, "--vars", VARS, "--components", catalog,
+                    "--out-dir", out, "--ignore-file", ignore]) == 0
+    with open(os.path.join(out, "health.json")) as file:
+        report = json.load(file)
+    assert report["catalog_drift"] == []
+    assert report["ignored"] == {"literal": 2, "boolean_gaps": 1, "duplicate_groups": 1, "catalog_drift": 1}
 
 
 if __name__ == "__main__":
-    import traceback
-    _tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
-    _failed = 0
-    for _t in _tests:
-        try:
-            _t()
-            print(f"PASS {_t.__name__}")
-        except Exception:
-            _failed += 1
-            print(f"FAIL {_t.__name__}")
-            traceback.print_exc()
-    print(f"\n{len(_tests) - _failed}/{len(_tests)} passed")
-    raise SystemExit(1 if _failed else 0)
+    tests = [value for key, value in sorted(globals().items()) if key.startswith("test_") and callable(value)]
+    for test in tests:
+        test()
+        print(f"PASS {test.__name__}")

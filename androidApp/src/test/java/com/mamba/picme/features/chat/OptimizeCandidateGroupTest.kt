@@ -1,7 +1,6 @@
 package com.mamba.picme.features.chat
 
 import com.mamba.picme.domain.chat.OptimizeCandidateGroup
-
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -21,9 +20,8 @@ class OptimizeCandidateGroupTest {
     )
 
     @Test
-    fun `toJson fromJson roundtrip preserves all fields`() {
+    fun `toJson fromJson roundtrip preserves all fields null nimaScore and keepOriginal index`() {
         val restored = OptimizeCandidateGroup.fromJson(group().toJson())!!
-
         assertEquals("content://media/1", restored.sourceImageUri)
         assertEquals("GENERAL", restored.scene)
         assertEquals(1, restored.recommendedIndex)
@@ -34,56 +32,29 @@ class OptimizeCandidateGroupTest {
         assertEquals("file:///a.jpg", restored.candidates[0].thumbPath)
         assertEquals(6.0f, restored.candidates[0].nimaScore!!, 0.001f)
         assertEquals(false, restored.candidates[0].rejected)
-    }
-
-    @Test
-    fun `nimaScore null survives roundtrip`() {
-        val restored = OptimizeCandidateGroup.fromJson(group().toJson())!!
         assertNull(restored.candidates[1].nimaScore)
         assertEquals(true, restored.candidates[1].rejected)
+
+        assertEquals(-1, OptimizeCandidateGroup.fromJson(group().copy(recommendedIndex = -1).toJson())!!.recommendedIndex)
     }
 
     @Test
-    fun `recommendedIndex -1 (KeepOriginal) survives roundtrip`() {
-        val restored = OptimizeCandidateGroup.fromJson(
-            group().copy(recommendedIndex = -1).toJson()
+    fun `fromJson rejects invalid inputs and tolerates missing or corrupt optional fields`() {
+        listOf(null, "", "   ", "{not json").forEach { raw ->
+            assertNull("raw=$raw", OptimizeCandidateGroup.fromJson(raw))
+        }
+
+        val minimal = OptimizeCandidateGroup.fromJson("""{"sourceImageUri":"content://x","candidates":[]}""")!!
+        assertEquals("content://x", minimal.sourceImageUri)
+        assertEquals("", minimal.scene)
+        assertEquals(-1, minimal.recommendedIndex)
+        assertEquals(1, minimal.drawIndex)
+        assertEquals(emptyList<String>(), minimal.usedFingerprints)
+
+        val corruptScore = OptimizeCandidateGroup.fromJson(
+            """{"sourceImageUri":"content://x","scene":"GENERAL","recommendedIndex":0,"candidates":[{"direction":"base","thumbPath":"file:///a.jpg","nimaScore":"high","rejected":false}]}"""
         )!!
-        assertEquals(-1, restored.recommendedIndex)
-    }
-
-    @Test
-    fun `fromJson returns null for null or blank input`() {
-        assertNull(OptimizeCandidateGroup.fromJson(null))
-        assertNull(OptimizeCandidateGroup.fromJson(""))
-        assertNull(OptimizeCandidateGroup.fromJson("   "))
-    }
-
-    @Test
-    fun `fromJson returns null for malformed json`() {
-        assertNull(OptimizeCandidateGroup.fromJson("{not json"))
-    }
-
-    @Test
-    fun `fromJson tolerates missing optional fields`() {
-        val json = """
-            {"sourceImageUri":"content://x","candidates":[]}
-        """.trimIndent()
-        val restored = OptimizeCandidateGroup.fromJson(json)!!
-        assertEquals("content://x", restored.sourceImageUri)
-        assertEquals("", restored.scene)
-        assertEquals(-1, restored.recommendedIndex)
-        assertEquals(1, restored.drawIndex)
-        assertEquals(emptyList<String>(), restored.usedFingerprints)
-    }
-
-    @Test
-    fun `corrupt nimaScore degrades to null for that candidate only`() {
-        val json = """
-            {"sourceImageUri":"content://x","scene":"GENERAL","recommendedIndex":0,
-             "candidates":[{"direction":"base","thumbPath":"file:///a.jpg","nimaScore":"high","rejected":false}]}
-        """.trimIndent()
-        val restored = OptimizeCandidateGroup.fromJson(json)!!
-        assertNull(restored.candidates[0].nimaScore)
-        assertEquals("base", restored.candidates[0].direction)
+        assertNull(corruptScore.candidates[0].nimaScore)
+        assertEquals("base", corruptScore.candidates[0].direction)
     }
 }

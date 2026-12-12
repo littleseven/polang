@@ -5,12 +5,6 @@ import org.intellij.markdown.parser.MarkdownParser
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 流式解析鲁棒性守护（M3 review 🟡2，spike MarkdownParserRobustnessSpikeTest 的精简在树版）：
- * 代表性 markdown（标题/粗斜体/行内代码/链接/列表/引用/GFM 表格/围栏代码/内联 HTML/删除线）
- * 按 5 字符步长取全部前缀 + 行级前缀 + 未闭合边缘用例，逐个过 GFM 解析器断言零异常——
- * 覆盖流式期间一切未闭合中间态，防解析库升级或渲染路径变更引入崩溃回归。
- */
 class MarkdownStreamRobustnessTest {
 
     private val parser = MarkdownParser(GFMFlavourDescriptor())
@@ -51,43 +45,23 @@ class MarkdownStreamRobustnessTest {
     """.trimIndent()
 
     @Test
-    fun `every char-step prefix parses without exception`() {
+    fun `char-step prefixes line prefixes and unclosed edge cases parse without exception`() {
         val failures = mutableListOf<String>()
-        var count = 0
+
         var i = 1
         while (i <= representativeMarkdown.length) {
-            count++
-            try {
-                parser.buildMarkdownTreeFromString(representativeMarkdown.substring(0, i))
-            } catch (t: Throwable) {
-                failures += "prefix len=$i: ${t::class.simpleName}: ${t.message}"
-            }
+            runCatching { parser.buildMarkdownTreeFromString(representativeMarkdown.substring(0, i)) }
+                .onFailure { t -> failures += "prefix len=$i: ${t::class.simpleName}: ${t.message}" }
             i += 5
         }
-        assertTrue(
-            "解析失败 ${failures.size}/$count 个前缀：\n" + failures.take(10).joinToString("\n"),
-            failures.isEmpty(),
-        )
-    }
 
-    @Test
-    fun `every line-boundary prefix parses without exception`() {
         val lines = representativeMarkdown.split("\n")
-        val failures = mutableListOf<String>()
         for (n in 1..lines.size) {
-            val prefix = lines.subList(0, n).joinToString("\n")
-            try {
-                parser.buildMarkdownTreeFromString(prefix)
-            } catch (t: Throwable) {
-                failures += "line $n: ${t::class.simpleName}: ${t.message}"
-            }
+            runCatching { parser.buildMarkdownTreeFromString(lines.subList(0, n).joinToString("\n")) }
+                .onFailure { t -> failures += "line $n: ${t::class.simpleName}: ${t.message}" }
         }
-        assertTrue("行级前缀解析失败：\n" + failures.joinToString("\n"), failures.isEmpty())
-    }
 
-    @Test
-    fun `unclosed fence and broken table delimiter stay parseable`() {
-        val cases = mapOf(
+        val edgeCases = mapOf(
             "未闭合代码围栏" to "前文\n```kotlin\nfun a() = 1\n更多代码行",
             "半个围栏" to "前文\n``\n文本",
             "表格只有表头" to "| 列一 | 列二 |",
@@ -96,14 +70,11 @@ class MarkdownStreamRobustnessTest {
             "半截链接" to "前文 [链接文本](https://incomplete",
             "半截内联 HTML" to "前文 <u>未闭合下划线",
         )
-        val failures = cases.filter { (_, text) ->
-            try {
-                parser.buildMarkdownTreeFromString(text)
-                false
-            } catch (t: Throwable) {
-                true
-            }
-        }.keys
-        assertTrue("边缘用例解析失败：$failures", failures.isEmpty())
+        edgeCases.forEach { (name, text) ->
+            runCatching { parser.buildMarkdownTreeFromString(text) }
+                .onFailure { t -> failures += "$name: ${t::class.simpleName}: ${t.message}" }
+        }
+
+        assertTrue("解析失败：\n" + failures.take(10).joinToString("\n"), failures.isEmpty())
     }
 }

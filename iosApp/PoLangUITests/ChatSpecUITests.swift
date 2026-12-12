@@ -5,8 +5,9 @@ import XCTest
 /// 覆盖：
 /// - testChatInventory：盘点（How many photos → AI 回复非空）
 /// - testChatSearch：搜索（Show me photos from August 2026 → AI 回复 / 媒体卡片）
-/// - testChatNarrow：窄化（Only today's → 续会话窄化）
-/// - testChatDeleteFlow：删除（拍一张照片 → Delete the photo I just took → 验证确认弹窗即停）
+/// - testChatToolRoundNoMediaCardNoSplit：窄化多轮（宽泛搜索 → Only today's → 两轮回复均出现、
+///   媒体卡恒 0、回复不拆分）
+/// - testChatDeleteFlow：删除（Delete the photo I just took → 验证确认弹窗即停）
 ///
 /// 约束：
 /// - 输入用英文 prompt（避免中文 IME 在 typeText 下的坑）
@@ -122,61 +123,7 @@ final class ChatSpecUITests: XCTestCase {
         XCTAssertFalse(replyText.isEmpty, "AI 回复气泡应非空，实际: '\(replyText)'")
     }
 
-    // MARK: - 用例 3：窄化
-
-    /// 在上条会话续发 "Only today's" → 等回复。
-    /// 独立发起，因为 XCUITest 每条用例重启 App。
-    func testChatNarrow() throws {
-        try navigateToChat()
-        attachScreenshot(name: "chat_narrow_start")
-
-        let inputField = app.textFields["chat_input"]
-        XCTAssertTrue(inputField.waitForExistence(timeout: 5), "Chat 输入框应存在")
-
-        // 先发一个宽泛查询建立上下文
-        inputField.tap()
-        inputField.typeText("Show me photos from this month")
-        let sendButton = app.buttons["chat_send"]
-        sendButton.tap()
-
-        // 等第一轮回复完成
-        let aiBubble = app.descendants(matching: .any)["chat_ai_bubble"].firstMatch
-        XCTAssertTrue(aiBubble.waitForExistence(timeout: 40), "第一轮 AI 回复应在 40s 内出现")
-        waitForProcessingComplete(timeout: 40)
-        attachScreenshot(name: "chat_narrow_first_reply")
-
-        // 续发窄化指令
-        inputField.tap()
-        inputField.typeText("Only today's")
-        app.buttons["chat_send"].tap()
-        attachScreenshot(name: "chat_narrow_sent")
-
-        // 等第二轮 AI 回复
-        // 第二个 AI 气泡——用 exists 轮询 count
-        let deadline = Date().addingTimeInterval(40)
-        var foundSecondReply = false
-        while Date() < deadline {
-            let aiBubbles = app.descendants(matching: .any).matching(identifier: "chat_ai_bubble")
-            if aiBubbles.count >= 2 {
-                foundSecondReply = true
-                break
-            }
-            usleep(500_000)
-        }
-        waitForProcessingComplete(timeout: 40)
-        attachScreenshot(name: "chat_narrow_second_reply")
-
-        // 如果没等到第二个气泡，截图记录但不一定 fail（可能是额度耗尽）
-        let aiBubbles = app.descendants(matching: .any).matching(identifier: "chat_ai_bubble")
-        print("CHAT_NARROW_BUBBLE_COUNT: \(aiBubbles.count)")
-        if aiBubbles.count >= 2 {
-            let secondBubble = aiBubbles.element(boundBy: 1)
-            print("CHAT_NARROW_REPLY: \(secondBubble.label)")
-        }
-        XCTAssertTrue(foundSecondReply, "窄化指令的第二轮 AI 回复应在 40s 内出现")
-    }
-
-    // MARK: - 用例 4：删除（安全约束）
+    // MARK: - 用例 3：删除（安全约束）
 
     /// 🔴 安全约束：只删刚拍的照片。
     /// 1. 导航到相机，拍一张照片

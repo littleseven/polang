@@ -30,19 +30,34 @@ final class OrganizeConfidenceGraderTests: XCTestCase {
         )
     }
 
-    func testDuplicatesExactHighSimilarMedium() {
+    // MARK: - DUPLICATES / SCREEN_CONTENT / LARGE_FILES
+
+    func testDuplicateScreenAndLargeFileGrading() {
         XCTAssertEqual(.high,
                        ConfidenceGrader.grade(item(exactDupGroupSize: 2), category: .duplicates))
         XCTAssertEqual(.medium,
                        ConfidenceGrader.grade(item(similarDupGroupSize: 3), category: .duplicates))
-    }
-
-    func testScreenContentIsHigh() {
         XCTAssertEqual(.high,
                        ConfidenceGrader.grade(item(isScreenshot: true), category: .screenContent))
+
+        // LARGE_FILES：双阈值 HIGH，否则 MEDIUM；等值边界 `>=` 恰等命中 HIGH
+        let large: [(OrganizeItem, OrganizeConfidence)] = [
+            (item(isVideo: true, sizeBytes: 250 * 1024 * 1024), .high),
+            (item(isVideo: true, sizeBytes: 120 * 1024 * 1024), .medium),
+            // 照片分支：≥2×20MB → HIGH；1.25× → MEDIUM
+            (item(sizeBytes: 45 * 1024 * 1024, pixelArea: 60_000_000), .high),
+            (item(sizeBytes: 25 * 1024 * 1024, pixelArea: 60_000_000), .medium),
+            // 等值边界锁定：2×100MiB=200MiB 时 `>=` 恰等命中 HIGH
+            (item(isVideo: true, sizeBytes: 200 * 1024 * 1024), .high),
+        ]
+        for (input, expected) in large {
+            XCTAssertEqual(ConfidenceGrader.grade(input, category: .largeFiles), expected)
+        }
     }
 
-    func testDocumentsStrongOcrHighBorderlineMediumLabelsOnlyMedium() {
+    // MARK: - DOCUMENTS
+
+    func testDocumentsGrading() {
         // 12MP 图上密度阈值 20 字符/MP = 240 字符；2× = 480
         XCTAssertEqual(.high,
                        ConfidenceGrader.grade(item(ocrText: String(repeating: "x", count: 600)), category: .documents))
@@ -58,9 +73,7 @@ final class OrganizeConfidenceGraderTests: XCTestCase {
                        ConfidenceGrader.grade(item(ocrText: String(repeating: "x", count: 500), pixelArea: nil), category: .documents))
         XCTAssertEqual(.medium,
                        ConfidenceGrader.grade(item(ocrText: String(repeating: "x", count: 300), pixelArea: nil), category: .documents))
-    }
 
-    func testDocumentsUtf16UnitCountingOnDecomposedAccents() {
         // 🟡-6 分解重音边界（é = e + U+0301，UTF-16 计 2 / grapheme 计 1）：
         // pixelArea=nil 兜底分支强命中阈值 = 200×2 = 400 UTF-16 units。
         // 250 个 é = 500 units ≥ 400 → HIGH（.count 口径 250 会误降 MEDIUM，锁口径）。
@@ -73,14 +86,14 @@ final class OrganizeConfidenceGraderTests: XCTestCase {
             category: .documents))
     }
 
-    func testLowQualityPortraitsStrongFaceQualityHighElseMedium() {
+    // MARK: - LOW_QUALITY_PORTRAITS / LOW_QUALITY_PHOTOS
+
+    func testLowQualityGradingBoundaries() {
         XCTAssertEqual(.high,
                        ConfidenceGrader.grade(item(hasFace: true, faceQualityScore: 0.1), category: .lowQualityPortraits))
         XCTAssertEqual(.medium,
                        ConfidenceGrader.grade(item(hasFace: true, faceQualityScore: 0.3), category: .lowQualityPortraits))
-    }
 
-    func testLowQualityPhotosGradingBoundaries() {
         XCTAssertEqual(.high,
                        ConfidenceGrader.grade(item(blurScore: 20.0), category: .lowQualityPhotos))
         XCTAssertEqual(.medium,
@@ -98,20 +111,5 @@ final class OrganizeConfidenceGraderTests: XCTestCase {
                        ConfidenceGrader.grade(
                            item(aestheticScore: 2.0, blurScore: 500.0, exposureScore: 0.5),
                            category: .lowQualityPhotos))
-    }
-
-    func testLargeFilesDoubleThresholdHighElseMedium() {
-        XCTAssertEqual(.high,
-                       ConfidenceGrader.grade(item(isVideo: true, sizeBytes: 250 * 1024 * 1024), category: .largeFiles))
-        XCTAssertEqual(.medium,
-                       ConfidenceGrader.grade(item(isVideo: true, sizeBytes: 120 * 1024 * 1024), category: .largeFiles))
-        // 照片分支：≥2×20MB → HIGH；1.25× → MEDIUM
-        XCTAssertEqual(.high,
-                       ConfidenceGrader.grade(item(sizeBytes: 45 * 1024 * 1024, pixelArea: 60_000_000), category: .largeFiles))
-        XCTAssertEqual(.medium,
-                       ConfidenceGrader.grade(item(sizeBytes: 25 * 1024 * 1024, pixelArea: 60_000_000), category: .largeFiles))
-        // 等值边界锁定：2×100MiB=200MiB 时 `>=` 恰等命中 HIGH
-        XCTAssertEqual(.high,
-                       ConfidenceGrader.grade(item(isVideo: true, sizeBytes: 200 * 1024 * 1024), category: .largeFiles))
     }
 }

@@ -30,54 +30,30 @@ class EngineerTaskStateSerdeTest {
     )
 
     @Test
-    fun `roundtrip preserves all fields`() {
-        val metadata = JSONObject().put("engineer_task", fullState().toJson()).toString()
-        assertEquals(fullState(), parseEngineerTaskState(metadata))
-    }
-
-    @Test
-    fun `roundtrip preserves terminal resolution`() {
-        val resolved = fullState().copy(
-            status = EngineerTaskStatus.COMPLETED,
-            resolution = EngineerTaskResolution.DELIVERED,
-            deliverBranch = "fix/login",
+    fun `roundtrip preserves full terminal truncated and null costCents states`() {
+        val states = listOf(
+            fullState(),
+            fullState().copy(status = EngineerTaskStatus.COMPLETED, resolution = EngineerTaskResolution.DELIVERED, deliverBranch = "fix/login"),
+            fullState().copy(status = EngineerTaskStatus.FAILED, truncatedReason = "max_turns", errorSummary = "boom"),
+            fullState().copy(costCents = null),
         )
-        val metadata = JSONObject().put("engineer_task", resolved.toJson()).toString()
-        assertEquals(resolved, parseEngineerTaskState(metadata))
+        states.forEach { state ->
+            val metadata = JSONObject().put("engineer_task", state.toJson()).toString()
+            assertEquals(state, parseEngineerTaskState(metadata))
+        }
     }
 
     @Test
-    fun `null and garbage metadata return null`() {
-        assertNull(parseEngineerTaskState(null))
-        assertNull(parseEngineerTaskState(""))
-        assertNull(parseEngineerTaskState("not json"))
-        assertNull(parseEngineerTaskState("""{"other":1}"""))
-    }
+    fun `invalid metadata returns null and unknown status or resolution fall back safely`() {
+        listOf(null, "", "not json", """{"other":1}""").forEach { raw ->
+            assertNull("raw=$raw", parseEngineerTaskState(raw))
+        }
 
-    @Test
-    fun `unknown status and resolution fall back safely`() {
         val json = fullState().toJson()
             .put("status", "NOT_A_STATUS")
             .put("resolution", "NOT_A_RESOLUTION")
         val parsed = parseEngineerTaskState(JSONObject().put("engineer_task", json).toString())
         assertEquals(EngineerTaskStatus.FAILED, parsed?.status)
         assertNull(parsed?.resolution)
-    }
-
-    @Test
-    fun `roundtrip preserves truncatedReason and errorSummary`() {
-        val truncated = fullState().copy(
-            status = EngineerTaskStatus.FAILED,
-            truncatedReason = "max_turns",
-            errorSummary = "boom",
-        )
-        val metadata = JSONObject().put("engineer_task", truncated.toJson()).toString()
-        assertEquals(truncated, parseEngineerTaskState(metadata))
-    }
-
-    @Test
-    fun `missing costCents stays null`() {
-        val metadata = JSONObject().put("engineer_task", fullState().copy(costCents = null).toJson()).toString()
-        assertNull(parseEngineerTaskState(metadata)?.costCents)
     }
 }

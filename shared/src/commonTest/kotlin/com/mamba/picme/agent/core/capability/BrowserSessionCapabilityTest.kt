@@ -56,93 +56,51 @@ class BrowserSessionCapabilityTest {
     private val context = AgentContext(scene = AgentScene.CHAT)
 
     @Test
-    fun `open success emits started event and returns sessionId payload`() = runTest {
-        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.OK, sessionId = "s-1", currentUrl = "https://a.com", pageTitle = "A", frameJpegBase64 = "Zg=="))
+    fun `open click extract and close dispatch transport calls frame policy and delegate events`() = runTest {
+        val transport = FakeTransport(
+            BrowserActionResult(status = BrowserStatus.OK, sessionId = "s-1", currentUrl = "https://a.com", pageTitle = "A", frameJpegBase64 = "Zg==", actionCount = 7),
+        )
         val delegate = RecordingDelegate()
         val cap = BrowserSessionCapability(transport).also { it.setDelegate(delegate) }
-        val result = cap.execute(AgentCommand.BrowserOpen(url = "https://a.com"), context, null)
-        val action = assertIs<AgentAction.TextReply>(result.getOrThrow())
-        assertTrue(action.message.contains("s-1"))
-        assertEquals(listOf("open:https://a.com:true"), transport.calls)
-        assertEquals(listOf("start:s-1"), delegate.events)
-    }
 
-    @Test
-    fun `extract does not request frame`() = runTest {
-        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.OK, sessionId = "s-1", textExtract = "hello"))
-        val cap = BrowserSessionCapability(transport)
-        cap.execute(AgentCommand.BrowserExtract(sessionId = "s-1"), context, null)
-        assertEquals(listOf("action:s-1:extract:false"), transport.calls)
-    }
+        assertEquals(
+            listOf("browser_open", "browser_navigate", "browser_click", "browser_type", "browser_extract", "browser_screenshot", "browser_close"),
+            cap.supportedCommands(),
+        )
 
-    @Test
-    fun `session busy maps to degradation text carrying the existing sessionId and a close hint`() = runTest {
-        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.SESSION_BUSY, sessionId = "s-old", reason = "active session exists"))
-        val cap = BrowserSessionCapability(transport)
-        val result = cap.execute(AgentCommand.BrowserOpen(url = "https://a.com"), context, null)
-        val action = assertIs<AgentAction.TextReply>(result.getOrThrow())
-        assertTrue(action.message.contains("[${BrowserStatus.SESSION_BUSY}]"))
-        assertTrue(action.message.contains("sessionId=s-old"))
-        assertTrue(action.message.contains("browser_close"))
-    }
+        val openAction = assertIs<AgentAction.TextReply>(cap.execute(AgentCommand.BrowserOpen(url = "https://a.com"), context, null).getOrThrow())
+        assertTrue(openAction.message.contains("s-1"))
 
-    @Test
-    fun `engine unavailable maps to browser_unavailable degradation with reason`() = runTest {
-        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.OK)).also {
-            it.failWith = BrowserUnavailableException("no activity")
-        }
-        val cap = BrowserSessionCapability(transport)
-        val result = cap.execute(AgentCommand.BrowserOpen(url = "https://a.com"), context, null)
-        val action = assertIs<AgentAction.TextReply>(result.getOrThrow())
-        assertTrue(action.message.contains("[${BrowserStatus.BROWSER_UNAVAILABLE}]"))
-        assertTrue(action.message.contains("no activity"))
-    }
-
-    @Test
-    fun `transport exception maps to browser_unavailable degradation`() = runTest {
-        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.OK)).also {
-            it.failWith = BrowserUnavailableException("connect refused")
-        }
-        val cap = BrowserSessionCapability(transport)
-        val result = cap.execute(AgentCommand.BrowserOpen(url = "https://a.com"), context, null)
-        val action = assertIs<AgentAction.TextReply>(result.getOrThrow())
-        assertTrue(action.message.contains(BrowserStatus.BROWSER_UNAVAILABLE))
-    }
-
-    @Test
-    fun `close emits closed event with action count`() = runTest {
-        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.OK, sessionId = "s-1", actionCount = 7))
-        val delegate = RecordingDelegate()
-        val cap = BrowserSessionCapability(transport).also { it.setDelegate(delegate) }
-        cap.execute(AgentCommand.BrowserClose(sessionId = "s-1"), context, null)
-        assertEquals(listOf("close:s-1:7"), delegate.events)
-    }
-
-    @Test
-    fun `click normalizes sentinel fields to null and prefers index`() = runTest {
-        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.OK, sessionId = "s-1"))
-        val cap = BrowserSessionCapability(transport)
         cap.execute(AgentCommand.BrowserClick(sessionId = "s-1", targetIndex = 3), context, null)
         val req = transport.lastRequest!!
         assertEquals(3, req.targetIndex)
         assertEquals(null, req.targetText)
         assertEquals(null, req.selector)
-    }
 
-    @Test
-    fun `click requests frame`() = runTest {
-        val transport = FakeTransport(BrowserActionResult(status = BrowserStatus.OK, sessionId = "s-1"))
-        val cap = BrowserSessionCapability(transport)
-        cap.execute(AgentCommand.BrowserClick(sessionId = "s-1", selector = "button"), context, null)
-        assertEquals(listOf("action:s-1:click:true"), transport.calls)
-    }
+        cap.execute(AgentCommand.BrowserExtract(sessionId = "s-1"), context, null)
+        cap.execute(AgentCommand.BrowserClose(sessionId = "s-1"), context, null)
 
-    @Test
-    fun `supported commands cover all seven browser tools`() {
-        val cap = BrowserSessionCapability(FakeTransport(BrowserActionResult(status = BrowserStatus.OK)))
         assertEquals(
-            listOf("browser_open", "browser_navigate", "browser_click", "browser_type", "browser_extract", "browser_screenshot", "browser_close"),
-            cap.supportedCommands(),
+            listOf("open:https://a.com:true", "action:s-1:click:true", "action:s-1:extract:false", "close:s-1"),
+            transport.calls,
         )
+        assertEquals(listOf("start:s-1", "act:s-1:click", "act:s-1:extract", "close:s-1:7"), delegate.events)
+    }
+
+    @Test
+    fun `session busy and engine unavailable map to structured degradation text`() = runTest {
+        val busyTransport = FakeTransport(BrowserActionResult(status = BrowserStatus.SESSION_BUSY, sessionId = "s-old", reason = "active session exists"))
+        val busyMsg = assertIs<AgentAction.TextReply>(
+            BrowserSessionCapability(busyTransport).execute(AgentCommand.BrowserOpen(url = "https://a.com"), context, null).getOrThrow(),
+        ).message
+        assertTrue(busyMsg.contains("[${BrowserStatus.SESSION_BUSY}]") && busyMsg.contains("sessionId=s-old") && busyMsg.contains("browser_close"))
+
+        val unavailableTransport = FakeTransport(BrowserActionResult(status = BrowserStatus.OK)).also {
+            it.failWith = BrowserUnavailableException("no activity")
+        }
+        val unavailableMsg = assertIs<AgentAction.TextReply>(
+            BrowserSessionCapability(unavailableTransport).execute(AgentCommand.BrowserOpen(url = "https://a.com"), context, null).getOrThrow(),
+        ).message
+        assertTrue(unavailableMsg.contains("[${BrowserStatus.BROWSER_UNAVAILABLE}]") && unavailableMsg.contains("no activity"))
     }
 }

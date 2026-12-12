@@ -20,7 +20,7 @@ final class OrganizeValueGuardTests: XCTestCase {
         )
     }
 
-    func testOldPhotoProtectedWithBoundary() {
+    func testOldPhotoProtectedWithBoundaryAndUnknownDateBias() {
         let fiveYearsAgo = now - OrganizeThresholds.oldPhotoYears * OrganizeThresholds.yearMillis
         let old = ValueGuard.assess(item(captureDate: fiveYearsAgo - 1),
                                     category: .lowQualityPhotos, now: now)
@@ -31,14 +31,11 @@ final class OrganizeValueGuardTests: XCTestCase {
                                          category: .lowQualityPhotos, now: now)
         XCTAssertFalse(boundary.reasons.contains(.oldPhoto))
         XCTAssertFalse(boundary.isProtected)
-    }
 
-    func testUnknownCaptureDateZeroAlwaysProtectedAsOldPhoto() {
         // 保守偏置：captureDate = 0（未知时间戳，下载件常见）恒判老照片进保护区
         // ——有意为之：宁可不预选，不可误删
-        let verdict = ValueGuard.assess(item(captureDate: 0),
-                                        category: .lowQualityPhotos, now: now)
-        XCTAssertEqual([.oldPhoto], verdict.reasons)
+        XCTAssertEqual([.oldPhoto], ValueGuard.assess(item(captureDate: 0),
+                                                      category: .lowQualityPhotos, now: now).reasons)
     }
 
     func testScarcePersonProtectedWithBoundary() {
@@ -58,16 +55,11 @@ final class OrganizeValueGuardTests: XCTestCase {
         XCTAssertFalse(zeroCount.reasons.contains(.scarcePerson))
     }
 
-    func testFavoriteOrViewedProtected() {
-        let fav = ValueGuard.assess(item(isFavorite: true),
-                                    category: .lowQualityPhotos, now: now)
-        XCTAssertEqual([.userEngaged], fav.reasons)
-        let viewed = ValueGuard.assess(item(lastViewedAt: now - 1000),
-                                       category: .lowQualityPhotos, now: now)
-        XCTAssertEqual([.userEngaged], viewed.reasons)
-    }
-
-    func testProtectionOnlyAppliesToQualityCategories() {
+    func testUserEngagedProtectionAndQualityCategoryScope() {
+        XCTAssertEqual([.userEngaged], ValueGuard.assess(item(isFavorite: true),
+                                                         category: .lowQualityPhotos, now: now).reasons)
+        XCTAssertEqual([.userEngaged], ValueGuard.assess(item(lastViewedAt: now - 1000),
+                                                         category: .lowQualityPhotos, now: now).reasons)
         // 5 年前的截图不保护（价值保护只适用 LOW_QUALITY_PHOTOS / LOW_QUALITY_PORTRAITS）
         let screenshot = ValueGuard.assess(item(captureDate: now - 6 * OrganizeThresholds.yearMillis),
                                            category: .screenContent, now: now)

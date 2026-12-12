@@ -16,13 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/**
- * [CapabilityDispatchHandler] 单测（纯 JVM）：确认通过 / 拒绝 / 超时 / READ_ONLY 直通 /
- * 未知 method / 并发写确认串行化。
- */
 class CapabilityDispatchHandlerTest {
 
-    /** 一次确认调用的完整入参。 */
     private data class ConfCall(
         val method: String,
         val risk: CommandRisk,
@@ -30,7 +25,6 @@ class CapabilityDispatchHandlerTest {
         val previewIds: List<String>,
     )
 
-    /** 带确认计数回读的 fixture（闭包内计数，便于断言）。 */
     private class Probe {
         val dispatched = mutableListOf<AgentCommand>()
         val confirmationArgs = mutableListOf<ConfCall>()
@@ -60,112 +54,101 @@ class CapabilityDispatchHandlerTest {
     )
 
     @Test
-    fun `READ_ONLY get_gallery_summary dispatches directly without confirmation`() = runTest {
+    fun `READ_ONLY methods dispatch directly without confirmation`() = runTest {
         val probe = Probe()
-        val result = probe.handler().invoke(argsOf("get_gallery_summary")) as JsValue.Obj
+        val handler = probe.handler()
 
-        assertEquals(1, probe.dispatched.size)
-        assertTrue(probe.dispatched[0] is AgentCommand.GetGallerySummary)
+        val summary = handler.invoke(argsOf("get_gallery_summary")) as JsValue.Obj
+        val recall = handler.invoke(argsOf("recall_memory", JsValue.Obj(linkedMapOf("query" to JsValue.Str("过敏"))))) as JsValue.Obj
+        val queryNamed = handler.invoke(argsOf("query_person_relation", JsValue.Obj(linkedMapOf("name" to JsValue.Str("小宝"))))) as JsValue.Obj
+        handler.invoke(argsOf("query_person_relation"))
+
         assertEquals(0, probe.confirmationArgs.size)
-        assertEquals(true, (result.entries["ok"] as JsValue.Bool).value)
+        assertTrue(probe.dispatched[0] is AgentCommand.GetGallerySummary)
+        assertEquals("过敏", (probe.dispatched[1] as AgentCommand.RecallMemory).query)
+        assertEquals("小宝", (probe.dispatched[2] as AgentCommand.QueryPersonRelation).name)
+        assertEquals(null, (probe.dispatched[3] as AgentCommand.QueryPersonRelation).name)
+        assertEquals(true, (summary.entries["ok"] as JsValue.Bool).value)
+        assertEquals("done", (recall.entries["message"] as JsValue.Str).value)
+        assertEquals(true, (queryNamed.entries["ok"] as JsValue.Bool).value)
     }
 
     @Test
-    fun `confirmed delete_media dispatches DeleteMedia and returns ok`() = runTest {
+    fun `confirmed write methods map params enforce risk levels and cap preview ids`() = runTest {
         val probe = Probe()
-        val params = JsValue.Obj(
-            linkedMapOf("ids" to JsValue.Arr(listOf(JsValue.Num(11.0), JsValue.Num(22.0))))
-        )
-        val result = probe.handler().invoke(argsOf("delete_media", params)) as JsValue.Obj
+        val handler = probe.handler()
 
-        val call = probe.confirmationArgs.single()
-        assertEquals("delete_media", call.method)
-        assertEquals(CommandRisk.DESTRUCTIVE, call.risk)
-        assertEquals(2, call.targetCount)
-        assertEquals(listOf("11", "22"), call.previewIds)
-        val command = probe.dispatched.single() as AgentCommand.DeleteMedia
-        assertEquals(listOf("11", "22"), command.mediaIds)
-        assertEquals(true, (result.entries["ok"] as JsValue.Bool).value)
-        assertEquals("done", (result.entries["message"] as JsValue.Str).value)
+        val deleteRes = handler.invoke(
+            argsOf("delete_media", JsValue.Obj(linkedMapOf("ids" to JsValue.Arr(listOf(JsValue.Num(11.0), JsValue.Num(22.0))))))
+        ) as JsValue.Obj
+        assertEquals(true, (deleteRes.entries["ok"] as JsValue.Bool).value)
+        assertEquals("done", (deleteRes.entries["message"] as JsValue.Str).value)
+
+        handler.invoke(argsOf("delete_media", JsValue.Obj(linkedMapOf("ids" to JsValue.Arr((1L..10L).map { JsValue.Num(it.toDouble()) })))))
+        handler.invoke(argsOf("favorite_media", JsValue.Obj(linkedMapOf("id" to JsValue.Num(9.0), "favorite" to JsValue.Bool(false)))))
+        handler.invoke(argsOf("select_media", JsValue.Obj(linkedMapOf("id" to JsValue.Num(8.0), "selected" to JsValue.Bool(true)))))
+        handler.invoke(argsOf("remember_fact", JsValue.Obj(linkedMapOf("content" to JsValue.Str("小宝对花粉过敏"), "category" to JsValue.Str("健康")))))
+        handler.invoke(argsOf("forget_fact", JsValue.Obj(linkedMapOf("fact_id" to JsValue.Num(7.0)))))
+        handler.invoke(argsOf("forget_fact", JsValue.Obj(linkedMapOf("query" to JsValue.Str("花粉")))))
+        handler.invoke(argsOf("remember_person_relation", JsValue.Obj(linkedMapOf("name" to JsValue.Str("小宝"), "relation" to JsValue.Str("女儿")))))
+        handler.invoke(argsOf("forget_person_relation", JsValue.Obj(linkedMapOf("name" to JsValue.Str("小宝")))))
+
+        assertEquals(CommandRisk.DESTRUCTIVE, probe.confirmationArgs[0].risk)
+        assertEquals(listOf("11", "22"), probe.confirmationArgs[0].previewIds)
+        assertEquals(10, probe.confirmationArgs[1].targetCount)
+        assertEquals(CapabilityDispatchHandler.MAX_PREVIEW_IDS, probe.confirmationArgs[1].previewIds.size)
+        assertTrue(probe.confirmationArgs.drop(2).all { it.risk == CommandRisk.REVERSIBLE_WRITE })
+
+        assertEquals(listOf("11", "22"), (probe.dispatched[0] as AgentCommand.DeleteMedia).mediaIds)
+        assertEquals("9" to false, (probe.dispatched[2] as AgentCommand.FavoriteMedia).let { it.mediaId to it.favorite })
+        assertEquals("8" to true, (probe.dispatched[3] as AgentCommand.SelectMedia).let { it.mediaId to it.selected })
+        assertEquals(listOf("9"), probe.confirmationArgs[2].previewIds)
+        assertEquals(listOf("8"), probe.confirmationArgs[3].previewIds)
+        val fact = probe.dispatched[4] as AgentCommand.RememberFact
+        assertEquals("小宝对花粉过敏", fact.content)
+        assertEquals("健康", fact.category)
+        assertEquals("JS_DISPATCH", fact.source)
+        assertEquals(7L, (probe.dispatched[5] as AgentCommand.ForgetFact).factId)
+        assertEquals(null, (probe.dispatched[5] as AgentCommand.ForgetFact).query)
+        assertEquals(null, (probe.dispatched[6] as AgentCommand.ForgetFact).factId)
+        assertEquals("花粉", (probe.dispatched[6] as AgentCommand.ForgetFact).query)
+        val rel = probe.dispatched[7] as AgentCommand.RememberPersonRelation
+        assertEquals("小宝" to "女儿", rel.name to rel.relation)
+        assertEquals("小宝", (probe.dispatched[8] as AgentCommand.ForgetPersonRelation).name)
     }
 
     @Test
-    fun `delete_media preview ids are capped at MAX_PREVIEW_IDS`() = runTest {
-        val probe = Probe()
-        val ids = (1L..10L).map { JsValue.Num(it.toDouble()) }
-        val params = JsValue.Obj(linkedMapOf("ids" to JsValue.Arr(ids)))
-        probe.handler().invoke(argsOf("delete_media", params))
-
-        val call = probe.confirmationArgs.single()
-        assertEquals(10, call.targetCount)
-        assertEquals(CapabilityDispatchHandler.MAX_PREVIEW_IDS, call.previewIds.size)
-    }
-
-    @Test
-    fun `rejected write throws and never dispatches`() = runTest {
-        val probe = Probe()
-        val params = JsValue.Obj(linkedMapOf("ids" to JsValue.Arr(listOf(JsValue.Num(1.0)))))
-        try {
-            probe.handler(answer = { false }).invoke(argsOf("delete_media", params))
-            fail("expected JsBridgeException")
-        } catch (e: JsBridgeException) {
-            assertTrue(e.message!!.contains("rejected"))
+    fun `rejected timed-out and failed writes throw JsBridgeException and guard dispatch`() = runTest {
+        val rejected = Probe()
+        listOf(
+            argsOf("delete_media", JsValue.Obj(linkedMapOf("ids" to JsValue.Arr(listOf(JsValue.Num(1.0)))))),
+            argsOf("remember_fact", JsValue.Obj(linkedMapOf("content" to JsValue.Str("秘密")))),
+        ).forEach { args ->
+            try {
+                rejected.handler(answer = { false }).invoke(args)
+                fail("expected JsBridgeException")
+            } catch (e: JsBridgeException) {
+                assertTrue(e.message!!.contains("rejected"))
+            }
         }
-        assertTrue(probe.dispatched.isEmpty())
-    }
+        assertTrue(rejected.dispatched.isEmpty())
 
-    @Test
-    fun `confirmation timeout is treated as rejection`() = runTest {
-        val probe = Probe()
-        val params = JsValue.Obj(linkedMapOf("id" to JsValue.Num(7.0), "favorite" to JsValue.Bool(true)))
+        val timedOut = Probe()
         try {
-            probe.handler(answer = { awaitCancellation() }, timeoutMs = 50).invoke(
-                argsOf("favorite_media", params)
+            timedOut.handler(answer = { awaitCancellation() }, timeoutMs = 50).invoke(
+                argsOf("favorite_media", JsValue.Obj(linkedMapOf("id" to JsValue.Num(7.0), "favorite" to JsValue.Bool(true))))
             )
             fail("expected JsBridgeException")
         } catch (e: JsBridgeException) {
             assertTrue(e.message!!.contains("timed out") || e.message!!.contains("rejected"))
         }
-        assertTrue(probe.dispatched.isEmpty())
-    }
+        assertTrue(timedOut.dispatched.isEmpty())
 
-    @Test
-    fun `unknown method throws without dispatch or confirmation`() = runTest {
-        val probe = Probe()
+        val failedDispatch = Probe()
         try {
-            probe.handler().invoke(argsOf("hack_everything"))
-            fail("expected JsBridgeException")
-        } catch (e: JsBridgeException) {
-            assertTrue(e.message!!.contains("unsupported method"))
-        }
-        assertTrue(probe.dispatched.isEmpty())
-        assertEquals(0, probe.confirmationArgs.size)
-    }
-
-    @Test
-    fun `delete_media without ids throws`() = runTest {
-        val probe = Probe()
-        try {
-            probe.handler().invoke(argsOf("delete_media"))
-            fail("expected JsBridgeException")
-        } catch (e: JsBridgeException) {
-            assertTrue(e.message!!.contains("ids"))
-        }
-        assertTrue(probe.dispatched.isEmpty())
-    }
-
-    @Test
-    fun `error action from dispatch throws so JS can catch`() = runTest {
-        val probe = Probe()
-        val params = JsValue.Obj(linkedMapOf("id" to JsValue.Num(3.0), "selected" to JsValue.Bool(true)))
-        try {
-            probe.handler(
-                action = AgentAction.Error(
-                    commandId = 1,
-                    errorCode = AgentErrorCode.INTERNAL_ERROR,
-                    message = "写操作失败",
-                )
-            ).invoke(argsOf("select_media", params))
+            failedDispatch.handler(
+                action = AgentAction.Error(commandId = 1, errorCode = AgentErrorCode.INTERNAL_ERROR, message = "写操作失败")
+            ).invoke(argsOf("select_media", JsValue.Obj(linkedMapOf("id" to JsValue.Num(3.0), "selected" to JsValue.Bool(true)))))
             fail("expected JsBridgeException")
         } catch (e: JsBridgeException) {
             assertEquals("写操作失败", e.message)
@@ -173,32 +156,27 @@ class CapabilityDispatchHandlerTest {
     }
 
     @Test
-    fun `favorite_media and select_media map params correctly`() = runTest {
-        val probe = Probe()
-        val handler = probe.handler()
-        handler.invoke(
-            argsOf(
-                "favorite_media",
-                JsValue.Obj(linkedMapOf("id" to JsValue.Num(9.0), "favorite" to JsValue.Bool(false))),
-            )
+    fun `unknown method and missing required params throw before confirmation or dispatch`() = runTest {
+        val cases = listOf(
+            argsOf("hack_everything") to "unsupported method",
+            argsOf("delete_media") to "ids",
+            argsOf("remember_fact") to "content",
+            argsOf("forget_fact") to "fact_id",
+            argsOf("remember_person_relation", JsValue.Obj(linkedMapOf("name" to JsValue.Str("小宝")))) to "relation",
+            argsOf("remember_person_relation", JsValue.Obj(linkedMapOf("relation" to JsValue.Str("女儿")))) to "name",
+            argsOf("forget_person_relation") to "name",
         )
-        handler.invoke(
-            argsOf(
-                "select_media",
-                JsValue.Obj(linkedMapOf("id" to JsValue.Num(8.0), "selected" to JsValue.Bool(true))),
-            )
-        )
-        val favorite = probe.dispatched[0] as AgentCommand.FavoriteMedia
-        assertEquals("9", favorite.mediaId)
-        assertEquals(false, favorite.favorite)
-        val select = probe.dispatched[1] as AgentCommand.SelectMedia
-        assertEquals("8", select.mediaId)
-        assertEquals(true, select.selected)
-        // 两次均为 REVERSIBLE_WRITE，均需确认，且预览 id 为对应单条
-        assertEquals(2, probe.confirmationArgs.size)
-        assertTrue(probe.confirmationArgs.all { it.risk == CommandRisk.REVERSIBLE_WRITE })
-        assertEquals(listOf("9"), probe.confirmationArgs[0].previewIds)
-        assertEquals(listOf("8"), probe.confirmationArgs[1].previewIds)
+        cases.forEach { (args, expectedToken) ->
+            val probe = Probe()
+            try {
+                probe.handler().invoke(args)
+                fail("expected JsBridgeException for $args")
+            } catch (e: JsBridgeException) {
+                assertTrue("msg=${e.message}", e.message!!.contains(expectedToken))
+            }
+            assertTrue(probe.dispatched.isEmpty())
+            assertEquals(0, probe.confirmationArgs.size)
+        }
     }
 
     @Test
@@ -221,7 +199,6 @@ class CapabilityDispatchHandlerTest {
                 maxConcurrentConfirmations = maxOf(maxConcurrentConfirmations, inConfirmation)
                 try {
                     if (index == 1) {
-                        // 第一个确认挂起（模拟用户尚未点击），验证第二个确认不会并发弹出
                         firstConfirmationEntered.complete(Unit)
                         releaseFirstConfirmation.await()
                     }
@@ -232,229 +209,18 @@ class CapabilityDispatchHandlerTest {
             },
         )
 
-        val deleteArgs = argsOf(
-            "delete_media",
-            JsValue.Obj(linkedMapOf("ids" to JsValue.Arr(listOf(JsValue.Num(1.0))))),
-        )
-        val favoriteArgs = argsOf(
-            "favorite_media",
-            JsValue.Obj(linkedMapOf("id" to JsValue.Num(2.0), "favorite" to JsValue.Bool(true))),
-        )
-        val first = async { handler.invoke(deleteArgs) }
-        val second = async { handler.invoke(favoriteArgs) }
+        val first = async { handler.invoke(argsOf("delete_media", JsValue.Obj(linkedMapOf("ids" to JsValue.Arr(listOf(JsValue.Num(1.0))))))) }
+        val second = async { handler.invoke(argsOf("favorite_media", JsValue.Obj(linkedMapOf("id" to JsValue.Num(2.0), "favorite" to JsValue.Bool(true))))) }
 
-        // 第一个确认已弹出；让第二个 invoke 充分调度——它应阻塞在确认互斥锁上
         firstConfirmationEntered.await()
         runCurrent()
-        assertEquals("第二个确认在第一个未决时不应弹出", 1, confirmationCalls)
+        assertEquals(1, confirmationCalls)
 
-        // 用户确认第一个 → 第二个确认随后正常弹出，两个 dispatch 都完成
         releaseFirstConfirmation.complete(Unit)
         first.await()
         second.await()
         assertEquals(2, confirmationCalls)
         assertEquals(2, dispatched.size)
-        assertEquals("确认框不允许并发弹出", 1, maxConcurrentConfirmations)
-    }
-
-    // ── 记忆 method（remember_fact / forget_fact / recall_memory）──────────
-
-    @Test
-    fun `remember_fact maps params, marks JS_DISPATCH source and requires confirmation`() = runTest {
-        val probe = Probe()
-        val params = JsValue.Obj(
-            linkedMapOf(
-                "content" to JsValue.Str("小宝对花粉过敏"),
-                "category" to JsValue.Str("健康"),
-            )
-        )
-        probe.handler().invoke(argsOf("remember_fact", params))
-
-        val call = probe.confirmationArgs.single()
-        assertEquals("remember_fact", call.method)
-        assertEquals(CommandRisk.REVERSIBLE_WRITE, call.risk)
-        val command = probe.dispatched.single() as AgentCommand.RememberFact
-        assertEquals("小宝对花粉过敏", command.content)
-        assertEquals("健康", command.category)
-        assertEquals("JS_DISPATCH", command.source)
-    }
-
-    @Test
-    fun `remember_fact without content throws before confirmation`() = runTest {
-        val probe = Probe()
-        try {
-            probe.handler().invoke(argsOf("remember_fact"))
-            fail("expected JsBridgeException")
-        } catch (e: JsBridgeException) {
-            assertTrue(e.message!!.contains("content"))
-        }
-        assertTrue(probe.dispatched.isEmpty())
-        assertEquals(0, probe.confirmationArgs.size)
-    }
-
-    @Test
-    fun `forget_fact maps fact_id and query variants`() = runTest {
-        val probe = Probe()
-        val handler = probe.handler()
-        handler.invoke(
-            argsOf("forget_fact", JsValue.Obj(linkedMapOf("fact_id" to JsValue.Num(7.0))))
-        )
-        handler.invoke(
-            argsOf("forget_fact", JsValue.Obj(linkedMapOf("query" to JsValue.Str("花粉"))))
-        )
-
-        val byId = probe.dispatched[0] as AgentCommand.ForgetFact
-        assertEquals(7L, byId.factId)
-        assertEquals(null, byId.query)
-        val byQuery = probe.dispatched[1] as AgentCommand.ForgetFact
-        assertEquals(null, byQuery.factId)
-        assertEquals("花粉", byQuery.query)
-        assertEquals("两次均为 REVERSIBLE_WRITE 需确认", 2, probe.confirmationArgs.size)
-        assertTrue(probe.confirmationArgs.all { it.risk == CommandRisk.REVERSIBLE_WRITE })
-    }
-
-    @Test
-    fun `forget_fact without fact_id and query throws`() = runTest {
-        val probe = Probe()
-        try {
-            probe.handler().invoke(argsOf("forget_fact"))
-            fail("expected JsBridgeException")
-        } catch (e: JsBridgeException) {
-            assertTrue(e.message!!.contains("fact_id") || e.message!!.contains("query"))
-        }
-        assertTrue(probe.dispatched.isEmpty())
-    }
-
-    @Test
-    fun `recall_memory is READ_ONLY and dispatches without confirmation`() = runTest {
-        val probe = Probe()
-        val params = JsValue.Obj(linkedMapOf("query" to JsValue.Str("过敏")))
-        val result = probe.handler().invoke(argsOf("recall_memory", params)) as JsValue.Obj
-
-        assertEquals(0, probe.confirmationArgs.size)
-        val command = probe.dispatched.single() as AgentCommand.RecallMemory
-        assertEquals("过敏", command.query)
-        assertEquals(true, (result.entries["ok"] as JsValue.Bool).value)
-        // TextReply 透传 message 供 JS 读取
-        assertEquals("done", (result.entries["message"] as JsValue.Str).value)
-    }
-
-    @Test
-    fun `rejected remember_fact throws and never dispatches`() = runTest {
-        val probe = Probe()
-        val params = JsValue.Obj(linkedMapOf("content" to JsValue.Str("秘密")))
-        try {
-            probe.handler(answer = { false }).invoke(argsOf("remember_fact", params))
-            fail("expected JsBridgeException")
-        } catch (e: JsBridgeException) {
-            assertTrue(e.message!!.contains("rejected"))
-        }
-        assertTrue(probe.dispatched.isEmpty())
-    }
-
-    // ── 人物关系 method（remember/forget/query_person_relation）──────────
-
-    @Test
-    fun `remember_person_relation maps params and requires confirmation`() = runTest {
-        val probe = Probe()
-        val params = JsValue.Obj(
-            linkedMapOf(
-                "name" to JsValue.Str("小宝"),
-                "relation" to JsValue.Str("女儿"),
-            )
-        )
-        probe.handler().invoke(argsOf("remember_person_relation", params))
-
-        val call = probe.confirmationArgs.single()
-        assertEquals("remember_person_relation", call.method)
-        assertEquals(CommandRisk.REVERSIBLE_WRITE, call.risk)
-        val command = probe.dispatched.single() as AgentCommand.RememberPersonRelation
-        assertEquals("小宝", command.name)
-        assertEquals("女儿", command.relation)
-    }
-
-    @Test
-    fun `remember_person_relation without name or relation throws before confirmation`() = runTest {
-        val probe = Probe()
-        try {
-            probe.handler().invoke(
-                argsOf(
-                    "remember_person_relation",
-                    JsValue.Obj(linkedMapOf("name" to JsValue.Str("小宝"))),
-                )
-            )
-            fail("expected JsBridgeException")
-        } catch (e: JsBridgeException) {
-            assertTrue(e.message!!.contains("relation"))
-        }
-        assertTrue(probe.dispatched.isEmpty())
-        assertEquals(0, probe.confirmationArgs.size)
-    }
-
-    @Test
-    fun `remember_person_relation without name throws before confirmation`() = runTest {
-        val probe = Probe()
-        try {
-            probe.handler().invoke(
-                argsOf(
-                    "remember_person_relation",
-                    JsValue.Obj(linkedMapOf("relation" to JsValue.Str("女儿"))),
-                )
-            )
-            fail("expected JsBridgeException")
-        } catch (e: JsBridgeException) {
-            assertTrue(e.message!!.contains("name"))
-        }
-        assertTrue(probe.dispatched.isEmpty())
-        assertEquals(0, probe.confirmationArgs.size)
-    }
-
-    @Test
-    fun `forget_person_relation maps name and requires confirmation`() = runTest {
-        val probe = Probe()
-        val params = JsValue.Obj(linkedMapOf("name" to JsValue.Str("小宝")))
-        probe.handler().invoke(argsOf("forget_person_relation", params))
-
-        val call = probe.confirmationArgs.single()
-        assertEquals("forget_person_relation", call.method)
-        assertEquals(CommandRisk.REVERSIBLE_WRITE, call.risk)
-        val command = probe.dispatched.single() as AgentCommand.ForgetPersonRelation
-        assertEquals("小宝", command.name)
-    }
-
-    @Test
-    fun `forget_person_relation without name throws before confirmation`() = runTest {
-        val probe = Probe()
-        try {
-            probe.handler().invoke(argsOf("forget_person_relation"))
-            fail("expected JsBridgeException")
-        } catch (e: JsBridgeException) {
-            assertTrue(e.message!!.contains("name"))
-        }
-        assertTrue(probe.dispatched.isEmpty())
-        assertEquals(0, probe.confirmationArgs.size)
-    }
-
-    @Test
-    fun `query_person_relation is READ_ONLY and dispatches without confirmation`() = runTest {
-        val probe = Probe()
-        val result = probe.handler().invoke(
-            argsOf("query_person_relation", JsValue.Obj(linkedMapOf("name" to JsValue.Str("小宝"))))
-        ) as JsValue.Obj
-
-        assertEquals(0, probe.confirmationArgs.size)
-        val command = probe.dispatched.single() as AgentCommand.QueryPersonRelation
-        assertEquals("小宝", command.name)
-        assertEquals(true, (result.entries["ok"] as JsValue.Bool).value)
-    }
-
-    @Test
-    fun `query_person_relation without name queries all relations`() = runTest {
-        val probe = Probe()
-        probe.handler().invoke(argsOf("query_person_relation"))
-
-        assertEquals(0, probe.confirmationArgs.size)
-        val command = probe.dispatched.single() as AgentCommand.QueryPersonRelation
-        assertEquals(null, command.name)
+        assertEquals(1, maxConcurrentConfirmations)
     }
 }

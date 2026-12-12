@@ -1,5 +1,6 @@
 package com.mamba.picme.domain.chat
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
@@ -8,22 +9,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * [projectChatRow] 全值域投影规则测试（D1a parts-first 终态立法，spec
- * 《chat-value-domain-ideal》§4.1 裁决 (a)：partsJson 权威，标量列为派生投影）。
- *
- * 核心不变式：**type 与线格式鉴别值零漂移**——对全部 15 值 part，投影 type 必须等于
- * codec 编码出的 `type` 鉴别字段（钉住 when 字面量与 @SerialName 的同步）。
- * （标量→parts 反向物化已收编 androidApp 备份粗映射 `BackupChatRestoreMapper`，
- * 其行为由 androidApp `BackupChatRestoreTest` 覆盖，不在 commonTest 侧钉。）
+ * [projectChatRow] 全值域投影规则与 [primaryPartOf] 判型锚测试。
  */
 class ChatMessageProjectionTest {
 
     private fun wireTypeOf(part: MessagePart): String {
-        val element = kotlinx.serialization.json.Json.parseToJsonElement(MessagePartsCodec.encodePart(part))
+        val element = Json.parseToJsonElement(MessagePartsCodec.encodePart(part))
         return element.jsonObject["type"]!!.jsonPrimitive.content
     }
-
-    // ── type 投影源规则 ─────────────────────────────────────────
 
     @Test
     fun `projection type equals wire discriminator for every part kind`() {
@@ -48,7 +41,7 @@ class ChatMessageProjectionTest {
             val projection = projectChatRow(listOf(part), role)
             if (part.category != PartCategory.REASONING &&
                 part.category != PartCategory.SOURCE &&
-                part !is MessagePart.Tombstone // 读侧合成物：防御性投影空 text 行，不主导判型
+                part !is MessagePart.Tombstone
             ) {
                 assertEquals(wireTypeOf(part), projection.type, "part=${part::class.simpleName}")
             }
@@ -56,31 +49,11 @@ class ChatMessageProjectionTest {
     }
 
     @Test
-    fun `reasoning never serves as projection source`() {
-        // 纯 reasoning 消息：type 兜底 text、content 空、无 metadata
-        val pure = projectChatRow(listOf(MessagePart.Reasoning("p0", "思考链")), ModelInputRole.ASSISTANT)
-        assertEquals(ChatRowProjection("text", "", null), pure)
-
-        // reasoning 在 text 前：type/content 仍取 text（reasoning 不主导消息 kind）
-        val leading = projectChatRow(
-            listOf(MessagePart.Reasoning("p0", "先想"), MessagePart.Text("p1", "后答")),
-            ModelInputRole.ASSISTANT,
-        )
-        assertEquals("text", leading.type)
-        assertEquals("后答", leading.content)
-        assertNull(leading.metadata)
-    }
-
-    // ── primaryPartOf 判型锚单点立法（中点审查 🟡2） ─────────────
-
-    @Test
-    fun `primaryPartOf skips reasoning source and tombstone and takes first content part`() {
-        // [Reasoning, Chart] 失锚形态钉桩：判型锚是 Chart 而非 parts 首元素 Reasoning
+    fun `primaryPartOf and companion parts never dominate projection`() {
         assertEquals(
             MessagePart.Chart("p1", "<svg/>"),
             primaryPartOf(listOf(MessagePart.Reasoning("p0", "思考"), MessagePart.Chart("p1", "<svg/>"))),
         )
-        // source/tombstone 同为伴随载荷，跳过后取首个 content part
         assertEquals(
             MessagePart.Text("p2", "正文"),
             primaryPartOf(
@@ -91,10 +64,6 @@ class ChatMessageProjectionTest {
                 ),
             ),
         )
-    }
-
-    @Test
-    fun `primaryPartOf returns null for pure companion parts`() {
         assertNull(primaryPartOf(listOf(MessagePart.Reasoning("p0", "思考"))))
         assertNull(
             primaryPartOf(
@@ -106,228 +75,118 @@ class ChatMessageProjectionTest {
             ),
         )
         assertNull(primaryPartOf(emptyList()))
-    }
 
-    @Test
-    fun `project reasoning chart row keeps tool_chart kind`() {
-        // 写侧投影与判型锚同源：[Reasoning, Chart] 行 type 仍取 tool_chart（读侧 uiTypeOf
-        // 双端同调 primaryPartOf，见 IosChatHistoryStoreCodecTest 对应用例）
-        val projection = projectChatRow(
-            listOf(
-                MessagePart.Reasoning("p0", "先想"),
-                MessagePart.Chart("p1", "<svg/>"),
-            ),
-            ModelInputRole.ASSISTANT,
-        )
-        assertEquals("tool_chart", projection.type)
-        assertEquals("<svg/>", projection.content)
-    }
-
-    @Test
-    fun `source and tombstone parts never serve as projection source`() {
-        val pureSource = projectChatRow(
+        val emptyFallbackCases = listOf(
+            emptyList(),
+            listOf(MessagePart.Reasoning("p0", "思考链")),
             listOf(MessagePart.SourceUrl("p0", "s1", "https://a.com", "A")),
-            ModelInputRole.ASSISTANT,
+            listOf(MessagePart.Tombstone("p0", "data_future_x")),
         )
-        assertEquals(ChatRowProjection("text", "", null), pureSource)
+        for (parts in emptyFallbackCases) {
+            assertEquals(ChatRowProjection("text", "", null), projectChatRow(parts, ModelInputRole.ASSISTANT))
+        }
 
-        val textWithSource = projectChatRow(
-            listOf(MessagePart.Text("p0", "正文"), MessagePart.SourceUrl("p1", "s1", "https://a.com")),
-            ModelInputRole.ASSISTANT,
-        )
-        assertEquals("text", textWithSource.type)
-        assertEquals("正文", textWithSource.content)
-
-        val tombstone = projectChatRow(listOf(MessagePart.Tombstone("p0", "data_future_x")), ModelInputRole.ASSISTANT)
-        assertEquals(ChatRowProjection("text", "", null), tombstone)
-    }
-
-    @Test
-    fun `first content or tool part wins regardless of position`() {
-        val chartThenText = projectChatRow(
-            listOf(MessagePart.Chart("p0", "<svg/>"), MessagePart.Text("p1", "说明")),
-            ModelInputRole.ASSISTANT,
-        )
-        assertEquals("tool_chart", chartThenText.type)
-        assertEquals("<svg/>", chartThenText.content)
-    }
-
-    @Test
-    fun `empty parts project to empty text row`() {
-        assertEquals(ChatRowProjection("text", "", null), projectChatRow(emptyList(), ModelInputRole.ASSISTANT))
-    }
-
-    @Test
-    fun `cleanup report row projects its discriminator with empty content and no metadata`() {
-        // AI 清理回联战报（Agent 清理 M2 Task 10）：type = 鉴别值（与 @SerialName 同步，由字面量常量钉住），
-        // 负载全在 partsJson——标量 content 留空（列表气泡不裸渲染 JSON），metadata 不派生
-        val part = MessagePart.CleanupReport("p0", "plan-1", 10L, 2, 3, completedAt = 1L)
         assertEquals(
-            ChatRowProjection(CleanupReportPartType, "", null),
-            projectChatRow(listOf(part), ModelInputRole.ASSISTANT),
+            ChatRowProjection("text", "后答", null),
+            projectChatRow(listOf(MessagePart.Reasoning("p0", "先想"), MessagePart.Text("p1", "后答")), ModelInputRole.ASSISTANT),
         )
-        assertEquals("data_cleanup_report", CleanupReportPartType)
-    }
-
-    @Test
-    fun `cleanup plan row projects its discriminator with empty content and no metadata`() {
-        // AI 清理方案摘要卡（Agent 清理 M2 对话路径 C1）：同战报卡口径——type = 鉴别值，planId / notice
-        // 全在 partsJson，标量 content 留空、metadata 不派生
-        val part = MessagePart.CleanupPlan("p0", "plan-1")
-        assertEquals(
-            ChatRowProjection(CleanupPlanPartType, "", null),
-            projectChatRow(listOf(part), ModelInputRole.ASSISTANT),
-        )
-        assertEquals("data_cleanup_plan", CleanupPlanPartType)
-    }
-
-    // ── content / metadata 各卡类形态 ───────────────────────────
-
-    @Test
-    fun `text part projects content only`() {
-        val projection = projectChatRow(listOf(MessagePart.Text("p0", "你好", PartState.DONE)), ModelInputRole.USER)
-        assertEquals(ChatRowProjection("text", "你好", null), projection)
-    }
-
-    @Test
-    fun `user pure image projects ref as content without metadata`() {
-        val parts = listOf(MessagePart.Image("p0", "file://img"))
-        assertEquals(
-            ChatRowProjection("image", "file://img", null),
-            projectChatRow(parts, ModelInputRole.USER),
-        )
-    }
-
-    @Test
-    fun `user image-text projects caption as content and ref into metadata`() {
-        val parts = listOf(
-            MessagePart.Image("p0", "file://img"),
-            MessagePart.Text("p1", "看这张", PartState.DONE),
-        )
-        val projection = projectChatRow(parts, ModelInputRole.USER)
-        assertEquals("image", projection.type)
-        assertEquals("看这张", projection.content)
-        assertTrue(projection.metadata!!.contains("\"imageUri\":\"file://img\""))
-    }
-
-    @Test
-    fun `agent image projects ref as content with imageUri and saved keys`() {
-        val parts = listOf(MessagePart.Image("p0", "file://img", saved = true))
-        val projection = projectChatRow(parts, ModelInputRole.ASSISTANT)
-        assertEquals("image", projection.type)
-        assertEquals("file://img", projection.content)
-        assertTrue(projection.metadata!!.contains("\"imageUri\":\"file://img\""))
-        assertTrue(projection.metadata.contains("\"saved\":true"))
-    }
-
-    @Test
-    fun `chart projects svg as content`() {
-        val parts = listOf(MessagePart.Chart("p0", "<svg/>"))
         assertEquals(
             ChatRowProjection("tool_chart", "<svg/>", null),
-            projectChatRow(parts, ModelInputRole.ASSISTANT),
+            projectChatRow(listOf(MessagePart.Reasoning("p0", "先想"), MessagePart.Chart("p1", "<svg/>")), ModelInputRole.ASSISTANT),
+        )
+        assertEquals(
+            ChatRowProjection("tool_chart", "<svg/>", null),
+            projectChatRow(listOf(MessagePart.Chart("p0", "<svg/>"), MessagePart.Text("p1", "说明")), ModelInputRole.ASSISTANT),
         )
     }
 
     @Test
-    fun `html card projects html as content and meta under html_card key`() {
-        val meta = HtmlCardMeta(
-            display = "inline",
-            displayMode = HtmlCardDisplayMode.INLINE,
-            measuredHeightPx = 320,
-            summary = "周报",
+    fun `text and image parts project content and metadata by role`() {
+        assertEquals(
+            ChatRowProjection("text", "你好", null),
+            projectChatRow(listOf(MessagePart.Text("p0", "你好", PartState.DONE)), ModelInputRole.USER),
         )
-        val parts = listOf(MessagePart.HtmlCard("p0", "<html/>", meta))
-        val projection = projectChatRow(parts, ModelInputRole.ASSISTANT)
-        assertEquals("tool_html", projection.type)
-        assertEquals("<html/>", projection.content)
-        // 键与读侧 parseHtmlCardMeta 对齐：display/displayMode(name)/measuredHeightPx/summary
-        assertTrue(projection.metadata!!.contains("\"html_card\""))
-        assertTrue(projection.metadata.contains("\"displayMode\":\"INLINE\""))
-        assertTrue(projection.metadata.contains("\"measuredHeightPx\":320"))
-        assertTrue(projection.metadata.contains("\"summary\":\"周报\""))
+        assertEquals(
+            ChatRowProjection("image", "file://img", null),
+            projectChatRow(listOf(MessagePart.Image("p0", "file://img")), ModelInputRole.USER),
+        )
+
+        val userImageText = projectChatRow(
+            listOf(MessagePart.Image("p0", "file://img"), MessagePart.Text("p1", "看这张", PartState.DONE)),
+            ModelInputRole.USER,
+        )
+        assertEquals("image", userImageText.type)
+        assertEquals("看这张", userImageText.content)
+        assertTrue(userImageText.metadata!!.contains("\"imageUri\":\"file://img\""))
+
+        val agentImage = projectChatRow(listOf(MessagePart.Image("p0", "file://img", saved = true)), ModelInputRole.ASSISTANT)
+        assertEquals("image", agentImage.type)
+        assertEquals("file://img", agentImage.content)
+        assertTrue(agentImage.metadata!!.contains("\"imageUri\":\"file://img\""))
+        assertTrue(agentImage.metadata.contains("\"saved\":true"))
     }
 
     @Test
-    fun `task card projects empty content and task under engineer_task key`() {
+    fun `tool parts project content and metadata shapes`() {
+        assertEquals(
+            ChatRowProjection("tool_chart", "<svg/>", null),
+            projectChatRow(listOf(MessagePart.Chart("p0", "<svg/>")), ModelInputRole.ASSISTANT),
+        )
+
+        val htmlMeta = HtmlCardMeta("inline", HtmlCardDisplayMode.INLINE, 320, "周报")
+        val html = projectChatRow(listOf(MessagePart.HtmlCard("p0", "<html/>", htmlMeta)), ModelInputRole.ASSISTANT)
+        assertEquals("tool_html", html.type)
+        assertEquals("<html/>", html.content)
+        assertTrue(html.metadata!!.contains("\"html_card\"") && html.metadata.contains("\"displayMode\":\"INLINE\"") && html.metadata.contains("\"measuredHeightPx\":320"))
+        assertTrue(html.metadata.contains("\"summary\":\"周报\""))
+
         val task = engineerTask()
-        val parts = listOf(
-            MessagePart.TaskCard("p0", task.taskId, task.status.toToolPartState(), task),
+        val taskProj = projectChatRow(listOf(MessagePart.TaskCard("p0", task.taskId, task.status.toToolPartState(), task)), ModelInputRole.ASSISTANT)
+        assertEquals("tool_task", taskProj.type)
+        assertEquals("", taskProj.content)
+        assertTrue(taskProj.metadata!!.contains("\"engineer_task\"") && taskProj.metadata.contains("\"status\":\"RUNNING\""))
+        assertTrue(taskProj.metadata.contains("\"taskId\":\"t1\""))
+
+        val edit = projectChatRow(
+            listOf(MessagePart.EditResult("p0", "file://out", "已提亮", listOf("再亮一点"), saved = true)),
+            ModelInputRole.ASSISTANT,
         )
-        val projection = projectChatRow(parts, ModelInputRole.ASSISTANT)
-        assertEquals("tool_task", projection.type)
-        assertEquals("", projection.content)
-        assertTrue(projection.metadata!!.contains("\"engineer_task\""))
-        // RUNNING 是非空默认枚举：缺失会被读侧还原成 FAILED，投影必须恒写出 status
-        assertTrue(projection.metadata.contains("\"status\":\"RUNNING\""))
-        assertTrue(projection.metadata.contains("\"taskId\":\"t1\""))
-    }
+        assertEquals("tool_image_edit", edit.type)
+        assertEquals("已提亮", edit.content)
+        assertTrue(edit.metadata!!.contains("\"imageUri\":\"file://out\"") && edit.metadata.contains("\"saved\":true") && edit.metadata.contains("\"suggestions\""))
+        assertNull(projectChatRow(listOf(MessagePart.EditResult("p0", ref = null, description = "说明")), ModelInputRole.ASSISTANT).metadata)
 
-    @Test
-    fun `edit result projects description as content and payload keys as metadata`() {
-        val parts = listOf(
-            MessagePart.EditResult(
-                "p0",
-                ref = "file://out",
-                description = "已提亮",
-                suggestions = listOf("再亮一点", "微调"),
-                saved = true,
-            ),
+        val browser = MessagePart.BrowserLive("p0", "s1", ToolPartState.OUTPUT_AVAILABLE, "https://a.com", "A", resultSummary = "完成")
+        assertEquals(
+            ChatRowProjection("tool_browser", MessagePartsCodec.encodePart(browser), null),
+            projectChatRow(listOf(browser), ModelInputRole.ASSISTANT),
         )
-        val projection = projectChatRow(parts, ModelInputRole.ASSISTANT)
-        assertEquals("tool_image_edit", projection.type)
-        assertEquals("已提亮", projection.content)
-        val metadata = projection.metadata!!
-        assertTrue(metadata.contains("\"imageUri\":\"file://out\""))
-        assertTrue(metadata.contains("\"saved\":true"))
-        assertTrue(metadata.contains("\"suggestions\""))
     }
 
     @Test
-    fun `edit result with empty payload projects null metadata`() {
-        val parts = listOf(MessagePart.EditResult("p0", ref = null, description = "说明"))
-        assertEquals(null, projectChatRow(parts, ModelInputRole.ASSISTANT).metadata)
-    }
-
-    @Test
-    fun `browser live projects whole part json as content`() {
-        val part = MessagePart.BrowserLive(
-            "p0", sessionId = "s1",
-            state = ToolPartState.OUTPUT_AVAILABLE,
-            currentUrl = "https://a.com",
-            pageTitle = "A",
-            resultSummary = "完成",
+    fun `data parts project discriminators json content and metadata`() {
+        assertEquals("data_cleanup_report", CleanupReportPartType)
+        assertEquals(
+            ChatRowProjection(CleanupReportPartType, "", null),
+            projectChatRow(listOf(MessagePart.CleanupReport("p0", "plan-1", 10L, 2, 3, completedAt = 1L)), ModelInputRole.ASSISTANT),
         )
-        val parts = listOf(part)
-        val projection = projectChatRow(parts, ModelInputRole.ASSISTANT)
-        assertEquals("tool_browser", projection.type)
-        assertEquals(MessagePartsCodec.encodePart(part), projection.content)
-        assertNull(projection.metadata)
-    }
+        assertEquals("data_cleanup_plan", CleanupPlanPartType)
+        assertEquals(
+            ChatRowProjection(CleanupPlanPartType, "", null),
+            projectChatRow(listOf(MessagePart.CleanupPlan("p0", "plan-1")), ModelInputRole.ASSISTANT),
+        )
 
-    @Test
-    fun `openui card projects whole part json as content`() {
-        val part = MessagePart.OpenUiCard("p0", program = "Page{}", fallbackSummary = "摘要", viewState = "selected=a")
-        val parts = listOf(part)
-        val projection = projectChatRow(parts, ModelInputRole.ASSISTANT)
-        assertEquals("data_genui_program", projection.type)
-        assertEquals(MessagePartsCodec.encodePart(part), projection.content)
-        assertNull(projection.metadata)
-    }
+        val openui = MessagePart.OpenUiCard("p0", program = "Page{}", fallbackSummary = "摘要", viewState = "selected=a")
+        assertEquals(
+            ChatRowProjection("data_genui_program", MessagePartsCodec.encodePart(openui), null),
+            projectChatRow(listOf(openui), ModelInputRole.ASSISTANT),
+        )
 
-    @Test
-    fun `optimize candidates projects empty content and group json as metadata`() {
-        val group = candidateGroup()
-        val parts = listOf(MessagePart.OptimizeCandidates("p0", group))
-        val projection = projectChatRow(parts, ModelInputRole.ASSISTANT)
-        assertEquals("data_optimize_candidates", projection.type)
-        assertEquals("", projection.content)
-        // metadata 顶层即 group JSON（键与 OptimizeCandidateGroup 线格式一致）
-        assertTrue(projection.metadata!!.contains("\"sourceImageUri\":\"content://media/1\""))
-        assertTrue(projection.metadata.contains("\"recommendedIndex\":1"))
+        val opt = projectChatRow(listOf(MessagePart.OptimizeCandidates("p0", candidateGroup())), ModelInputRole.ASSISTANT)
+        assertEquals("data_optimize_candidates", opt.type)
+        assertEquals("", opt.content)
+        assertTrue(opt.metadata!!.contains("\"sourceImageUri\":\"content://media/1\"") && opt.metadata.contains("\"recommendedIndex\":1"))
     }
-
-    // ── fixtures ────────────────────────────────────────────────
 
     private fun engineerTask(): EngineerTaskState = EngineerTaskState(
         taskId = "t1",

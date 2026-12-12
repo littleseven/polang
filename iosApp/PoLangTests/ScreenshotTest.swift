@@ -1,12 +1,12 @@
 import XCTest
 @testable import PoLang
 
-/// 截图工具：截取指定页面保存到 App Documents 目录，
+/// 截图工具：截取 App 当前屏幕保存到 Documents 目录，
 /// 供 devicectl 拉取后做 Android/iOS 对比。
 ///
-/// 用法：
-/// xcodebuild test -only-testing:PoLangTests/ScreenshotTest/captureSettings
-/// → 截图保存到 Documents/screenshots/settings.png
+/// 用法（scripts/ios_ui_driver.py 依赖本用例全名 PoLangTests/ScreenshotTest/testCaptureAll）：
+/// xcodebuild test -only-testing:PoLangTests/ScreenshotTest/testCaptureAll
+/// → 截图保存到 Documents/screenshots/current.png
 /// → xcrun devicectl device copy from --domain-type appDataContainer 拉取
 final class ScreenshotTest: XCTestCase {
 
@@ -44,22 +44,7 @@ final class ScreenshotTest: XCTestCase {
         }
     }
 
-    /// 截取相册页
-    func testCaptureGallery() {
-        capture("gallery")
-    }
-
-    /// 截取设置页
-    func testCaptureSettings() {
-        capture("settings")
-    }
-
-    /// 截取聊天页
-    func testCaptureChat() {
-        capture("chat")
-    }
-
-    /// 截取所有页面（需要手动导航）
+    /// 截取当前页面，并列出 Documents/screenshots 下所有已保存的截图
     func testCaptureAll() {
         // 当前页面截图
         capture("current")

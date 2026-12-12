@@ -21,45 +21,22 @@ class RecipeApplierCutoutTest {
     private val processor = mockk<PhotoProcessor>(relaxed = true)
 
     @Test
-    fun `applyCutout with null cutout returns same bitmap`() = runBlocking {
-        val engine = mockk<MattingEngine>(relaxed = true)
-        val applier = RecipeApplier(processor, mattingEngine = engine)
-        val src = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
-        val out = applier.applyCutout(src, cutout = null)
-        assertTrue(src === out)
-    }
-
-    @Test
-    fun `applyCutout transparent removes background where mask is zero`() = runBlocking {
-        // 全 0 alpha（背景）-> 抠图后像素全透明
-        val engine = object : MattingEngine {
+    fun `applyCutout handles passthrough transparent and solid color modes`() = runBlocking {
+        val zeroMaskEngine = object : MattingEngine {
             override suspend fun removeBackground(bitmap: Bitmap, maskSource: MaskSource): MattingResult =
                 MattingResult(FloatArray(bitmap.width * bitmap.height) { 0f }, bitmap.width, bitmap.height)
         }
-        val applier = RecipeApplier(processor, mattingEngine = engine)
+        val applier = RecipeApplier(processor, mattingEngine = zeroMaskEngine)
         val src = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
-        val out = applier.applyCutout(src, CutoutRecipe(bgMode = CutoutRecipe.BgMode.TRANSPARENT))
-        assertEquals(0, (out.getPixel(0, 0) ushr 24) and 0xFF)
-    }
 
-    @Test
-    fun `applyCutout color mode composites on solid color`() = runBlocking {
-        val engine = object : MattingEngine {
-            override suspend fun removeBackground(bitmap: Bitmap, maskSource: MaskSource): MattingResult =
-                MattingResult(FloatArray(bitmap.width * bitmap.height) { 0f }, bitmap.width, bitmap.height)
-        }
-        val applier = RecipeApplier(processor, mattingEngine = engine)
-        val src = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        assertTrue(src === applier.applyCutout(src, cutout = null))
+        assertTrue(src === RecipeApplier(processor).applyCutout(src, CutoutRecipe(bgMode = CutoutRecipe.BgMode.TRANSPARENT)))
+
+        val transparentOut = applier.applyCutout(src, CutoutRecipe(bgMode = CutoutRecipe.BgMode.TRANSPARENT))
+        assertEquals(0, (transparentOut.getPixel(0, 0) ushr 24) and 0xFF)
+
         val red = 0xFFFF0000.toInt()
-        val out = applier.applyCutout(src, CutoutRecipe(bgMode = CutoutRecipe.BgMode.COLOR, bgColor = red))
-        assertEquals(red, out.getPixel(0, 0))
-    }
-
-    @Test
-    fun `applyCutout without mattingEngine returns same bitmap`() = runBlocking {
-        val applier = RecipeApplier(processor)
-        val src = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
-        val out = applier.applyCutout(src, CutoutRecipe(bgMode = CutoutRecipe.BgMode.TRANSPARENT))
-        assertTrue(src === out)
+        val colorOut = applier.applyCutout(src, CutoutRecipe(bgMode = CutoutRecipe.BgMode.COLOR, bgColor = red))
+        assertEquals(red, colorOut.getPixel(0, 0))
     }
 }

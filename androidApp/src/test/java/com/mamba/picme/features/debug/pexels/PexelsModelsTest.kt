@@ -36,29 +36,22 @@ class PexelsModelsTest {
     """.trimIndent()
 
     @Test
-    fun `search response parses snake_case fields`() {
+    fun `search response parses snake_case fields and optional next_page`() {
         val adapter = moshi.adapter(PexelsSearchResponse::class.java)
         val response = adapter.fromJson(sampleJson)!!
-
         assertEquals(1, response.page)
         assertEquals(30, response.perPage)
         assertEquals(8000, response.totalResults)
         assertEquals("https://api.pexels.com/v1/search/?page=2", response.nextPage)
         assertEquals(1, response.photos.size)
-
         val photo = response.photos[0]
         assertEquals(12345L, photo.id)
         assertEquals("Jane Doe", photo.photographer)
         assertEquals("https://images.pexels.com/photos/12345/large2x.jpg", photo.src.large2x)
         assertEquals("https://images.pexels.com/photos/12345/medium.jpg", photo.src.medium)
-    }
 
-    @Test
-    fun `last page has null next_page`() {
-        val adapter = moshi.adapter(PexelsSearchResponse::class.java)
-        val response = adapter.fromJson("""{"page": 5, "per_page": 30, "photos": []}""")!!
-
-        assertNull(response.nextPage)
-        assertEquals(0, response.photos.size)
+        val lastPage = adapter.fromJson("""{"page": 5, "per_page": 30, "photos": []}""")!!
+        assertNull(lastPage.nextPage)
+        assertEquals(0, lastPage.photos.size)
     }
 }

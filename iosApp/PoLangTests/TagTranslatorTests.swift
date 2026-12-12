@@ -28,9 +28,9 @@ final class TagTranslatorTests: XCTestCase {
         XCTAssertEqual(t.expandForSearch("zebra", lang: "en"), ["zebra"])
     }
 
-    // MARK: - §6.2 expandForSearch 中文方向
+    // MARK: - §6.2 expandForSearch 中文方向 + MT 回退
 
-    func testExpandChineseDirection() {
+    func testExpandChineseDirectionAndMtFallback() {
         let cv = ControlledVocab(synonyms: ["大猫": "猫"])
         let t = TagTranslator(vocab: makeVocab(), controlledVocab: cv)
         // zhToEn 命中（注意：用原文不 lowercase 查表）→ += 英文.lowercase()；
@@ -38,32 +38,26 @@ final class TagTranslatorTests: XCTestCase {
         XCTAssertEqual(t.expandForSearch("猫", lang: "zh"), ["猫", "cat", "大猫"])
         // synonym 输入 → 扩展 canonical（zhToEn 未命中"大猫"，但同义词扩展 → 不走 MT）
         XCTAssertEqual(t.expandForSearch("大猫", lang: "zh"), ["大猫", "猫"])
-    }
 
-    func testExpandChineseMtFallback() {
         // zhToEn 未命中且无同义词 → mtTranslate 回退（注入 closure 模拟 OPUS-MT）
-        let t = TagTranslator(vocab: makeVocab()) { input in
+        let mt = TagTranslator(vocab: makeVocab()) { input in
             input == "斑马" ? "Zebra" : nil
         }
-        XCTAssertEqual(t.expandForSearch("斑马", lang: "zh"), ["斑马", "zebra"])
+        XCTAssertEqual(mt.expandForSearch("斑马", lang: "zh"), ["斑马", "zebra"])
         // MT 返回与输入相同 → 质量校验拒绝
-        let t2 = TagTranslator(vocab: makeVocab()) { $0 }
-        XCTAssertEqual(t2.expandForSearch("斑马", lang: "zh"), ["斑马"])
+        let echo = TagTranslator(vocab: makeVocab()) { $0 }
+        XCTAssertEqual(echo.expandForSearch("斑马", lang: "zh"), ["斑马"])
         // MT 未注入 → 跳过该层（对齐 Android mtTranslator = null）
-        let t3 = TagTranslator(vocab: makeVocab())
-        XCTAssertEqual(t3.expandForSearch("斑马", lang: "zh"), ["斑马"])
+        XCTAssertEqual(TagTranslator(vocab: makeVocab()).expandForSearch("斑马", lang: "zh"), ["斑马"])
     }
 
-    func testExpandEmptyAndBlank() {
+    // MARK: - 空输入 / §6.2 display
+
+    func testExpandEmptyAndDisplay() {
         let t = TagTranslator(vocab: makeVocab())
         XCTAssertTrue(t.expandForSearch("", lang: "zh").isEmpty)
         XCTAssertTrue(t.expandForSearch("   ", lang: "en").isEmpty)
-    }
 
-    // MARK: - §6.2 display
-
-    func testDisplay() {
-        let t = TagTranslator(vocab: makeVocab())
         XCTAssertEqual(t.display("猫", lang: "en"), "cat")
         XCTAssertEqual(t.display("猫", lang: "zh"), "猫", "非英文 UI 原样返回")
         XCTAssertEqual(t.display("未知", lang: "en"), "未知", "未命中词表回退原中文")

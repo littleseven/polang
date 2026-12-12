@@ -38,169 +38,96 @@ class PexelsViewModelTest {
         scope = TestScope(UnconfinedTestDispatcher())
     }
 
-    private fun newViewModel(): PexelsViewModel =
-        PexelsViewModel(api, keyStore, imageSaver, scope)
+    private fun newViewModel(): PexelsViewModel = PexelsViewModel(api, keyStore, imageSaver, scope)
 
     @Test
-    fun `no key stored starts at NoKey`() {
-        every { keyStore.getKey() } returns null
+    fun `startup saveKey search blankSearch and pagination lifecycle`() {
+        every { keyStore.getKey() } returns null andThen "key"
+        coEvery { api.curated("key", 1) } returns response(listOf(1L, 2L))
+        coEvery { api.curated("key", 2) } returns response(listOf(3L), nextPage = null)
+        coEvery { api.search("key", "雪山", 1) } returns response(listOf(9L))
+
         val vm = newViewModel()
         assertEquals(PexelsUiState.NoKey(), vm.uiState.value)
-    }
 
-    @Test
-    fun `key stored auto loads curated into Ready`() {
-        every { keyStore.getKey() } returns "key"
-        coEvery { api.curated("key", 1) } returns response(listOf(1L, 2L))
-        val vm = newViewModel()
-        val state = vm.uiState.value as PexelsUiState.Ready
-        assertEquals(listOf(1L, 2L), state.photos.map { it.id })
-        assertFalse(state.endReached)
-    }
-
-    @Test
-    fun `saveKey stores key and loads curated`() {
-        every { keyStore.getKey() } returns null andThen "key"
-        coEvery { api.curated("key", 1) } returns response(listOf(1L))
-        val vm = newViewModel()
         vm.saveKey("  key  ")
         verify { keyStore.saveKey("  key  ") }
-        assertTrue(vm.uiState.value is PexelsUiState.Ready)
-    }
+        val loaded = vm.uiState.value as PexelsUiState.Ready
+        assertEquals(listOf(1L, 2L), loaded.photos.map { it.id })
+        assertFalse(loaded.endReached)
 
-    @Test
-    fun `search replaces photos and uses query endpoint`() {
-        every { keyStore.getKey() } returns "key"
-        coEvery { api.curated("key", 1) } returns response(listOf(1L))
-        coEvery { api.search("key", "雪山", 1) } returns response(listOf(9L))
-        val vm = newViewModel()
+        vm.loadMore()
+        val paged = vm.uiState.value as PexelsUiState.Ready
+        assertEquals(listOf(1L, 2L, 3L), paged.photos.map { it.id })
+        assertTrue(paged.endReached)
+        vm.loadMore() // no-op when endReached
+        coVerify(exactly = 1) { api.curated("key", 2) }
+
         vm.search("雪山")
-        val state = vm.uiState.value as PexelsUiState.Ready
-        assertEquals(listOf(9L), state.photos.map { it.id })
-    }
+        assertEquals(listOf(9L), (vm.uiState.value as PexelsUiState.Ready).photos.map { it.id })
 
-    @Test
-    fun `blank search falls back to curated`() {
-        every { keyStore.getKey() } returns "key"
-        coEvery { api.curated("key", 1) } returns response(listOf(1L))
-        val vm = newViewModel()
         vm.search("   ")
         coVerify(exactly = 2) { api.curated("key", 1) }
     }
 
     @Test
-    fun `loadMore appends next page`() {
-        every { keyStore.getKey() } returns "key"
-        coEvery { api.curated("key", 1) } returns response(listOf(1L))
-        coEvery { api.curated("key", 2) } returns response(listOf(2L), nextPage = null)
-        val vm = newViewModel()
-        vm.loadMore()
-        val state = vm.uiState.value as PexelsUiState.Ready
-        assertEquals(listOf(1L, 2L), state.photos.map { it.id })
-        assertTrue(state.endReached)
-    }
-
-    @Test
-    fun `loadMore is no-op when endReached`() {
-        every { keyStore.getKey() } returns "key"
-        coEvery { api.curated("key", 1) } returns response(listOf(1L), nextPage = null)
-        val vm = newViewModel()
-        vm.loadMore()
-        coVerify(exactly = 1) { api.curated("key", 1) }
-    }
-
-    @Test
-    fun `toggleSelect adds then removes`() {
+    fun `toggleSelect downloadSelected and downloadBatch save photos and clear selection`() {
         every { keyStore.getKey() } returns "key"
         coEvery { api.curated("key", 1) } returns response(listOf(1L, 2L))
+        coEvery { api.curated("key", 2) } returns response(listOf(3L), nextPage = null)
+        coEvery { imageSaver.save(any(), any()) } returns true
+
         val vm = newViewModel()
         vm.toggleSelect(1L)
         assertEquals(setOf(1L), (vm.uiState.value as PexelsUiState.Ready).selectedIds)
         vm.toggleSelect(1L)
         assertTrue((vm.uiState.value as PexelsUiState.Ready).selectedIds.isEmpty())
-    }
 
-    @Test
-    fun `downloadSelected saves each selected photo and clears selection`() {
-        every { keyStore.getKey() } returns "key"
-        coEvery { api.curated("key", 1) } returns response(listOf(1L, 2L))
-        coEvery { imageSaver.save(any(), any()) } returns true
-        val vm = newViewModel()
         vm.toggleSelect(2L)
         vm.downloadSelected()
         coVerify(exactly = 1) { imageSaver.save(2L, "https://img/2/large2x.jpg") }
-        val state = vm.uiState.value as PexelsUiState.Ready
-        assertTrue(state.selectedIds.isEmpty())
-        assertFalse(state.downloading)
-    }
+        val afterSelected = vm.uiState.value as PexelsUiState.Ready
+        assertTrue(afterSelected.selectedIds.isEmpty() && !afterSelected.downloading)
 
-    @Test
-    fun `downloadBatch paginates until enough photos`() {
-        every { keyStore.getKey() } returns "key"
-        coEvery { api.curated("key", 1) } returns response(listOf(1L))
-        coEvery { api.curated("key", 2) } returns response(listOf(2L), nextPage = null)
-        coEvery { imageSaver.save(any(), any()) } returns true
-        val vm = newViewModel()
-        vm.downloadBatch(2)
+        vm.downloadBatch(3)
         coVerify(exactly = 1) { imageSaver.save(1L, any()) }
-        coVerify(exactly = 1) { imageSaver.save(2L, any()) }
+        coVerify(exactly = 1) { imageSaver.save(3L, any()) }
     }
 
     @Test
-    fun `401 clears key and falls back to NoKey with invalidPrevious`() {
-        every { keyStore.getKey() } returns "bad"
-        coEvery { api.curated("bad", 1) } throws mockk<HttpException> {
-            every { code() } returns 401
-        }
-        val vm = newViewModel()
-        verify { keyStore.clear() }
-        assertEquals(PexelsUiState.NoKey(invalidPrevious = true), vm.uiState.value)
-    }
-
-    @Test
-    fun `429 maps to RATE_LIMITED error`() {
-        every { keyStore.getKey() } returns "key"
-        coEvery { api.curated("key", 1) } throws mockk<HttpException> {
-            every { code() } returns 429
-        }
-        val vm = newViewModel()
-        assertEquals(PexelsUiState.Error(PexelsErrorKind.RATE_LIMITED), vm.uiState.value)
-    }
-
-    @Test
-    fun `network exception maps to NETWORK error`() {
-        every { keyStore.getKey() } returns "key"
-        coEvery { api.curated("key", 1) } throws java.io.IOException("timeout")
-        val vm = newViewModel()
-        assertEquals(PexelsUiState.Error(PexelsErrorKind.NETWORK), vm.uiState.value)
-    }
-
-    @Test
-    fun `download completion emits DownloadCompleted event`() {
-        every { keyStore.getKey() } returns "key"
-        coEvery { api.curated("key", 1) } returns response(listOf(1L, 2L))
-        coEvery { imageSaver.save(any(), any()) } returns true
-        val vm = newViewModel()
-        val received = mutableListOf<PexelsEvent>()
-        scope.launch { vm.events.toList(received) }
-        vm.toggleSelect(1L)
-        vm.toggleSelect(2L)
-        vm.downloadSelected()
-        assertEquals(listOf(PexelsEvent.DownloadCompleted(2, 2)), received)
-    }
-
-    @Test
-    fun `partial download failure reports accurate success count`() {
+    fun `download events report full and partial success counts`() {
         every { keyStore.getKey() } returns "key"
         coEvery { api.curated("key", 1) } returns response(listOf(1L, 2L))
         coEvery { imageSaver.save(1L, any()) } returns true
-        coEvery { imageSaver.save(2L, any()) } returns false
+        coEvery { imageSaver.save(2L, any()) } returns true andThen false
+
         val vm = newViewModel()
         val received = mutableListOf<PexelsEvent>()
         scope.launch { vm.events.toList(received) }
+
         vm.toggleSelect(1L)
         vm.toggleSelect(2L)
         vm.downloadSelected()
-        assertEquals(listOf(PexelsEvent.DownloadCompleted(1, 2)), received)
+
+        vm.toggleSelect(1L)
+        vm.toggleSelect(2L)
+        vm.downloadSelected()
+
+        assertEquals(listOf(PexelsEvent.DownloadCompleted(2, 2), PexelsEvent.DownloadCompleted(1, 2)), received)
+    }
+
+    @Test
+    fun `401 429 and network errors map to expected UI states`() {
+        every { keyStore.getKey() } returns "bad"
+        coEvery { api.curated("bad", 1) } throws mockk<HttpException> { every { code() } returns 401 }
+        assertEquals(PexelsUiState.NoKey(invalidPrevious = true), newViewModel().uiState.value)
+        verify { keyStore.clear() }
+
+        every { keyStore.getKey() } returns "key"
+        coEvery { api.curated("key", 1) } throws mockk<HttpException> { every { code() } returns 429 }
+        assertEquals(PexelsUiState.Error(PexelsErrorKind.RATE_LIMITED), newViewModel().uiState.value)
+
+        coEvery { api.curated("key", 1) } throws java.io.IOException("timeout")
+        assertEquals(PexelsUiState.Error(PexelsErrorKind.NETWORK), newViewModel().uiState.value)
     }
 }

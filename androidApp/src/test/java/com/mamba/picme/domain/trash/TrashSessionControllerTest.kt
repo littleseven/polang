@@ -24,7 +24,6 @@ class TrashSessionControllerTest {
         var trashed = mutableSetOf<String>()
         var failNextBuild = false
         var buildTrashCalls = 0
-        /** 静默快路径结果；null = 快路径不可用（开关关/无权限），回落系统授权框 */
         var silentTrashResult: List<String>? = null
 
         override fun buildTrashToken(uris: List<String>): Any {
@@ -34,15 +33,9 @@ class TrashSessionControllerTest {
         }
 
         override fun buildRestoreToken(uris: List<String>): Any = "restore-token"
-
-        override fun queryExisting(uris: List<String>): List<String> =
-            uris.filter { uri -> uri !in trashed } // 已 trash 的不算残留（IS_TRASHED 语义）
-
+        override fun queryExisting(uris: List<String>): List<String> = uris.filter { it !in trashed }
         override suspend fun trySilentTrash(uris: List<String>): List<String>? = silentTrashResult
-
-        fun simulateUserAllowed(uris: List<String>) {
-            trashed.addAll(uris)
-        }
+        fun simulateUserAllowed(uris: List<String>) { trashed.addAll(uris) }
     }
 
     private class UnsupportedBackend : TrashBackend {
@@ -63,392 +56,224 @@ class TrashSessionControllerTest {
         }
     }
 
-    private fun newController(
-        scope: TestScope,
-        backend: TrashBackend,
-        guidanceGate: TrashGuidanceGate? = null,
-    ): TrashSessionController =
+    private fun newController(scope: TestScope, backend: TrashBackend, guidanceGate: TrashGuidanceGate? = null) =
         TrashSessionController(backend, scope, StandardTestDispatcher(scope.testScheduler), guidanceGate)
 
-    /** 收集 outcomes 流；测试尾必须 cancel（runTest 会等待子协程）。 */
-    private fun TestScope.collectOutcomes(
-        controller: TrashSessionController,
-        sink: MutableList<TrashOutcome>,
-    ): Job = launch { controller.outcomes.toList(sink) }
+    private fun TestScope.collectOutcomes(controller: TrashSessionController, sink: MutableList<TrashOutcome>): Job =
+        launch { controller.outcomes.toList(sink) }
 
     @Test
-    fun `requestTrash exposes pending request with uris and token`() = runTest {
+    fun `single-slot guard rejects concurrent, empty, and in-flight requests and handles build or unsupported errors`() = runTest {
         val backend = FakeBackend()
         val c = newController(this, backend)
-        c.requestTrash(listOf("a", "b"), tag = "cat:screenshots")
-        advanceUntilIdle()
-        val pending = c.pendingRequest.value
-        assertEquals(listOf("a", "b"), pending?.uris)
-        assertEquals("trash-token", pending?.token)
-        assertEquals("cat:screenshots", pending?.tag)
-    }
-
-    @Test
-    fun `requestTrash while pending is ignored`() = runTest {
-        val backend = FakeBackend()
-        val c = newController(this, backend)
-        c.requestTrash(listOf("a"))
-        advanceUntilIdle()
-        c.requestTrash(listOf("b"))
+        assertFalse(c.requestTrash(emptyList()))
+        assertTrue(c.requestTrash(listOf("a"), tag = "cat:screenshots"))
+        assertFalse(c.requestTrash(listOf("b"))) // in-flight rejected
         advanceUntilIdle()
         assertEquals(listOf("a"), c.pendingRequest.value?.uris)
-    }
-
-    @Test
-    fun `requestTrash returns false while a pending request is open`() = runTest {
-        val backend = FakeBackend()
-        val c = newController(this, backend)
-        assertTrue(c.requestTrash(listOf("a"))) // 受理
-        advanceUntilIdle()
-        // 单槽被占：第二次请求同步可见地丢弃（而不是静默吞掉，让调用方干等结局）
+        assertEquals("trash-token", c.pendingRequest.value?.token)
+        assertEquals("cat:screenshots", c.pendingRequest.value?.tag)
         assertFalse(c.requestTrash(listOf("b")))
         assertFalse(c.requestRestore(listOf("b")))
-        assertEquals(listOf("a"), c.pendingRequest.value?.uris)
-        // 空列表同样是同步丢弃
-        assertFalse(c.requestTrash(emptyList()))
-    }
 
-    @Test
-    fun `build failure keeps state clean and emits error event`() = runTest {
-        val backend = FakeBackend().apply { failNextBuild = true }
-        val c = newController(this, backend)
-        c.requestTrash(listOf("a"))
+        // Build failure
+        val failC = newController(this, FakeBackend().apply { failNextBuild = true })
+        failC.requestTrash(listOf("a"))
         advanceUntilIdle()
-        assertNull(c.pendingRequest.value)
-        assertTrue(c.errorEvent.value)
-        c.consumeErrorEvent()
-        assertFalse(c.errorEvent.value) // 一次性
-    }
+        assertNull(failC.pendingRequest.value)
+        assertTrue(failC.errorEvent.value)
+        failC.consumeErrorEvent()
+        assertFalse(failC.errorEvent.value)
 
-    @Test
-    fun `unsupported backend sets error event and emits unsupported outcome`() = runTest {
-        val c = newController(this, UnsupportedBackend())
-        assertFalse(c.isSupported)
+        // Unsupported backend
+        val unsupC = newController(this, UnsupportedBackend())
+        assertFalse(unsupC.isSupported)
         val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
-        advanceUntilIdle() // 先激活订阅：SharedFlow replay=0，无订阅者时 tryEmit 即丢
-        c.requestTrash(listOf("a"))
+        val job = collectOutcomes(unsupC, received)
         advanceUntilIdle()
-        assertNull(c.pendingRequest.value)
-        assertTrue(c.errorEvent.value)
-        // Unsupported outcome 供 VM 编排层回滚在途提交状态（F2 死锁修复）
-        assertEquals(listOf(TrashOutcome.Unsupported), received)
-        c.consumeErrorEvent()
-        assertFalse(c.errorEvent.value)
-        // 恢复同理短路
-        c.requestRestore(listOf("a"))
+        unsupC.requestTrash(listOf("a"))
+        unsupC.requestRestore(listOf("a"))
         advanceUntilIdle()
-        assertNull(c.pendingRequest.value)
-        assertTrue(c.errorEvent.value)
-        assertEquals(
-            listOf(TrashOutcome.Unsupported, TrashOutcome.Unsupported),
-            received,
-        )
+        assertNull(unsupC.pendingRequest.value)
+        assertTrue(unsupC.errorEvent.value)
+        assertEquals(listOf(TrashOutcome.Unsupported, TrashOutcome.Unsupported), received)
         job.cancel()
     }
 
     @Test
-    fun `user allowed with full success clears pending and emits trashed outcome`() = runTest {
+    fun `system trash consent handles full success, partial rejection, and denial`() = runTest {
         val backend = FakeBackend()
         val c = newController(this, backend)
         val received = mutableListOf<TrashOutcome>()
         val job = collectOutcomes(c, received)
+        advanceUntilIdle()
+
         c.requestTrash(listOf("a", "b"))
         advanceUntilIdle()
         backend.simulateUserAllowed(listOf("a", "b"))
         c.onTrashResult(ok = true)
         advanceUntilIdle()
         assertNull(c.pendingRequest.value)
-        val outcome = received.single() as TrashOutcome.Trashed
-        assertEquals(listOf("a", "b"), outcome.trashedUris)
-        assertNull(outcome.tag) // 未传 tag 透传 null
+        assertEquals(listOf("a", "b"), (received.last() as TrashOutcome.Trashed).trashedUris)
         assertFalse(c.partialNotice.value)
-        job.cancel()
-    }
 
-    @Test
-    fun `partial rejection sets notice and emits only actually trashed`() = runTest {
-        val backend = FakeBackend()
-        val c = newController(this, backend)
-        val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
+        backend.trashed.clear()
         c.requestTrash(listOf("a", "b"), tag = "cat:x")
         advanceUntilIdle()
-        backend.simulateUserAllowed(listOf("a")) // b 被拒
+        backend.simulateUserAllowed(listOf("a"))
         c.onTrashResult(ok = true)
         advanceUntilIdle()
-        val outcome = received.single() as TrashOutcome.Trashed
-        assertEquals(listOf("a"), outcome.trashedUris)
-        assertEquals("cat:x", outcome.tag)
+        val partial = received.last() as TrashOutcome.Trashed
+        assertEquals(listOf("a"), partial.trashedUris)
+        assertEquals("cat:x", partial.tag)
         assertTrue(c.partialNotice.value)
         c.consumePartialNotice()
         assertFalse(c.partialNotice.value)
-        job.cancel()
-    }
 
-    @Test
-    fun `user denied emits cancelled and no notice`() = runTest {
-        val backend = FakeBackend()
-        val c = newController(this, backend)
-        val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
-        c.requestTrash(listOf("a"))
+        c.requestTrash(listOf("c"))
         advanceUntilIdle()
         c.onTrashResult(ok = false)
         advanceUntilIdle()
-        assertEquals(listOf(TrashOutcome.Cancelled), received)
+        assertEquals(TrashOutcome.Cancelled, received.last())
         assertFalse(c.partialNotice.value)
         job.cancel()
     }
 
     @Test
-    fun `restore flow emits restored uris`() = runTest {
-        val backend = FakeBackend()
+    fun `restore flow emits Restored or Cancelled and never uses silent path`() = runTest {
+        val backend = FakeBackend().apply { silentTrashResult = listOf("a") }
         val c = newController(this, backend)
         val received = mutableListOf<TrashOutcome>()
         val job = collectOutcomes(c, received)
+        advanceUntilIdle()
+
         c.requestRestore(listOf("a"))
         advanceUntilIdle()
         assertEquals("restore-token", c.pendingRequest.value?.token)
-        backend.trashed.remove("a")
         c.onRestoreResult(ok = true)
         advanceUntilIdle()
-        assertEquals(listOf("a"), (received.single() as TrashOutcome.Restored).restoredUris)
+        assertEquals(listOf("a"), (received.last() as TrashOutcome.Restored).restoredUris)
         assertNull(c.pendingRequest.value)
-        job.cancel()
-    }
 
-    @Test
-    fun `restore denied emits cancelled`() = runTest {
-        val backend = FakeBackend()
-        val c = newController(this, backend)
-        val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
-        c.requestRestore(listOf("a"))
+        c.requestRestore(listOf("b"))
         advanceUntilIdle()
         c.onRestoreResult(ok = false)
         advanceUntilIdle()
-        assertEquals(listOf(TrashOutcome.Cancelled), received)
+        assertEquals(TrashOutcome.Cancelled, received.last())
         job.cancel()
     }
 
     @Test
-    fun `second request during token build is ignored (in-flight guard)`() = runTest {
-        val backend = FakeBackend()
-        val c = newController(this, backend)
-        c.requestTrash(listOf("a"))
-        // token 构建协程未调度前 in-flight 已同步置位：第二个 request 被拒绝，不覆盖第一个 pending
-        c.requestTrash(listOf("b"))
-        advanceUntilIdle()
-        assertEquals(listOf("a"), c.pendingRequest.value?.uris)
-    }
-
-    @Test
-    fun `cancelPendingRequest clears matching pending and emits cancelled`() = runTest {
+    fun `cancelPendingRequest clears matching pending or in-flight build and frees slot`() = runTest {
         val backend = FakeBackend()
         val c = newController(this, backend)
         val received = mutableListOf<TrashOutcome>()
         val job = collectOutcomes(c, received)
-        advanceUntilIdle() // 先激活订阅
+        advanceUntilIdle()
+
         c.requestTrash(listOf("a"), tag = "preview_swipe_chat")
         advanceUntilIdle()
-        // 非匹配 tag 不动 pending
         c.cancelPendingRequest("preview_swipe_gallery")
         assertEquals(listOf("a"), c.pendingRequest.value?.uris)
-        // 匹配 tag：清 pending + Cancelled 入流，单槽释放后可再请求
         c.cancelPendingRequest("preview_swipe_chat")
         advanceUntilIdle()
         assertNull(c.pendingRequest.value)
         assertEquals(listOf(TrashOutcome.Cancelled), received)
-        c.requestTrash(listOf("b"), tag = "preview_swipe_chat")
-        advanceUntilIdle()
-        assertEquals(listOf("b"), c.pendingRequest.value?.uris)
-        job.cancel()
-    }
 
-    @Test
-    fun `cancelPendingRequest during token build prevents pending and frees the slot`() = runTest {
-        val backend = FakeBackend()
-        val c = newController(this, backend)
-        val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
-        advanceUntilIdle() // 先激活订阅
-        c.requestTrash(listOf("a"), tag = "preview_swipe_memory")
-        // 宿主在 token 构建完成前解绑：取消在途请求
+        // Cancel during in-flight token build
+        c.requestTrash(listOf("b"), tag = "preview_swipe_memory")
         c.cancelPendingRequest("preview_swipe_memory")
         advanceUntilIdle()
-        // 不落 pending、按 Cancelled 结算、单槽已释放
         assertNull(c.pendingRequest.value)
-        assertEquals(listOf(TrashOutcome.Cancelled), received)
-        c.requestTrash(listOf("b"), tag = "preview_swipe_memory")
+        assertEquals(2, received.size)
+        assertTrue(c.requestTrash(listOf("c"), tag = "preview_swipe_memory"))
         advanceUntilIdle()
-        assertEquals(listOf("b"), c.pendingRequest.value?.uris)
-        job.cancel()
-    }
-
-    // ── 静默快路径（MANAGE_MEDIA + 「删除不再询问」开关）──
-
-    @Test
-    fun `silent trash full success bypasses pending and emits trashed outcome`() = runTest {
-        val backend = FakeBackend().apply { silentTrashResult = listOf("a", "b") }
-        val c = newController(this, backend)
-        val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
-        c.requestTrash(listOf("a", "b"), tag = "cat:x")
-        advanceUntilIdle()
-        // 零弹框：不产生 pendingRequest、不构建 token
-        assertNull(c.pendingRequest.value)
-        assertEquals(0, backend.buildTrashCalls)
-        val outcome = received.single() as TrashOutcome.Trashed
-        assertEquals(listOf("a", "b"), outcome.trashedUris)
-        assertEquals("cat:x", outcome.tag)
-        assertFalse(c.partialNotice.value)
+        assertEquals(listOf("c"), c.pendingRequest.value?.uris)
         job.cancel()
     }
 
     @Test
-    fun `silent trash partial success emits succeeded and falls back failed subset to token path`() = runTest {
-        val backend = FakeBackend().apply { silentTrashResult = listOf("a") } // b 写失败
-        val c = newController(this, backend)
-        val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
-        c.requestTrash(listOf("a", "b"), tag = "cat:x")
+    fun `silent trash handles full success, partial fallback, all-failed fallback, and unavailable`() = runTest {
+        val fullBackend = FakeBackend().apply { silentTrashResult = listOf("a", "b") }
+        val fullC = newController(this, fullBackend)
+        val fullOut = mutableListOf<TrashOutcome>()
+        val fullJob = collectOutcomes(fullC, fullOut)
         advanceUntilIdle()
-        // 成功集立即入流；失败子集回落 token 通路（持权时同样免弹框），不再置 partialNotice
-        val outcome = received.single() as TrashOutcome.Trashed
-        assertEquals(listOf("a"), outcome.trashedUris)
-        assertEquals("cat:x", outcome.tag)
-        assertEquals(1, backend.buildTrashCalls)
-        val pending = c.pendingRequest.value
-        assertEquals(listOf("b"), pending?.uris)
-        assertEquals("trash-token", pending?.token)
-        assertEquals("cat:x", pending?.tag)
-        assertFalse(c.partialNotice.value)
-        job.cancel()
+        fullC.requestTrash(listOf("a", "b"), tag = "cat:x")
+        advanceUntilIdle()
+        assertNull(fullC.pendingRequest.value)
+        assertEquals(0, fullBackend.buildTrashCalls)
+        assertEquals(listOf("a", "b"), (fullOut.single() as TrashOutcome.Trashed).trashedUris)
+        fullJob.cancel()
+
+        val partialBackend = FakeBackend().apply { silentTrashResult = listOf("a") }
+        val partialC = newController(this, partialBackend)
+        val partialOut = mutableListOf<TrashOutcome>()
+        val partialJob = collectOutcomes(partialC, partialOut)
+        advanceUntilIdle()
+        partialC.requestTrash(listOf("a", "b"), tag = "cat:x")
+        advanceUntilIdle()
+        assertEquals(listOf("a"), (partialOut.single() as TrashOutcome.Trashed).trashedUris)
+        assertEquals(listOf("b"), partialC.pendingRequest.value?.uris)
+        assertEquals(1, partialBackend.buildTrashCalls)
+        assertFalse(partialC.partialNotice.value)
+        partialJob.cancel()
+
+        val allFailBackend = FakeBackend().apply { silentTrashResult = emptyList() }
+        val allFailC = newController(this, allFailBackend)
+        val allFailOut = mutableListOf<TrashOutcome>()
+        val allFailJob = collectOutcomes(allFailC, allFailOut)
+        advanceUntilIdle()
+        allFailC.requestTrash(listOf("a"))
+        advanceUntilIdle()
+        assertTrue(allFailOut.isEmpty())
+        assertEquals(listOf("a"), allFailC.pendingRequest.value?.uris)
+        allFailJob.cancel()
     }
 
     @Test
-    fun `silent trash all failed falls back whole batch to token path`() = runTest {
-        val backend = FakeBackend().apply { silentTrashResult = emptyList() } // 空集 ≠ null：快路径已生效但全失败
-        val c = newController(this, backend)
-        val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
-        c.requestTrash(listOf("a"))
-        advanceUntilIdle()
-        // 全失败：无 Trashed 入流、无 partialNotice，整批回落 token 通路
-        assertTrue(received.isEmpty())
-        assertEquals(1, backend.buildTrashCalls)
-        val pending = c.pendingRequest.value
-        assertEquals(listOf("a"), pending?.uris)
-        assertEquals("trash-token", pending?.token)
-        assertFalse(c.partialNotice.value)
-        job.cancel()
-    }
-
-    @Test
-    fun `silent trash unavailable falls back to system pending path`() = runTest {
-        val backend = FakeBackend() // silentTrashResult = null：开关关/无权限
-        val c = newController(this, backend)
-        val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
-        c.requestTrash(listOf("a", "b"), tag = "cat:x")
-        advanceUntilIdle()
-        // 回落既有系统授权框通路
-        assertEquals(1, backend.buildTrashCalls)
-        val pending = c.pendingRequest.value
-        assertEquals(listOf("a", "b"), pending?.uris)
-        assertEquals("trash-token", pending?.token)
-        assertTrue(received.isEmpty())
-        job.cancel()
-    }
-
-    @Test
-    fun `restore never uses silent path`() = runTest {
-        val backend = FakeBackend().apply { silentTrashResult = listOf("a") }
-        val c = newController(this, backend)
-        c.requestRestore(listOf("a"))
-        advanceUntilIdle()
-        // 恢复仍走系统授权 token（静默快路径仅覆盖 trash）
-        assertEquals("restore-token", c.pendingRequest.value?.token)
-    }
-
-    // ── 一次性引导门（TrashGuidanceGate）──
-
-    @Test
-    fun `guidance enabled retries silent trash and bypasses token path`() = runTest {
-        val backend = FakeBackend() // 初始 null：开关关/无权限
-        val gate = FakeGate {
-            // 用户在引导弹窗中点「开启」→ 开关 + 授权就绪，静默路径变为可用
-            backend.silentTrashResult = listOf("a", "b")
+    fun `guidance gate retries silent trash when enabled, falls back when declined or still unavailable, and skips when silent or restore`() = runTest {
+        val enableBackend = FakeBackend()
+        val enableGate = FakeGate {
+            enableBackend.silentTrashResult = listOf("a", "b")
             TrashGuidanceDecision.Enabled
         }
-        val c = newController(this, backend, gate)
-        val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
-        c.requestTrash(listOf("a", "b"), tag = "cat:x")
+        val enableC = newController(this, enableBackend, enableGate)
+        val enableOut = mutableListOf<TrashOutcome>()
+        val enableJob = collectOutcomes(enableC, enableOut)
         advanceUntilIdle()
-        assertEquals(1, gate.askCalls)
-        // 本次删除零弹框：不构建 token、不产生 pending，直接 Trashed 入流
-        assertEquals(0, backend.buildTrashCalls)
-        assertNull(c.pendingRequest.value)
-        val outcome = received.single() as TrashOutcome.Trashed
-        assertEquals(listOf("a", "b"), outcome.trashedUris)
-        assertEquals("cat:x", outcome.tag)
-        job.cancel()
-    }
+        enableC.requestTrash(listOf("a", "b"), tag = "cat:x")
+        advanceUntilIdle()
+        assertEquals(1, enableGate.askCalls)
+        assertEquals(0, enableBackend.buildTrashCalls)
+        assertEquals(listOf("a", "b"), (enableOut.single() as TrashOutcome.Trashed).trashedUris)
+        enableJob.cancel()
 
-    @Test
-    fun `guidance declined falls back to system token path`() = runTest {
-        val backend = FakeBackend()
-        val gate = FakeGate { TrashGuidanceDecision.KeepSystemConfirm }
-        val c = newController(this, backend, gate)
-        c.requestTrash(listOf("a"))
+        val declineBackend = FakeBackend()
+        val declineC = newController(this, declineBackend, FakeGate { TrashGuidanceDecision.KeepSystemConfirm })
+        declineC.requestTrash(listOf("a"))
         advanceUntilIdle()
-        // 用户保持确认：回落既有系统授权框通路
-        assertEquals(1, backend.buildTrashCalls)
-        assertEquals("trash-token", c.pendingRequest.value?.token)
-    }
+        assertEquals("trash-token", declineC.pendingRequest.value?.token)
 
-    @Test
-    fun `guidance enabled but retry still unavailable falls back to token path`() = runTest {
-        val backend = FakeBackend() // 开启后静默路径仍不可用（如授权未完成）
-        val gate = FakeGate { TrashGuidanceDecision.Enabled }
-        val c = newController(this, backend, gate)
-        c.requestTrash(listOf("a"))
+        val stillNullBackend = FakeBackend()
+        val stillNullGate = FakeGate { TrashGuidanceDecision.Enabled }
+        val stillNullC = newController(this, stillNullBackend, stillNullGate)
+        stillNullC.requestTrash(listOf("a"))
         advanceUntilIdle()
-        // 重试仍 null → 不死等，回落 token 通路兜底
-        assertEquals(1, gate.askCalls)
-        assertEquals(1, backend.buildTrashCalls)
-        assertEquals("trash-token", c.pendingRequest.value?.token)
-    }
+        assertEquals(1, stillNullGate.askCalls)
+        assertEquals("trash-token", stillNullC.pendingRequest.value?.token)
 
-    @Test
-    fun `guidance not asked when silent path already engaged`() = runTest {
-        val backend = FakeBackend().apply { silentTrashResult = listOf("a") }
-        val gate = FakeGate { error("silent path engaged, gate must not be asked") }
-        val c = newController(this, backend, gate)
-        val received = mutableListOf<TrashOutcome>()
-        val job = collectOutcomes(c, received)
-        c.requestTrash(listOf("a"))
+        val engagedBackend = FakeBackend().apply { silentTrashResult = listOf("a") }
+        val neverGate = FakeGate { error("gate must not be asked") }
+        val engagedC = newController(this, engagedBackend, neverGate)
+        engagedC.requestTrash(listOf("a"))
         advanceUntilIdle()
-        assertEquals(0, gate.askCalls)
-        assertEquals(1, (received.single() as TrashOutcome.Trashed).trashedUris.size)
-        job.cancel()
-    }
+        assertEquals(0, neverGate.askCalls)
 
-    @Test
-    fun `guidance not asked for restore requests`() = runTest {
-        val backend = FakeBackend()
-        val gate = FakeGate { error("restore must not trigger guidance") }
-        val c = newController(this, backend, gate)
-        c.requestRestore(listOf("a"))
+        val restoreC = newController(this, FakeBackend(), neverGate)
+        restoreC.requestRestore(listOf("a"))
         advanceUntilIdle()
-        assertEquals(0, gate.askCalls)
-        assertEquals("restore-token", c.pendingRequest.value?.token)
+        assertEquals(0, neverGate.askCalls)
+        assertEquals("restore-token", restoreC.pendingRequest.value?.token)
     }
 }

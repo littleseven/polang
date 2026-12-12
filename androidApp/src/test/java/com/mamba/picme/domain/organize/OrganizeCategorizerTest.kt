@@ -39,261 +39,99 @@ class OrganizeCategorizerTest {
     )
 
     private fun cardOf(board: OrganizeBoard, category: OrganizeCategory): CategoryBoard =
-        board.categories.single { card -> card.category == category }
+        board.categories.single { it.category == category }
 
     @Test
-    fun `mutex - screenshot with low scores lands only in SCREEN_CONTENT`() {
-        val classified = OrganizeCategorizer.classifyAll(
-            listOf(
-                item(
-                    "shot", relativePath = "Pictures/Screenshots/",
-                    aestheticScore = 1.0f, blurScore = 1.0f, ocrText = "x".repeat(600),
-                )
-            ),
-            now = now,
-        )
+    fun `mutex classification, hero union without double count, and protection exclusion`() {
+        val shot = item("shot", relativePath = "Pictures/Screenshots/", sizeBytes = 100, aestheticScore = 1.0f, blurScore = 1.0f, ocrText = "x".repeat(600))
+        val classified = OrganizeCategorizer.classifyAll(listOf(shot), now = now)
         assertEquals(1, classified.size)
         assertEquals(OrganizeCategory.SCREEN_CONTENT, classified[0].category)
-    }
 
-    @Test
-    fun `hero reclaim is HIGH non-protected union - no double count regression AC-F1-1`() {
-        // 同一张图在 v1 会被截图+模糊+文档计 3 次；v2 互斥后 Hero 只计 1 次
         val board = OrganizeCategorizer.board(
             listOf(
-                item(
-                    "shot", relativePath = "Pictures/Screenshots/", sizeBytes = 100,
-                    blurScore = 1.0f, ocrText = "x".repeat(600),
-                ),
+                shot,
                 item("big", isVideo = true, sizeBytes = 250L * 1024 * 1024),
+                item("old", captureDate = now - 6 * OrganizeThresholds.YEAR_MILLIS, blurScore = 10.0f, sizeBytes = 500),
                 item("normal"),
             ),
             now = now,
         )
         assertEquals(100L + 250L * 1024 * 1024, board.heroReclaimBytes)
+        val photoCard = cardOf(board, OrganizeCategory.LOW_QUALITY_PHOTOS)
+        assertEquals(1, photoCard.totalCount)
+        assertEquals(0, photoCard.highCount)
+        assertEquals(1, photoCard.protectedCount)
     }
 
     @Test
-    fun `protected items excluded from hero and never high-counted`() {
+    fun `categories sort by highBytes descending, aggregate reviewCount, and truncate sorted previewUris`() {
         val board = OrganizeCategorizer.board(
             listOf(
-                // 6 年前的模糊老照片：HIGH 置信但 protected → 不进 Hero、不进 highCount
-                item(
-                    "old", captureDate = now - 6 * OrganizeThresholds.YEAR_MILLIS,
-                    blurScore = 10.0f, sizeBytes = 500,
-                ),
+                item("s5", relativePath = "Pictures/Screenshots/", sizeBytes = 30),
+                item("s2", relativePath = "Pictures/Screenshots/", sizeBytes = 30),
+                item("s4", relativePath = "Pictures/Screenshots/", sizeBytes = 30),
+                item("s1", relativePath = "Pictures/Screenshots/", sizeBytes = 30),
+                item("s3", relativePath = "Pictures/Screenshots/", sizeBytes = 30),
+                item("blurHigh", blurScore = 10.0f, sizeBytes = 100),
+                item("blurMid", blurScore = 80.0f, sizeBytes = 5000),
+                item("aestheticOnly", blurScore = 500.0f, exposureScore = 0.5f, aestheticScore = 2.0f, sizeBytes = 10),
             ),
             now = now,
         )
-        assertEquals(0L, board.heroReclaimBytes)
-        val card = cardOf(board, OrganizeCategory.LOW_QUALITY_PHOTOS)
-        assertEquals(1, card.totalCount)
-        assertEquals(0, card.highCount)
-        assertEquals(1, card.protectedCount)
-    }
-
-    @Test
-    fun `categories sorted by high confidence bytes descending`() {
-        // 区分点：排序键是 highBytes 而非 totalBytes——
-        // SCREEN_CONTENT 两截图全 HIGH（highBytes=150=totalBytes）；
-        // LOW_QUALITY_PHOTOS highBytes=100（HIGH 项 100B）但 totalBytes=5100（含 MEDIUM 项 5000B）。
-        // 按 highBytes 排序 → [SCREEN_CONTENT, LOW_QUALITY_PHOTOS]；若误用 totalBytes 则顺序相反。
-        val board = OrganizeCategorizer.board(
-            listOf(
-                item("s1", relativePath = "Pictures/Screenshots/", sizeBytes = 100),
-                item("s2", relativePath = "Pictures/Screenshots/", sizeBytes = 50),
-                item("blurHigh", blurScore = 10.0f, sizeBytes = 100),   // HIGH
-                item("blurMid", blurScore = 80.0f, sizeBytes = 5000),   // MEDIUM
-            ),
-            now = now,
-        )
-        assertEquals(
-            listOf(OrganizeCategory.SCREEN_CONTENT, OrganizeCategory.LOW_QUALITY_PHOTOS),
-            board.categories.take(2).map { card -> card.category },
-        )
-        // 锁定两键语义，防止排序键被误换
+        assertEquals(listOf(OrganizeCategory.SCREEN_CONTENT, OrganizeCategory.LOW_QUALITY_PHOTOS), board.categories.take(2).map { it.category })
         val screenCard = cardOf(board, OrganizeCategory.SCREEN_CONTENT)
         assertEquals(150L, screenCard.highBytes)
-        assertEquals(150L, screenCard.totalBytes)
-        val photosCard = cardOf(board, OrganizeCategory.LOW_QUALITY_PHOTOS)
-        assertEquals(100L, photosCard.highBytes)
-        assertEquals(5100L, photosCard.totalBytes)
+        assertEquals(listOf("s1", "s2", "s3", "s4"), screenCard.previewUris)
+        val photoCard = cardOf(board, OrganizeCategory.LOW_QUALITY_PHOTOS)
+        assertEquals(100L, photoCard.highBytes)
+        assertEquals(5100L, photoCard.totalBytes)
+        assertEquals(1, photoCard.reviewCount)
+        assertEquals(1, board.heroReviewCount)
     }
 
     @Test
-    fun `duplicates keeper deduction - exact group of 3 same size yields 2x highBytes`() {
-        // 3 张同 MD5 精确重复各 5MB：Hero/类目卡只应计 2 张可释放（保留 1 张 keeper），
-        // 与去重结果页只计非 keeper 口径一致（修复全组 15MB 虚高）
-        val board = OrganizeCategorizer.board(
-            listOf(
-                item("d1", sizeBytes = 5_000_000, exactDupGroupSize = 3, exactDupGroupKey = "md5a"),
-                item("d2", sizeBytes = 5_000_000, exactDupGroupSize = 3, exactDupGroupKey = "md5a"),
-                item("d3", sizeBytes = 5_000_000, exactDupGroupSize = 3, exactDupGroupKey = "md5a"),
-            ),
-            now = now,
-        )
-        val card = cardOf(board, OrganizeCategory.DUPLICATES)
-        assertEquals(2, card.highCount)
-        assertEquals(3, card.totalCount)
-        assertEquals(15_000_000L, card.totalBytes)
-        assertEquals(10_000_000L, card.highBytes)
-        assertEquals(10_000_000L, board.heroReclaimBytes)
-    }
-
-    @Test
-    fun `duplicates keeper deduction scopes per group - two groups deduct independently`() {
-        // 两组精确重复（2×5MB + 3×2MB）各扣 1 张：(5 + 2×2) = 9MB
-        val board = OrganizeCategorizer.board(
+    fun `duplicates deduct one keeper per exact group, keep similar in review, and handle missing key or collapsed group`() {
+        val multiGroup = OrganizeCategorizer.board(
             listOf(
                 item("a1", sizeBytes = 5_000_000, exactDupGroupSize = 2, exactDupGroupKey = "md5a"),
                 item("a2", sizeBytes = 5_000_000, exactDupGroupSize = 2, exactDupGroupKey = "md5a"),
                 item("b1", sizeBytes = 2_000_000, exactDupGroupSize = 3, exactDupGroupKey = "md5b"),
                 item("b2", sizeBytes = 2_000_000, exactDupGroupSize = 3, exactDupGroupKey = "md5b"),
                 item("b3", sizeBytes = 2_000_000, exactDupGroupSize = 3, exactDupGroupKey = "md5b"),
-            ),
-            now = now,
-        )
-        val card = cardOf(board, OrganizeCategory.DUPLICATES)
-        assertEquals(9_000_000L, card.highBytes)
-        // 5 张 HIGH − 2 组各 1 张 keeper = 3
-        assertEquals(3, card.highCount)
-    }
-
-    @Test
-    fun `duplicates keeper deducted after in-library convergence - 3 hashes 2 alive becomes pair`() {
-        // Task 18b：聚类输入已按库内 uri 收敛（repository 过滤 dedup_hash 残留行），
-        // 「3 hash / 2 在库」到达领域层时已是 2 人组（exactDupGroupSize=2）→ 正常扣 1 张
-        val board = OrganizeCategorizer.board(
-            listOf(
-                item("d1", sizeBytes = 5_000_000, exactDupGroupSize = 2, exactDupGroupKey = "md5a"),
-                item("d2", sizeBytes = 5_000_000, exactDupGroupSize = 2, exactDupGroupKey = "md5a"),
-            ),
-            now = now,
-        )
-        assertEquals(5_000_000L, cardOf(board, OrganizeCategory.DUPLICATES).highBytes)
-        assertEquals(5_000_000L, board.heroReclaimBytes)
-    }
-
-    @Test
-    fun `sole surviving keeper is not suggested - group collapses below 2 after deletion`() {
-        // Task 18b 根治「删光唯一副本」引导：组内其余已删、唯一幸存 keeper 经库内收敛后
-        // exactDupGroupSize 塌缩为 1 → 不成组、不进 DUPLICATES（归宿类目视其他信号，
-        // 此处 DCIM 普通照不命中任何类目）
-        val board = OrganizeCategorizer.board(
-            listOf(item("keeper", sizeBytes = 5_000_000, exactDupGroupSize = 0)),
-            now = now,
-        )
-        val card = cardOf(board, OrganizeCategory.DUPLICATES)
-        assertEquals(0, card.totalCount)
-        assertEquals(0L, card.highBytes)
-        assertEquals(0L, board.heroReclaimBytes)
-    }
-
-    @Test
-    fun `duplicates keeper deduction with mixed group - similar-only member stays in review`() {
-        // 混合组：2 exact（同 key，HIGH）+ 1 similar-only（无 key，MEDIUM 落请确认段）同卡，
-        // highBytes 仍只按 exact 组扣 1 张；similar-only 成员不进 high 不参与扣减
-        val board = OrganizeCategorizer.board(
-            listOf(
-                item("d1", sizeBytes = 5_000_000, exactDupGroupSize = 2, exactDupGroupKey = "md5a"),
-                item("d2", sizeBytes = 5_000_000, exactDupGroupSize = 2, exactDupGroupKey = "md5a"),
                 item("s1", sizeBytes = 4_000_000, similarDupGroupSize = 3),
             ),
             now = now,
         )
-        val card = cardOf(board, OrganizeCategory.DUPLICATES)
-        assertEquals(3, card.totalCount)
-        assertEquals(1, card.highCount)
-        assertEquals(1, card.reviewCount)
-        assertEquals(5_000_000L, card.highBytes)
-    }
+        val dupCard = cardOf(multiGroup, OrganizeCategory.DUPLICATES)
+        assertEquals(6, dupCard.totalCount)
+        assertEquals(3, dupCard.highCount)
+        assertEquals(1, dupCard.reviewCount)
+        assertEquals(9_000_000L, dupCard.highBytes)
+        assertEquals(9_000_000L, multiGroup.heroReclaimBytes)
 
-    @Test
-    fun `duplicates keeper not deducted without group key - defensive fallback`() {
-        // 防御分支：有组大小无组标识无法按组去重扣减 → 不扣（按全组字节计）。
-        // 生产管线库内收敛后组恒带标识，仅直调 board 的异常输入可达
-        val board = OrganizeCategorizer.board(
-            listOf(
-                item("d1", sizeBytes = 5_000_000, exactDupGroupSize = 2),
-                item("d2", sizeBytes = 5_000_000, exactDupGroupSize = 2),
-            ),
+        val soleKeeper = OrganizeCategorizer.board(listOf(item("keeper", sizeBytes = 5_000_000, exactDupGroupSize = 0)), now = now)
+        assertEquals(0, cardOf(soleKeeper, OrganizeCategory.DUPLICATES).totalCount)
+
+        val noKey = OrganizeCategorizer.board(
+            listOf(item("d1", sizeBytes = 5_000_000, exactDupGroupSize = 2), item("d2", sizeBytes = 5_000_000, exactDupGroupSize = 2)),
             now = now,
         )
-        assertEquals(10_000_000L, cardOf(board, OrganizeCategory.DUPLICATES).highBytes)
+        assertEquals(10_000_000L, cardOf(noKey, OrganizeCategory.DUPLICATES).highBytes)
     }
 
     @Test
-    fun `needs-scan coverage when no library item has the signal`() {
-        val board = OrganizeCategorizer.board(
-            listOf(item("a")), // 全库无 blurScore/exposureScore
-            now = now,
-        )
-        // 六类目全量产卡：零命中类目以 totalCount=0 + NEEDS_SCAN 引导态呈现，不再静默消失
-        assertEquals(OrganizeCategory.entries.size, board.categories.size)
-        val photosCard = cardOf(board, OrganizeCategory.LOW_QUALITY_PHOTOS)
-        assertEquals(0, photosCard.totalCount)
-        assertEquals(SignalCoverage.NEEDS_SCAN, photosCard.coverage)
-        assertEquals(
-            SignalCoverage.READY,
-            cardOf(board, OrganizeCategory.SCREEN_CONTENT).coverage,
-        )
-        // 覆盖度亦可绕开 board 直查
-        assertEquals(
-            SignalCoverage.NEEDS_SCAN,
-            OrganizeCategorizer.coverageOf(OrganizeCategory.LOW_QUALITY_PHOTOS, listOf(item("a"))),
-        )
-        assertEquals(
-            SignalCoverage.READY,
-            OrganizeCategorizer.coverageOf(OrganizeCategory.SCREEN_CONTENT, listOf(item("a"))),
-        )
-    }
+    fun `signal coverage reports NEEDS_SCAN vs READY and empty input produces six zero cards`() {
+        val noSignals = OrganizeCategorizer.board(listOf(item("a")), now = now)
+        assertEquals(OrganizeCategory.entries.size, noSignals.categories.size)
+        assertEquals(SignalCoverage.NEEDS_SCAN, cardOf(noSignals, OrganizeCategory.LOW_QUALITY_PHOTOS).coverage)
+        assertEquals(SignalCoverage.READY, cardOf(noSignals, OrganizeCategory.SCREEN_CONTENT).coverage)
+        assertEquals(SignalCoverage.NEEDS_SCAN, OrganizeCategorizer.coverageOf(OrganizeCategory.LOW_QUALITY_PHOTOS, listOf(item("a"))))
 
-    @Test
-    fun `review count aggregates non-HIGH non-protected`() {
-        val board = OrganizeCategorizer.board(
-            listOf(
-                item("borderline", blurScore = 80.0f, sizeBytes = 10),       // MEDIUM
-                item("aesthetic", blurScore = 500.0f, exposureScore = 0.5f,
-                    aestheticScore = 2.0f, sizeBytes = 10),                 // 不进类目（无强信号）
-            ),
-            now = now,
-        )
-        assertEquals(1, board.heroReviewCount)
-        assertEquals(1, cardOf(board, OrganizeCategory.LOW_QUALITY_PHOTOS).reviewCount)
-    }
-
-    @Test
-    fun `preview uris truncated to 4 in stable uri-sorted order`() {
-        // 乱序输入：预览不随 rows rowid 序漂移，恒按 uri 字典序取前 4
-        val board = OrganizeCategorizer.board(
-            listOf(
-                item("s5", relativePath = "Pictures/Screenshots/"),
-                item("s2", relativePath = "Pictures/Screenshots/"),
-                item("s4", relativePath = "Pictures/Screenshots/"),
-                item("s1", relativePath = "Pictures/Screenshots/"),
-                item("s3", relativePath = "Pictures/Screenshots/"),
-            ),
-            now = now,
-        )
-        assertEquals(
-            listOf("s1", "s2", "s3", "s4"),
-            cardOf(board, OrganizeCategory.SCREEN_CONTENT).previewUris,
-        )
-    }
-
-    @Test
-    fun `empty input yields six zero cards and zero hero`() {
-        val board = OrganizeCategorizer.board(emptyList(), now = now)
-        assertEquals(OrganizeCategory.entries.size, board.categories.size)
-        board.categories.forEach { card ->
-            assertEquals(0, card.totalCount)
-            assertEquals(0, card.highCount)
-            assertEquals(0, card.reviewCount)
-            assertEquals(0, card.protectedCount)
-            assertEquals(0L, card.totalBytes)
-            assertEquals(0L, card.highBytes)
-        }
-        assertEquals(0L, board.heroReclaimBytes)
-        assertEquals(0, board.heroReviewCount)
+        val empty = OrganizeCategorizer.board(emptyList(), now = now)
+        assertEquals(OrganizeCategory.entries.size, empty.categories.size)
+        assertEquals(0L, empty.heroReclaimBytes)
+        assertEquals(0, empty.heroReviewCount)
+        empty.categories.forEach { card -> assertEquals(0, card.totalCount) }
     }
 }

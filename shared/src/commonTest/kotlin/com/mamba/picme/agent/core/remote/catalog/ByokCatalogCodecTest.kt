@@ -12,9 +12,8 @@ import kotlin.test.assertTrue
 class ByokCatalogCodecTest {
 
     @Test
-    fun `parses standard and local only plan providers`() {
+    fun `parse validates schema protocol https and bundled snapshot contains expected providers`() {
         val catalog = ByokCatalogCodec.parse(catalogJson())
-
         assertEquals(1, catalog.schemaVersion)
         assertEquals("rev-1", catalog.revision)
         assertEquals(2, catalog.providers.size)
@@ -22,42 +21,23 @@ class ByokCatalogCodecTest {
         assertTrue(catalog.providers[0].cloudAgentAllowed)
         assertEquals(RemotePlanKind.TOKEN_PLAN, catalog.providers[1].planKind)
         assertEquals(false, catalog.providers[1].cloudAgentAllowed)
-    }
 
-    @Test
-    fun `drops unsupported providers and rejects empty result`() {
-        val json = catalogJson().replace("\"OPENAI\"", "\"GEMINI_NATIVE\"")
-        assertNull(ByokCatalogCodec.parseOrNull(json))
-    }
-
-    @Test
-    fun `rejects unsupported schema`() {
+        assertNull(ByokCatalogCodec.parseOrNull(catalogJson().replace("\"OPENAI\"", "\"GEMINI_NATIVE\"")))
         assertFails { ByokCatalogCodec.parse(catalogJson().replace("\"schemaVersion\":1", "\"schemaVersion\":2")) }
-    }
 
-    @Test
-    fun `drops non https providers and duplicate models`() {
-        val json = catalogJson()
+        val nonHttps = catalogJson()
             .replace("https://open.bigmodel.cn/api/paas/v4/", "http://open.bigmodel.cn/api/paas/v4/")
             .replace("\"glm-5.4\",\"glm-5.3\"", "\"glm-5.4\",\"glm-5.4\"")
-        val catalog = ByokCatalogCodec.parseOrNull(json)
-        assertEquals(1, catalog?.providers?.size)
-        assertEquals("minimax-token-plan", catalog?.providers?.single()?.providerId)
-    }
+        val filtered = ByokCatalogCodec.parseOrNull(nonHttps)
+        assertEquals(1, filtered?.providers?.size)
+        assertEquals("minimax-token-plan", filtered?.providers?.single()?.providerId)
 
-    @Test
-    fun `bundled snapshot contains glm gemini and domestic plans`() {
         val ids = RemoteModelConfig.PROVIDERS.map { it.providerId }
-        assertTrue("zhipu-glm" in ids)
-        assertTrue("google-gemini" in ids)
-        assertTrue("zhipu-glm-coding" in ids)
-        assertTrue("kimi-code-plan" in ids)
-        assertTrue("aliyun-token-plan" in ids)
-        assertTrue("aliyun-coding-plan" in ids)
-        assertTrue("volcengine-ark-coding" in ids)
-        assertTrue("baidu-qianfan-token-plan" in ids)
-        assertTrue("tencent-tokenhub-coding" in ids)
-        assertTrue("minimax-token-plan" in ids)
+        listOf(
+            "zhipu-glm", "google-gemini", "zhipu-glm-coding", "kimi-code-plan",
+            "aliyun-token-plan", "aliyun-coding-plan", "volcengine-ark-coding",
+            "baidu-qianfan-token-plan", "tencent-tokenhub-coding", "minimax-token-plan",
+        ).forEach { assertTrue(it in ids, "missing provider $it") }
         assertEquals(RemoteProtocol.OPENAI, RemoteModelConfig.getProvider("google-gemini")?.protocol)
     }
 

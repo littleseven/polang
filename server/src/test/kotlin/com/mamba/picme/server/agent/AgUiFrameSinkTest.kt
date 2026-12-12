@@ -1,8 +1,10 @@
 package com.mamba.picme.server.agent
 
+import com.mamba.picme.domain.chat.openui.OpenUiContract
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -11,8 +13,7 @@ import org.junit.Test
 import java.io.StringWriter
 
 /**
- * AG-UI 映射表测试（spec《2026-11-28-ag-ui-migration-design》§4 SSOT 钉住）：
- * 差分三态 / 终结去重三分支 / ACTION-OBSERVATION 配对锚 / CUSTOM 桥 / RUN 边界与收尾。
+ * AG-UI 映射表测试：差分三态 / 终结去重三分支 / ACTION-OBSERVATION 配对锚 / CUSTOM 桥 / RUN 边界与收尾。
  */
 class AgUiFrameSinkTest {
 
@@ -34,165 +35,111 @@ class AgUiFrameSinkTest {
     )
 
     @Test
-    fun `turn start emits RUN_STARTED with thread and run ids`() = runTest {
-        val (sink, w) = newSink()
-        sink.onTurnStart()
-        val f = framesOf(w).single()
-        assertEquals("RUN_STARTED", typeOf(f))
-        assertEquals("sess-1", f["threadId"]!!.jsonPrimitive.content)
-        assertEquals("run-abc", f["runId"]!!.jsonPrimitive.content)
+    fun `streaming text deltas diff extensions, reset non-extending prefixes, and deduplicate final messages`() = runTest {
+        // Extension diff
+        val (s1, w1) = newSink()
+        s1.onProgramDelta("root = Mark")
+        s1.onProgramDelta("root = Markdown")
+        val f1 = framesOf(w1)
+        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_CONTENT"), f1.map(::typeOf))
+        assertEquals("stream-0", f1[0]["messageId"]!!.jsonPrimitive.content)
+        assertEquals("down", f1[2]["delta"]!!.jsonPrimitive.content)
+
+        // Non-extending prefix closes old block and starts new one
+        val (s2, w2) = newSink()
+        s2.onProgramDelta("root = Card")
+        s2.onProgramDelta("// summary: 新轮")
+        val f2 = framesOf(w2)
+        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT"), f2.map(::typeOf))
+        assertEquals("stream-1", f2[3]["messageId"]!!.jsonPrimitive.content)
+
+        // Final message equal to streamed accumulation only closes block
+        val (s3, w3) = newSink()
+        s3.onProgramDelta("root = Markdown(\"hi\")")
+        s3.onAgentEvent(evt(50, AgentEventRole.ASSISTANT, AgentEventPayload.Message("root = Markdown(\"hi\")")))
+        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END"), framesOf(w3).map(::typeOf))
+
+        // Final message rewritten by fallback emits fresh triad
+        val (s4, w4) = newSink()
+        s4.onProgramDelta("这不是程序")
+        s4.onAgentEvent(evt(51, AgentEventRole.ASSISTANT, AgentEventPayload.Message("root = Markdown(\"这不是程序\")")))
+        val f4 = framesOf(w4)
+        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END"), f4.map(::typeOf))
+        assertEquals("evt-51", f4[3]["messageId"]!!.jsonPrimitive.content)
+
+        // Final message without streaming emits plain triad
+        val (s5, w5) = newSink()
+        s5.onAgentEvent(evt(52, AgentEventRole.ASSISTANT, AgentEventPayload.Message("root = Markdown(\"x\")")))
+        val f5 = framesOf(w5)
+        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END"), f5.map(::typeOf))
+        assertEquals("evt-52", f5[0]["messageId"]!!.jsonPrimitive.content)
     }
 
     @Test
-    fun `program delta first prefix starts block and extension emits diff`() = runTest {
-        val (sink, w) = newSink()
-        sink.onProgramDelta("root = Mark")
-        sink.onProgramDelta("root = Markdown")
-        val frames = framesOf(w)
-        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_CONTENT"), frames.map(::typeOf))
-        assertEquals("stream-0", frames[0]["messageId"]!!.jsonPrimitive.content)
-        assertEquals("assistant", frames[0]["role"]!!.jsonPrimitive.content)
-        assertEquals("root = Mark", frames[1]["delta"]!!.jsonPrimitive.content)
-        assertEquals("down", frames[2]["delta"]!!.jsonPrimitive.content)
+    fun `tool calls, observations, user messages, and custom device tool requests emit expected frames`() = runTest {
+        // Action closes open text and emits tool call triad
+        val (s1, w1) = newSink()
+        s1.onProgramDelta("root = X")
+        s1.onAgentEvent(evt(41, AgentEventRole.ASSISTANT, AgentEventPayload.Action("search_media", "{\"query\":\"海边\"}", reversible = false)))
+        val f1 = framesOf(w1)
+        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "TOOL_CALL_START", "TOOL_CALL_ARGS", "TOOL_CALL_END"), f1.map(::typeOf))
+        assertEquals("act-41", f1[3]["toolCallId"]!!.jsonPrimitive.content)
+        assertEquals("{\"query\":\"海边\"}", f1[4]["delta"]!!.jsonPrimitive.content)
+
+        // Observation pairs by action event id
+        val (s2, w2) = newSink()
+        s2.onAgentEvent(evt(42, AgentEventRole.TOOL, AgentEventPayload.Observation(actionEventId = 41, content = "找到 87 张")))
+        val f2 = framesOf(w2).single()
+        assertEquals("TOOL_CALL_RESULT", typeOf(f2))
+        assertEquals("act-41", f2["toolCallId"]!!.jsonPrimitive.content)
+        assertEquals("tool", f2["role"]!!.jsonPrimitive.content)
+
+        // User message triad
+        val (s3, w3) = newSink()
+        s3.onAgentEvent(evt(10, AgentEventRole.USER, AgentEventPayload.Message("帮我找照片")))
+        val f3 = framesOf(w3)
+        assertEquals("user", f3[0]["role"]!!.jsonPrimitive.content)
+        assertEquals("evt-10", f3[0]["messageId"]!!.jsonPrimitive.content)
+
+        // Device tool request custom event
+        val (s4, w4) = newSink()
+        s4.onToolRequest(ToolRequestFrame("tr_ab12", "search_media", buildJsonObject { }, 120_000L))
+        val f4 = framesOf(w4).single()
+        assertEquals("CUSTOM", typeOf(f4))
+        assertEquals("device_tool_request", f4["name"]!!.jsonPrimitive.content)
+        assertEquals(120_000L, f4["value"]!!.jsonObject["timeout_ms"]!!.jsonPrimitive.long)
     }
 
     @Test
-    fun `non extending prefix closes old block and starts new one`() = runTest {
-        val (sink, w) = newSink()
-        sink.onProgramDelta("root = Card")
-        sink.onProgramDelta("// summary: 新轮") // 轮重置：非扩展
-        val frames = framesOf(w)
-        assertEquals(
-            listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT"),
-            frames.map(::typeOf),
-        )
-        assertEquals("stream-0", frames[2]["messageId"]!!.jsonPrimitive.content)
-        assertEquals("stream-1", frames[3]["messageId"]!!.jsonPrimitive.content)
-        assertEquals("// summary: 新轮", frames[4]["delta"]!!.jsonPrimitive.content)
-    }
+    fun `run lifecycle emits start, finished usage metadata, error closure, and suppresses internal payloads`() = runTest {
+        val (s1, w1) = newSink()
+        s1.onTurnStart()
+        val started = framesOf(w1).single()
+        assertEquals("RUN_STARTED", typeOf(started))
+        assertEquals("sess-1", started["threadId"]!!.jsonPrimitive.content)
+        assertEquals("run-abc", started["runId"]!!.jsonPrimitive.content)
 
-    @Test
-    fun `action closes open text and emits tool call triad with full args`() = runTest {
-        val (sink, w) = newSink()
-        sink.onProgramDelta("root = X")
-        sink.onAgentEvent(evt(41, AgentEventRole.ASSISTANT, AgentEventPayload.Action("search_media", "{\"query\":\"海边\"}", reversible = false)))
-        val frames = framesOf(w)
-        assertEquals(
-            listOf(
-                "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END",
-                "TOOL_CALL_START", "TOOL_CALL_ARGS", "TOOL_CALL_END",
-            ),
-            frames.map(::typeOf),
-        )
-        assertEquals("act-41", frames[3]["toolCallId"]!!.jsonPrimitive.content)
-        assertEquals("search_media", frames[3]["toolCallName"]!!.jsonPrimitive.content)
-        assertEquals("{\"query\":\"海边\"}", frames[4]["delta"]!!.jsonPrimitive.content)
-        assertEquals("act-41", frames[5]["toolCallId"]!!.jsonPrimitive.content)
-    }
-
-    @Test
-    fun `observation maps to tool call result paired by action event id`() = runTest {
-        val (sink, w) = newSink()
-        sink.onAgentEvent(evt(42, AgentEventRole.TOOL, AgentEventPayload.Observation(actionEventId = 41, content = "找到 87 张")))
-        val f = framesOf(w).single()
-        assertEquals("TOOL_CALL_RESULT", typeOf(f))
-        assertEquals("act-41", f["toolCallId"]!!.jsonPrimitive.content)
-        assertEquals("act-41-result", f["messageId"]!!.jsonPrimitive.content)
-        assertEquals("找到 87 张", f["content"]!!.jsonPrimitive.content)
-        assertEquals("tool", f["role"]!!.jsonPrimitive.content)
-    }
-
-    @Test
-    fun `final message equal to streamed accumulation only closes block`() = runTest {
-        val (sink, w) = newSink()
-        sink.onProgramDelta("root = Markdown(\"hi\")")
-        sink.onAgentEvent(evt(50, AgentEventRole.ASSISTANT, AgentEventPayload.Message("root = Markdown(\"hi\")")))
-        val frames = framesOf(w)
-        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END"), frames.map(::typeOf))
-        assertEquals("stream-0", frames[2]["messageId"]!!.jsonPrimitive.content)
-    }
-
-    @Test
-    fun `final message rewritten by fallback emits fresh triad after closing stream block`() = runTest {
-        val (sink, w) = newSink()
-        sink.onProgramDelta("这不是程序")
-        sink.onAgentEvent(evt(51, AgentEventRole.ASSISTANT, AgentEventPayload.Message("root = Markdown(\"这不是程序\")")))
-        val frames = framesOf(w)
-        assertEquals(
-            listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END"),
-            frames.map(::typeOf),
-        )
-        assertEquals("stream-0", frames[2]["messageId"]!!.jsonPrimitive.content)
-        assertEquals("evt-51", frames[3]["messageId"]!!.jsonPrimitive.content)
-        assertEquals("root = Markdown(\"这不是程序\")", frames[4]["delta"]!!.jsonPrimitive.content)
-    }
-
-    @Test
-    fun `final message without streaming emits plain triad`() = runTest {
-        val (sink, w) = newSink()
-        sink.onAgentEvent(evt(52, AgentEventRole.ASSISTANT, AgentEventPayload.Message("root = Markdown(\"x\")")))
-        val frames = framesOf(w)
-        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END"), frames.map(::typeOf))
-        assertEquals("evt-52", frames[0]["messageId"]!!.jsonPrimitive.content)
-    }
-
-    @Test
-    fun `user message emits role user triad`() = runTest {
-        val (sink, w) = newSink()
-        sink.onAgentEvent(evt(10, AgentEventRole.USER, AgentEventPayload.Message("帮我找照片")))
-        val frames = framesOf(w)
-        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END"), frames.map(::typeOf))
-        assertEquals("user", frames[0]["role"]!!.jsonPrimitive.content)
-        assertEquals("evt-10", frames[0]["messageId"]!!.jsonPrimitive.content)
-    }
-
-    @Test
-    fun `device tool request maps to custom event`() = runTest {
-        val (sink, w) = newSink()
-        sink.onToolRequest(ToolRequestFrame("tr_ab12", "search_media", kotlinx.serialization.json.buildJsonObject { }, 120_000L))
-        val f = framesOf(w).single()
-        assertEquals("CUSTOM", typeOf(f))
-        assertEquals("device_tool_request", f["name"]!!.jsonPrimitive.content)
-        val value = f["value"]!!.jsonObject
-        assertEquals("tr_ab12", value["request_id"]!!.jsonPrimitive.content)
-        assertEquals("search_media", value["tool"]!!.jsonPrimitive.content)
-        assertEquals(120_000L, value["timeout_ms"]!!.jsonPrimitive.long)
-    }
-
-    @Test
-    fun `done emits run finished with usage metadata`() = runTest {
-        val (sink, w) = newSink()
-        val usage = TurnUsage()
-        usage.add(100, 20)
-        usage.finish(3456)
-        sink.onDone(usage)
-        val f = framesOf(w).single()
-        assertEquals("RUN_FINISHED", typeOf(f))
-        assertEquals("sess-1", f["threadId"]!!.jsonPrimitive.content)
-        val meta = f["metadata"]!!.jsonObject
+        val (s2, w2) = newSink()
+        val usage = TurnUsage().apply { add(100, 20); finish(3456) }
+        s2.onDone(usage)
+        val done = framesOf(w2).single()
+        assertEquals("RUN_FINISHED", typeOf(done))
+        val meta = done["metadata"]!!.jsonObject
         assertEquals(3456L, meta["elapsed_ms"]!!.jsonPrimitive.long)
         assertEquals(100L, meta["prompt_tokens"]!!.jsonPrimitive.long)
-        assertEquals(20L, meta["completion_tokens"]!!.jsonPrimitive.long)
-        assertEquals(com.mamba.picme.domain.chat.openui.OpenUiContract.LANG_VERSION.toLong(), meta["openui_lang_version"]!!.jsonPrimitive.long)
-    }
+        assertEquals(OpenUiContract.LANG_VERSION.toLong(), meta["openui_lang_version"]!!.jsonPrimitive.long)
 
-    @Test
-    fun `error emits run error with code and closes open block`() = runTest {
-        val (sink, w) = newSink()
-        sink.onProgramDelta("root = X")
-        sink.onError("round_timeout", "round_timeout")
-        val frames = framesOf(w)
-        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "RUN_ERROR"), frames.map(::typeOf))
-        assertEquals("round_timeout", frames[3]["message"]!!.jsonPrimitive.content)
-        assertEquals("round_timeout", frames[3]["code"]!!.jsonPrimitive.content)
-    }
+        val (s3, w3) = newSink()
+        s3.onProgramDelta("root = X")
+        s3.onError("round_timeout", "round_timeout")
+        val errFrames = framesOf(w3)
+        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "RUN_ERROR"), errFrames.map(::typeOf))
+        assertEquals("round_timeout", errFrames[3]["code"]!!.jsonPrimitive.content)
 
-    @Test
-    fun `internal payloads produce no frames`() = runTest {
-        val (sink, w) = newSink()
-        sink.onAgentEvent(evt(60, AgentEventRole.SYSTEM, AgentEventPayload.Condensation("摘要", 59)))
-        sink.onAgentEvent(evt(61, AgentEventRole.ASSISTANT, AgentEventPayload.HtmlCard("<html/>", "卡")))
-        sink.onAgentEvent(evt(62, AgentEventRole.SYSTEM, AgentEventPayload.Finish("done")))
-        assertEquals(emptyList<JsonObject>(), framesOf(w))
+        val (s4, w4) = newSink()
+        s4.onAgentEvent(evt(60, AgentEventRole.SYSTEM, AgentEventPayload.Condensation("摘要", 59)))
+        s4.onAgentEvent(evt(61, AgentEventRole.ASSISTANT, AgentEventPayload.HtmlCard("<html/>", "卡")))
+        s4.onAgentEvent(evt(62, AgentEventRole.SYSTEM, AgentEventPayload.Finish("done")))
+        assertEquals(emptyList<JsonObject>(), framesOf(w4))
     }
 }

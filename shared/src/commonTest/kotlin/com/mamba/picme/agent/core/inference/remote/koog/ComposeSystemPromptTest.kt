@@ -1,24 +1,16 @@
 package com.mamba.picme.agent.core.inference.remote.koog
 
 import com.mamba.picme.agent.core.inference.remote.tool.MemoryContextProvider
-import kotlin.test.assertEquals
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class ComposeSystemPromptTest {
 
     @Test
-    fun nullProvider_returnsBase() {
+    fun `composeSystemPrompt appends only non-blank memory snapshots`() {
         assertEquals("BASE", composeSystemPrompt("BASE", null))
-    }
-
-    @Test
-    fun blankSnapshot_returnsBase() {
-        assertEquals("BASE", composeSystemPrompt("BASE", stub("   ")))
         assertEquals("BASE", composeSystemPrompt("BASE", stub("")))
-    }
-
-    @Test
-    fun nonBlank_appendsWithBlankLine() {
+        assertEquals("BASE", composeSystemPrompt("BASE", stub("   ")))
         assertEquals("BASE\n\nMEM", composeSystemPrompt("BASE", stub("MEM")))
     }
 

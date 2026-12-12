@@ -7,24 +7,13 @@ import kotlin.test.assertFails
 class OpenAiEndpointTest {
 
     @Test
-    fun `origin uses default chat completions path`() {
-        assertEquals(
-            OpenAiEndpoint("https://api.deepseek.com", "v1/chat/completions"),
-            OpenAiEndpoint.resolve("https://api.deepseek.com"),
-        )
-    }
+    fun `resolve handles default paths provider paths explicit paths and rejects invalid urls`() {
+        assertEquals(OpenAiEndpoint("https://api.deepseek.com", "v1/chat/completions"), OpenAiEndpoint.resolve("https://api.deepseek.com"))
+        assertEquals(OpenAiEndpoint("https://api.openai.com", "v1/chat/completions"), OpenAiEndpoint.resolve("https://api.openai.com/v1/"))
+        assertEquals(OpenAiEndpoint("https://example.com", "v1/chat/completions"), OpenAiEndpoint.resolve("https://example.com/v1/chat/completions"))
+        assertEquals(OpenAiEndpoint("https://example.com", "custom/chat/completions"), OpenAiEndpoint.resolve("https://example.com", "custom/chat/completions"))
 
-    @Test
-    fun `existing version path is not duplicated`() {
-        assertEquals(
-            OpenAiEndpoint("https://api.openai.com", "v1/chat/completions"),
-            OpenAiEndpoint.resolve("https://api.openai.com/v1/"),
-        )
-    }
-
-    @Test
-    fun `resolves glm gemini and domestic plan paths`() {
-        val cases = mapOf(
+        mapOf(
             "https://open.bigmodel.cn/api/paas/v4/" to "api/paas/v4/chat/completions",
             "https://generativelanguage.googleapis.com/v1beta/openai/" to "v1beta/openai/chat/completions",
             "https://open.bigmodel.cn/api/coding/paas/v4/" to "api/coding/paas/v4/chat/completions",
@@ -35,28 +24,12 @@ class OpenAiEndpointTest {
             "https://qianfan.baidubce.com/v2/tokenplan/personal/" to "v2/tokenplan/personal/chat/completions",
             "https://api.lkeap.cloud.tencent.com/coding/v3/" to "coding/v3/chat/completions",
             "https://api.minimax.cn/v1/" to "v1/chat/completions",
-        )
-        cases.forEach { (baseUrl, path) ->
-            assertEquals(path, OpenAiEndpoint.resolve(baseUrl).chatCompletionsPath)
+        ).forEach { (baseUrl, path) ->
+            assertEquals(path, OpenAiEndpoint.resolve(baseUrl).chatCompletionsPath, baseUrl)
         }
-    }
 
-    @Test
-    fun `full endpoint and explicit path stay unchanged`() {
-        assertEquals(
-            OpenAiEndpoint("https://example.com", "v1/chat/completions"),
-            OpenAiEndpoint.resolve("https://example.com/v1/chat/completions"),
-        )
-        assertEquals(
-            OpenAiEndpoint("https://example.com", "custom/chat/completions"),
-            OpenAiEndpoint.resolve("https://example.com", "custom/chat/completions"),
-        )
-    }
-
-    @Test
-    fun `query and fragment are rejected`() {
-        assertFails { OpenAiEndpoint.resolve("https://example.com/v1?key=secret") }
-        assertFails { OpenAiEndpoint.resolve("https://example.com/v1#fragment") }
-        assertFails { OpenAiEndpoint.resolve("not-a-url") }
+        listOf("https://example.com/v1?key=secret", "https://example.com/v1#fragment", "not-a-url").forEach { bad ->
+            assertFails { OpenAiEndpoint.resolve(bad) }
+        }
     }
 }

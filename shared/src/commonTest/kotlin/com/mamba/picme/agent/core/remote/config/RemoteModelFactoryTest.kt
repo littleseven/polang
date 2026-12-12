@@ -9,13 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 远程模型工厂协议分流测试（OpenAI 兼容 / Anthropic 原生 Messages）。
- *
- * 关键约束：
- * - CLAUDE 协议必须产出 Anthropic provider 的 LLModel 且不注入 DeepSeek 系
- *   `thinking.type=disabled`（Anthropic 无此参数语义）。
- * - OpenAI 官方收到未知参数会 400，同样不注入 thinking 禁用。
- * - tokenhub/kimi/deepseek 与无 providerId 的旧配置保持历史行为（注入）。
+ * 远程模型工厂协议分流测试（OpenAI 兼容 / Anthropic 原生 Messages / DeepSeek thinking 注入规则）。
  */
 class RemoteModelFactoryTest {
 
@@ -23,125 +17,33 @@ class RemoteModelFactoryTest {
         protocol: RemoteProtocol,
         providerId: String,
         modelId: String = "test-model",
+        baseUrl: String = "https://example.com/",
     ) = RemoteModelConfig(
         modelId = modelId,
         providerId = providerId,
         protocol = protocol,
         apiKey = "test-key",
-        baseUrl = "https://example.com/",
+        baseUrl = baseUrl,
     )
 
     @Test
-    fun `claude protocol produces anthropic model without thinking injection`() {
-        val bundle = RemoteModelFactory.createKoogExecutor(
-            config(RemoteProtocol.CLAUDE, "anthropic-official", "claude-sonnet-4-5")
+    fun `createKoogExecutor routes protocols custom path and clamps minimax temperature`() {
+        val claude = RemoteModelFactory.createKoogExecutor(
+            config(RemoteProtocol.CLAUDE, "anthropic-official", "claude-sonnet-4-5"),
         )
-        assertEquals(LLMProvider.Anthropic, bundle.model.provider)
-        assertEquals("claude-sonnet-4-5", bundle.model.id)
-        assertTrue(bundle.model.supports(LLMCapability.Completion))
-        assertTrue(bundle.model.supports(LLMCapability.Tools))
-        assertNull(bundle.baseParams.additionalProperties)
-    }
+        assertEquals(LLMProvider.Anthropic, claude.model.provider)
+        assertEquals("claude-sonnet-4-5", claude.model.id)
+        assertTrue(claude.model.supports(LLMCapability.Completion) && claude.model.supports(LLMCapability.Tools))
+        assertNull(claude.baseParams.additionalProperties)
 
-    @Test
-    fun `openai official does not inject thinking disabled`() {
-        val bundle = RemoteModelFactory.createKoogExecutor(
-            config(RemoteProtocol.OPENAI, "openai-official", "gpt-5")
+        val openai = RemoteModelFactory.createKoogExecutor(
+            config(RemoteProtocol.OPENAI, "openai-official", "gpt-5"),
         )
-        assertEquals(LLMProvider.OpenAI, bundle.model.provider)
-        assertTrue(bundle.model.supports(LLMCapability.OpenAIEndpoint.Completions))
-        assertNull(bundle.baseParams.additionalProperties)
-    }
+        assertEquals(LLMProvider.OpenAI, openai.model.provider)
+        assertTrue(openai.model.supports(LLMCapability.OpenAIEndpoint.Completions))
+        assertNull(openai.baseParams.additionalProperties)
 
-    @Test
-    fun `deepseek compatible providers keep thinking disabled injection`() {
-        for (providerId in listOf("tencent-tokenhub", "kimi-official", "deepseek-official")) {
-            val bundle = RemoteModelFactory.createKoogExecutor(
-                config(RemoteProtocol.OPENAI, providerId)
-            )
-            val props = bundle.baseParams.additionalProperties
-            assertNotNull(props, "thinking injection missing for $providerId")
-            assertTrue(props.containsKey("thinking"), "thinking key missing for $providerId")
-        }
-    }
-
-    @Test
-    fun `legacy config without providerId keeps historical thinking injection`() {
-        val bundle = RemoteModelFactory.createKoogExecutor(
-            config(RemoteProtocol.OPENAI, "")
-        )
-        assertNotNull(bundle.baseParams.additionalProperties)
-    }
-
-    @Test
-    fun `predefined providers include openai and anthropic`() {
-        val openai = RemoteModelConfig.getProvider("openai-official")
-        assertNotNull(openai)
-        assertEquals(RemoteProtocol.OPENAI, openai.protocol)
-        assertEquals("https://api.openai.com/v1/", openai.baseUrl)
-        assertTrue(openai.models.isNotEmpty())
-
-        val anthropic = RemoteModelConfig.getProvider("anthropic-official")
-        assertNotNull(anthropic)
-        assertEquals(RemoteProtocol.CLAUDE, anthropic.protocol)
-        // Anthropic Messages 路径由 client 侧拼接 v1/messages，baseUrl 不带 /v1
-        assertEquals("https://api.anthropic.com", anthropic.baseUrl)
-        assertTrue(anthropic.models.isNotEmpty())
-    }
-
-    @Test
-    fun `host marker rule injects thinking disabled for deepseek family regardless of providerId`() {
-        for (baseUrl in listOf(
-            "https://tokenhub.tencentmaas.com",
-            "https://api.moonshot.cn",
-            "https://api.deepseek.com",
-        )) {
-            val bundle = RemoteModelFactory.createKoogExecutor(
-                RemoteModelConfig(
-                    modelId = "test-model",
-                    providerId = "server-cloud-agent", // 非空：不走旧配置空串兜底
-                    protocol = RemoteProtocol.OPENAI,
-                    apiKey = "test-key",
-                    baseUrl = baseUrl,
-                )
-            )
-            assertNotNull(bundle.baseParams.additionalProperties, "thinking injection missing for $baseUrl")
-        }
-    }
-
-    @Test
-    fun `host marker rule does not inject for openai official host`() {
-        val bundle = RemoteModelFactory.createKoogExecutor(
-            RemoteModelConfig(
-                modelId = "gpt-5",
-                providerId = "server-cloud-agent",
-                protocol = RemoteProtocol.OPENAI,
-                apiKey = "test-key",
-                baseUrl = "https://api.openai.com",
-            )
-        )
-        assertNull(bundle.baseParams.additionalProperties)
-    }
-
-    @Test
-    fun `minimax temperature is fixed to one`() {
-        assertEquals(1.0, RemoteModelFactory.clampTemperature("MiniMax-M4", 0.2))
-        assertEquals(1.0, RemoteModelFactory.clampTemperature("minimax-m2.5"))
-    }
-
-    @Test
-    fun `glm gemini and plan providers do not inject thinking disabled`() {
-        for (providerId in listOf("zhipu-glm", "google-gemini", "zhipu-glm-coding", "kimi-code-plan")) {
-            val bundle = RemoteModelFactory.createKoogExecutor(
-                config(RemoteProtocol.OPENAI, providerId)
-            )
-            assertNull(bundle.baseParams.additionalProperties)
-        }
-    }
-
-    @Test
-    fun `custom chatCompletionsPath builds executor bundle`() {
-        val bundle = RemoteModelFactory.createKoogExecutor(
+        val customPath = RemoteModelFactory.createKoogExecutor(
             RemoteModelConfig(
                 modelId = "test-model",
                 providerId = "server-cloud-agent",
@@ -149,9 +51,56 @@ class RemoteModelFactoryTest {
                 apiKey = "test-key",
                 baseUrl = "https://gateway.ai.cloudflare.com",
                 chatCompletionsPath = "v1/acc/picme/compat/chat/completions",
-            )
+            ),
         )
-        assertEquals("test-model", bundle.model.id)
-        assertEquals(LLMProvider.OpenAI, bundle.model.provider)
+        assertEquals("test-model", customPath.model.id)
+        assertEquals(LLMProvider.OpenAI, customPath.model.provider)
+
+        val openaiProvider = assertNotNull(RemoteModelConfig.getProvider("openai-official"))
+        assertEquals(RemoteProtocol.OPENAI, openaiProvider.protocol)
+        assertEquals("https://api.openai.com/v1/", openaiProvider.baseUrl)
+        assertTrue(openaiProvider.models.isNotEmpty())
+
+        val anthropicProvider = assertNotNull(RemoteModelConfig.getProvider("anthropic-official"))
+        assertEquals(RemoteProtocol.CLAUDE, anthropicProvider.protocol)
+        assertEquals("https://api.anthropic.com", anthropicProvider.baseUrl)
+        assertTrue(anthropicProvider.models.isNotEmpty())
+
+        assertEquals(1.0, RemoteModelFactory.clampTemperature("MiniMax-M4", 0.2))
+        assertEquals(1.0, RemoteModelFactory.clampTemperature("minimax-m2.5"))
+    }
+
+    @Test
+    fun `thinking disabled injection follows provider whitelist legacy empty id and host markers`() {
+        listOf("tencent-tokenhub", "kimi-official", "deepseek-official", "").forEach { providerId ->
+            val props = RemoteModelFactory.createKoogExecutor(config(RemoteProtocol.OPENAI, providerId))
+                .baseParams.additionalProperties
+            assertNotNull(props, "thinking injection missing for providerId=$providerId")
+            assertTrue(props.containsKey("thinking"), "thinking key missing for providerId=$providerId")
+        }
+
+        listOf(
+            "https://tokenhub.tencentmaas.com",
+            "https://api.moonshot.cn",
+            "https://api.deepseek.com",
+        ).forEach { baseUrl ->
+            val props = RemoteModelFactory.createKoogExecutor(
+                config(RemoteProtocol.OPENAI, "server-cloud-agent", baseUrl = baseUrl),
+            ).baseParams.additionalProperties
+            assertNotNull(props, "thinking injection missing for $baseUrl")
+        }
+
+        listOf("zhipu-glm", "google-gemini", "zhipu-glm-coding", "kimi-code-plan").forEach { providerId ->
+            assertNull(
+                RemoteModelFactory.createKoogExecutor(config(RemoteProtocol.OPENAI, providerId))
+                    .baseParams.additionalProperties,
+                "unexpected thinking injection for $providerId",
+            )
+        }
+        assertNull(
+            RemoteModelFactory.createKoogExecutor(
+                config(RemoteProtocol.OPENAI, "server-cloud-agent", "gpt-5", "https://api.openai.com"),
+            ).baseParams.additionalProperties,
+        )
     }
 }

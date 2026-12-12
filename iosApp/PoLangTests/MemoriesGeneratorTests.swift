@@ -53,27 +53,21 @@ final class MemoriesGeneratorTests: XCTestCase {
         MemoriesGenerator.generate(inputs: inputs, persons: persons, now: now, timeZone: tz, maxCarousel: maxCarousel)
     }
 
-    // MARK: - 空输入
+    // MARK: - 空输入 / ON_THIS_DAY
 
-    func testEmptyInputsYieldNothing() {
-        XCTAssertTrue(generate([]).isEmpty)
-    }
+    func testOnThisDayThresholdAggregationAndYearExclusion() {
+        XCTAssertTrue(generate([]).isEmpty, "空输入不产卡")
 
-    // MARK: - ON_THIS_DAY
+        // 3 张往年今日 < 4 → 不生成
+        XCTAssertTrue(generate((0..<3).map { input("otd\($0)", date: ms(2020 + $0, 9, 15)) }).isEmpty)
 
-    func testOnThisDayBelowThresholdNotGenerated() {
-        let inputs = (0..<3).map { input("otd\($0)", date: ms(2020 + $0, 9, 15)) }
-        XCTAssertTrue(generate(inputs).isEmpty)
-    }
-
-    func testOnThisDayAggregatesPastYearsOnly() {
-        let inputs = [
+        // ≥4 张往年同月同日 → 聚合为一张卡
+        let out = generate([
             input("a", date: ms(2019, 9, 15)),
             input("b", date: ms(2020, 9, 15)),
             input("c", date: ms(2023, 9, 15)),
             input("d", date: ms(2025, 9, 15)),
-        ]
-        let out = generate(inputs)
+        ])
         XCTAssertEqual(1, out.count)
         let m = out[0]
         XCTAssertEqual(.onThisDay, m.type)
@@ -84,26 +78,21 @@ final class MemoriesGeneratorTests: XCTestCase {
         XCTAssertNil(m.label)
         XCTAssertNil(m.earliestCaptureDate)
         XCTAssertNil(m.latestCaptureDate)
-    }
 
-    func testOnThisDayExcludesFutureYearCurrentYearAndOtherDates() {
-        let inputs = [
-            // 未来年份（2027）同月同日：排除
+        // 未来年份 / 当前年 / 往年非同月同日 → 全部排除
+        XCTAssertTrue(generate([
             input("future1", date: ms(2027, 9, 15)),
             input("future2", date: ms(2028, 9, 15)),
-            // 当前年（2026）同月同日：排除（要求 year < now）
             input("current1", date: ms(2026, 9, 15)),
             input("current2", date: ms(2026, 9, 15)),
-            // 往年但非同月同日：排除
             input("otherdate1", date: ms(2020, 9, 14)),
             input("otherdate2", date: ms(2020, 8, 15)),
-        ]
-        XCTAssertTrue(generate(inputs).isEmpty)
+        ]).isEmpty)
     }
 
     // MARK: - RECENT_HIGHLIGHTS
 
-    func testRecentHighlightsThresholdAndScoreRequirement() {
+    func testRecentHighlightsThresholdScoreAndWindowBoundaries() {
         let inWindow = (0..<6).map { input("r\($0)", date: nowMs - 1_000_000, score: 5.0) }
         // 6 张窗口内但 1 张无美学分 → 5 张有效，不足 ≥6
         var noScore = inWindow
@@ -115,32 +104,25 @@ final class MemoriesGeneratorTests: XCTestCase {
         XCTAssertEqual(.recentHighlights, out[0].type)
         XCTAssertEqual("recent:2026-09", out[0].id)
         XCTAssertEqual(6, out[0].hitCount)
-    }
 
-    func testRecentHighlightsWindowBoundaries() {
-        let inputs = [
-            // 恰在 now（闭区间右端）→ 计入
+        // 恰在 now（闭区间右端）→ 计入；恰在 now-30d（开区间左端）/ 更早 / 未来 → 排除
+        let boundary = [
             input("edgeNow", date: nowMs, score: 5.0),
-            // 恰在 now-30d（开区间左端）→ 排除
             input("edgeStart", date: nowMs - MemoryConstants.recentWindowMs, score: 5.0),
-            // 窗口外（更早）→ 排除
             input("tooOld", date: nowMs - MemoryConstants.recentWindowMs - 1, score: 5.0),
-            // 未来时间戳（> now）→ 排除
             input("future", date: nowMs + 1, score: 5.0),
-            // 窗口内 4 张
             input("f1", date: nowMs - 100, score: 5.0),
             input("f2", date: nowMs - 200, score: 5.0),
             input("f3", date: nowMs - 300, score: 5.0),
             input("f4", date: nowMs - 400, score: 5.0),
         ]
-        // 有效 = edgeNow + f1..f4 = 5 张 < 6（边界项全部排除后不足阈值）→ RECENT 不生成；
-        // PAST_HIGHLIGHTS 兜底会命中全部 8 张已评分照片（此处只断言 RECENT 缺席）
-        XCTAssertFalse(generate(inputs).contains { $0.type == .recentHighlights })
+        // 有效 = edgeNow + f1..f4 = 5 张 < 6 → RECENT 不生成（PAST_HIGHLIGHTS 兜底会接住）
+        XCTAssertFalse(generate(boundary).contains { $0.type == .recentHighlights })
     }
 
     // MARK: - PAST_HIGHLIGHTS
 
-    func testPastHighlightsFallbackFiresWhenNoRecentHits() {
+    func testPastHighlightsFallbackMutualExclusionAndThreshold() {
         // 全量已评分照片（窗口外老照片）≥6 → 兜底卡生成；无分不进命中
         let inputs = (0..<6).map { input("p\($0)", date: ms(2023, 5, 1 + $0), score: Float(5 + $0)) }
             + [input("unscored", date: ms(2024, 1, 1))]
@@ -157,23 +139,19 @@ final class MemoriesGeneratorTests: XCTestCase {
         XCTAssertEqual(ms(2023, 5, 6), m.latestCaptureDate)
         XCTAssertEqual("p5", m.coverUri)  // 最高分 = 封面
         XCTAssertFalse(m.itemUris.contains("unscored"))
-    }
 
-    func testPastHighlightsSuppressedWhenRecentFires() {
         // 互斥：近期高光已生成时往期精选不补位（避免同分区重复卡）
         let recent = (0..<6).map { input("r\($0)", date: nowMs - 1_000_000, score: Float(7.0)) }
         let old = (0..<8).map { input("old\($0)", date: ms(2023, 3, 1 + $0), score: Float(9.0)) }
         XCTAssertEqual([.recentHighlights], generate(recent + old).map(\.type))
-    }
 
-    func testPastHighlightsBelowMinNotGenerated() {
-        let inputs = (0..<5).map { input("p\($0)", date: ms(2023, 5, 1 + $0), score: Float(5.0)) }
-        XCTAssertTrue(generate(inputs).isEmpty)
+        // < 6 张已评分 → 不生成
+        XCTAssertTrue(generate((0..<5).map { input("p\($0)", date: ms(2023, 5, 1 + $0), score: Float(5.0)) }).isEmpty)
     }
 
     // MARK: - PERSON
 
-    func testPersonRequiresNamedNonSelfWithMinHits() {
+    func testPersonRequiresNamedNonSelfWithMinHitsAndTop3() {
         let alicePhotos = (0..<6).map { input("a\($0)", date: ms(2021, 1, 10 + $0), personId: "1") }
         var inputs = alicePhotos
         // 未命名人物 6 张（NamedPerson 名字空白）→ 排除
@@ -197,23 +175,22 @@ final class MemoriesGeneratorTests: XCTestCase {
         XCTAssertEqual("person:1", out[0].id)
         XCTAssertEqual("Alice", out[0].label)
         XCTAssertEqual(6, out[0].hitCount)
-    }
 
-    func testPersonTop3ByHitCount() {
-        var inputs: [MemoryInput] = []
+        // Top3 按命中数
+        var topInputs: [MemoryInput] = []
         for (pid, count) in [("1", 9), ("2", 8), ("3", 7), ("4", 6)] {
-            inputs += (0..<count).map { input("p\(pid)_\($0)", date: ms(2021, 6, 1 + $0 % 20), personId: pid) }
+            topInputs += (0..<count).map { input("p\(pid)_\($0)", date: ms(2021, 6, 1 + $0 % 20), personId: pid) }
         }
-        let persons = (1...4).map { NamedPerson(personId: "\($0)", name: "P\($0)", isSelf: false) }
-        let out = generate(inputs, persons: persons)
-        XCTAssertEqual(3, out.count)
-        XCTAssertEqual(["person:1", "person:2", "person:3"], out.map(\.id))
-        XCTAssertEqual([9, 8, 7], out.map(\.hitCount))
+        let topPersons = (1...4).map { NamedPerson(personId: "\($0)", name: "P\($0)", isSelf: false) }
+        let top = generate(topInputs, persons: topPersons)
+        XCTAssertEqual(3, top.count)
+        XCTAssertEqual(["person:1", "person:2", "person:3"], top.map(\.id))
+        XCTAssertEqual([9, 8, 7], top.map(\.hitCount))
     }
 
     // MARK: - CITY
 
-    func testCityRequiresNonBlankWithMinHitsAndSetsDateRange() {
+    func testCityRequiresNonBlankWithMinHitsAndTop2() {
         var inputs = (0..<6).map { input("paris\($0)", date: ms(2022, 5, 1 + $0), city: "Paris") }
         // 空白 city → 排除
         inputs += (0..<6).map { input("blank\($0)", date: ms(2022, 6, 1 + $0), city: "   ") }
@@ -231,31 +208,31 @@ final class MemoriesGeneratorTests: XCTestCase {
         XCTAssertEqual(6, m.hitCount)
         XCTAssertEqual(ms(2022, 5, 1), m.earliestCaptureDate)
         XCTAssertEqual(ms(2022, 5, 6), m.latestCaptureDate)
-    }
 
-    func testCityTop2ByCount() {
-        var inputs: [MemoryInput] = []
+        // Top2 按数量
+        var topInputs: [MemoryInput] = []
         for (city, count) in [("A", 10), ("B", 9), ("C", 8)] {
-            inputs += (0..<count).map { input("\(city)\($0)", date: ms(2023, 1, 1 + $0 % 20), city: city) }
+            topInputs += (0..<count).map { input("\(city)\($0)", date: ms(2023, 1, 1 + $0 % 20), city: city) }
         }
-        let out = generate(inputs)
-        XCTAssertEqual(["city:A", "city:B"], out.map(\.id))
-        XCTAssertEqual([10, 9], out.map(\.hitCount))
+        let top = generate(topInputs)
+        XCTAssertEqual(["city:A", "city:B"], top.map(\.id))
+        XCTAssertEqual([10, 9], top.map(\.hitCount))
     }
 
-    // MARK: - 精选排序 / 封面 / 全量
+    // MARK: - 精选排序 / 封面 / 截图排除
 
     func testSelectionOrderTruncationAndCover() {
         // 15 张同人物（personId "1"）照片：4 张 9.5 分（同分拍摄时间新在前）、1 张 6.0 分、
         // 10 张无分（排最后，按拍摄时间降序）。
-        var inputs: [MemoryInput] = []
-        inputs.append(input("top1", date: ms(2021, 1, 1), score: 9.5, personId: "1"))
-        inputs.append(input("top2", date: ms(2021, 1, 2), score: 9.5, personId: "1"))
-        inputs.append(input("top3", date: ms(2021, 1, 3), score: 9.5, personId: "1"))
-        inputs.append(input("top4", date: ms(2020, 12, 31), score: 9.5, personId: "1"))
-        inputs.append(input("mid", date: ms(2021, 2, 1), score: 6.0, personId: "1"))
-        inputs.append(input("nil1", date: ms(2021, 3, 1), personId: "1"))
-        inputs.append(input("nil2", date: ms(2021, 3, 2), personId: "1"))
+        var inputs: [MemoryInput] = [
+            input("top1", date: ms(2021, 1, 1), score: 9.5, personId: "1"),
+            input("top2", date: ms(2021, 1, 2), score: 9.5, personId: "1"),
+            input("top3", date: ms(2021, 1, 3), score: 9.5, personId: "1"),
+            input("top4", date: ms(2020, 12, 31), score: 9.5, personId: "1"),
+            input("mid", date: ms(2021, 2, 1), score: 6.0, personId: "1"),
+            input("nil1", date: ms(2021, 3, 1), personId: "1"),
+            input("nil2", date: ms(2021, 3, 2), personId: "1"),
+        ]
         // 8 张无分补足（4 月，拍摄时间最新——验证无分区内按时间降序）
         for i in 0..<8 {
             inputs.append(input("fill\(i)", date: ms(2021, 4, 1 + i), personId: "1"))
@@ -271,10 +248,25 @@ final class MemoriesGeneratorTests: XCTestCase {
         XCTAssertEqual(["top3", "top2", "top1", "top4", "mid",
                         "fill7", "fill6", "fill5", "fill4", "fill3", "fill2", "fill1"],
                        m.itemUris)
-        // allItemUris：拍摄时间降序、不截断（4 月组 → 3 月无分组 → 2 月 → 1 月 → 2020-12-31）
+        // allItemUris：拍摄时间降序、不截断
         XCTAssertEqual(15, m.allItemUris.count)
         XCTAssertEqual("fill7", m.allItemUris.first)
         XCTAssertEqual("top4", m.allItemUris.last)
+
+        // 人物/风景信号优先于美学分
+        let weighted = [
+            input("other", date: ms(2024, 1, 1), score: 10.0, city: "Rome"),
+            input("scenery", date: ms(2024, 1, 2), score: 4.0, city: "Rome", hasScenery: true),
+            input("person", date: ms(2024, 1, 3), score: 3.0, city: "Rome", hasPerson: true),
+            input("person-scenery", date: ms(2024, 1, 4), score: 2.0, city: "Rome",
+                  hasPerson: true, hasScenery: true),
+            input("pad1", date: ms(2024, 1, 5), score: 1.0, city: "Rome"),
+            input("pad2", date: ms(2024, 1, 6), city: "Rome"),
+        ]
+        let weightedMemory = generate(weighted).first { $0.type == .city }!
+        XCTAssertEqual(["person-scenery", "scenery", "person", "other", "pad1", "pad2"],
+                       weightedMemory.itemUris)
+        XCTAssertEqual("person-scenery", weightedMemory.coverUri)
     }
 
     func testScreenshotsAreExcludedBeforeThresholdsAndFromAllUris() {
@@ -288,22 +280,6 @@ final class MemoriesGeneratorTests: XCTestCase {
         XCTAssertEqual(6, memory.hitCount)
         XCTAssertFalse(memory.itemUris.contains("city-screen"))
         XCTAssertFalse(memory.allItemUris.contains("city-screen"))
-    }
-
-    func testSelectionPrioritizesPeopleAndSceneryBeforeAestheticScore() {
-        let inputs = [
-            input("other", date: ms(2024, 1, 1), score: 10.0, city: "Rome"),
-            input("scenery", date: ms(2024, 1, 2), score: 4.0, city: "Rome", hasScenery: true),
-            input("person", date: ms(2024, 1, 3), score: 3.0, city: "Rome", hasPerson: true),
-            input("person-scenery", date: ms(2024, 1, 4), score: 2.0, city: "Rome",
-                  hasPerson: true, hasScenery: true),
-            input("pad1", date: ms(2024, 1, 5), score: 1.0, city: "Rome"),
-            input("pad2", date: ms(2024, 1, 6), city: "Rome"),
-        ]
-        let memory = generate(inputs).first { $0.type == .city }!
-        XCTAssertEqual(["person-scenery", "scenery", "person", "other", "pad1", "pad2"],
-                       memory.itemUris)
-        XCTAssertEqual("person-scenery", memory.coverUri)
     }
 
     // MARK: - 输出顺序与 maxCarousel

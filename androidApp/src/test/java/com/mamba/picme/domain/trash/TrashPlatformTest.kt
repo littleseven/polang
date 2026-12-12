@@ -1,48 +1,28 @@
 package com.mamba.picme.domain.trash
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TrashPlatformTest {
 
     @Test
-    fun `api 24 and 28 direct delete only, not recoverable`() {
-        listOf(24, 28).forEach { sdk ->
-            val platform = TrashPlatform(sdk)
-            assertTrue(platform.directDeleteOnly)
-            assertFalse(platform.supportsTrashRequest)
-            assertFalse(platform.recoverable)
-            assertFalse(platform.needsSequentialConsent)
-        }
-    }
+    fun `TrashPlatform capabilities match Android SDK tiers`() {
+        data class Expected(val direct: Boolean, val sequential: Boolean, val trashReq: Boolean, val recoverable: Boolean)
 
-    @Test
-    fun `api 29 needs sequential consent, not recoverable, not trash request`() {
-        val platform = TrashPlatform(29)
-        assertTrue(platform.needsSequentialConsent)
-        assertFalse(platform.supportsTrashRequest)
-        assertFalse(platform.recoverable)
-        assertFalse(platform.directDeleteOnly)
-    }
-
-    @Test
-    fun `api 30 supports trash request and recoverable, no sequential consent`() {
-        val platform = TrashPlatform(30)
-        assertTrue(platform.supportsTrashRequest)
-        assertTrue(platform.recoverable)
-        assertFalse(platform.needsSequentialConsent)
-        assertFalse(platform.directDeleteOnly)
-    }
-
-    @Test
-    fun `api 31+ same as 30`() {
-        listOf(31, 36).forEach { sdk ->
-            val platform = TrashPlatform(sdk)
-            assertTrue(platform.supportsTrashRequest)
-            assertTrue(platform.recoverable)
-            assertFalse(platform.needsSequentialConsent)
-            assertFalse(platform.directDeleteOnly)
+        val cases = listOf(
+            24 to Expected(direct = true, sequential = false, trashReq = false, recoverable = false),
+            28 to Expected(direct = true, sequential = false, trashReq = false, recoverable = false),
+            29 to Expected(direct = false, sequential = true, trashReq = false, recoverable = false),
+            30 to Expected(direct = false, sequential = false, trashReq = true, recoverable = true),
+            31 to Expected(direct = false, sequential = false, trashReq = true, recoverable = true),
+            36 to Expected(direct = false, sequential = false, trashReq = true, recoverable = true),
+        )
+        for ((sdk, exp) in cases) {
+            val p = TrashPlatform(sdk)
+            assertEquals("sdk=$sdk direct", exp.direct, p.directDeleteOnly)
+            assertEquals("sdk=$sdk sequential", exp.sequential, p.needsSequentialConsent)
+            assertEquals("sdk=$sdk trashReq", exp.trashReq, p.supportsTrashRequest)
+            assertEquals("sdk=$sdk recoverable", exp.recoverable, p.recoverable)
         }
     }
 }

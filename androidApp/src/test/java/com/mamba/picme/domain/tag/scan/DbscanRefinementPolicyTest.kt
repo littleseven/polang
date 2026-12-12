@@ -6,25 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DbscanRefinementPolicyTest {
+
     @Test
-    fun runsOnFinalBatchRegardlessOfCount() {
+    fun `shouldRunRefinement runs on final batch or when mid-scan count reaches threshold`() {
         assertTrue(DbscanRefinementPolicy.shouldRunRefinement(0, isFinalBatch = true))
         assertTrue(DbscanRefinementPolicy.shouldRunRefinement(5, isFinalBatch = true))
-    }
-
-    @Test
-    fun doesNotRunBeforeThresholdMidScan() {
-        val under = ClusteringConfig.RE_CLUSTER_THRESHOLD - 1
-        assertFalse(DbscanRefinementPolicy.shouldRunRefinement(under, isFinalBatch = false))
-    }
-
-    @Test
-    fun runsAtThresholdMidScan() {
-        assertTrue(
-            DbscanRefinementPolicy.shouldRunRefinement(
-                ClusteringConfig.RE_CLUSTER_THRESHOLD,
-                isFinalBatch = false
-            )
-        )
+        assertFalse(DbscanRefinementPolicy.shouldRunRefinement(ClusteringConfig.RE_CLUSTER_THRESHOLD - 1, isFinalBatch = false))
+        assertTrue(DbscanRefinementPolicy.shouldRunRefinement(ClusteringConfig.RE_CLUSTER_THRESHOLD, isFinalBatch = false))
     }
 }

@@ -3,11 +3,6 @@ package com.mamba.picme.features.chat
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * [ChatTitleGenerator] 单元测试。
- *
- * 覆盖文本清理、截断、图片消息、兜底等边界场景。
- */
 class ChatTitleGeneratorTest {
 
     private companion object {
@@ -16,99 +11,30 @@ class ChatTitleGeneratorTest {
     }
 
     @Test
-    fun `text message returns sanitized content`() {
-        assertEquals(
-            "帮我找下去年冬天的照片",
-            ChatTitleGenerator.generateTitle(
-                "text",
-                "帮我找下去年冬天的照片",
-                IMAGE_TITLE,
-                FALLBACK
-            )
+    fun `generateTitle handles text image and unknown message types`() {
+        val cases = listOf(
+            Triple("text", "帮我找下去年冬天的照片", "帮我找下去年冬天的照片"),
+            Triple("image", "file:///path/to/image.jpg", IMAGE_TITLE),
+            Triple("image", "帮我把这张照片调亮一点", IMAGE_TITLE),
+            Triple("unknown_type", "anything", FALLBACK),
         )
+        cases.forEach { (type, content, expected) ->
+            assertEquals("type=$type", expected, ChatTitleGenerator.generateTitle(type, content, IMAGE_TITLE, FALLBACK))
+        }
     }
 
     @Test
-    fun `image message returns image title`() {
-        assertEquals(
-            IMAGE_TITLE,
-            ChatTitleGenerator.generateTitle(
-                "image",
-                "file:///path/to/image.jpg",
-                IMAGE_TITLE,
-                FALLBACK
-            )
+    fun `sanitizeTitle trims punctuation collapses whitespace truncates and falls back`() {
+        val cases = listOf(
+            "「帮我找下去年冬天的照片。」" to "帮我找下去年冬天的照片",
+            "帮我找\n\n  去年冬天的照片" to "帮我找 去年冬天的照片",
+            "   " to FALLBACK,
+            "。。。" to FALLBACK,
         )
-    }
-
-    /**
-     * 钉住 T6 行为变更：legacy user_image_text（现统一为 image）带正文时，
-     * 首条消息标题取 imageTitle（图片优先），而非旧的正文兜底标题。
-     */
-    @Test
-    fun `image with text first message still gets image title`() {
-        assertEquals(
-            IMAGE_TITLE,
-            ChatTitleGenerator.generateTitle(
-                "image",
-                "帮我把这张照片调亮一点",
-                IMAGE_TITLE,
-                FALLBACK
-            )
-        )
-    }
-
-    @Test
-    fun `unknown message type returns fallback`() {
-        assertEquals(
-            FALLBACK,
-            ChatTitleGenerator.generateTitle(
-                "unknown_type",
-                "anything",
-                IMAGE_TITLE,
-                FALLBACK
-            )
-        )
-    }
-
-    @Test
-    fun `trims edge punctuation`() {
-        assertEquals(
-            "帮我找下去年冬天的照片",
-            ChatTitleGenerator.sanitizeTitle(
-                "「帮我找下去年冬天的照片。」",
-                FALLBACK
-            )
-        )
-    }
-
-    @Test
-    fun `collapses whitespace and newlines`() {
-        assertEquals(
-            "帮我找 去年冬天的照片",
-            ChatTitleGenerator.sanitizeTitle(
-                "帮我找\n\n  去年冬天的照片",
-                FALLBACK
-            )
-        )
-    }
-
-    @Test
-    fun `truncates long content with ellipsis`() {
+        cases.forEach { (input, expected) ->
+            assertEquals("input=$input", expected, ChatTitleGenerator.sanitizeTitle(input, FALLBACK))
+        }
         val longInput = "请帮我找出所有去年夏天去海边旅行时拍摄的照片"
-        assertEquals(
-            21, // 20 个字符 + 省略号
-            ChatTitleGenerator.sanitizeTitle(longInput, FALLBACK).length
-        )
-    }
-
-    @Test
-    fun `blank content returns fallback`() {
-        assertEquals(FALLBACK, ChatTitleGenerator.sanitizeTitle("   ", FALLBACK))
-    }
-
-    @Test
-    fun `only punctuation returns fallback`() {
-        assertEquals(FALLBACK, ChatTitleGenerator.sanitizeTitle("。。。", FALLBACK))
+        assertEquals(21, ChatTitleGenerator.sanitizeTitle(longInput, FALLBACK).length)
     }
 }

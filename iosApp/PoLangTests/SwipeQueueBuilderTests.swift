@@ -26,8 +26,10 @@ final class SwipeQueueBuilderTests: XCTestCase {
         )
     }
 
-    func testBucketsOrderedScreenshotThenBlurryThenRecent() {
-        let queue = SwipeQueueBuilder.build(
+    // MARK: - 桶序与首命中
+
+    func testBucketsOrderedAndItemLandsInFirstMatchingBucketOnly() {
+        let ordered = SwipeQueueBuilder.build(
             [
                 item("recent"),                          // 无类目命中 → RECENT
                 item("blur", blurScore: 10.0),
@@ -35,58 +37,49 @@ final class SwipeQueueBuilderTests: XCTestCase {
             ],
             now: now
         )
-        XCTAssertEqual(["shot", "blur", "recent"], queue.map { $0.uri })
-    }
+        XCTAssertEqual(["shot", "blur", "recent"], ordered.map { $0.uri })
 
-    func testProtectedLowQualityPhotoFallsBackToRecentBucket() {
-        // 收藏过的模糊照片：类目页进保护区，手势队列同样不往废片桶塞（口径一致）
-        let queue = SwipeQueueBuilder.build(
-            [item("favBlur", blurScore: 10.0, isFavorite: true)],
-            now: now
-        )
-        XCTAssertEqual(.recent, queue.first?.reason)
-        XCTAssertEqual(1, queue.count)
-    }
-
-    func testVideosNeverEnqueued() {
-        let queue = SwipeQueueBuilder.build(
-            [item("v", isVideo: true, isScreenshot: true)],
-            now: now
-        )
-        XCTAssertEqual(0, queue.count)
-    }
-
-    func testItemLandsInFirstMatchingBucketOnly() {
-        let queue = SwipeQueueBuilder.build(
+        // 同时命中截图与模糊：只进首个命中的截图桶
+        let firstMatch = SwipeQueueBuilder.build(
             [item("both", blurScore: 10.0, isScreenshot: true)],
             now: now
         )
-        XCTAssertEqual(1, queue.count)
-        XCTAssertEqual(.screenshot, queue.first?.reason)
-    }
+        XCTAssertEqual(1, firstMatch.count)
+        XCTAssertEqual(.screenshot, firstMatch.first?.reason)
 
-    func testWithinBucketNewestFirst() {
-        let queue = SwipeQueueBuilder.build(
+        // 低质量人像桶排在模糊之后
+        let portrait = SwipeQueueBuilder.build(
             [
-                item("old", captureDate: now - 3_000),
-                item("new", captureDate: now - 1_000),
-                item("mid", captureDate: now - 2_000),
+                item("portrait", faceQualityScore: 0.1, hasFace: true),
+                item("blur", blurScore: 10.0),
             ],
             now: now
         )
-        XCTAssertEqual(["new", "mid", "old"], queue.map { $0.uri })
+        XCTAssertEqual(["blur", "portrait"], portrait.map { $0.uri })
+        XCTAssertEqual(.lowQualityPortrait, portrait[1].reason)
     }
 
-    func testDuplicatesPhotoFallsBackToRecentBucket() {
+    func testProtectedAndNonSwipeCategoriesFallBackToRecentBucket() {
+        // 收藏过的模糊照片：类目页进保护区，手势队列同样不往废片桶塞（口径一致）
+        let favBlur = SwipeQueueBuilder.build(
+            [item("favBlur", blurScore: 10.0, isFavorite: true)],
+            now: now
+        )
+        XCTAssertEqual(.recent, favBlur.first?.reason)
+        XCTAssertEqual(1, favBlur.count)
+
         // DUPLICATES 不是 F2 废片桶（去重走类目页），照片落 RECENT 兜底
-        let queue = SwipeQueueBuilder.build(
+        let dup = SwipeQueueBuilder.build(
             [item("dup", exactDupGroupSize: 2)],
             now: now
         )
-        XCTAssertEqual(.recent, queue.first?.reason)
+        XCTAssertEqual(.recent, dup.first?.reason)
     }
 
-    func testDuplicateUriRowsProduceSingleCandidate() {
+    func testVideosNeverEnqueuedAndDuplicateUriRowsProduceSingleCandidate() {
+        XCTAssertEqual(0, SwipeQueueBuilder.build(
+            [item("v", isVideo: true, isScreenshot: true)], now: now).count)
+
         // media_assets.uri 非唯一索引：重复行进队列只出一张卡（保留最后一条快照）
         let queue = SwipeQueueBuilder.build(
             [
@@ -100,15 +93,15 @@ final class SwipeQueueBuilderTests: XCTestCase {
         XCTAssertEqual(now - 2_000, queue.first?.captureDate)
     }
 
-    func testLowQualityPortraitBucketOrderedAfterBlurry() {
+    func testWithinBucketNewestFirst() {
         let queue = SwipeQueueBuilder.build(
             [
-                item("portrait", faceQualityScore: 0.1, hasFace: true),
-                item("blur", blurScore: 10.0),
+                item("old", captureDate: now - 3_000),
+                item("new", captureDate: now - 1_000),
+                item("mid", captureDate: now - 2_000),
             ],
             now: now
         )
-        XCTAssertEqual(["blur", "portrait"], queue.map { $0.uri })
-        XCTAssertEqual(.lowQualityPortrait, queue[1].reason)
+        XCTAssertEqual(["new", "mid", "old"], queue.map { $0.uri })
     }
 }

@@ -7,36 +7,19 @@ import org.junit.Test
 class DiagSanitizerTest {
 
     @Test
-    fun `redacts email addresses`() {
-        assertEquals("user <email> logged in", DiagSanitizer.sanitize("user a@b.com logged in"))
-    }
+    fun `sanitize redacts emails, tokens, filesystem paths, content uris, and gps coordinates while preserving clean logs`() {
+        val exactCases = listOf(
+            "user a@b.com logged in" to "user <email> logged in",
+            "auth=pl-0123456789abcdef0123456789abcdef" to "auth=<token>",
+            "loaded content://media/external/images/media/42" to "loaded <path>",
+            "loc=31.23040,121.47370" to "loc=<coord>",
+            "PoLang:Camera Preview started at 30fps" to "PoLang:Camera Preview started at 30fps",
+        )
+        for ((input, expected) in exactCases) {
+            assertEquals("input=$input", expected, DiagSanitizer.sanitize(input))
+        }
 
-    @Test
-    fun `redacts pl app tokens`() {
-        assertEquals("auth=<token>", DiagSanitizer.sanitize("auth=pl-0123456789abcdef0123456789abcdef"))
-    }
-
-    @Test
-    fun `redacts absolute media and filesystem paths`() {
-        val out = DiagSanitizer.sanitize("saved /storage/emulated/0/DCIM/IMG.jpg and /data/data/com.mamba.picme/x")
-        assertTrue("path redacted: $out", !out.contains("/storage/") && !out.contains("/data/data/"))
-    }
-
-    @Test
-    fun `redacts content uris`() {
-        val out = DiagSanitizer.sanitize("loaded content://media/external/images/media/42")
-        assertEquals("loaded <path>", out)
-    }
-
-    @Test
-    fun `redacts gps coordinate pairs`() {
-        val out = DiagSanitizer.sanitize("loc=31.23040,121.47370")
-        assertEquals("loc=<coord>", out)
-    }
-
-    @Test
-    fun `leaves clean log text unchanged`() {
-        val clean = "PoLang:Camera Preview started at 30fps"
-        assertEquals(clean, DiagSanitizer.sanitize(clean))
+        val pathsOut = DiagSanitizer.sanitize("saved /storage/emulated/0/DCIM/IMG.jpg and /data/data/com.mamba.picme/x")
+        assertTrue("path redacted: $pathsOut", !pathsOut.contains("/storage/") && !pathsOut.contains("/data/data/"))
     }
 }

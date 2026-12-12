@@ -57,64 +57,98 @@ final class CloudTurnRunnerTests: XCTestCase {
     }
 
     private let runFinished = #"data: {"type":"RUN_FINISHED","threadId":"s_1","runId":"run-abc"}"#
+    private let done = "done:-1:-1:-1:-1"
 
-    func testAssistantTextBlockAggregates() {
-        let out = translate(textBlock("m1", "assistant", ["你有 42 张照片"]) + [runFinished])
-        XCTAssertEqual(out.events, ["text:你有 42 张照片", "done:-1:-1:-1:-1"])
-        XCTAssertTrue(out.toolRequests.isEmpty)
+    // MARK: - 文本消息块 → 助手文本事件
+
+    func testTextBlocksTranslateToAssistantTextEvents() {
+        let searchToolFrames = [
+            #"data: {"type":"TOOL_CALL_START","toolCallId":"act-11","toolCallName":"search_media"}"#,
+            #"data: {"type":"TOOL_CALL_ARGS","toolCallId":"act-11","delta":"{\"query\":\"猫\"}"}"#,
+            #"data: {"type":"TOOL_CALL_END","toolCallId":"act-11"}"#,
+        ]
+        let cases: [([String], [String])] = [
+            // 单块聚合；不产生 device tool 请求
+            (textBlock("m1", "assistant", ["你有 42 张照片"]) + [runFinished], ["text:你有 42 张照片", done]),
+            // user 角色块跳过
+            (textBlock("u1", "user", ["hi"]) + [runFinished], [done]),
+            // 多块纯文本不产程序 delta
+            (textBlock("m1", "assistant", ["你好，", "这是回答。"]) + [runFinished], ["text:你好，这是回答。", done]),
+            // 无 stream 的 evt 块直接产出
+            (textBlock("evt-9", "assistant", ["直接答复"]) + [runFinished], ["text:直接答复", done]),
+            // 文本候选在工具调用帧之前 flush
+            (textBlock("stream-1", "assistant", ["我先搜一下"]) + searchToolFrames + [runFinished],
+             ["text:我先搜一下", "start:11:search_media", done]),
+        ]
+        for (blocks, expected) in cases {
+            let out = translate(blocks)
+            XCTAssertEqual(out.events, expected, "blocks=\(blocks.count)")
+            XCTAssertTrue(out.toolRequests.isEmpty)
+        }
     }
 
-    func testUserRoleBlockSkipped() {
-        let out = translate(textBlock("u1", "user", ["hi"]) + [runFinished])
-        XCTAssertEqual(out.events, ["done:-1:-1:-1:-1"])
+    // MARK: - 程序块 → delta + 单张卡
+
+    func testProgramBlocksEmitDeltaThenSingleCard() {
+        let streamed = "// summary: 统计\nroot = Card([Text(\"hi\")])"
+        let normalized = "// summary: 统计\nroot = Card([Text(\"hi\"), Text(\"v2\")])"
+        let cases: [([String], [String])] = [
+            // 流式分块：先 delta 再 card
+            (textBlock("stream-1", "assistant", ["// summary: 统计\nroot = Card([", "Text(\"hi\")])"]) + [runFinished],
+             ["delta:\(streamed)", "card:\(streamed):统计", done]),
+            // 单块程序：无 delta 直接 card
+            (textBlock("m1", "assistant", [streamed]) + [runFinished], ["card:\(streamed):统计", done]),
+            // 重写流：evt 终块替换流式候选，只出一张卡
+            (textBlock("stream-1", "assistant", ["// summary: 统计\nroot = Card([", "Text(\"hi\")])"])
+                + textBlock("evt-7", "assistant", [normalized]) + [runFinished],
+             ["delta:\(streamed)", "card:\(normalized):统计", done]),
+        ]
+        for (blocks, expected) in cases {
+            XCTAssertEqual(translate(blocks).events, expected, "blocks=\(blocks.count)")
+        }
     }
 
-    func testStreamedProgramChunksEmitDeltaThenCard() {
-        let program = "// summary: 统计\nroot = Card([Text(\"hi\")])"
-        let out = translate(
-            textBlock("stream-1", "assistant", ["// summary: 统计\nroot = Card([", "Text(\"hi\")])"])
-                + [runFinished]
-        )
-        XCTAssertEqual(out.events, ["delta:\(program)", "card:\(program):统计", "done:-1:-1:-1:-1"])
+    // MARK: - 工具调用帧
+
+    func testToolCallFramesEmitStepsAndCards() {
+        let cases: [([String], [String])] = [
+            // render_ui_openui 参数 → 步骤开始 + 卡
+            ([#"data: {"type":"TOOL_CALL_START","toolCallId":"act-4","toolCallName":"render_ui_openui"}"#,
+              #"data: {"type":"TOOL_CALL_ARGS","toolCallId":"act-4","delta":"{\"program\":\"root = Card([])\",\"fallbackSummary\":\"327 张\"}"}"#,
+              #"data: {"type":"TOOL_CALL_END","toolCallId":"act-4"}"#,
+              runFinished],
+             ["start:4:render_ui_openui", "card:root = Card([]):327 张", done]),
+            // 非法参数容忍：不出卡也不崩
+            ([#"data: {"type":"TOOL_CALL_START","toolCallId":"act-5","toolCallName":"render_ui_openui"}"#,
+              #"data: {"type":"TOOL_CALL_ARGS","toolCallId":"act-5","delta":"not-json"}"#,
+              #"data: {"type":"TOOL_CALL_END","toolCallId":"act-5"}"#,
+              runFinished],
+             ["start:5:render_ui_openui", done]),
+            // 工具结果 → 步骤成功
+            ([#"data: {"type":"TOOL_CALL_RESULT","messageId":"act-11-result","toolCallId":"act-11","content":"找到 3 张"}"#,
+              runFinished],
+             ["finish:11:true", done]),
+        ]
+        for (blocks, expected) in cases {
+            XCTAssertEqual(translate(blocks).events, expected, "blocks=\(blocks.count)")
+        }
     }
 
-    func testSingleChunkProgramEmitsCardWithoutDelta() {
-        let program = "// summary: 统计\nroot = Card([Text(\"hi\")])"
-        let out = translate(textBlock("m1", "assistant", [program]) + [runFinished])
-        XCTAssertEqual(out.events, ["card:\(program):统计", "done:-1:-1:-1:-1"])
-    }
+    // MARK: - Run 生命周期与未知帧
 
-    func testMultiChunkPlainTextDoesNotEmitProgramDelta() {
-        let out = translate(textBlock("m1", "assistant", ["你好，", "这是回答。"]) + [runFinished])
-        XCTAssertEqual(out.events, ["text:你好，这是回答。", "done:-1:-1:-1:-1"])
-    }
-
-    func testRenderUiOpenUiToolArgsEmitCard() {
-        let out = translate([
-            #"data: {"type":"TOOL_CALL_START","toolCallId":"act-4","toolCallName":"render_ui_openui"}"#,
-            #"data: {"type":"TOOL_CALL_ARGS","toolCallId":"act-4","delta":"{\"program\":\"root = Card([])\",\"fallbackSummary\":\"327 张\"}"}"#,
-            #"data: {"type":"TOOL_CALL_END","toolCallId":"act-4"}"#,
-            runFinished,
-        ])
-        XCTAssertEqual(out.events, ["start:4:render_ui_openui", "card:root = Card([]):327 张", "done:-1:-1:-1:-1"])
-    }
-
-    func testMalformedToolArgsTolerated() {
-        let out = translate([
-            #"data: {"type":"TOOL_CALL_START","toolCallId":"act-5","toolCallName":"render_ui_openui"}"#,
-            #"data: {"type":"TOOL_CALL_ARGS","toolCallId":"act-5","delta":"not-json"}"#,
-            #"data: {"type":"TOOL_CALL_END","toolCallId":"act-5"}"#,
-            runFinished,
-        ])
-        XCTAssertEqual(out.events, ["start:5:render_ui_openui", "done:-1:-1:-1:-1"])
-    }
-
-    func testToolCallResultProducesStepFinished() {
-        let out = translate([
-            #"data: {"type":"TOOL_CALL_RESULT","messageId":"act-11-result","toolCallId":"act-11","content":"找到 3 张"}"#,
-            runFinished,
-        ])
-        XCTAssertEqual(out.events, ["finish:11:true", "done:-1:-1:-1:-1"])
+    func testRunLifecycleAndUnknownFramesTolerated() {
+        XCTAssertEqual(
+            translate([#"data: {"type":"RUN_FINISHED","threadId":"s_1","runId":"run-abc","metadata":{"prompt_tokens":1280,"completion_tokens":96,"elapsed_ms":8432,"openui_lang_version":2}}"#]).events,
+            ["done:1280:96:8432:2"])
+        XCTAssertEqual(
+            translate([#"data: {"type":"RUN_ERROR","message":"quota exhausted","code":"internal_error"}"#]).events,
+            ["error:quota exhausted"])
+        XCTAssertEqual(
+            translate([#"data: {"type":"STEP_STARTED","name":"future"}"#, runFinished]).events,
+            [done])
+        let unknownCustom = translate([#"data: {"type":"CUSTOM","name":"future_custom","value":{"x":1}}"#, runFinished])
+        XCTAssertEqual(unknownCustom.events, [done])
+        XCTAssertTrue(unknownCustom.toolRequests.isEmpty, "未知 custom name 不得路由到 bridge")
     }
 
     func testDeviceToolRequestCustomFrameRoutedToBridge() {
@@ -122,74 +156,19 @@ final class CloudTurnRunnerTests: XCTestCase {
             #"data: {"type":"CUSTOM","name":"device_tool_request","value":{"request_id":"tr_1","tool":"search_media","args":{"query":"猫","limit":5,"favorite":true,"nested":{"x":1}},"timeout_ms":120000}}"#,
             runFinished,
         ])
-        XCTAssertEqual(out.events, ["tool:search_media", "done:-1:-1:-1:-1"])
+        XCTAssertEqual(out.events, ["tool:search_media", done])
         XCTAssertEqual(out.toolRequests.count, 1)
-        XCTAssertEqual(out.toolRequests.first?.requestId, "tr_1")
-        XCTAssertEqual(out.toolRequests.first?.args["query"], "猫")
-        XCTAssertEqual(out.toolRequests.first?.args["limit"], "5")
-        XCTAssertEqual(out.toolRequests.first?.args["favorite"], "true")
-        XCTAssertEqual(out.toolRequests.first?.args["nested"], "{\"x\":1}")
+        let request = out.toolRequests[0]
+        XCTAssertEqual(request.requestId, "tr_1")
+        XCTAssertEqual(request.args["query"], "猫")
+        XCTAssertEqual(request.args["limit"], "5")
+        XCTAssertEqual(request.args["favorite"], "true")
+        XCTAssertEqual(request.args["nested"], "{\"x\":1}")
     }
 
-    func testUnknownCustomNameIgnored() {
-        let out = translate([
-            #"data: {"type":"CUSTOM","name":"future_custom","value":{"x":1}}"#,
-            runFinished,
-        ])
-        XCTAssertTrue(out.toolRequests.isEmpty)
-    }
+    // MARK: - 共享 Reducer
 
-    func testRunFinishedMetadataMapsToDone() {
-        let out = translate([
-            #"data: {"type":"RUN_FINISHED","threadId":"s_1","runId":"run-abc","metadata":{"prompt_tokens":1280,"completion_tokens":96,"elapsed_ms":8432,"openui_lang_version":2}}"#,
-        ])
-        XCTAssertEqual(out.events, ["done:1280:96:8432:2"])
-    }
-
-    func testRunErrorMapsToErrorEvent() {
-        let out = translate([
-            #"data: {"type":"RUN_ERROR","message":"quota exhausted","code":"internal_error"}"#,
-        ])
-        XCTAssertEqual(out.events, ["error:quota exhausted"])
-    }
-
-    func testUnknownTypeTolerated() {
-        let out = translate([
-            #"data: {"type":"STEP_STARTED","name":"future"}"#,
-            runFinished,
-        ])
-        XCTAssertEqual(out.events, ["done:-1:-1:-1:-1"])
-    }
-
-    func testRewrittenStreamBlockReplacedByEvtFinalBlockSingleCard() {
-        let streamed = "// summary: 统计\nroot = Card([Text(\"hi\")])"
-        let normalized = "// summary: 统计\nroot = Card([Text(\"hi\"), Text(\"v2\")])"
-        let out = translate(
-            textBlock("stream-1", "assistant", ["// summary: 统计\nroot = Card([", "Text(\"hi\")])"])
-                + textBlock("evt-7", "assistant", [normalized]) + [runFinished]
-        )
-        XCTAssertEqual(out.events, ["delta:\(streamed)", "card:\(normalized):统计", "done:-1:-1:-1:-1"])
-    }
-
-    func testStreamTextCandidateFlushesBeforeToolCallFrames() {
-        let out = translate(
-            textBlock("stream-1", "assistant", ["我先搜一下"])
-                + [
-                    #"data: {"type":"TOOL_CALL_START","toolCallId":"act-11","toolCallName":"search_media"}"#,
-                    #"data: {"type":"TOOL_CALL_ARGS","toolCallId":"act-11","delta":"{\"query\":\"猫\"}"}"#,
-                    #"data: {"type":"TOOL_CALL_END","toolCallId":"act-11"}"#,
-                    runFinished,
-                ]
-        )
-        XCTAssertEqual(out.events, ["text:我先搜一下", "start:11:search_media", "done:-1:-1:-1:-1"])
-    }
-
-    func testEvtBlockWithoutStreamEmitsDirectly() {
-        let out = translate(textBlock("evt-9", "assistant", ["直接答复"]) + [runFinished])
-        XCTAssertEqual(out.events, ["text:直接答复", "done:-1:-1:-1:-1"])
-    }
-
-    func testSharedReducerProjectsFinalMessages() {
+    func testSharedReducerProjectsFinalMessagesAndPerformance() {
         let reducer = CloudTurnReducerFactory.make()
         _ = reducer.onEvent(event: CloudTurnEventAssistantText(text: "导语"))
         _ = reducer.onEvent(event: CloudTurnEventOpenUiCard(program: "root = Card([])", fallbackSummary: "统计"))
@@ -202,24 +181,17 @@ final class CloudTurnRunnerTests: XCTestCase {
         XCTAssertNotNil(finals[0].performance)
         XCTAssertNil(finals[1].performance)
         XCTAssertNil(finals[2].performance)
+        XCTAssertEqual(finals[0].performance?.promptLen, 100)
+        XCTAssertEqual(finals[0].performance?.decodeLen, 50)
+        XCTAssertEqual(finals[0].performance?.decodeTimeMs, 2000)
+        XCTAssertEqual(finals[0].performance?.decodeSpeed ?? 0, 25, accuracy: 0.001)
         let message = finals[1].toChatMessage(id: "m1", timestamp: 1234)
         XCTAssertEqual(message.id, "m1")
         XCTAssertEqual(message.type, .openuiCard)
         XCTAssertEqual(message.parts.count, 1)
         XCTAssertEqual(message.parts.first?.partId, "p0")
-    }
 
-    func testSharedReducerPerformanceMapping() {
-        let reducer = CloudTurnReducerFactory.make()
-        _ = reducer.onEvent(event: CloudTurnEventAssistantText(text: "回答"))
-        _ = reducer.onEvent(event: CloudTurnEventDone(
-            promptTokens: 100, completionTokens: 50, elapsedMs: 2000, langVersion: nil))
-        let perf = reducer.state.persistedMessages(includeTrailingText: true).first?.performance
-        XCTAssertEqual(perf?.promptLen, 100)
-        XCTAssertEqual(perf?.decodeLen, 50)
-        XCTAssertEqual(perf?.decodeTimeMs, 2000)
-        XCTAssertEqual(perf?.decodeSpeed ?? 0, 25, accuracy: 0.001)
-
+        // token 数均为 0 → 不产 performance
         let empty = CloudTurnReducerFactory.make()
         _ = empty.onEvent(event: CloudTurnEventAssistantText(text: "回答"))
         _ = empty.onEvent(event: CloudTurnEventDone(
@@ -227,27 +199,23 @@ final class CloudTurnRunnerTests: XCTestCase {
         XCTAssertNil(empty.state.persistedMessages(includeTrailingText: true).first?.performance)
     }
 
-    func testCloudStepsUseLocalizedProductLabels() {
+    func testCloudStepsUseLocalizedLabelsWithoutLeakingToolErrors() {
         let reducer = CloudTurnReducerFactory.make()
         reducer.onEvent(event: CloudTurnEventStepStarted(stepId: 1, tool: "search_media"))
         reducer.onEvent(event: CloudTurnEventStepStarted(stepId: 2, tool: "run_gallery_script"))
         reducer.onEvent(event: CloudTurnEventStepStarted(stepId: 3, tool: "server_time"))
         reducer.onEvent(event: CloudTurnEventStepStarted(stepId: 4, tool: "unknown_future_tool"))
-
         XCTAssertEqual(reducer.state.steps.map(\.label), [
             L("cloud_agent_step_search_media"),
             L("cloud_agent_step_run_script"),
         ])
-    }
 
-    func testCloudStepFinishesWithoutLeakingRawToolError() {
-        let reducer = CloudTurnReducerFactory.make()
-        reducer.onEvent(event: CloudTurnEventStepStarted(stepId: 11, tool: "search_media"))
-        reducer.onEvent(event: CloudTurnEventStepFinished(stepId: 11, ok: false))
-
-        let step = reducer.state.steps.first
+        let failed = CloudTurnReducerFactory.make()
+        failed.onEvent(event: CloudTurnEventStepStarted(stepId: 11, tool: "search_media"))
+        failed.onEvent(event: CloudTurnEventStepFinished(stepId: 11, ok: false))
+        let step = failed.state.steps.first
         XCTAssertEqual(step?.status, .failed)
         XCTAssertEqual(step?.label, L("cloud_agent_step_search_media"))
-        XCTAssertFalse(step?.label.contains("error:") ?? true)
+        XCTAssertFalse(step?.label.contains("error:") ?? true, "步骤标签不得泄漏原始工具错误")
     }
 }

@@ -1,50 +1,25 @@
 package com.mamba.picme.core.image
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ThumbnailCachePolicyTest {
 
     @Test
-    fun `normal photo cache within upscale threshold is adequate`() {
-        // 4:3 照片缓存 360×270，请求 360×360 → fill 1.33x
-        assertTrue(ThumbnailCachePolicy.isCacheAdequate(360, 270, 360, 360))
-    }
-
-    @Test
-    fun `long screenshot cache is rejected`() {
-        // 5:1 长截屏（1080×5400）aspect-fit 缓存仅 72×360，请求 360×360 → fill 5x
-        assertFalse(ThumbnailCachePolicy.isCacheAdequate(72, 360, 360, 360))
-    }
-
-    @Test
-    fun `wide panorama cache is rejected`() {
-        // 横向全景同理：缓存 360×72 → fill 5x
-        assertFalse(ThumbnailCachePolicy.isCacheAdequate(360, 72, 360, 360))
-    }
-
-    @Test
-    fun `exactly at threshold is adequate`() {
-        // 240×360 @ 360×360 → fill 恰为 1.5x
-        assertTrue(ThumbnailCachePolicy.isCacheAdequate(240, 360, 360, 360))
-    }
-
-    @Test
-    fun `just above threshold is rejected`() {
-        // 239×360 @ 360×360 → fill ~1.506x
-        assertFalse(ThumbnailCachePolicy.isCacheAdequate(239, 360, 360, 360))
-    }
-
-    @Test
-    fun `downscale is always adequate`() {
-        // 缓存大于请求（缩小时）始终清晰
-        assertTrue(ThumbnailCachePolicy.isCacheAdequate(720, 540, 360, 360))
-    }
-
-    @Test
-    fun `invalid cached dimensions are inadequate`() {
-        assertFalse(ThumbnailCachePolicy.isCacheAdequate(0, 0, 360, 360))
-        assertFalse(ThumbnailCachePolicy.isCacheAdequate(-1, 360, 360, 360))
+    fun `isCacheAdequate enforces upscale threshold, downscale acceptance, and invalid dimension rejection`() {
+        val cases = listOf(
+            "4:3 normal" to (listOf(360, 270, 360, 360) to true),
+            "5:1 long screenshot" to (listOf(72, 360, 360, 360) to false),
+            "5:1 wide panorama" to (listOf(360, 72, 360, 360) to false),
+            "exact 1.5x threshold" to (listOf(240, 360, 360, 360) to true),
+            "just above 1.5x" to (listOf(239, 360, 360, 360) to false),
+            "downscale" to (listOf(720, 540, 360, 360) to true),
+            "zero dims" to (listOf(0, 0, 360, 360) to false),
+            "negative width" to (listOf(-1, 360, 360, 360) to false),
+        )
+        for ((name, pair) in cases) {
+            val (cw, ch, rw, rh) = pair.first
+            assertEquals(name, pair.second, ThumbnailCachePolicy.isCacheAdequate(cw, ch, rw, rh))
+        }
     }
 }

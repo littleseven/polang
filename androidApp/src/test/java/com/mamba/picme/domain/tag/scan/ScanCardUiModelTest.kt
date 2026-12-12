@@ -9,7 +9,6 @@ import org.junit.Test
 
 /**
  * 扫描态主状态卡状态机映射（spec 2026-10-01-scan-progress-ux-redesign §7 边界态矩阵）。
- * UI 零逻辑：标题/按钮集/叙述行可见性全部由本映射决定。
  */
 class ScanCardUiModelTest {
 
@@ -27,103 +26,67 @@ class ScanCardUiModelTest {
     )
 
     @Test
-    fun `RUNNING maps stage from current pass with pause and cancel`() {
-        val model = scanCardUiModel(session(ScanSessionState.RUNNING, pass = TagScanPass.FACE_DETECTION))!!
-        assertEquals(ScanStage.FACE, model.stage)
-        assertEquals(ScanCardAction.PAUSE, model.primaryAction)
-        assertTrue(model.cancelEnabled)
-        assertFalse(model.isPaused)
-        assertFalse(model.isTerminalWithFailures)
-        assertEquals(ScanNarrative(128, 500, 360_000L), model.narrative)
+    fun `RUNNING maps every pass to its stage and omits narrative when total is zero`() {
+        val passCases = listOf(
+            null to ScanStage.PREPARING,
+            TagScanPass.FACE_DETECTION to ScanStage.FACE,
+            TagScanPass.DBSCAN to ScanStage.CLUSTER,
+            TagScanPass.IMAGE_TAGGING to ScanStage.CONTENT,
+            TagScanPass.MOBILE_CLIP_ENCODING to ScanStage.SEMANTIC,
+        )
+        for ((pass, expectedStage) in passCases) {
+            val model = scanCardUiModel(session(ScanSessionState.RUNNING, pass = pass))!!
+            assertEquals("pass=$pass", expectedStage, model.stage)
+            assertEquals(ScanCardAction.PAUSE, model.primaryAction)
+            assertTrue(model.cancelEnabled)
+            assertFalse(model.isPaused)
+            assertFalse(model.isTerminalWithFailures)
+            assertEquals(ScanNarrative(128, 500, 360_000L), model.narrative)
+        }
+
+        assertNull(scanCardUiModel(session(ScanSessionState.RUNNING, processed = 0, total = 0))!!.narrative)
     }
 
     @Test
-    fun `null current pass maps to PREPARING stage`() {
-        val model = scanCardUiModel(session(ScanSessionState.RUNNING, pass = null))!!
-        assertEquals(ScanStage.PREPARING, model.stage)
-    }
+    fun `non-running and terminal session states map actions, visibility, and narratives`() {
+        val pausing = scanCardUiModel(session(ScanSessionState.PAUSING))!!
+        assertEquals(ScanCardAction.NONE, pausing.primaryAction)
+        assertTrue(pausing.cancelEnabled)
+        assertFalse(pausing.isPaused)
 
-    @Test
-    fun `DBSCAN and semantic passes map to their stages`() {
-        assertEquals(ScanStage.CLUSTER, scanCardUiModel(session(ScanSessionState.RUNNING, pass = TagScanPass.DBSCAN))!!.stage)
-        assertEquals(ScanStage.CONTENT, scanCardUiModel(session(ScanSessionState.RUNNING, pass = TagScanPass.IMAGE_TAGGING))!!.stage)
-        assertEquals(ScanStage.SEMANTIC, scanCardUiModel(session(ScanSessionState.RUNNING, pass = TagScanPass.MOBILE_CLIP_ENCODING))!!.stage)
-    }
+        val paused = scanCardUiModel(session(ScanSessionState.PAUSED))!!
+        assertTrue(paused.isPaused)
+        assertEquals(ScanCardAction.RESUME, paused.primaryAction)
+        assertTrue(paused.cancelEnabled)
+        assertEquals(ScanNarrative(128, 500, null), paused.narrative)
 
-    @Test
-    fun `PAUSING disables primary action but keeps cancel`() {
-        val model = scanCardUiModel(session(ScanSessionState.PAUSING))!!
-        assertEquals(ScanCardAction.NONE, model.primaryAction)
-        assertTrue(model.cancelEnabled)
-        assertFalse(model.isPaused)
-    }
+        val cancelling = scanCardUiModel(session(ScanSessionState.CANCELLING))!!
+        assertEquals(ScanCardAction.NONE, cancelling.primaryAction)
+        assertFalse(cancelling.cancelEnabled)
 
-    @Test
-    fun `PAUSED offers resume and drops eta from narrative`() {
-        val model = scanCardUiModel(session(ScanSessionState.PAUSED))!!
-        assertTrue(model.isPaused)
-        assertEquals(ScanCardAction.RESUME, model.primaryAction)
-        assertTrue(model.cancelEnabled)
-        // 暂停时 ETA 无意义：叙述行只保留「第 x/y 张」
-        assertEquals(ScanNarrative(128, 500, null), model.narrative)
-    }
+        val failedTerminal = scanCardUiModel(session(ScanSessionState.COMPLETED, processed = 498, failed = 2))!!
+        assertTrue(failedTerminal.isTerminalWithFailures)
+        assertEquals(ScanCardAction.RETRY_FAILED, failedTerminal.primaryAction)
+        assertFalse(failedTerminal.cancelEnabled)
+        assertEquals(2, failedTerminal.failedCount)
+        assertNull(failedTerminal.narrative)
 
-    @Test
-    fun `CANCELLING disables everything`() {
-        val model = scanCardUiModel(session(ScanSessionState.CANCELLING))!!
-        assertEquals(ScanCardAction.NONE, model.primaryAction)
-        assertFalse(model.cancelEnabled)
-    }
-
-    @Test
-    fun `COMPLETED without failures hides card`() {
         assertNull(scanCardUiModel(session(ScanSessionState.COMPLETED, processed = 500)))
-    }
-
-    @Test
-    fun `COMPLETED with failures keeps terminal card with retry action`() {
-        val model = scanCardUiModel(session(ScanSessionState.COMPLETED, processed = 498, failed = 2))!!
-        assertTrue(model.isTerminalWithFailures)
-        assertEquals(ScanCardAction.RETRY_FAILED, model.primaryAction)
-        assertFalse(model.cancelEnabled)
-        assertEquals(2, model.failedCount)
-        assertNull(model.narrative)
-    }
-
-    @Test
-    fun `CANCELLED and IDLE hide card`() {
         assertNull(scanCardUiModel(session(ScanSessionState.CANCELLED)))
         assertNull(scanCardUiModel(session(ScanSessionState.IDLE)))
     }
 
     @Test
-    fun `zero total session has no narrative line`() {
-        val model = scanCardUiModel(session(ScanSessionState.RUNNING, processed = 0, total = 0))!!
-        assertNull(model.narrative)
-    }
-
-    @Test
-    fun `active state retains last known pass when caller omits it`() {
-        // 暂停/过渡态调用点不重传阶段：保留上一帧，标题才不会回退成「准备中」
-        assertEquals(
-            TagScanPass.FACE_DETECTION,
-            retainedCurrentPass(ScanSessionState.PAUSED, incoming = null, previous = TagScanPass.FACE_DETECTION),
-        )
-        assertEquals(
-            TagScanPass.FACE_DETECTION,
-            retainedCurrentPass(ScanSessionState.PAUSING, incoming = null, previous = TagScanPass.FACE_DETECTION),
-        )
-    }
-
-    @Test
-    fun `terminal and idle states do not retain stale pass`() {
-        assertNull(retainedCurrentPass(ScanSessionState.IDLE, incoming = null, previous = TagScanPass.FACE_DETECTION))
-        assertNull(retainedCurrentPass(ScanSessionState.CANCELLED, incoming = null, previous = TagScanPass.FACE_DETECTION))
-        assertNull(retainedCurrentPass(ScanSessionState.COMPLETED, incoming = null, previous = TagScanPass.FACE_DETECTION))
-    }
-
-    @Test
-    fun `explicit incoming pass always wins`() {
+    fun `retainedCurrentPass keeps previous pass for active states and clears for terminal states`() {
+        for (state in listOf(ScanSessionState.PAUSED, ScanSessionState.PAUSING)) {
+            assertEquals(
+                TagScanPass.FACE_DETECTION,
+                retainedCurrentPass(state, incoming = null, previous = TagScanPass.FACE_DETECTION),
+            )
+        }
+        for (state in listOf(ScanSessionState.IDLE, ScanSessionState.CANCELLED, ScanSessionState.COMPLETED)) {
+            assertNull(retainedCurrentPass(state, incoming = null, previous = TagScanPass.FACE_DETECTION))
+        }
         assertEquals(
             TagScanPass.IMAGE_TAGGING,
             retainedCurrentPass(ScanSessionState.RUNNING, incoming = TagScanPass.IMAGE_TAGGING, previous = TagScanPass.FACE_DETECTION),

@@ -51,16 +51,14 @@ final class CandidateSamplerTests: XCTestCase {
 
     // MARK: - 锚点与确定性
 
-    func testFirstCardIsBaseAnchor() {
+    func testFirstCardIsBaseAnchorAndSameSeedIsDeterministic() {
         let sampler = CandidateSampler(random: SeededGenerator(seed: 42))
         let candidates = sampler.sample(base: selfieBase(), scene: .selfie)
         XCTAssertEqual(candidates.first?.index, 0)
         XCTAssertEqual(candidates.first?.direction, "base")
         XCTAssertEqual(candidates.first?.preset, selfieBase(), "锚点卡必须原样使用 base preset")
         XCTAssertEqual(candidates.count, CandidateSampler.defaultCount)
-    }
 
-    func testSameSeedProducesIdenticalCandidates() {
         let a = CandidateSampler(random: SeededGenerator(seed: 7)).sample(base: foodBase(), scene: .food)
         let b = CandidateSampler(random: SeededGenerator(seed: 7)).sample(base: foodBase(), scene: .food)
         XCTAssertEqual(a, b, "同 seed 注入必须产出完全一致的候选序列（可测确定性）")
@@ -126,7 +124,7 @@ final class CandidateSamplerTests: XCTestCase {
         }
     }
 
-    func testPortraitBeautyJitterBoundsAndShapeDimensionsUntouched() {
+    func testBeautyJitterOnlyInPortraitSceneAndShapeUntouched() {
         let base = selfieBase()
         for seed: UInt64 in 0..<50 {
             let sampler = CandidateSampler(random: SeededGenerator(seed: seed))
@@ -146,24 +144,22 @@ final class CandidateSamplerTests: XCTestCase {
                 XCTAssertEqual(candidate.preset.filter, base.filter, "滤镜维度不参与抖动")
             }
         }
-    }
 
-    func testNonPortraitSceneSkipsBeautyJitterEvenWhenEnabled() {
         // FOOD 非人像场景：即使 beauty.enabled=true 也不抖动（beautyJitter 仅限人像场景）
-        var base = foodBase()
-        base.beauty.enabled = true
-        base.beauty.smoothing = 40
-        base.beauty.whitening = 30
+        var nonPortrait = foodBase()
+        nonPortrait.beauty.enabled = true
+        nonPortrait.beauty.smoothing = 40
+        nonPortrait.beauty.whitening = 30
         for seed: UInt64 in 0..<20 {
             let sampler = CandidateSampler(random: SeededGenerator(seed: seed))
-            for candidate in sampler.sample(base: base, scene: .food).dropFirst() {
+            for candidate in sampler.sample(base: nonPortrait, scene: .food).dropFirst() {
                 XCTAssertEqual(candidate.preset.beauty.smoothing, 40)
                 XCTAssertEqual(candidate.preset.beauty.whitening, 30)
             }
         }
     }
 
-    // MARK: - 指纹
+    // MARK: - 指纹与 exclude
 
     func testFingerprintQuantizationMatchesKotlinRounding() {
         var preset = OptimizePreset(scene: OptimizeScene.general.rawValue)
@@ -179,7 +175,7 @@ final class CandidateSamplerTests: XCTestCase {
         XCTAssertEqual(CandidateSampler.fingerprint(preset), "-1|0|50|100|100|0|0|0|NONE|NONE")
     }
 
-    func testExcludeDeduplicatesAcrossDraws() {
+    func testExcludeDeduplicatesAcrossDrawsAndNeverSuppressesAnchor() {
         let first = CandidateSampler(random: SeededGenerator(seed: 11)).sample(base: foodBase(), scene: .food)
         let exclude = Set(first.map { candidate in CandidateSampler.fingerprint(candidate.preset) })
 
@@ -191,14 +187,12 @@ final class CandidateSamplerTests: XCTestCase {
             XCTAssertFalse(exclude.contains(CandidateSampler.fingerprint(candidate.preset)),
                            "换一组不得出现已排除指纹")
         }
-    }
 
-    func testExcludeNeverSuppressesAnchorCard() {
+        // 即使 exclude 恰含 base 指纹，锚点卡仍原样产出
         let base = foodBase()
-        let exclude: Set<String> = [CandidateSampler.fingerprint(base)]
-        let candidates = CandidateSampler(random: SeededGenerator(seed: 3))
-            .sample(base: base, scene: .food, exclude: exclude)
-        XCTAssertEqual(candidates.first?.direction, "base")
-        XCTAssertEqual(candidates.first?.preset, base)
+        let anchor = CandidateSampler(random: SeededGenerator(seed: 3))
+            .sample(base: base, scene: .food, exclude: [CandidateSampler.fingerprint(base)])
+        XCTAssertEqual(anchor.first?.direction, "base")
+        XCTAssertEqual(anchor.first?.preset, base)
     }
 }

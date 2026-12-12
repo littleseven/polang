@@ -8,8 +8,7 @@ import kotlin.test.assertTrue
 
 /**
  * [OpenUiParser] 词法/文法测试（OpenUI Lang 1.0 §1）：
- * 语句边界（§1.4）、fence 抽取与注释剥离（§1.2）、数字边界（§1.3）、
- * 可选逗号与对象 key 形态（§1.5）。
+ * 语句边界、fence/注释剥离、数字边界、可选逗号与对象 key、裸双引号恢复。
  */
 class OpenUiParserTest {
 
@@ -28,67 +27,34 @@ class OpenUiParserTest {
         return runtime.evalStatement(name)
     }
 
-    // ── 语句边界（§1.4） ────────────────────────────────────────────
-
     @Test
-    fun `bracket continuation keeps statement together`() {
-        val program = """
-            root = Card([
-              Text("a"),
-            ])
-        """.trimIndent()
-        assertEquals(listOf("root"), statementNames(program))
-    }
+    fun `statement boundaries handle brackets multiline strings and ternaries`() {
+        assertEquals(listOf("root"), statementNames("root = Card([\n  Text(\"a\"),\n])"))
 
-    @Test
-    fun `raw newline inside string does not split statement`() {
-        val program = "t = Text(\"line1\nline2\")"
-        assertEquals(listOf("t"), statementNames(program))
-        val text = evaluate(program, "t")
-        assertIs<OpenUiValue.ComponentVal>(text)
-        assertEquals(OpenUiValue.Str("line1\nline2"), text.props["text"])
-    }
+        val multilineStr = "t = Text(\"line1\nline2\")"
+        assertEquals(listOf("t"), statementNames(multilineStr))
+        assertEquals(OpenUiValue.Str("line1\nline2"), assertIs<OpenUiValue.ComponentVal>(evaluate(multilineStr, "t")).props["text"])
 
-    @Test
-    fun `multiline ternary continues across newlines`() {
-        val program = """
+        val multilineTernary = """
             status = ${'$'}count > 0
               ? "Has items"
               : "Empty"
             next = 1
         """.trimIndent()
-        assertEquals(listOf("status", "next"), statementNames(program))
+        assertEquals(listOf("status", "next"), statementNames(multilineTernary))
+
+        val colonBreak = "status = 1 > 2 ? \"Has items\" :\n  \"Empty\"\nnext = 1"
+        assertEquals(listOf("status", "next"), statementNames(colonBreak))
+        assertEquals(OpenUiValue.Str("Empty"), evaluate(colonBreak, "status"))
+
+        val operatorBreak = "total = false ? 10 : 1 +\n  2\nnext = 3"
+        assertEquals(listOf("total", "next"), statementNames(operatorBreak))
+        assertEquals(OpenUiValue.Num(3.0), evaluate(operatorBreak, "total"))
     }
 
     @Test
-    fun `ternary else on next line after colon continues`() {
-        // §1.4 规则 3：depth-0 三元冒号消耗后 else 操作数在下一行，不得断句静默丢 else
-        val program = """
-            status = 1 > 2 ? "Has items" :
-              "Empty"
-            next = 1
-        """.trimIndent()
-        assertEquals(listOf("status", "next"), statementNames(program))
-        assertEquals(OpenUiValue.Str("Empty"), evaluate(program, "status"))
-    }
-
-    @Test
-    fun `ternary else expression spanning lines continues on trailing operator`() {
-        // 尽力而为近似：else 表达式行尾是中缀算符时换行延续（非完整算符状态机）
-        val program = """
-            total = false ? 10 : 1 +
-              2
-            next = 3
-        """.trimIndent()
-        assertEquals(listOf("total", "next"), statementNames(program))
-        assertEquals(OpenUiValue.Num(3.0), evaluate(program, "total"))
-    }
-
-    // ── fence 抽取与注释剥离（§1.2） ────────────────────────────────
-
-    @Test
-    fun `fence extraction ignores prose outside fences`() {
-        val program = """
+    fun `fence extraction comment stripping and shapeless lines`() {
+        val fenced = """
             outside = 9
             ```openui
             a = 1
@@ -98,120 +64,40 @@ class OpenUiParserTest {
             b = 2
             ```
         """.trimIndent()
-        assertEquals(listOf("a", "b"), statementNames(program))
-    }
+        assertEquals(listOf("a", "b"), statementNames(fenced))
 
-    @Test
-    fun `comment stripping keeps markers inside strings`() {
-        val program = """
-            // 整行注释
-            a = 1 # 行尾注释
-            b = "http://x#y" // 注释
-        """.trimIndent()
-        assertEquals(listOf("a", "b"), statementNames(program))
-        assertEquals(OpenUiValue.Str("http://x#y"), evaluate(program, "b"))
-    }
+        val commented = "// 整行注释\na = 1 # 行尾注释\nb = \"http://x#y\" // 注释"
+        assertEquals(listOf("a", "b"), statementNames(commented))
+        assertEquals(OpenUiValue.Str("http://x#y"), evaluate(commented, "b"))
 
-    // ── 数字边界（§1.3） ────────────────────────────────────────────
-
-    @Test
-    fun `trailing dot is member access not part of number`() {
-        val program = "a = 1.\nb = 2"
-        assertEquals(listOf("a", "b"), statementNames(program))
-        // 1. → Num(1) + 成员访问（字段 "?"），数字上成员访问 = null
-        assertEquals(OpenUiValue.Null, evaluate(program, "a"))
-    }
-
-    @Test
-    fun `dangling exponent lexes as one unusable number token`() {
-        val program = "a = 1e\nb = 2"
-        assertEquals(listOf("a", "b"), statementNames(program))
-        val value = evaluate(program, "a")
-        assertIs<OpenUiValue.Num>(value)
-        assertTrue(value.v.isNaN(), "悬空指数的数Token不可用（§1.3），值为 NaN")
-    }
-
-    @Test
-    fun `minus starts number only when previous token is not a value`() {
-        val program = "a = [-2]\nb = [1 -2]"
-        assertEquals(OpenUiValue.Arr(listOf(OpenUiValue.Num(-2.0))), evaluate(program, "a"))
-        // §1.3：[1 -2] 是一个元素 1 - 2
-        assertEquals(OpenUiValue.Arr(listOf(OpenUiValue.Num(-1.0))), evaluate(program, "b"))
-    }
-
-    // ── 可选逗号 / 对象 key 形态（§1.5） ─────────────────────────────
-
-    @Test
-    fun `commas between elements are optional and trailing comma ignored`() {
-        assertEquals(
-            OpenUiValue.Arr(listOf(OpenUiValue.Num(1.0), OpenUiValue.Num(2.0), OpenUiValue.Num(3.0))),
-            evaluate("a = [1 2 3]", "a"),
-        )
-        assertEquals(
-            OpenUiValue.Obj(mapOf("x" to OpenUiValue.Num(1.0), "y" to OpenUiValue.Num(2.0))),
-            evaluate("o = {x: 1, y: 2,}", "o"),
-        )
-        val component = evaluate("c = Text(\"a\", \"BODY\",)", "c")
-        assertIs<OpenUiValue.ComponentVal>(component)
-        assertEquals(OpenUiValue.Str("BODY"), component.props["role"])
-    }
-
-    @Test
-    fun `object keys accept names strings numbers state names and component names`() {
-        val value = evaluate("o = {name: 1, \"str\": 2, 3: 3, ${'$'}sel: 4, Comp: 5}", "o")
-        assertIs<OpenUiValue.Obj>(value)
-        assertEquals(listOf("name", "str", "3", "sel", "Comp"), value.v.keys.toList())
-    }
-
-    @Test
-    fun `single ampersand and pipe mean logical and or`() {
-        assertEquals(OpenUiValue.Bool(false), evaluate("a = true & false", "a"))
-        assertEquals(OpenUiValue.Bool(true), evaluate("b = true | false", "b"))
-    }
-
-    // ── 字符串字面量内的裸双引号（2026-11-28 真机事故） ──────────────
-
-    @Test
-    fun `unescaped inner double quotes do not truncate the literal`() {
-        // 真机实录（2026-11-28 17:56）：模型给词语加裸半角引号——严格词法在首个内引号处闭合
-        // 字面量，Markdown 实得 6 个位置实参、只渲染首段「先说结论：**现在还挑不出」，余文全丢
-        val program =
-            "root = Column([Markdown(\"先说结论：**现在还挑不出\"模糊\"或\"重复\"的照片**，没有\"截图\"\"文档\"这类标签可筛。\"), " +
-                "FollowupBar([Button(\"怎么启动扫描\", @ToAssistant(\"怎么启动相册扫描\"))])])"
-        val column = assertIs<OpenUiValue.ComponentVal>(evaluate(program, "root"))
-        val children = assertIs<OpenUiValue.Arr>(column.props["children"]).v
-        val markdown = assertIs<OpenUiValue.ComponentVal>(children[0])
-        assertEquals(
-            OpenUiValue.Str("先说结论：**现在还挑不出\"模糊\"或\"重复\"的照片**，没有\"截图\"\"文档\"这类标签可筛。"),
-            markdown.props["text"],
-        )
-        val followup = assertIs<OpenUiValue.ComponentVal>(children[1])
-        assertEquals("FollowupBar", followup.type)
-    }
-
-    @Test
-    fun `real truncated reply renders in full through the parser`() {
-        // 真机原文整条过解析器求值（夹具另含「Button 少右括号 + 尾部多闭括号」的结构缺陷）
-        val program = OpenUiBareQuoteFixtures.realDefectiveProgram
-        val column = assertIs<OpenUiValue.ComponentVal>(evaluate(program, "root"))
-        val children = assertIs<OpenUiValue.Arr>(column.props["children"]).v
-        val markdown = assertIs<OpenUiValue.ComponentVal>(children[0])
-        assertEquals(OpenUiValue.Str(OpenUiBareQuoteFixtures.realMarkdownText), markdown.props["text"])
-        val followup = assertIs<OpenUiValue.ComponentVal>(children[1])
-        val items = assertIs<OpenUiValue.Arr>(followup.props["items"]).v
-        assertEquals(3, items.size)
-    }
-
-    // ── 杂项 ────────────────────────────────────────────────────────
-
-    @Test
-    fun `shapeless lines are skipped without error`() {
         assertEquals(listOf("a"), statementNames("just some prose\na = 1"))
     }
 
     @Test
-    fun `builtin name without at-sign parses as reference and args are lost`() {
-        // §1.5：Count(x) 解析为引用 Count，参数丢失（内置函数必须带 @）
+    fun `numeric lexing boundaries handle trailing dot dangling exponent and unary minus`() {
+        assertEquals(listOf("a", "b"), statementNames("a = 1.\nb = 2"))
+        assertEquals(OpenUiValue.Null, evaluate("a = 1.\nb = 2", "a"))
+
+        val dangling = evaluate("a = 1e\nb = 2", "a")
+        assertTrue(assertIs<OpenUiValue.Num>(dangling).v.isNaN())
+
+        val minus = "a = [-2]\nb = [1 -2]"
+        assertEquals(OpenUiValue.Arr(listOf(OpenUiValue.Num(-2.0))), evaluate(minus, "a"))
+        assertEquals(OpenUiValue.Arr(listOf(OpenUiValue.Num(-1.0))), evaluate(minus, "b"))
+    }
+
+    @Test
+    fun `optional commas object key forms single-char logical ops and bare builtin ref`() {
+        assertEquals(OpenUiValue.Arr(listOf(OpenUiValue.Num(1.0), OpenUiValue.Num(2.0), OpenUiValue.Num(3.0))), evaluate("a = [1 2 3]", "a"))
+        assertEquals(OpenUiValue.Obj(mapOf("x" to OpenUiValue.Num(1.0), "y" to OpenUiValue.Num(2.0))), evaluate("o = {x: 1, y: 2,}", "o"))
+        assertEquals(OpenUiValue.Str("BODY"), assertIs<OpenUiValue.ComponentVal>(evaluate("c = Text(\"a\", \"BODY\",)", "c")).props["role"])
+
+        val keys = assertIs<OpenUiValue.Obj>(evaluate("o = {name: 1, \"str\": 2, 3: 3, ${'$'}sel: 4, Comp: 5}", "o"))
+        assertEquals(listOf("name", "str", "3", "sel", "Comp"), keys.v.keys.toList())
+
+        assertEquals(OpenUiValue.Bool(false), evaluate("a = true & false", "a"))
+        assertEquals(OpenUiValue.Bool(true), evaluate("b = true | false", "b"))
+
         val parsed = OpenUiParser.parse("a = Count([1,2])")
         val runtime = OpenUiRuntime(
             statements = parsed.statements.associateBy { stmt -> stmt.name },
@@ -221,5 +107,24 @@ class OpenUiParserTest {
         )
         assertNull(runtime.evalStatement("a"))
         assertTrue("Count" in runtime.unresolved)
+    }
+
+    @Test
+    fun `unescaped inner double quotes and real truncated reply parse in full`() {
+        val simple =
+            "root = Column([Markdown(\"先说结论：**现在还挑不出\"模糊\"或\"重复\"的照片**，没有\"截图\"\"文档\"这类标签可筛。\"), " +
+                "FollowupBar([Button(\"怎么启动扫描\", @ToAssistant(\"怎么启动相册扫描\"))])])"
+        val simpleChildren = assertIs<OpenUiValue.Arr>(assertIs<OpenUiValue.ComponentVal>(evaluate(simple, "root")).props["children"]).v
+        assertEquals(
+            OpenUiValue.Str("先说结论：**现在还挑不出\"模糊\"或\"重复\"的照片**，没有\"截图\"\"文档\"这类标签可筛。"),
+            assertIs<OpenUiValue.ComponentVal>(simpleChildren[0]).props["text"],
+        )
+        assertEquals("FollowupBar", assertIs<OpenUiValue.ComponentVal>(simpleChildren[1]).type)
+
+        val realChildren = assertIs<OpenUiValue.Arr>(
+            assertIs<OpenUiValue.ComponentVal>(evaluate(OpenUiBareQuoteFixtures.realDefectiveProgram, "root")).props["children"],
+        ).v
+        assertEquals(OpenUiValue.Str(OpenUiBareQuoteFixtures.realMarkdownText), assertIs<OpenUiValue.ComponentVal>(realChildren[0]).props["text"])
+        assertEquals(3, assertIs<OpenUiValue.Arr>(assertIs<OpenUiValue.ComponentVal>(realChildren[1]).props["items"]).v.size)
     }
 }

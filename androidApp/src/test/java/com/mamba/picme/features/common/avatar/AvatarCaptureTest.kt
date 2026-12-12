@@ -3,11 +3,11 @@ package com.mamba.picme.features.common.avatar
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.After
 import org.junit.Test
 
 class AvatarCaptureControllerTest {
@@ -18,52 +18,26 @@ class AvatarCaptureControllerTest {
     }
 
     @Test
-    fun beginSetsPendingAndClearResets() {
+    fun controllerLifecycleHandlesBeginOverwriteActivateAndClear() {
         assertNull(AvatarCaptureController.pending.value)
+        AvatarCaptureController.markActivated()
+        assertFalse(AvatarCaptureController.activated.value)
 
         AvatarCaptureController.begin(AvatarCaptureTarget.Person(7L), AvatarCaptureOrigin.PEOPLE_PAGE)
+        assertEquals(AvatarCaptureTarget.Person(7L), AvatarCaptureController.pending.value?.target)
+        assertEquals(AvatarCaptureOrigin.PEOPLE_PAGE, AvatarCaptureController.pending.value?.origin)
+        assertFalse(AvatarCaptureController.activated.value)
 
-        val pending = AvatarCaptureController.pending.value
-        assertEquals(AvatarCaptureTarget.Person(7L), pending?.target)
-        assertEquals(AvatarCaptureOrigin.PEOPLE_PAGE, pending?.origin)
+        AvatarCaptureController.markActivated()
+        assertTrue(AvatarCaptureController.activated.value)
+
+        AvatarCaptureController.begin(AvatarCaptureTarget.Self, AvatarCaptureOrigin.SETTINGS_PAGE)
+        assertEquals(AvatarCaptureTarget.Self, AvatarCaptureController.pending.value?.target)
+        assertEquals(AvatarCaptureOrigin.SETTINGS_PAGE, AvatarCaptureController.pending.value?.origin)
+        assertFalse(AvatarCaptureController.activated.value)
 
         AvatarCaptureController.clear()
         assertNull(AvatarCaptureController.pending.value)
-    }
-
-    @Test
-    fun beginOverwritesPreviousPending() {
-        AvatarCaptureController.begin(AvatarCaptureTarget.Person(1L), AvatarCaptureOrigin.GALLERY_PAGE)
-        AvatarCaptureController.begin(AvatarCaptureTarget.Self, AvatarCaptureOrigin.SETTINGS_PAGE)
-
-        val pending = AvatarCaptureController.pending.value
-        assertEquals(AvatarCaptureTarget.Self, pending?.target)
-        assertEquals(AvatarCaptureOrigin.SETTINGS_PAGE, pending?.origin)
-    }
-
-    @Test
-    fun markActivatedSetsFlagOnlyWithPending() {
-        // 无 pending 时置位为 no-op
-        AvatarCaptureController.markActivated()
-        assertFalse(AvatarCaptureController.activated.value)
-
-        AvatarCaptureController.begin(AvatarCaptureTarget.Self, AvatarCaptureOrigin.SETTINGS_PAGE)
-        assertFalse(AvatarCaptureController.activated.value)
-
-        AvatarCaptureController.markActivated()
-        assertTrue(AvatarCaptureController.activated.value)
-
-        AvatarCaptureController.clear()
-        assertFalse(AvatarCaptureController.activated.value)
-    }
-
-    @Test
-    fun beginResetsActivatedFlag() {
-        AvatarCaptureController.begin(AvatarCaptureTarget.Person(1L), AvatarCaptureOrigin.PEOPLE_PAGE)
-        AvatarCaptureController.markActivated()
-        assertTrue(AvatarCaptureController.activated.value)
-
-        AvatarCaptureController.begin(AvatarCaptureTarget.Self, AvatarCaptureOrigin.SETTINGS_PAGE)
         assertFalse(AvatarCaptureController.activated.value)
     }
 }
@@ -85,87 +59,24 @@ class AvatarCaptureFinisherTest {
     )
 
     @Test
-    fun personTargetSetsCoverFromLatestCapturedMedia() = runTest {
-        val updateCoverCalls = mutableListOf<Pair<Long, Long>>()
-        val finisher = newFinisher(latestMediaId = 42L, updateCoverCalls = updateCoverCalls)
+    fun finishUpdatesCoverForPersonAndSelfAndGuardsFailures() = runTest {
+        val personCalls = mutableListOf<Pair<Long, Long>>()
+        assertTrue(newFinisher(latestMediaId = 42L, updateCoverCalls = personCalls).finish(AvatarCaptureTarget.Person(7L), success = true, captureStartMs = 1000L))
+        assertEquals(listOf(7L to 42L), personCalls)
 
-        val result = finisher.finish(AvatarCaptureTarget.Person(7L), success = true, captureStartMs = 1000L)
+        val selfCalls = mutableListOf<Pair<Long, Long>>()
+        assertTrue(newFinisher(latestMediaId = 42L, selfPersonId = 3L, updateCoverCalls = selfCalls).finish(AvatarCaptureTarget.Self, success = true, captureStartMs = 1000L))
+        assertEquals(listOf(3L to 42L), selfCalls)
 
-        assertTrue(result)
-        assertEquals(listOf(7L to 42L), updateCoverCalls)
-    }
+        val noSelfCalls = mutableListOf<Pair<Long, Long>>()
+        assertFalse(newFinisher(latestMediaId = 42L, selfPersonId = null, updateCoverCalls = noSelfCalls).finish(AvatarCaptureTarget.Self, success = true, captureStartMs = 1000L))
+        assertTrue(noSelfCalls.isEmpty())
 
-    @Test
-    fun selfTargetUsesSelfPersonId() = runTest {
-        val updateCoverCalls = mutableListOf<Pair<Long, Long>>()
-        val finisher = newFinisher(latestMediaId = 42L, selfPersonId = 3L, updateCoverCalls = updateCoverCalls)
+        val failedCaptureCalls = mutableListOf<Pair<Long, Long>>()
+        assertFalse(newFinisher(latestMediaId = 42L, updateCoverCalls = failedCaptureCalls).finish(AvatarCaptureTarget.Person(7L), success = false, captureStartMs = 1000L))
+        assertTrue(failedCaptureCalls.isEmpty())
 
-        val result = finisher.finish(AvatarCaptureTarget.Self, success = true, captureStartMs = 1000L)
-
-        assertTrue(result)
-        assertEquals(listOf(3L to 42L), updateCoverCalls)
-    }
-
-    @Test
-    fun selfTargetWithoutSelfMarkFailsSilently() = runTest {
-        val updateCoverCalls = mutableListOf<Pair<Long, Long>>()
-        val finisher = newFinisher(latestMediaId = 42L, selfPersonId = null, updateCoverCalls = updateCoverCalls)
-
-        val result = finisher.finish(AvatarCaptureTarget.Self, success = true, captureStartMs = 1000L)
-
-        assertFalse(result)
-        assertTrue(updateCoverCalls.isEmpty())
-    }
-
-    @Test
-    fun captureFailureSkipsCoverUpdate() = runTest {
-        val updateCoverCalls = mutableListOf<Pair<Long, Long>>()
-        val finisher = newFinisher(latestMediaId = 42L, updateCoverCalls = updateCoverCalls)
-
-        val result = finisher.finish(AvatarCaptureTarget.Person(7L), success = false, captureStartMs = 1000L)
-
-        assertFalse(result)
-        assertTrue(updateCoverCalls.isEmpty())
-    }
-
-    @Test
-    fun missingNewPhotoSkipsCoverUpdate() = runTest {
-        val updateCoverCalls = mutableListOf<Pair<Long, Long>>()
-        val finisher = newFinisher(latestMediaId = null, updateCoverCalls = updateCoverCalls)
-
-        val result = finisher.finish(AvatarCaptureTarget.Person(7L), success = true, captureStartMs = 1000L)
-
-        assertFalse(result)
-        assertTrue(updateCoverCalls.isEmpty())
-    }
-
-    @Test
-    fun pollsUntilPhotoRowAppears() = runTest {
-        val updateCoverCalls = mutableListOf<Pair<Long, Long>>()
-        var queryCount = 0
-        val finisher = AvatarCaptureFinisher(
-            ioDispatcher = UnconfinedTestDispatcher(),
-            findLatestCapturedMediaId = {
-                queryCount += 1
-                // 前两次查询模拟 insertMedia 异步写入尚未完成
-                if (queryCount >= 3) 42L else null
-            },
-            getSelfPersonId = { null },
-            updateCover = { personId, mediaId -> updateCoverCalls.add(personId to mediaId) },
-            pollIntervalMs = 0L,
-            delayMs = { }
-        )
-
-        val result = finisher.finish(AvatarCaptureTarget.Person(7L), success = true, captureStartMs = 1000L)
-
-        assertTrue(result)
-        assertEquals(3, queryCount)
-        assertEquals(listOf(7L to 42L), updateCoverCalls)
-    }
-
-    @Test
-    fun updateCoverFailureReturnsFalseWithoutCrash() = runTest {
-        val finisher = AvatarCaptureFinisher(
+        val throwingFinisher = AvatarCaptureFinisher(
             ioDispatcher = UnconfinedTestDispatcher(),
             findLatestCapturedMediaId = { 42L },
             getSelfPersonId = { null },
@@ -173,19 +84,33 @@ class AvatarCaptureFinisherTest {
             pollIntervalMs = 0L,
             delayMs = { }
         )
-
-        val result = finisher.finish(AvatarCaptureTarget.Person(7L), success = true, captureStartMs = 1000L)
-
-        assertFalse(result)
+        assertFalse(throwingFinisher.finish(AvatarCaptureTarget.Person(7L), success = true, captureStartMs = 1000L))
     }
 
     @Test
-    fun pollingExhaustionQueriesExactlyDefaultAttempts() = runTest {
+    fun finishPollsUntilPhotoAppearsAndStopsAtDefaultAttempts() = runTest {
+        val updateCoverCalls = mutableListOf<Pair<Long, Long>>()
         var queryCount = 0
-        val finisher = AvatarCaptureFinisher(
+        val pollingFinisher = AvatarCaptureFinisher(
             ioDispatcher = UnconfinedTestDispatcher(),
             findLatestCapturedMediaId = {
                 queryCount += 1
+                if (queryCount >= 3) 42L else null
+            },
+            getSelfPersonId = { null },
+            updateCover = { personId, mediaId -> updateCoverCalls.add(personId to mediaId) },
+            pollIntervalMs = 0L,
+            delayMs = { }
+        )
+        assertTrue(pollingFinisher.finish(AvatarCaptureTarget.Person(7L), success = true, captureStartMs = 1000L))
+        assertEquals(3, queryCount)
+        assertEquals(listOf(7L to 42L), updateCoverCalls)
+
+        var exhaustedCount = 0
+        val exhaustedFinisher = AvatarCaptureFinisher(
+            ioDispatcher = UnconfinedTestDispatcher(),
+            findLatestCapturedMediaId = {
+                exhaustedCount += 1
                 null
             },
             getSelfPersonId = { null },
@@ -193,10 +118,7 @@ class AvatarCaptureFinisherTest {
             pollIntervalMs = 0L,
             delayMs = { }
         )
-
-        val result = finisher.finish(AvatarCaptureTarget.Person(7L), success = true, captureStartMs = 1000L)
-
-        assertFalse(result)
-        assertEquals(10, queryCount)
+        assertFalse(exhaustedFinisher.finish(AvatarCaptureTarget.Person(7L), success = true, captureStartMs = 1000L))
+        assertEquals(10, exhaustedCount)
     }
 }

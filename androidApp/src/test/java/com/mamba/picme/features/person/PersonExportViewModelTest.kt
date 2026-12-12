@@ -24,16 +24,16 @@ import org.junit.Test
 class PersonExportViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val repository = FakePersonExportRepository()
-    private val viewModel by lazy { PersonExportViewModel(7, "张三", repository) }
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `prepare confirms plan and export reports progress then completes`() = runTest {
-        viewModel.prepare()
+    fun `prepare progress complete and custom or blank folder names`() = runTest {
+        val vm = PersonExportViewModel(7, "张三", repository)
+        vm.prepare()
         advanceUntilIdle()
-        assertEquals(repository.plan, (viewModel.state.value as PersonExportUiState.Confirm).plan)
+        assertEquals(repository.plan, (vm.state.value as PersonExportUiState.Confirm).plan)
 
         val gate = CompletableDeferred<Unit>()
         repository.exportHandler = { onProgress ->
@@ -41,74 +41,41 @@ class PersonExportViewModelTest {
             gate.await()
             repository.result
         }
-        viewModel.confirmExport()
+        vm.confirmExport()
         advanceUntilIdle()
-        assertEquals(1, (viewModel.state.value as PersonExportUiState.Running).processed)
-
+        assertEquals(1, (vm.state.value as PersonExportUiState.Running).processed)
         gate.complete(Unit)
         advanceUntilIdle()
-        assertEquals(repository.result, (viewModel.state.value as PersonExportUiState.Completed).result)
+        assertEquals(repository.result, (vm.state.value as PersonExportUiState.Completed).result)
+
+        repository.exportHandler = { repository.result }
+        repository.prepareHandler = { name ->
+            repository.plan.copy(folderName = name.orEmpty(), relativePath = "Pictures/PoLang/Exports/${name}/")
+        }
+        val customVm = PersonExportViewModel(7, "张三", repository)
+        customVm.prepare(); advanceUntilIdle()
+        customVm.confirmExport("抖音素材"); advanceUntilIdle()
+        assertEquals("抖音素材", (customVm.state.value as PersonExportUiState.Completed).result.plan.folderName)
+
+        val blankVm = PersonExportViewModel(7, "张三", repository)
+        blankVm.prepare(); advanceUntilIdle()
+        blankVm.confirmExport("  "); advanceUntilIdle()
+        assertEquals("张三", (blankVm.state.value as PersonExportUiState.Completed).result.plan.folderName)
     }
 
     @Test
-    fun `empty plan has typed no-photo state`() = runTest {
-        repository.plan = repository.plan.copy(photos = emptyList())
-        viewModel.prepare()
-        advanceUntilIdle()
-        assertEquals(PersonExportError.NO_PHOTOS, (viewModel.state.value as PersonExportUiState.Failed).reason)
-    }
-
-    @Test
-    fun `cancel returns to idle and stops export`() = runTest {
-        viewModel.prepare()
-        advanceUntilIdle()
+    fun `empty plan fails with NO_PHOTOS and cancel returns to idle`() = runTest {
+        val cancelVm = PersonExportViewModel(7, "张三", repository)
+        cancelVm.prepare(); advanceUntilIdle()
         repository.exportHandler = { awaitCancellation() }
-        viewModel.confirmExport()
+        cancelVm.confirmExport()
+        cancelVm.cancel()
+        assertTrue(cancelVm.state.value is PersonExportUiState.Idle)
 
-        viewModel.cancel()
-
-        assertTrue(viewModel.state.value is PersonExportUiState.Idle)
-    }
-    @Test
-    fun `edited folder name is used for export`() = runTest {
-        viewModel.prepare()
-        advanceUntilIdle()
-        repository.prepareHandler = { name ->
-            repository.plan.copy(
-                folderName = name.orEmpty(),
-                relativePath = "Pictures/PoLang/Exports/${name}/"
-            )
-        }
-
-        viewModel.confirmExport("抖音素材")
-        advanceUntilIdle()
-
-        assertEquals(listOf("张三", "抖音素材"), repository.requestedNames)
-        assertEquals(
-            "抖音素材",
-            (viewModel.state.value as PersonExportUiState.Completed).result.plan.folderName
-        )
-    }
-
-    @Test
-    fun `blank edited folder name falls back to generated default`() = runTest {
-        viewModel.prepare()
-        advanceUntilIdle()
-        repository.prepareHandler = { name ->
-            repository.plan.copy(
-                folderName = name.orEmpty(),
-                relativePath = "Pictures/PoLang/Exports/${name}/"
-            )
-        }
-
-        viewModel.confirmExport("  ")
-        advanceUntilIdle()
-
-        assertEquals(listOf("张三", "张三"), repository.requestedNames)
-        assertEquals(
-            "张三",
-            (viewModel.state.value as PersonExportUiState.Completed).result.plan.folderName
-        )
+        repository.plan = repository.plan.copy(photos = emptyList())
+        val emptyVm = PersonExportViewModel(7, "张三", repository)
+        emptyVm.prepare(); advanceUntilIdle()
+        assertEquals(PersonExportError.NO_PHOTOS, (emptyVm.state.value as PersonExportUiState.Failed).reason)
     }
 }
 

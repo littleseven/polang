@@ -10,36 +10,41 @@ final class OrganizeHubProjectionsTests: XCTestCase {
 
     // MARK: - 封面
 
-    func testNewestPhotoUriIgnoresScreenshotsAndVideos() {
-        let newest = OrganizeHubProjections.newestPhotoUri([
+    func testCoversIgnoreScreenshotsAndVideos() {
+        XCTAssertEqual("newest", OrganizeHubProjections.newestPhotoUri([
             F.item("old", captureDate: now - 10_000),
             F.item("shot", captureDate: now - 1_000, isScreenshot: true),
             F.item("video", isVideo: true, captureDate: now - 500),
             F.item("newest", captureDate: now - 100),
-        ])
-        XCTAssertEqual("newest", newest)
+        ]))
         XCTAssertNil(OrganizeHubProjections.newestPhotoUri([
             F.item("shot", isScreenshot: true), F.item("v", isVideo: true),
         ]))
-    }
 
-    func testQuickTidyCoverPrefersLowQualityPhotosThenPortraitsThenNewest() {
+        // 快速整理封面：低质量照片 → 低质量人像 → 最新一张
         let items = [
             F.item("plain", captureDate: now - 100),
             F.item("blur", captureDate: now - 200, sizeBytes: 500, blurScore: 10),
             F.item("face", captureDate: now - 300, sizeBytes: 300, hasFace: true, faceQualityScore: 0.1),
         ]
-        let board = OrganizeCategorizer.board(items, now: now)
-        XCTAssertEqual("blur", OrganizeHubProjections.quickTidyCoverOf(board: board, items: items))
-
+        XCTAssertEqual("blur", OrganizeHubProjections.quickTidyCoverOf(
+            board: OrganizeCategorizer.board(items, now: now), items: items))
         let portraitOnly = items.filter { $0.uri != "blur" }
-        let board2 = OrganizeCategorizer.board(portraitOnly, now: now)
-        XCTAssertEqual("face", OrganizeHubProjections.quickTidyCoverOf(board: board2, items: portraitOnly))
-
+        XCTAssertEqual("face", OrganizeHubProjections.quickTidyCoverOf(
+            board: OrganizeCategorizer.board(portraitOnly, now: now), items: portraitOnly))
         let plainOnly = items.filter { $0.uri == "plain" }
-        let board3 = OrganizeCategorizer.board(plainOnly, now: now)
-        XCTAssertEqual("plain", OrganizeHubProjections.quickTidyCoverOf(board: board3, items: plainOnly))
+        XCTAssertEqual("plain", OrganizeHubProjections.quickTidyCoverOf(
+            board: OrganizeCategorizer.board(plainOnly, now: now), items: plainOnly))
         XCTAssertNil(OrganizeHubProjections.quickTidyCoverOf(board: OrganizeCategorizer.board([], now: now), items: []))
+
+        // 按月回顾封面：最新月只有截图 → 跳到下一个有封面的月份
+        let months = [
+            SwipeMonth(year: 2026, month: 11, count: 3, coverUri: nil, startMs: 1, endMs: 2),
+            SwipeMonth(year: 2026, month: 10, count: 2, coverUri: "oct", startMs: 3, endMs: 4),
+            SwipeMonth(year: 2026, month: 9, count: 1, coverUri: "sep", startMs: 5, endMs: 6),
+        ]
+        XCTAssertEqual("oct", OrganizeHubProjections.monthReviewCoverUri(months))
+        XCTAssertNil(OrganizeHubProjections.monthReviewCoverUri([]))
     }
 
     func testHeroCollageDedupsCoversAndCapsAtThree() {
@@ -53,24 +58,12 @@ final class OrganizeHubProjectionsTests: XCTestCase {
         XCTAssertEqual(["a", "b", "c"], OrganizeHubProjections.heroCollageUris(rows))
     }
 
-    func testMonthReviewCoverSkipsMonthsWhoseNewestIsOnlyScreenshots() {
-        let months = [
-            SwipeMonth(year: 2026, month: 11, count: 3, coverUri: nil, startMs: 1, endMs: 2),
-            SwipeMonth(year: 2026, month: 10, count: 2, coverUri: "oct", startMs: 3, endMs: 4),
-            SwipeMonth(year: 2026, month: 9, count: 1, coverUri: "sep", startMs: 5, endMs: 6),
-        ]
-        XCTAssertEqual("oct", OrganizeHubProjections.monthReviewCoverUri(months))
-        XCTAssertNil(OrganizeHubProjections.monthReviewCoverUri([]))
-    }
-
     // MARK: - 索引带
 
     func testIndexReadinessHiddenWhenCompleteOrLibraryEmpty() {
         XCTAssertNil(OrganizeHubProjections.indexReadinessOf(percent: 100, totalPhotos: 1_000, isRunning: false))
         XCTAssertNil(OrganizeHubProjections.indexReadinessOf(percent: 69, totalPhotos: 0, isRunning: true))
-    }
 
-    func testIndexReadinessRunningAndIdleVariants() {
         let running = OrganizeHubProjections.indexReadinessOf(percent: 69, totalPhotos: 1_000, isRunning: true)!
         XCTAssertEqual(69, running.percent)
         XCTAssertTrue(running.isRunning)

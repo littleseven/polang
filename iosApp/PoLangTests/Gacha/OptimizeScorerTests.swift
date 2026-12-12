@@ -50,7 +50,7 @@ final class OptimizeScorerTests: XCTestCase {
         ScoredCandidate(candidate: candidate(index), nimaScore: score, rejected: rejected)
     }
 
-    // MARK: - scoreCandidate
+    // MARK: - scoreCandidate：先护栏后 NIMA
 
     func testScoreCandidateGuardrailRejectSkipsNima() throws {
         let mock = MockScorer()
@@ -70,38 +70,36 @@ final class OptimizeScorerTests: XCTestCase {
         XCTAssertNotNil(result.thumbnail, "淘汰卡仍带回缩略图（对比条展示）")
     }
 
-    func testScoreCandidateNimaFailMarksRejected() throws {
-        let mock = MockScorer()
-        mock.queue = [nil]
-        let scorer = OptimizeScorer(scorer: mock)
-
+    func testScoreCandidateNimaFailAndSuccess() throws {
+        // NIMA 打分失败 → rejected + nima_failed
+        let failing = MockScorer()
+        failing.queue = [nil]
         let grayPx = solidRgba(8, (128, 128, 128))
-        let result = scorer.scoreCandidate(candidate: candidate(1),
-                                           rendered: try XCTUnwrap(UIImage.solid(rgb: (128, 128, 128), size: 2)),
-                                           renderedPx: grayPx,
-                                           originalMeanLuminance: Guardrails.meanLuminance(grayPx),
-                                           originalClipRatio: 0)
-        XCTAssertTrue(result.rejected)
-        XCTAssertNil(result.nimaScore)
-        XCTAssertEqual(result.rejectReason, "nima_failed")
-        XCTAssertEqual(mock.callCount, 1)
-    }
+        let grayImage = try XCTUnwrap(UIImage.solid(rgb: (128, 128, 128), size: 2))
+        let failed = OptimizeScorer(scorer: failing).scoreCandidate(
+            candidate: candidate(1),
+            rendered: grayImage,
+            renderedPx: grayPx,
+            originalMeanLuminance: Guardrails.meanLuminance(grayPx),
+            originalClipRatio: 0)
+        XCTAssertTrue(failed.rejected)
+        XCTAssertNil(failed.nimaScore)
+        XCTAssertEqual(failed.rejectReason, "nima_failed")
+        XCTAssertEqual(failing.callCount, 1)
 
-    func testScoreCandidateSuccess() throws {
-        let mock = MockScorer()
-        mock.queue = [6.25]
-        let scorer = OptimizeScorer(scorer: mock)
-
-        let grayPx = solidRgba(8, (128, 128, 128))
-        let result = scorer.scoreCandidate(candidate: candidate(2),
-                                           rendered: try XCTUnwrap(UIImage.solid(rgb: (128, 128, 128), size: 2)),
-                                           renderedPx: grayPx,
-                                           originalMeanLuminance: Guardrails.meanLuminance(grayPx),
-                                           originalClipRatio: 0)
-        XCTAssertFalse(result.rejected)
-        XCTAssertEqual(result.nimaScore ?? 0, 6.25, accuracy: epsilon)
-        XCTAssertNil(result.rejectReason)
-        XCTAssertEqual(mock.callCount, 1)
+        // NIMA 打分成功
+        let passing = MockScorer()
+        passing.queue = [6.25]
+        let ok = OptimizeScorer(scorer: passing).scoreCandidate(
+            candidate: candidate(2),
+            rendered: grayImage,
+            renderedPx: grayPx,
+            originalMeanLuminance: Guardrails.meanLuminance(grayPx),
+            originalClipRatio: 0)
+        XCTAssertFalse(ok.rejected)
+        XCTAssertEqual(ok.nimaScore ?? 0, 6.25, accuracy: epsilon)
+        XCTAssertNil(ok.rejectReason)
+        XCTAssertEqual(passing.callCount, 1)
     }
 
     // MARK: - select 三分支
@@ -139,8 +137,9 @@ final class OptimizeScorerTests: XCTestCase {
         }
     }
 
-    func testSelectSelectedWhenBestExceedsImprovement() {
+    func testSelectSelectedNilOriginalAndTie() {
         let scorer = OptimizeScorer(scorer: MockScorer())
+        // best 6.0 > 5.0+0.05 → selected
         guard case .selected(let best, let all, let originalScore) =
             scorer.select(all: [scored(0, score: 5.0), scored(1, score: 6.0), scored(2, score: 4.0)],
                           originalScore: 5.0) else {
@@ -149,28 +148,22 @@ final class OptimizeScorerTests: XCTestCase {
         XCTAssertEqual(best.candidate.index, 1)
         XCTAssertEqual(all.count, 3)
         XCTAssertEqual(originalScore ?? 0, 5.0, accuracy: epsilon)
-    }
 
-    func testSelectNilOriginalScoreSkipsGuard() {
-        let scorer = OptimizeScorer(scorer: MockScorer())
         // 原图分不可用：即使 best=5.0 无任何提升也直接选优（spec §9）
-        guard case .selected(let best, _, let originalScore) =
+        guard case .selected(let noOriginalBest, _, let noOriginalScore) =
             scorer.select(all: [scored(0, score: 5.0), scored(1, score: 4.0)], originalScore: nil) else {
             return XCTFail("originalScore=nil 应跳过退化守卫直接选优")
         }
-        XCTAssertEqual(best.candidate.index, 0)
-        XCTAssertNil(originalScore)
-    }
+        XCTAssertEqual(noOriginalBest.candidate.index, 0)
+        XCTAssertNil(noOriginalScore)
 
-    func testSelectTieReturnsFirstMax() {
-        let scorer = OptimizeScorer(scorer: MockScorer())
         // 并列最高 6.0：须取首张（对齐 Kotlin maxBy；Swift max(by:) 无此保证）
-        guard case .selected(let best, _, _) =
+        guard case .selected(let tied, _, _) =
             scorer.select(all: [scored(0, score: 6.0), scored(1, score: 6.0), scored(2, score: 6.0)],
                           originalScore: nil) else {
             return XCTFail("并列最高也应 selected")
         }
-        XCTAssertEqual(best.candidate.index, 0)
+        XCTAssertEqual(tied.candidate.index, 0)
     }
 }
 
@@ -189,9 +182,9 @@ private extension UIImage {
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
         ctx.setFillColor(red: CGFloat(rgb.0) / 255,
-                          green: CGFloat(rgb.1) / 255,
-                          blue: CGFloat(rgb.2) / 255,
-                          alpha: 1)
+                         green: CGFloat(rgb.1) / 255,
+                         blue: CGFloat(rgb.2) / 255,
+                         alpha: 1)
         ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
         guard let cg = ctx.makeImage() else { return nil }
         return UIImage(cgImage: cg)
