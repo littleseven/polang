@@ -13,6 +13,8 @@ import com.mamba.picme.data.local.insertPartsMessage
 import com.mamba.picme.data.local.replacePartsMessage
 import com.mamba.picme.domain.chat.McpAppDisplayMode
 import com.mamba.picme.domain.chat.MessagePart
+import com.mamba.picme.domain.chat.mcp.PhotoMapRegion
+import com.mamba.picme.domain.chat.mcp.PhotoMapResultCodec
 import com.mamba.picme.domain.chat.ModelInputRole
 import java.io.File
 import java.security.MessageDigest
@@ -142,6 +144,11 @@ class McpAppArtifactRepository(
                 ),
             )
             updated
+        }
+
+    suspend fun readPhotoRegion(part: MessagePart.InteractiveApp, regionId: String): PhotoMapRegion? =
+        withContext(Dispatchers.IO) {
+            PhotoMapResultCodec.regionsFromResult(readResult(part)).firstOrNull { it.id == regionId }
         }
 
     suspend fun updateDisplay(

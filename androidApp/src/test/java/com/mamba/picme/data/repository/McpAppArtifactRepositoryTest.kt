@@ -193,6 +193,19 @@ class McpAppArtifactRepositoryTest {
     }
 
     @Test
+    fun photoRegionReadsOnlyMatchingSnapshot() = runTest {
+        val localServer = server.copy(id = "polang", name = "PoLang", endpoint = "local://polang")
+        repository.onResult(localServer, uiTool, args, resource("<html>map</html>"), photoMapResult())
+        val part = db.chatMessageDao().getMessagesBySession("default").first().single()
+            .decodeParts().single() as MessagePart.InteractiveApp
+
+        val region = repository.readPhotoRegion(part, "cell:100:200")
+
+        assertEquals(listOf(2L, 1L), region?.mediaIds)
+        assertEquals(null, repository.readPhotoRegion(part, "cell:999:999"))
+    }
+
+    @Test
     fun deletedServerClearsFilesButKeepsTextPart() = runTest {
         repository.onResult(server, uiTool, args, resource("<html>map</html>"), resultWithText("map"))
         val row = db.chatMessageDao().getMessagesBySession("default").first().single()
@@ -231,6 +244,25 @@ class McpAppArtifactRepositoryTest {
             put("text", text)
         })))
         put("structuredContent", buildJsonObject { put("temperature", 26) })
+    }
+
+    private fun photoMapResult() = buildJsonObject {
+        put("content", kotlinx.serialization.json.JsonArray(listOf(buildJsonObject {
+            put("type", "text")
+            put("text", "2 photos in 1 region")
+        })))
+        put("structuredContent", buildJsonObject {
+            put("regions", kotlinx.serialization.json.JsonArray(listOf(buildJsonObject {
+                put("id", "cell:100:200")
+                put("centerLat", 1.002)
+                put("centerLng", 2.002)
+                put("mediaIds", kotlinx.serialization.json.JsonArray(listOf(
+                    kotlinx.serialization.json.JsonPrimitive(2),
+                    kotlinx.serialization.json.JsonPrimitive(1),
+                )))
+            })))
+            put("unlocatedCount", 4)
+        })
     }
 
     private suspend fun expectResourceFailure(call: suspend () -> Unit) {

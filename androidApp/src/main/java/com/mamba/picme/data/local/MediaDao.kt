@@ -152,6 +152,18 @@ interface MediaDao {
     )
     suspend fun getMediaNeedingLocationBackfill(): List<MediaEntity>
 
+    @Query(
+        """
+        SELECT id, latitude, longitude, captureDate FROM media_assets
+        WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+        ORDER BY captureDate DESC
+        """
+    )
+    suspend fun getPhotoMapPoints(): List<MediaGeoPoint>
+
+    @Query("SELECT COUNT(*) FROM media_assets WHERE latitude IS NULL OR longitude IS NULL")
+    suspend fun getUnlocatedMediaCount(): Int
+
     /** 位置 pass 选择：locationName 为空的照片(仅 PHOTO;视频无 EXIF GPS 且 ExifInterface 读视频慢/报错)。 */
     @Query("SELECT * FROM media_assets WHERE locationName IS NULL AND type = 'PHOTO' ORDER BY id LIMIT :limit")
     suspend fun getMediaNeedingLocationScan(limit: Int): List<MediaEntity>
@@ -844,5 +856,13 @@ data class MediaScanEntry(
     val id: Long,
     val uri: String,
     val type: MediaType,
+    val captureDate: Long,
+)
+
+
+data class MediaGeoPoint(
+    val id: Long,
+    val latitude: Double,
+    val longitude: Double,
     val captureDate: Long,
 )
