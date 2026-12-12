@@ -118,7 +118,7 @@ private const val SEARCH_DEBOUNCE_MS = 300L
  * TAGGED=已生成 AI 标签 / FACES=含人脸 / BEST=美学分降序照片。
  * 经 MainPagerHost 的 viewFilterRequest 通道进入，落 GalleryScreen 本地过滤态（isPersonFilter 同语义复用）。
  */
-enum class GalleryViewFilter { TAGGED, FACES, BEST, GROUP, SELF, CITY, COMBO }
+enum class GalleryViewFilter { TAGGED, FACES, BEST, GROUP, SELF, CITY, COMBO, REGION }
 
 /** 相册确定性视图请求（扫描页成果格/故事页合影组合卡发起）：
  * filter + CITY 时的城市名参数 + COMBO 时的成员 personIds 与展示 label（组合名，发起方生成） */
@@ -126,6 +126,7 @@ data class GalleryViewRequest(
     val filter: GalleryViewFilter,
     val city: String? = null,
     val personIds: List<Long>? = null,
+    val mediaIds: List<Long>? = null,
     val label: String? = null,
 )
 
@@ -285,6 +286,11 @@ fun GalleryScreen(
             GalleryViewFilter.CITY -> request.city.orEmpty()
             // 组合名由发起方（合影卡标题同口径）经 label 传入，本层取不到 persons
             GalleryViewFilter.COMBO -> request.label.orEmpty()
+            GalleryViewFilter.REGION -> request.label ?: context.resources.getQuantityString(
+                R.plurals.gallery_view_photo_region,
+                request.mediaIds.orEmpty().size,
+                request.mediaIds.orEmpty().size,
+            )
         }
         val finalMedia = withContext(Dispatchers.IO) {
             val db = AppDatabase.getDatabase(context)
@@ -337,6 +343,16 @@ fun GalleryScreen(
                         emptyList()
                     } else {
                         val ids = db.personDao().getExactComboMediaIds(personIds, personIds.size)
+                        ids.chunked(999).flatMap { db.mediaDao().getMediaByIds(it) }
+                            .map { it.toMediaAsset() }
+                            .sortedByDescending { it.captureDate }
+                    }
+                }
+                GalleryViewFilter.REGION -> {
+                    val ids = request.mediaIds.orEmpty().distinct()
+                    if (ids.isEmpty()) {
+                        emptyList()
+                    } else {
                         ids.chunked(999).flatMap { db.mediaDao().getMediaByIds(it) }
                             .map { it.toMediaAsset() }
                             .sortedByDescending { it.captureDate }

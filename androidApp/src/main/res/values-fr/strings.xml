@@ -2004,4 +2004,14 @@
     <string name="mcp_app_open_link_message">Cette MCP App veut ouvrir :\n%1$s</string>
     <string name="mcp_app_open_link_confirm">Ouvrir dans le navigateur</string>
     <string name="mcp_app_open_link_failed">Aucun navigateur n’est disponible pour ce lien.</string>
+    <string name="photo_map_title">Carte des photos</string>
+    <string name="photo_map_fullscreen">Plein écran</string>
+    <plurals name="photo_map_unlocated">
+        <item quantity="one">%1$d photo sans localisation</item>
+        <item quantity="other">%1$d photos sans localisation</item>
+    </plurals>
+    <plurals name="gallery_view_photo_region">
+        <item quantity="one">%1$d photo de cette région</item>
+        <item quantity="other">%1$d photos de cette région</item>
+    </plurals>
 </resources>

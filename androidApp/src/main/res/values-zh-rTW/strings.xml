@@ -2040,4 +2040,14 @@
     <string name="mcp_app_open_link_message">此 MCP 應用想要開啟：\n%1$s</string>
     <string name="mcp_app_open_link_confirm">在瀏覽器中開啟</string>
     <string name="mcp_app_open_link_failed">沒有可用於開啟此連結的瀏覽器。</string>
+    <string name="photo_map_title">照片地圖</string>
+    <string name="photo_map_fullscreen">全螢幕</string>
+    <plurals name="photo_map_unlocated">
+        <item quantity="one">%1$d 張照片無定位</item>
+        <item quantity="other">%1$d 張照片無定位</item>
+    </plurals>
+    <plurals name="gallery_view_photo_region">
+        <item quantity="one">此區域的 %1$d 張照片</item>
+        <item quantity="other">此區域的 %1$d 張照片</item>
+    </plurals>
 </resources>
