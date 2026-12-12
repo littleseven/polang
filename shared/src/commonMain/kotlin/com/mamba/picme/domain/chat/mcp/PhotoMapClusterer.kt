@@ -17,9 +17,9 @@ object PhotoMapClusterer {
                 id = "cell:${cell.first}:${cell.second}",
                 centerLat = members.map { it.latitude }.average(),
                 centerLng = members.map { it.longitude }.average(),
-                mediaIds = members.map { it.id }.sortedByDescending { id ->
-                    members.first { it.id == id }.captureDate
-                },
+                mediaIds = members
+                    .sortedWith(compareByDescending<PhotoGeoPoint> { it.captureDate }.thenByDescending { it.id })
+                    .map { it.id },
             )
         }.sortedWith(compareByDescending<PhotoMapRegion> { it.count }.thenBy { it.id })
     }

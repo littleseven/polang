@@ -852,6 +852,7 @@ js_toolcalls:
       sandbox: "可信 shell（mcp-app-host.invalid）+ 内层 iframe sandbox=allow-scripts（无 allow-same-origin）；仅主 shell WebMessage 白名单 JSON-RPC；CSP 未声明域名默认拒绝；禁相册 media/file/content、通用原生桥、Cookie/持久 DOM Storage"
       persistence: "resourceHash + resultSnapshotId 指向 files/mcp_apps 私有缓存；进程重启按原 arguments/inputSchema/result 恢复；缓存缺失显示 resultText + 主动 Reload（按需重连，仅 resources/read，按新 hash 更新 part），不自动 tools/call"
       ios_status: "planned（M3；当前不渲染新 part，以文本/升级提示降级）"
+      photo_map: "端侧第一方 `show_photo_map`（serverId=polang/serverOrigin=local://polang/精确资源 URI）：两位小数网格区域徽标 + fitBounds + OSM 署名；只有满足第一方三元组的精确 gallery.polang.invalid 区域 URL 可经快照打开相册 REGION，伪造/第三方保留域名链接直接拒绝，其他 MCP 无此通路；瓦片失败显示 Reload，区域选择先关全屏"
     task_card:                               # AI Engineer 模式每次 claude-chat 提交即产一张（2026-09-25 新增；2026-09-27 H2 HTML 化，Android 先行）
       message_kind: TASK_CARD                # 独立全宽消息项；content=源指令截 50 字，载荷在 metadata.engineer_task
       ui: "EngineerTaskCard（features/chat/components/）= L1 模板 HTML（EngineerTaskHtml 组装：端侧模板+状态 JSON，CSS 变量走 MaterialTheme tokens 双模）经 HtmlCard 双形态渲染 + 原生 Compose 动作条外置卡底（零 JS 桥不动）；点击整卡折叠/展开（INLINE 触控层），展开超 1.0 屏自动升格 FULLPAGE 预览→全屏查看器；500ms 合帧重渲染（状态跃迁即时）；displayMode 粘滞不落库；组装失败→原生兜底卡"

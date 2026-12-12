@@ -46,6 +46,7 @@ import com.mamba.picme.data.remote.mcp.McpOkHttpTransport
 import com.mamba.picme.data.repository.McpAppArtifactRepository
 import com.mamba.picme.data.repository.McpServerRepository
 import com.mamba.picme.data.repository.PhotoMapRepository
+import com.mamba.picme.domain.chat.mcp.PhotoMapIdentity
 import com.mamba.picme.data.indexing.IndexingTaskQueue
 import okhttp3.OkHttpClient
 import com.mamba.picme.data.indexing.MediaIndexingWorker
@@ -638,7 +639,13 @@ class AppContainerImpl(
         McpAppArtifactRepository(
             context = context,
             dao = database.chatMessageDao(),
-            resourceReader = { serverId, uri -> mcpServerRegistry.readResource(serverId, uri) },
+            resourceReader = { serverId, uri ->
+                if (serverId == PhotoMapIdentity.SERVER_ID && uri == PhotoMapIdentity.RESOURCE_URI) {
+                    photoMapRepository.renderResource()
+                } else {
+                    mcpServerRegistry.readResource(serverId, uri)
+                }
+            },
         ) { ChatToolService.getInstance().chatSessionId }
     }
     override val photoMapRepository: PhotoMapRepository by lazy {

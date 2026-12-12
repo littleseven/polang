@@ -1,6 +1,7 @@
 package com.mamba.picme.agent.core.mcp
 
 import com.mamba.picme.domain.chat.McpAppDisplayMode
+import com.mamba.picme.domain.chat.mcp.PhotoMapLinks
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -206,6 +207,7 @@ private fun isAllowedExternalLink(url: String): Boolean {
     val host = (if (colon >= 0) authority.substring(0, colon) else authority).lowercase().removeSuffix(".")
     if (host.isBlank() || ':' in host || !host.all { it.isLetterOrDigit() || it == '.' || it == '-' }) return false
     if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return false
+    if ((host == "invalid" || host.endsWith(".invalid")) && PhotoMapLinks.regionId(url) == null) return false
     val octets = host.split('.').map { it.toIntOrNull() }
     if (octets.size == IPV4_OCTET_COUNT && octets.all { it != null && it in 0..MAX_OCTET }) {
         val first = octets[0]!!

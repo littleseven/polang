@@ -17,8 +17,8 @@
 - 不接入公共 MCP Server。使用第一方 `serverId=polang`、`serverOrigin=local://polang`，复用现有 MCP Apps part、协议和 WebView Host。
 - 照片/视频字节、GPS、媒体 id 和聚类结果不进入远程 LLM、公共 MCP 服务或外部网络请求。模型只收到媒体/区域/无定位数量文本。
 - HTML、GPS、媒体 id 与结果 JSON 仅写入应用私有 `files/mcp_apps`；删除会话或服务时沿用既有清理。
-- 只有地图瓦片请求访问 `https://tile.openstreetmap.org`，页面展示 OSM 署名。首版不加载照片缩略图、 marker 图片或第三方 JS/CSS。
-- 第三方 MCP App 继续禁止相册媒体。区域跳转只在 `serverId=polang` 且 URL 为 `https://gallery.polang.invalid/regions/{regionId}` 时生效，不向外部浏览器打开。
+- 只有地图瓦片请求访问 `https://tile.openstreetmap.de`，页面展示 OSM 署名。首版不加载照片缩略图、 marker 图片或第三方 JS/CSS。
+- 第三方 MCP App 继续禁止相册媒体。区域跳转只在 `serverId=polang`、`serverOrigin=local://polang`、资源为 `ui://polang/photo-map/v1.html` 且 URL 为精确 `https://gallery.polang.invalid/regions/{regionId}` 时生效；伪造/保留域名链接直接拒绝，不向外部浏览器打开。外部服务不得分配到保留的 `polang` ID。
 
 ## 3. 数据与聚类
 
@@ -36,11 +36,11 @@ shared `PhotoMapClusterer`：
 
 ## 4. 工具与发布
 
-Android `PhotoMapRepository` 读取轻量投影、聚类并生成 `McpResource` 与结果 JSON。`PhotoMapKoogTool` 是无参只读动态工具，描述符 `mcp_polang__show_photo_map`，经 Android 组合根与外部 MCP 工具一起按原子快照注入 `RemoteChatEngine`；无外部服务时该本地工具仍可用，M1 仍只承诺 OPEN_QA/全量工具路径。
+Android `PhotoMapRepository` 读取轻量投影、聚类并生成 `McpResource` 与结果 JSON。`PhotoMapKoogTool` 是无参只读动态工具，描述符 `mcp_polang__show_photo_map`，经 Android 组合根与外部 MCP 工具一起按原子快照注入 `RemoteChatEngine`；无外部服务时该本地工具仍可用。明确的「整个相册/我的照片 + 地图浏览」请求经 `PHOTO_MAP` 确定性捷径只暴露此工具；普通地图截图、人物/时间/地点过滤、统计和清理请求不走该捷径。其它模型路由回合可由 LLM 在完整工具面中选择此工具；平台未注入该工具时回退全量，不裁成空能力子集。
 
 复用 `McpAppArtifactRepository.onResult` 写入 HTML/结果快照和 `tool_interactive_app` part，不新增 Room 表或迁移。
 
-HTML 模板内联 vendored Leaflet 1.9.4 JS/CSS，使用 divIcon 数量徽标、区域 fitBounds、缩放/拖动、全屏请求和 OSM 署名。CSP 只允许 `https://tile.openstreetmap.org`，禁其它连接、frame/object、相册媒体和持久存储。
+HTML 模板内联 vendored Leaflet 1.9.4 JS/CSS，使用 divIcon 数量徽标、区域 fitBounds、缩放/拖动、全屏请求和 OSM 署名。CSP 只允许 `https://tile.openstreetmap.de`，禁其它连接、frame/object、相册媒体和持久存储。
 
 ## 5. 区域筛选与导航
 
@@ -52,8 +52,8 @@ HTML 模板内联 vendored Leaflet 1.9.4 JS/CSS，使用 divIcon 数量徽标、
 
 ## 6. 状态与降级
 
-- 地图加载/渲染失败保留计数文本和 Reload，Reload 仅重读资源，不重跑工具。
-- 全屏恒单 WebView，仅为临时 UI 态；地图区域选择不持久化为全屏弹窗。
+- 地图加载/渲染失败保留计数文本和 Reload；瓦片失败在地图内显示重试按钮，联网后仅重载瓦片。资源缓存淘汰后的 Reload 在本地重渲染静态 HTML，不查相册、不重跑工具，并保护当前结果快照。
+- 全屏恒单 WebView（inline 槽位保留同高 Spacer），仅为临时 UI 态；区域选择先关闭全屏再进入相册，不持久化为全屏弹窗。
 - 无定位媒体只在模型文本中计数；无有效区域不创建卡片。
 - iOS 本期不实现，未知 part 按既有 Tombstone/文本策略降级。
 - M2 可再评估按缩放级别动态聚类、照片缩略图和行程路径；首版不做路线、GPS 编辑或位置推断。

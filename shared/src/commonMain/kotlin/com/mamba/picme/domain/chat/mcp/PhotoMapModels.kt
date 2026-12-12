@@ -27,8 +27,9 @@ data class PhotoMapRegion(
 }
 
 object PhotoMapResultCodec {
-    fun regionsFromResult(result: JsonObject): List<PhotoMapRegion> =
-        (result["regions"] as? JsonArray).orEmpty().mapNotNull { element ->
+    fun regionsFromResult(result: JsonObject): List<PhotoMapRegion> {
+        val container = (result["structuredContent"] as? JsonObject) ?: result
+        return (container["regions"] as? JsonArray).orEmpty().mapNotNull { element ->
             val value = element as? JsonObject ?: return@mapNotNull null
             val id = (value["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                 ?: return@mapNotNull null
@@ -36,11 +37,16 @@ object PhotoMapResultCodec {
                 ?: return@mapNotNull null
             val centerLng = (value["centerLng"] as? JsonPrimitive)?.doubleOrNull
                 ?: return@mapNotNull null
+            if (!centerLat.isFinite() || centerLat !in -90.0..90.0 ||
+                !centerLng.isFinite() || centerLng !in -180.0..180.0
+            ) {
+                return@mapNotNull null
+            }
             val mediaIds = (value["mediaIds"] as? JsonArray).orEmpty()
                 .mapNotNull { (it as? JsonPrimitive)?.longOrNull }
                 .distinct()
-                .sortedDescending()
             if (mediaIds.isEmpty()) return@mapNotNull null
             PhotoMapRegion(id, centerLat, centerLng, mediaIds)
         }
+    }
 }

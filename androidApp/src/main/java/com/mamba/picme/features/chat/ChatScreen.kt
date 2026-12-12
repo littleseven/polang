@@ -6,6 +6,7 @@ package com.mamba.picme.features.chat
 import com.mamba.picme.core.designsystem.ChatBubbleTokens
 import com.mamba.picme.features.chat.mcp.McpAppCard
 import com.mamba.picme.features.chat.mcp.PhotoMapActions
+import com.mamba.picme.features.chat.mcp.PhotoMapLinkAction
 import com.mamba.picme.features.gallery.GalleryViewRequest
 import com.mamba.picme.core.designsystem.Spacing
 import com.mamba.picme.domain.chat.ChatMessageType
@@ -878,17 +879,17 @@ fun ChatScreen(
                                         part = part,
                                         repository = repository,
                                         onOpenLink = { url ->
-                                            if (PhotoMapActions.isLocalRegionLink(part, url)) {
-                                                scope.launch {
+                                            when (PhotoMapActions.classifyLink(part, url)) {
+                                                PhotoMapLinkAction.LOCAL_REGION -> scope.launch {
                                                     PhotoMapActions.galleryRequest(part, url, repository)
                                                         ?.let(onRequestGalleryView)
                                                 }
-                                            } else {
-                                                runCatching {
+                                                PhotoMapLinkAction.EXTERNAL -> runCatching {
                                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                                 }.onFailure {
                                                     Toast.makeText(context, R.string.mcp_app_open_link_failed, Toast.LENGTH_SHORT).show()
                                                 }
+                                                PhotoMapLinkAction.REJECT -> Unit
                                             }
                                         },
                                     )

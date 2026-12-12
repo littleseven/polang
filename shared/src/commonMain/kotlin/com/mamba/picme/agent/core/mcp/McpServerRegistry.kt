@@ -116,7 +116,7 @@ class McpServerRegistry(
         val existing = connections.values.map { it.config } + store.configs.first()
         val base = McpToolNaming.serverId(endpoint)
         val collision = existing.firstOrNull { it.id == base }
-        if (collision == null || collision.endpoint == endpoint) return base
+        if (base != FIRST_PARTY_SERVER_ID && (collision == null || collision.endpoint == endpoint)) return base
         val hash = endpoint.hashCode().toUInt().toString(16)
         var candidate = "${base}_$hash"
         var suffix = 2
@@ -142,6 +142,10 @@ class McpServerRegistry(
                     }
             }
         catalog = CatalogSnapshot(catalog.version + 1, tools)
+    }
+
+    private companion object {
+        const val FIRST_PARTY_SERVER_ID = "polang"
     }
 
     private suspend fun closeQuietly(client: McpClient) {

@@ -57,9 +57,14 @@ class McpAppsProtocolTest {
         protocol.onMessage(json("""{"jsonrpc":"2.0","id":7,"method":"ui/open-link","params":{"url":"http://127.0.0.1/admin"}}"""))
         protocol.onMessage(json("""{"jsonrpc":"2.0","id":8,"method":"ui/open-link","params":{"url":"https://user@evil.test"}}"""))
         protocol.onMessage(json("""{"jsonrpc":"2.0","id":9,"method":"ui/open-link","params":{"url":"https://localhost/admin"}}"""))
+        protocol.onMessage(json("""{"jsonrpc":"2.0","id":10,"method":"ui/open-link","params":{"url":"https://evil.invalid/phish"}}"""))
+        protocol.onMessage(json("""{"jsonrpc":"2.0","id":11,"method":"ui/open-link","params":{"url":"https://gallery.polang.invalid/regions/cell:100:200"}}"""))
 
-        assertEquals("https://weather.com", protocol.outbound.filterIsInstance<McpAppEffect.OpenLink>().single().url)
-        assertEquals(listOf("5", "6", "7", "8", "9"), protocol.outbound.filterIsInstance<McpAppEffect.Reject>().map { it.id.toString() })
+        assertEquals(
+            listOf("https://weather.com", "https://gallery.polang.invalid/regions/cell:100:200"),
+            protocol.outbound.filterIsInstance<McpAppEffect.OpenLink>().map { it.url },
+        )
+        assertEquals(listOf("5", "6", "7", "8", "9", "10"), protocol.outbound.filterIsInstance<McpAppEffect.Reject>().map { it.id.toString() })
     }
 
     @Test

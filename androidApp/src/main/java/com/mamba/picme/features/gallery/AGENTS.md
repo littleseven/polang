@@ -7,9 +7,9 @@
 > - 相册自然语言搜索的完整链路以 `docs/03-TECHNICAL-SPECS/GALLERY_SEARCH.md` 为唯一事实来源（SSOT）。
 > - 禁止将模块级实现细节回填到顶层 `AGENTS.md`；跨模块或专项技术内容应下沉到对应模块文档或 `docs/*_TECH_SPEC.md`。
 
-> **版本**: 1.9  
-> **状态**: 生效中  
-> **最后更新**: 2026-12-03  
+> **版本**: 1.10
+> **状态**: 生效中
+> **最后更新**: 2026-12-12
 > **维护者**: 项目开发者
 
 **模块定位**: 应用默认首页，提供智能聚类相册浏览、媒体查看器、批量操作功能；支持端侧自然语言搜索；语音 Agent 面板提供自然语言交互入口。二级能力入口：悬浮底部 Tab（共享 `MainFloatingBottomBar`，四项带标签，本页相册项高亮）+ 顶栏（模型中心/设置）+ 相册页右滑（故事+人物合并页）。主页面四项导航与 Pager 页序的归属口径以 `androidApp/AGENTS.md` §1.2 为准。
@@ -130,6 +130,12 @@
   - **后台扫描不接管首页（用户 2026-11-29 决定）**: D5 起的后台去重分析（与充电预分析同）只把结果先收着（`DedupViewModel.backgroundResults`），不把整理首页换成去重结果页——首页只有用户自己点「开始扫描」（`scanStartedHere`）才切 Scanning 态；结果在用户下次走去重入口时经 `showBackgroundResults()` 直接呈现。用户自己发起扫描（`startScan`）时把暂存的结果作废（`backgroundResults = null`）——用户自己的扫描优先，之后再去重入口不会端出比它旧的那份（里面的照片可能已经被这次扫描的结果回收掉）。
   - **红线**: 批准前零写操作（生成 / 改勾选 / 放弃都不碰媒体库）；keeper 与 mustKeep 成员永不进勾选集（`selectableUris` 排除）；只走 `TrashBackend` / `TrashSessionController`，不新造删除通路；已回收项永不回滚（取消只停后续批次，续跑从已执行集之后开始）；执行前按 `queryExisting` 复算清单（已不存在的 uri 计 skipped 不算失败）；`!TrashPlatform.current.supportsTrashRequest` 时入口不显示且批准被拒（`UNSUPPORTED`）；给 LLM 的工具结论只含计数 / 字节 / 类目名 / planId，uri 与路径不进模型上下文（[PRIVACY]）。UI SSOT：`organize.yaml` §2c；对话路径与两张聊天卡见 `docs/04-AGENT-CAPABILITIES/CAPABILITY_REGISTRY.md`（`ChatCleanupCapability`）与 `docs/03-TECHNICAL-SPECS/CHAT_CARD_CATALOG.md`。
 - **Pager 页单根铁律**: `DedupHomeRoute` 必须以单个 `Box(fillMaxSize)` 包裹 Scaffold + 详情页 + 预览层——HorizontalPager 会把 page 内容的多个根节点沿主轴顺序平铺（非 Box 式堆叠），多根导致详情页/预览层排到屏外「点击没反应」；页内新增全屏覆盖层一律挂进该 Box，不得作为独立根节点
+
+### 2.4.1 照片地图 REGION 过滤（2026-12-12）
+
+- `GalleryViewFilter.REGION` 由 Chat 端侧照片地图区域标记进入；`GalleryViewRequest.mediaIds` 来自该 part 的私有结果快照，不经搜索引擎或远程服务。
+- `applyViewFilter` 对 ids 去重、按 999 分块读取并拍时间降序；空 ids 是空结果，绝不回退全量。标签走五语 `gallery_view_photo_region` plurals。
+- `PhotoMapActions` 只接受 `serverId=polang` + 精确 `https://gallery.polang.invalid/regions/{regionId}`，其它 MCP part 或伪造 URL 不进入过滤。
 
 ### 2.5 自然语言搜索 (Natural Language Search)
 

@@ -26,7 +26,7 @@ class ChatIntentContractToolNamesTest {
         val contractNames = ChatIntentContract.intents
             .flatMap { def -> def.allowedTools + def.forbiddenTools }
             .toSet()
-        val missing = contractNames - reflectedToolNames
+        val missing = contractNames - reflectedToolNames - ChatIntentContract.DYNAMIC_LOCAL_TOOLS
         assertTrue(
             "契约表引用了不存在的工具名: $missing（实际工具面: $reflectedToolNames）",
             missing.isEmpty(),

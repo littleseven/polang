@@ -13,12 +13,14 @@ import com.mamba.picme.data.local.insertPartsMessage
 import com.mamba.picme.data.local.replacePartsMessage
 import com.mamba.picme.domain.chat.McpAppDisplayMode
 import com.mamba.picme.domain.chat.MessagePart
+import com.mamba.picme.domain.chat.mcp.PhotoMapIdentity
 import com.mamba.picme.domain.chat.mcp.PhotoMapRegion
 import com.mamba.picme.domain.chat.mcp.PhotoMapResultCodec
 import com.mamba.picme.domain.chat.ModelInputRole
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -94,9 +96,9 @@ class McpAppArtifactRepository(
 
     suspend fun readResource(part: MessagePart.InteractiveApp): McpResource = withContext(Dispatchers.IO) {
         val base = "${part.serverId}-${part.resourceHash}"
-        val html = File(resources, "$base.html")
+        val html = cacheFile(resources, "$base.html")
         if (!html.isFile) throw McpResourceException("MCP App resource is unavailable")
-        val metaFile = File(resources, "$base.meta.json").takeIf { it.isFile }
+        val metaFile = cacheFile(resources, "$base.meta.json").takeIf { it.isFile }
         val now = System.currentTimeMillis()
         html.setLastModified(now)
         metaFile?.setLastModified(now)
@@ -110,7 +112,7 @@ class McpAppArtifactRepository(
     }
 
     suspend fun readResult(part: MessagePart.InteractiveApp): JsonObject = withContext(Dispatchers.IO) {
-        val file = File(results, "${part.resultSnapshotId}.json")
+        val file = cacheFile(results, "${part.resultSnapshotId}.json")
         if (!file.isFile) throw McpResourceException("MCP tool result snapshot is unavailable")
         file.setLastModified(System.currentTimeMillis())
         json.parseToJsonElement(file.readText()) as JsonObject
@@ -141,6 +143,7 @@ class McpAppArtifactRepository(
                 protectedFiles = setOf(
                     File(resources, "$base.html"),
                     File(resources, "$base.meta.json"),
+                    File(results, "${current.resultSnapshotId}.json"),
                 ),
             )
             updated
@@ -148,7 +151,10 @@ class McpAppArtifactRepository(
 
     suspend fun readPhotoRegion(part: MessagePart.InteractiveApp, regionId: String): PhotoMapRegion? =
         withContext(Dispatchers.IO) {
-            PhotoMapResultCodec.regionsFromResult(readResult(part)).firstOrNull { it.id == regionId }
+            if (!PhotoMapIdentity.isFirstParty(part)) return@withContext null
+            runCatching {
+                PhotoMapResultCodec.regionsFromResult(readResult(part)).firstOrNull { it.id == regionId }
+            }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         }
 
     suspend fun updateDisplay(
@@ -189,6 +195,13 @@ class McpAppArtifactRepository(
         atomicWrite(File(resources, "$base.html"), resource.text)
         atomicWrite(File(resources, "$base.meta.json"), resource.meta?.toString().orEmpty())
         return hash
+    }
+
+    private fun cacheFile(directory: File, name: String): File {
+        val invalidName = name.isBlank() || name == "." || name == ".."
+        val hasSeparator = '/' in name || '\\' in name
+        if (invalidName || hasSeparator) throw McpResourceException("Invalid MCP cache key")
+        return File(directory, name)
     }
 
     private fun atomicWrite(file: File, text: String) {

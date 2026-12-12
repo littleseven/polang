@@ -2,6 +2,7 @@ package com.mamba.picme.features.chat.mcp
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,6 +85,17 @@ fun McpAppCard(
         }
     }
 
+    fun handleLink(url: String) {
+        when (PhotoMapActions.classifyLink(activePart, url)) {
+            PhotoMapLinkAction.LOCAL_REGION -> {
+                if (displayMode != McpAppDisplayMode.INLINE) updateMode(McpAppDisplayMode.INLINE)
+                onOpenLink(url)
+            }
+            PhotoMapLinkAction.EXTERNAL -> pendingLink = url
+            PhotoMapLinkAction.REJECT -> Unit
+        }
+    }
+
     Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
         Column {
             McpAppSourceLabel(activePart)
@@ -119,17 +131,8 @@ fun McpAppCard(
                     callbacks = McpAppCallbacks(
                         onResize = ::updateHeight,
                         onDisplayMode = ::updateMode,
-                        onOpenLink = { url ->
-                            if (PhotoMapActions.isLocalRegionLink(activePart, url)) {
-                                onOpenLink(url)
-                            } else {
-                                pendingLink = url
-                            }
-                        },
-                        onRenderFailed = {
-                            payload = null
-                            failed = true
-                        },
+                        onOpenLink = ::handleLink,
+                        onRenderFailed = { payload = null; failed = true },
                     ),
                 )
             }
@@ -221,6 +224,8 @@ private fun McpAppContent(
             callbacks = callbacks,
             modifier = Modifier.fillMaxWidth().height(heightPx.dp),
         )
+    } else {
+        Spacer(modifier = Modifier.fillMaxWidth().height(heightPx.dp))
     }
     if (displayMode == McpAppDisplayMode.FULLSCREEN) {
         Dialog(

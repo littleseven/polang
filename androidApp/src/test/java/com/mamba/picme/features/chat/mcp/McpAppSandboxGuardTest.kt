@@ -30,9 +30,11 @@ class McpAppSandboxGuardTest {
 
         assertTrue(card.contains("mutableStateOf(McpAppDisplayMode.INLINE)"))
         assertTrue(card.contains("if (displayMode == McpAppDisplayMode.INLINE)"))
+        assertTrue(card.contains("Spacer("))
+        assertTrue(card.contains("updateMode(McpAppDisplayMode.INLINE)"))
         assertTrue(card.contains("parseJsonObjectOrEmpty"))
         assertTrue(card.contains("onResize = { }"))
-        assertTrue(card.contains("PhotoMapActions.isLocalRegionLink"))
+        assertTrue(card.contains("PhotoMapActions.classifyLink"))
         assertTrue(webView.contains("toolCallId = config.toolCallId"))
         assertTrue(webView.contains("initialDisplayMode = config.displayMode"))
     }

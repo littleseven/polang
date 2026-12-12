@@ -4,12 +4,15 @@ import com.mamba.picme.agent.core.mcp.McpArtifactHandler
 import com.mamba.picme.agent.core.mcp.McpResource
 import com.mamba.picme.agent.core.mcp.McpServerConfig
 import com.mamba.picme.agent.core.mcp.McpTool
+import com.mamba.picme.agent.core.mcp.modelText
 import com.mamba.picme.data.repository.PhotoMapBuild
 import com.mamba.picme.data.repository.PhotoMapArtifactSource
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,11 +26,14 @@ class PhotoMapKoogToolTest {
 
         val result = tool.execute(JsonObject(emptyMap()))
 
-        assertEquals("published", result)
+        assertEquals("2 geotagged photos in 1 region; 4 photos have no location.", result)
         assertEquals("polang", artifacts.server?.id)
         assertEquals("local://polang", artifacts.server?.endpoint)
-        assertFalse(artifacts.resultText.contains("1.002"))
-        assertFalse(artifacts.resultText.contains("mediaIds"))
+        assertFalse(result.contains("1.002"))
+        assertFalse(result.contains("mediaIds"))
+        assertFalse(result.contains("42"))
+        assertTrue(artifacts.resultText.contains("1.002"))
+        assertTrue(artifacts.resultText.contains("mediaIds"))
     }
 
     @Test
@@ -64,7 +70,16 @@ class PhotoMapKoogToolTest {
                     })
                 })))
                 put("structuredContent", buildJsonObject {
-                    put("regions", kotlinx.serialization.json.JsonArray(emptyList()))
+                    putJsonArray("regions") {
+                        if (resource != null) {
+                            add(buildJsonObject {
+                                put("id", "cell:100:200")
+                                put("centerLat", 1.002)
+                                put("centerLng", 2.002)
+                                putJsonArray("mediaIds") { add(42L) }
+                            })
+                        }
+                    }
                     put("unlocatedCount", 4)
                 })
             },
@@ -85,7 +100,7 @@ class PhotoMapKoogToolTest {
             calls += 1
             this.server = server
             resultText = result.toString()
-            return "published"
+            return result.modelText()
         }
     }
 }

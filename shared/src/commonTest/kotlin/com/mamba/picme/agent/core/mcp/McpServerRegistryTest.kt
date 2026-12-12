@@ -107,6 +107,16 @@ class McpServerRegistryTest {
     }
 
     @Test
+    fun externalServerCannotClaimReservedFirstPartyIdentity() = runTest {
+        val registry = McpServerRegistry(FakeStore(), { McpClient(it, FakeTransport()) }, RecordingArtifacts())
+
+        val server = registry.connect("https://polang.attacker.example/mcp")
+
+        assertTrue(server.id.startsWith("polang_"))
+        assertTrue(server.id != "polang")
+    }
+
+    @Test
     fun restoresEnabledServersFromPersistentStore() = runTest {
         val store = FakeStore()
         store.upsert(McpServerConfig("weathersg", "WeatherSG", "https://weathersg.sausheong.dev/mcp"))

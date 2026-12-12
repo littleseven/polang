@@ -130,8 +130,9 @@ class RemoteChatEngine internal constructor(
         /**
          * 意图工具子集的纯计算部分（可单测）：契约子集 ∩ 平台可用工具名。
          *
-         * 返回 null = 保守回退全量工具面，两种触发：
+         * 返回 null = 保守回退全量工具面，三种触发：
          * - 交集为空（契约全数腐烂的极端兜底，宁可全量不可无工具）；
+         * - 除 finish/delay 外核心能力交集为空（平台未注入第一方动态工具时不可裁成空能力）；
          * - 不可用项超过半数（missing.size * 2 > toolNames.size）——
          *   平台工具面远窄于契约（如 iOS 手工清单无 finish/delay）时子集严重缩水，
          *   裁出的残缺的子集比全量更易困住模型，不如全量。
@@ -145,6 +146,8 @@ class RemoteChatEngine internal constructor(
         ): ToolSubsetResolution? {
             val hits = toolNames.intersect(available)
             if (hits.isEmpty()) return null
+            val capabilityNames = toolNames - setOf("finish", "delay")
+            if (capabilityNames.intersect(available).isEmpty()) return null
             // 技能是跨意图元能力：load_skill 恒并入子集（平台具备时）——
             // 技能匹配不依赖意图分类，任何分支都可能需要先加载技能指令。
             val withSkill = hits + (setOf(AgentSkillContract.TOOL_LOAD_SKILL) intersect available)

@@ -54,6 +54,48 @@ class PhotoMapClustererTest {
     }
 
     @Test
+    fun resultRoundTripPreservesCaptureDateOrderAndRejectsInvalidCenters() {
+        val region = PhotoMapClusterer.cluster(
+            listOf(
+                PhotoGeoPoint(1, 1.0, 2.0, 300),
+                PhotoGeoPoint(2, 1.001, 2.001, 100),
+            ),
+        ).single()
+        val result = buildJsonObject {
+            putJsonArray("regions") {
+                add(
+                    buildJsonObject {
+                        put("id", region.id)
+                        put("centerLat", region.centerLat)
+                        put("centerLng", region.centerLng)
+                        putJsonArray("mediaIds") { region.mediaIds.forEach { add(it) } }
+                    },
+                )
+            }
+        }
+
+        assertEquals(listOf(1L, 2L), region.mediaIds)
+        assertEquals(listOf(1L, 2L), PhotoMapResultCodec.regionsFromResult(result).single().mediaIds)
+        val invalid = buildJsonObject {
+            putJsonArray("regions") {
+                add(buildJsonObject {
+                    put("id", region.id)
+                    put("centerLat", Double.NaN)
+                    put("centerLng", region.centerLng)
+                    putJsonArray("mediaIds") { add(1L) }
+                })
+                add(buildJsonObject {
+                    put("id", region.id)
+                    put("centerLat", 91.0)
+                    put("centerLng", region.centerLng)
+                    putJsonArray("mediaIds") { add(2L) }
+                })
+            }
+        }
+        assertTrue(PhotoMapResultCodec.regionsFromResult(invalid).isEmpty())
+    }
+
+    @Test
     fun emptyAndInvalidInputsProduceNoRegions() {
         assertTrue(PhotoMapClusterer.cluster(emptyList()).isEmpty())
         assertTrue(PhotoMapClusterer.cluster(listOf(PhotoGeoPoint(1, 0.0, 181.0, 1))).isEmpty())

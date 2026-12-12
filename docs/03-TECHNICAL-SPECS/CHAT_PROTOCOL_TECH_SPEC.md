@@ -55,8 +55,8 @@ ChatViewModel.sendMessage
 
 1. **浏览器捷径**：URL 或浏览器句式 → `BROWSE_WEB`。
 2. **本地信号门控**：无相册域信号 → `OPEN_QA` 直通。
-3. **pattern 捷径**：常见看/找/搜照片句式 → `VIEW_PHOTOS`。
-4. **LLM 闭集分类**：12 意图（2026-11-29 增 AI 清理 `CLEANUP_PHOTOS`），temperature=0、maxTokens=256、非流式；每次尝试 3s（2026-12-04 由 1.5s 上调：实测云端分类均值 ~1.1s、尾部 ~1.4s 贴线，9 跑 hybrid 3 跑误降级），schema 失败可重试一次，重试另计 3s。超时或置信度 <0.6 降级 `OPEN_QA`。
+3. **照片地图 / pattern 捷径**：明确「整个相册/我的照片 + 地图浏览」→ `PHOTO_MAP`；常见看/找/搜照片句式 → `VIEW_PHOTOS`。地图截图、人物/时间/地点过滤、统计和清理请求不走照片地图捷径。
+4. **LLM 闭集分类**：13 意图（2026-12-12 增照片地图 `PHOTO_MAP`），temperature=0、maxTokens=256、非流式；每次尝试 3s（2026-12-04 由 1.5s 上调：实测云端分类均值 ~1.1s、尾部 ~1.4s 贴线，9 跑 hybrid 3 跑误降级），schema 失败可重试一次，重试另计 3s。超时或置信度 <0.6 降级 `OPEN_QA`。
 5. **云端例外**：设置页「云端 Agent」实验开关开着时，清理类请求与清理对话里的接续指令仍走本地循环（shared `ChatLocalOnlyRequests`——云端会话没有清理设备工具），见 `CAPABILITY_REGISTRY.md` §16。
 
 `ChatRoutingPolicy` 恒返 `FullAgentLoop`，路由结果用于工具裁剪而非绕过 Agent。BROWSE_WEB 限 browser_* 七件套；VIEW_PHOTOS/REFINE_RESULTS 的契约仍指 RICH_HTML_CARD/render_html，turn-native on 时由 OpenUI 契约覆盖为句柄 + PhotoGrid。每次判定写 `routing_audit_log`，不记录用户 query 原文。
@@ -103,7 +103,7 @@ Android `ChatToolService` 当前有 **44 个方法级 @Tool**（2026-11-29 起 4
 
 - 参数不用 Kotlin 默认值。除同步 `finish` 直接返回 summary 外，其余均为 suspend；`adjust_image` 走注入 handler，其余大多数经 `dispatchCommand(scene=CHAT)`。
 - dispatch 默认 **20s**；browser_* 25s（层叠：引擎页面加载上限 15s < registry 内层 25s ≤ dispatch 外层 25s）；web_search、load_skill 15s；AI 清理三工具 24s（`CLEANUP_DISPATCH_TIMEOUT_MS`）。finish 不经 dispatch。
-- 可靠单意图路径使用「契约白名单 + finish/delay」，并并入平台可用的 load_skill。OPEN_QA、降级、secondary 双产出、未注入工具、空交集或缺失过半时保守使用全量。
+- 可靠单意图路径使用「契约白名单 + finish/delay」，并并入平台可用的 load_skill。OPEN_QA、降级、secondary 双产出、未注入工具、空交集、除 finish/delay 外核心能力空交集或缺失过半时保守使用全量。
 - **逐回合轮数上限（2026-12-02）**：`IntentDef.maxLlmRounds` 随工具子集一并下发（Koog maxIterations 语义，引擎 ×3 换算为节点步数）——看照片 / 富卡片 6、浏览器 8、导航 / 设置 4、其余 5、OPEN_QA 与非 LLM 判定路径缺省 10（`DEFAULT_MAX_LLM_ROUNDS`，镜像 `RemoteReActAgentConfig.maxIterations`）。每次 LLM 轮全额重发固定开销，上限直接决定最坏回合成本；取值 = 契约 ruleText 最短调用序列 + 1~2 轮余量。
 - Android 的 ToolRegistry 与 prompt 清单同自反射展开。iOS 使用 **10 件** `ChatToolManifest`（7 相册 + ai_optimize + render_html + load_skill），由一致性测试对齐 JVM 真源；skill 双桥缺失时执行降级。
 
@@ -307,8 +307,9 @@ iOS 由 AppContainer 把 LocalTurnOpenUiProjection.enabled 注入 provider；Cha
 - **身份与快照**：`serverId` 以主机首段为可读前缀，仅真实 endpoint 冲突时追加稳定哈希；`serverOrigin` 保存完整 `scheme://host[:port]` 供原生来源行展示，避免跨源覆盖与误删。registry 以互斥写入和不可变原子快照同时提供目录版本与工具列表，失败重连不替换旧连接。
 - **动态工具**：`McpToolSchemaMapper` 将 object/primitive/array/enum/anyOf JSON Schema 映射为 Koog `Tool<JsonObject,String>`，内部名 `mcp_<server>__<tool>`。组合根按 `catalogVersion` 把外部工具与描述注入 `RemoteChatEngine`；registry/prompt 同源，目录变化重建 agent。
 - **工具产物**：`McpKoogTool` 执行 tools/call；有 `_meta.ui.resourceUri` 时读取 resources/read，独立 `McpAppArtifactRepository` 将 HTML/结果 JSON 写 `files/mcp_apps`，再经 `insertPartsMessage` 落 `tool_interactive_app`。无 UI 资源时只回文本。
-- **parts**：保存原始 toolName/internalToolName、argumentsJson/inputSchemaJson、resultText、resourceHash/resultSnapshotId；HTML 不进 Room 或模型上下文。历史恢复只读缓存，不重跑工具。缓存缺失时用户主动 Reload 经 `McpServerRegistry.readResource` 按需重连并仅执行 resources/read，按新内容 hash 更新目标 part，不重跑 tools/call。
-- **Host**：原生可信 shell + sandboxed iframe，View 经 JSON-RPC/postMessage 完成 ui/initialize→initialized→tool-input→tool-result；M1 支持尺寸、inline/fullscreen、open-link、teardown；其他方法明确返回 JSON-RPC error。全屏是单 WebView 的临时 UI 态，不随 Room 自动弹回；open-link 仅合法公网 HTTPS，经原生确认后交系统浏览器。
+- **parts**：保存原始 toolName/internalToolName、argumentsJson/inputSchemaJson、resultText、resourceHash/resultSnapshotId；HTML 不进 Room 或模型上下文。历史恢复只读缓存，不重跑工具。缓存缺失时用户主动 Reload：外部服务经 `McpServerRegistry.readResource` 按需重连并仅执行 resources/read；第一方照片地图本地重渲染静态 HTML，不查相册。两者均按新内容 hash 更新目标 part、保护当前结果快照且不重跑 tools/call。
+- **Host**：原生可信 shell + sandboxed iframe，View 经 JSON-RPC/postMessage 完成 ui/initialize→initialized→tool-input→tool-result；M1 支持尺寸、inline/fullscreen、open-link、teardown；其他方法明确返回 JSON-RPC error。全屏是单 WebView 的临时 UI 态，不随 Room 自动弹回；open-link 仅合法公网 HTTPS，经原生确认后交系统浏览器；第一方精确照片区域 URL 走本地相册，伪造或 `.invalid` 保留域名链接直接拒绝。
+- **端侧照片地图**：`PhotoMapKoogTool`（`mcp_polang__show_photo_map`）与外部 registry 工具共享原子快照。`MediaDao` 只读 id/latitude/longitude/captureDate 四列与未定位 COUNT，shared 按两位小数网格聚类，复用 `McpAppArtifactRepository` 发布 `ui://polang/photo-map/v1.html`。结果 GPS/id 仅在 `structuredContent` 私有快照；模型文本只含计数。`ui://polang` 区域链接必须同时满足第一方三元组（`serverId=polang`、`serverOrigin=local://polang`、精确照片地图资源 URI）和精确 `https://gallery.polang.invalid/regions/{id}`，经快照反查后构造 `GalleryViewFilter.REGION`；伪造/第三方保留域名链接直接拒绝，普通公网链接才走原生确认。外部服务不得分配保留的 `polang` ID。
 - **安全**：CSP 按资源 `_meta.ui.csp` 生成，未声明域名默认拒绝；仅主 shell WebMessage 可入原生，第三方 View 无相册媒体、通用原生桥、Cookie 或持久 DOM Storage。第一方 `tool_html` 零桥管线不变。
 
 ## 3. 历史与上下文

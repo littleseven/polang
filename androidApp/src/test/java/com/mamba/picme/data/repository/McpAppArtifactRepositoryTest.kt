@@ -195,7 +195,17 @@ class McpAppArtifactRepositoryTest {
     @Test
     fun photoRegionReadsOnlyMatchingSnapshot() = runTest {
         val localServer = server.copy(id = "polang", name = "PoLang", endpoint = "local://polang")
-        repository.onResult(localServer, uiTool, args, resource("<html>map</html>"), photoMapResult())
+        val localTool = uiTool.copy(
+            meta = Json.parseToJsonElement("""{"ui":{"resourceUri":"ui://polang/photo-map/v1.html"}}""")
+                as kotlinx.serialization.json.JsonObject,
+        )
+        repository.onResult(
+            localServer,
+            localTool,
+            args,
+            resource("<html>map</html>").copy(uri = "ui://polang/photo-map/v1.html"),
+            photoMapResult(),
+        )
         val part = db.chatMessageDao().getMessagesBySession("default").first().single()
             .decodeParts().single() as MessagePart.InteractiveApp
 
@@ -203,6 +213,11 @@ class McpAppArtifactRepositoryTest {
 
         assertEquals(listOf(2L, 1L), region?.mediaIds)
         assertEquals(null, repository.readPhotoRegion(part, "cell:999:999"))
+        assertEquals(null, repository.readPhotoRegion(part.copy(resultSnapshotId = "other-message"), "cell:100:200"))
+        assertEquals(null, repository.readPhotoRegion(part.copy(serverId = "weathersg"), "cell:100:200"))
+        assertEquals(null, repository.readPhotoRegion(part.copy(resultSnapshotId = "../escape"), "cell:100:200"))
+        File(context.filesDir, "mcp_apps/results/${part.resultSnapshotId}.json").delete()
+        assertEquals(null, repository.readPhotoRegion(part, "cell:100:200"))
     }
 
     @Test

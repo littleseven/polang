@@ -116,6 +116,31 @@ object IntentRouterCore {
                     MEDIA_NOUNS.any { noun -> query.contains(noun) }
                 )
 
+    fun matchPhotoMapShortcut(query: String): RouterOutput? {
+        val trimmed = query.trim()
+        if (trimmed.length > 40 || !trimmed.contains("地图")) return null
+        if (NEGATIVE_MORPHEMES.any { trimmed.contains(it) } || PHOTO_MAP_NEGATIVE_MORPHEMES.any { trimmed.contains(it) }) {
+            return null
+        }
+        if (MEDIA_NOUNS.none { trimmed.contains(it) }) return null
+        if (PHOTO_MAP_EXPRESSIONS.none { trimmed.contains(it) }) return null
+        val hasWholeGalleryScope = PHOTO_MAP_SCOPES.any { trimmed.contains(it) } ||
+            PHOTO_MAP_EXPRESSIONS.any { it.endsWith("地图") && trimmed.contains(it) }
+        if (!hasWholeGalleryScope) return null
+        return RouterOutput(
+            deliverable = IntentId.PHOTO_MAP,
+            confidence = 1.0,
+            isRefinement = false,
+            secondary = null,
+            person = null,
+            fromMs = null,
+            toMs = null,
+            label = null,
+            constraint = null,
+            hasFace = null,
+        )
+    }
+
     /**
      * pattern 捷径：仅「看/找/搜 + … + 照片/图片/合照」最热句式短路（零延迟零成本）。
      * 返回 null = 不命中，归路由器。负面样例（分析/计数/画图语素）显式排除，防捷径劫持语义。
@@ -209,6 +234,7 @@ object IntentRouterCore {
     const val ROUTER_SYSTEM_PROMPT: String = """你是意图路由器。把用户的话分类到唯一「最终交付物」意图并抽取槽位，只输出 JSON，不要输出任何其它文字。
 意图闭集（deliverable 只能取其一）：
 - VIEW_PHOTOS：看/找/搜索照片或图片（交付物=图集卡，助手回合内取数出卡）
+- PHOTO_MAP：在整个相册地图上按区域浏览照片（交付物=端侧 MCP App 地图）；搜索含地图画面的照片/截图、按城市/人物/时间过滤照片仍归 VIEW_PHOTOS，不归 PHOTO_MAP
 - REFINE_RESULTS：在上一轮搜索结果上加条件窄化（"只要4月的""换成夜景""再去掉截图"）
 - ANALYZE_STATS：统计/盘点/数量/质量分析类（"有多少照片""盘点一下""有没有糊的"），交付物=文字结论
 - DRAW_CHART：明确要求画图/图表/趋势图
@@ -227,6 +253,7 @@ object IntentRouterCore {
 - confidence：0~1，不确定就低分（低分会自动回落完整助手，不要硬猜）。
 只输出一行 JSON：{"deliverable":"...","confidence":0.0,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}
 示例：
+用户"在地图上看看我的照片" → {"deliverable":"PHOTO_MAP","confidence":0.98,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}
 用户"看下我儿子的照片" → {"deliverable":"VIEW_PHOTOS","confidence":0.95,"isRefinement":false,"secondary":null,"person":"儿子","fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}
 用户"去年夏天有人脸的照片" → {"deliverable":"VIEW_PHOTOS","confidence":0.95,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":true}
 用户"只要4月的"（上一轮有搜索结果） → {"deliverable":"REFINE_RESULTS","confidence":0.9,"isRefinement":true,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":"4月的","hasFace":null}
@@ -258,6 +285,13 @@ object IntentRouterCore {
     // pattern 捷径的媒体名词与观看动词（最热句式）；弱信号层共用（需与媒体名词共现）
     private val MEDIA_NOUNS = listOf("照片", "图片", "合照", "视频", "相册", "截图")
     private val VIEW_VERBS = listOf("看", "找", "搜", "画")
+    private val PHOTO_MAP_EXPRESSIONS = listOf(
+        "照片地图", "相册地图", "在地图上看", "用地图看", "按地图看", "地图上看", "在地图上浏览", "用地图浏览",
+    )
+    private val PHOTO_MAP_SCOPES = listOf("我的照片", "整个相册", "全部照片", "所有照片", "相册里的照片", "相册中的照片")
+    private val PHOTO_MAP_NEGATIVE_MORPHEMES = listOf(
+        "截图", "删", "清理", "修图", "调亮", "调暗", "设置", "为什么", "怎么", "如何", "打不开", "无法",
+    )
 
     // 浏览器捷径：URL 形态 + 浏览器域名词/动作词（与媒体名词互斥，见 matchBrowserShortcut）
     private val URL_PATTERN = Regex("""https?://|www\.""", RegexOption.IGNORE_CASE)
@@ -337,7 +371,11 @@ class IntentRouter(
                 .also { result -> audit(result, traceId) }
         }
 
-        // ② pattern 捷径：最热句式零延迟短路
+        // ② 照片地图 / pattern 捷径：确定性请求零延迟短路
+        IntentRouterCore.matchPhotoMapShortcut(query)?.let { shortcut ->
+            return RoutingResult(shortcut, RoutePath.PATTERN_SHORTCUT, 0)
+                .also { result -> audit(result, traceId) }
+        }
         IntentRouterCore.matchPatternShortcut(query)?.let { shortcut ->
             return RoutingResult(shortcut, RoutePath.PATTERN_SHORTCUT, 0)
                 .also { result -> audit(result, traceId) }

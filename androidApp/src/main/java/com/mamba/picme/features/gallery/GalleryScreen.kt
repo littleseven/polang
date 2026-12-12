@@ -286,11 +286,7 @@ fun GalleryScreen(
             GalleryViewFilter.CITY -> request.city.orEmpty()
             // 组合名由发起方（合影卡标题同口径）经 label 传入，本层取不到 persons
             GalleryViewFilter.COMBO -> request.label.orEmpty()
-            GalleryViewFilter.REGION -> request.label ?: context.resources.getQuantityString(
-                R.plurals.gallery_view_photo_region,
-                request.mediaIds.orEmpty().size,
-                request.mediaIds.orEmpty().size,
-            )
+            GalleryViewFilter.REGION -> request.label.orEmpty()
         }
         val finalMedia = withContext(Dispatchers.IO) {
             val db = AppDatabase.getDatabase(context)
@@ -348,23 +344,18 @@ fun GalleryScreen(
                             .sortedByDescending { it.captureDate }
                     }
                 }
-                GalleryViewFilter.REGION -> {
-                    val ids = request.mediaIds.orEmpty().distinct()
-                    if (ids.isEmpty()) {
-                        emptyList()
-                    } else {
-                        ids.chunked(999).flatMap { db.mediaDao().getMediaByIds(it) }
-                            .map { it.toMediaAsset() }
-                            .sortedByDescending { it.captureDate }
-                    }
-                }
+                GalleryViewFilter.REGION -> loadGalleryRegionMedia(db.mediaDao(), request.mediaIds)
                 // hasFace 为 MediaAsset 内建字段，直接过滤全量列表
                 // （allFlatMedia 声明于本函数之后；allMedia 为同一数据的前置 StateFlow 值）
                 GalleryViewFilter.FACES -> allMedia.filter { it.hasFace }
             }
         }
 
-        searchQuery = label
+        searchQuery = if (filter == GalleryViewFilter.REGION && request.label == null) {
+            context.resources.getQuantityString(R.plurals.gallery_view_photo_region, finalMedia.size, finalMedia.size)
+        } else {
+            label
+        }
         isSearchActive = true
         isPersonFilter = true
         searchResultMedia = finalMedia
@@ -375,7 +366,11 @@ fun GalleryScreen(
         val request = viewFilterRequest ?: return@LaunchedEffect
         // 立即占位防闪烁（同 personId 分支）：DB 查询完成前不渲染全量相册；
         // COMBO 用发起方给的组合名占位，避免加载期闪默认文案
-        searchQuery = request.label ?: context.getString(R.string.gallery_view_tagged)
+        searchQuery = request.label ?: if (request.filter == GalleryViewFilter.REGION) {
+            context.getString(R.string.photo_map_title)
+        } else {
+            context.getString(R.string.gallery_view_tagged)
+        }
         isSearchActive = true
         isPersonFilter = true
         searchResultMedia = emptyList()

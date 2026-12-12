@@ -19,11 +19,15 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
+fun interface PhotoMapArtifactSource {
+    suspend fun build(): PhotoMapBuild
+}
+
 class PhotoMapRepository(
     private val context: Context,
     private val dao: MediaDao,
-) {
-    suspend fun build(): PhotoMapBuild = withContext(Dispatchers.IO) {
+) : PhotoMapArtifactSource {
+    override suspend fun build(): PhotoMapBuild = withContext(Dispatchers.IO) {
         val regions = PhotoMapClusterer.cluster(
             dao.getPhotoMapPoints().map { PhotoGeoPoint(it.id, it.latitude, it.longitude, it.captureDate) },
         )
@@ -45,33 +49,36 @@ class PhotoMapRepository(
                 put("unlocatedCount", unlocatedCount)
             }
         }
-        val resource = if (regions.isEmpty()) {
-            null
-        } else {
-            McpResource(
-                uri = PHOTO_MAP_RESOURCE_URI,
-                mimeType = "text/html;profile=mcp-app",
-                text = PhotoMapHtml(
-                    leafletJs = context.assets.open("photo_map/leaflet.js").reader().readText(),
-                    leafletCss = context.assets.open("photo_map/leaflet.css").reader().readText(),
-                    title = context.getString(R.string.photo_map_title),
-                    unlocatedText = context.resources.getQuantityString(
-                        R.plurals.photo_map_unlocated,
-                        unlocatedCount,
-                        unlocatedCount,
-                    ),
-                    fullscreenText = context.getString(R.string.photo_map_fullscreen),
-                ).render(),
-                meta = buildJsonObject {
-                    putJsonObject("ui") {
-                        putJsonObject("csp") {
-                            putJsonArray("resourceDomains") { add(OSM_TILE_ORIGIN) }
-                        }
-                    }
-                },
-            )
-        }
+        val resource = if (regions.isEmpty()) null else renderResource(unlocatedCount)
         PhotoMapBuild(resource, result)
+    }
+
+    fun renderResource(unlocatedCount: Int = 0): McpResource {
+        val leafletJs = context.assets.open("photo_map/leaflet.js").bufferedReader().use { it.readText() }
+        val leafletCss = context.assets.open("photo_map/leaflet.css").bufferedReader().use { it.readText() }
+        return McpResource(
+            uri = PHOTO_MAP_RESOURCE_URI,
+            mimeType = "text/html;profile=mcp-app",
+            text = PhotoMapHtml(
+                leafletJs = leafletJs,
+                leafletCss = leafletCss,
+                title = context.getString(R.string.photo_map_title),
+                unlocatedText = if (unlocatedCount > 0) {
+                    context.resources.getQuantityString(R.plurals.photo_map_unlocated, unlocatedCount, unlocatedCount)
+                } else {
+                    ""
+                },
+                fullscreenText = context.getString(R.string.photo_map_fullscreen),
+                retryText = context.getString(R.string.mcp_app_retry),
+            ).render(),
+            meta = buildJsonObject {
+                putJsonObject("ui") {
+                    putJsonObject("csp") {
+                        putJsonArray("resourceDomains") { add(OSM_TILE_ORIGIN) }
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -81,4 +88,4 @@ data class PhotoMapBuild(
 )
 
 private const val PHOTO_MAP_RESOURCE_URI = "ui://polang/photo-map/v1.html"
-private const val OSM_TILE_ORIGIN = "https://tile.openstreetmap.org"
+private const val OSM_TILE_ORIGIN = "https://tile.openstreetmap.de"
