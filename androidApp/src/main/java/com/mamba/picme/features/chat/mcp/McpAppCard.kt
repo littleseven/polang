@@ -119,7 +119,13 @@ fun McpAppCard(
                     callbacks = McpAppCallbacks(
                         onResize = ::updateHeight,
                         onDisplayMode = ::updateMode,
-                        onOpenLink = { url -> pendingLink = url },
+                        onOpenLink = { url ->
+                            if (PhotoMapActions.isLocalRegionLink(activePart, url)) {
+                                onOpenLink(url)
+                            } else {
+                                pendingLink = url
+                            }
+                        },
                         onRenderFailed = {
                             payload = null
                             failed = true

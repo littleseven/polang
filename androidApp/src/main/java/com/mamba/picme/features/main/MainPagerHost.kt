@@ -263,6 +263,7 @@ fun MainPagerHost(
                         navOptions { launchSingleTop = true }
                     )
                 },
+                onRequestGalleryView = onRequestGalleryView,
                 onNavigateToTaskCenter = {
                     navController.navigate(Screen.TaskCenter.route, navOptions { launchSingleTop = true })
                 },
