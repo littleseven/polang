@@ -61,6 +61,7 @@ object AndroidAgentComposition {
         context: Context,
         skillRepository: SkillRepository? = null,
         mcpServerRegistry: McpServerRegistry? = null,
+        photoMapTool: ToolBase<*, *>? = null,
     ) {
         if (initialized) {
             Logger.w(TAG, "initialize called twice, skipping")
@@ -76,6 +77,7 @@ object AndroidAgentComposition {
         // registry 同源派生，保证 system prompt「可用工具」段与 agent 实际持有工具零漂移。
         val chatTools = ChatToolService.getInstance().asToolsByClass()
         val cameraTools = CameraToolService.getInstance().asToolsByClass()
+        val localMcpTools = listOfNotNull(photoMapTool)
 
         AgentOrchestrator.initialize(
             AgentDependencies(
@@ -96,12 +98,13 @@ object AndroidAgentComposition {
                     ToolRegistry { tools(RemoteControlToolService(wm)) }
                 },
                 skillRepository = skillRepository,
-                externalChatToolsProvider = { mcpServerRegistry?.modelTools().orEmpty() },
+                externalChatToolsProvider = { localMcpTools + mcpServerRegistry?.modelTools().orEmpty() },
                 externalToolSetVersionProvider = { mcpServerRegistry?.catalogVersion ?: 0 },
                 externalChatToolSnapshotProvider = {
-                    mcpServerRegistry?.toolCatalogSnapshot()?.let { snapshot ->
-                        snapshot.first to snapshot.second.map { tool -> tool as ToolBase<*, *> }
-                    } ?: (0 to emptyList())
+                    val snapshot = mcpServerRegistry?.toolCatalogSnapshot()
+                    val version = snapshot?.first ?: 0
+                    val remoteTools = snapshot?.second.orEmpty().map { tool -> tool as ToolBase<*, *> }
+                    version to localMcpTools + remoteTools
                 },
             ),
         )

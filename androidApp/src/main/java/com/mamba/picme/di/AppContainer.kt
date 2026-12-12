@@ -45,6 +45,7 @@ import com.mamba.picme.agent.core.mcp.McpServerRegistry
 import com.mamba.picme.data.remote.mcp.McpOkHttpTransport
 import com.mamba.picme.data.repository.McpAppArtifactRepository
 import com.mamba.picme.data.repository.McpServerRepository
+import com.mamba.picme.data.repository.PhotoMapRepository
 import com.mamba.picme.data.indexing.IndexingTaskQueue
 import okhttp3.OkHttpClient
 import com.mamba.picme.data.indexing.MediaIndexingWorker
@@ -490,6 +491,8 @@ interface AppContainer {
     /** 外部 MCP 服务与 App 产物发布/缓存。 */
     val mcpServerRegistry: McpServerRegistry
     val mcpAppArtifactRepository: McpAppArtifactRepository
+    /** 端侧照片地图的位置投影与产物仓库。 */
+    val photoMapRepository: PhotoMapRepository
     /** 人物领域仓库（命名 / "我"标记 / 人物关系图谱收口，命名对话框与聊天工具共用） */
     val personRepository: PersonRepository
     /** 人物聚类照片导出公共素材目录 */
@@ -637,6 +640,9 @@ class AppContainerImpl(
             dao = database.chatMessageDao(),
             resourceReader = { serverId, uri -> mcpServerRegistry.readResource(serverId, uri) },
         ) { ChatToolService.getInstance().chatSessionId }
+    }
+    override val photoMapRepository: PhotoMapRepository by lazy {
+        PhotoMapRepository(context, database.mediaDao())
     }
     override val mcpServerRegistry: McpServerRegistry by lazy {
         val httpClient = OkHttpClient()
