@@ -2035,4 +2035,5 @@
     <string name="mcp_server_close">關閉</string>
     <string name="mcp_server_weathersg_hint">可免費體驗 WeatherSG 範例，無需 API Key。</string>
     <string name="mcp_server_connect_failed">連接失敗，請檢查服務網址後重試。</string>
+    <string name="mcp_app_retry">重新載入應用</string>
 </resources>

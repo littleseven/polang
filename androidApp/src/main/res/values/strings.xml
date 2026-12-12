@@ -2048,4 +2048,5 @@
     <string name="mcp_server_close">Close</string>
     <string name="mcp_server_weathersg_hint">Try the free WeatherSG demo; no API key is required.</string>
     <string name="mcp_server_connect_failed">Connection failed. Check the URL and try again.</string>
+    <string name="mcp_app_retry">Reload app</string>
 </resources>

@@ -1999,4 +1999,5 @@
     <string name="mcp_server_close">Fermer</string>
     <string name="mcp_server_weathersg_hint">Essayez la démo gratuite WeatherSG ; aucune clé API n’est requise.</string>
     <string name="mcp_server_connect_failed">Échec de la connexion. Vérifiez l’URL et réessayez.</string>
+    <string name="mcp_app_retry">Recharger l’application</string>
 </resources>

@@ -4,6 +4,7 @@
 package com.mamba.picme.features.chat
 
 import com.mamba.picme.core.designsystem.ChatBubbleTokens
+import com.mamba.picme.features.chat.mcp.McpAppCard
 import com.mamba.picme.core.designsystem.Spacing
 import com.mamba.picme.domain.chat.ChatMessageType
 import com.mamba.picme.domain.chat.ChatListItem
@@ -863,6 +864,15 @@ fun ChatScreen(
                                                 frameHeight = opts.outHeight,
                                             )
                                         },
+                                    )
+                                }
+                                ChatListItem.TYPE_INTERACTIVE_APP -> {
+                                    val part = item.part as MessagePart.InteractiveApp
+                                    McpAppCard(
+                                        messageId = item.message.id,
+                                        part = part,
+                                        repository = (context.applicationContext as PoLangApplication).container.mcpAppArtifactRepository,
+                                        onOpenLink = { url -> previewLinkUrl = url },
                                     )
                                 }
                                 ChatListItem.TYPE_TASK_CARD -> {
