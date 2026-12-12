@@ -1,7 +1,7 @@
 # Chat 卡片目录（数据 · UI 样式 · 渲染技术 SSOT）
 
 > **定位**：聊天消息流中一切卡片/气泡的登记目录——每张卡片给出**协议实例**（入口 tool_call JSON + Room 落库 JSON）、**UI 样式**（Ardot 设计稿帧 + refs 图）、**渲染技术**（渲染组件与机制）。
-> **日期**：2026-09-27 建立；2026-11-29 随主聊天协议复核修订（BrowserLive 占位、AG-UI v2 默认路径、OpenUI parts 顺序与测高接缝）；2026-11-29 AI 清理闭环 M2 登记 `data_cleanup_report` / `data_cleanup_plan` 两卡（§4.11 / §4.12，值域 13 → 15）
+> **日期**：2026-09-27 建立；2026-11-29 随主聊天协议复核修订（BrowserLive 占位、AG-UI v2 默认路径、OpenUI parts 顺序与测高接缝）；2026-11-29 AI 清理闭环 M2 登记 `data_cleanup_report` / `data_cleanup_plan` 两卡（§4.11 / §4.12，值域 13 → 15）；2026-12-12 登记外部 `tool_interactive_app`（值域 15 → 16）
 > **上游**：ADR-016（chat 消息内容模型与渲染架构，宪法级——已整合原 ADR-014）、`JS_ENGINE_TECH_SPEC.md` §7/§7.1（图表/HTML 卡实现 SSOT）、`2026-09-26-html-card-two-tier-design.md`（双形态 + 任务卡 HTML 化）
 > **维护规则**：① 新增卡片 = 同一原子提交内登记本目录（协议/UI/渲染三列齐）；② 卡片视觉改版 = 先改 Ardot 画布 → 快照 refs → 回写本目录 UI 列与状态标注；③ 本目录只做登记与索引，实现细节以各上游文档为准，禁止反向漂移；④ 协议演进（parts/回灌）须过 §0.3 OpenAI 兼容对照六条硬约束。
 
@@ -184,6 +184,7 @@ M1 期 partsJson 曾为标量列的纯函数双写，2026-11-08 值域终态批�
   "resourceUri": "ui://weathersg/singapore-weather-map/v1.html",
   "resourceHash": "sha256…",
   "argumentsJson": "{\"layer\":\"all\"}",
+  "inputSchemaJson": "{\"type\":\"object\",\"properties\":{\"layer\":{\"type\":\"string\",\"enum\":[\"all\",\"forecast\",\"rainfall\"]}}}",
   "resultText": "No forecast areas currently indicate rain…",
   "resultSnapshotId": "result-7f3…",
   "state": "OUTPUT_AVAILABLE",
@@ -1472,6 +1473,14 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
   `// summary:` 首行；Android Room / iOS envelope v6）→ OpenUiCardHost 求值填槽渲染。
 
 ---
+
+## tool_interactive_app · 外部 MCP App 交互卡（2026-12-12 Android M1）
+
+- **入口协议**：外部 MCP `tools/list` 中 `_meta.ui.resourceUri`（兼容 deprecated flat key）声明 `ui://` 资源；模型经动态 Koog `tools/call` 触发，随后 Host 执行 `resources/read`。`visibility` 缺省 `["model","app"]`；M1 仅明确只读的 model 工具自动执行。
+- **parts/持久化**：`MessagePart.InteractiveApp`，`type="tool_interactive_app"`、category=TOOL，投影 content=resultText。保存 toolCallId/serverId/toolName/internalToolName/resourceUri/resourceHash/argumentsJson/inputSchemaJson/resultText/resultSnapshotId/state/displayMode/measuredHeightPx/summary。HTML 与完整结果 JSON 在 `files/mcp_apps`，不进 partsJson、不进 LLM 上下文；恢复禁止重跑 tools/call。
+- **渲染**：shared `ChatListFlattener` 产 `TYPE_INTERACTIVE_APP` 独立 item；Android `McpAppCard` 原生来源行 + 动态高度/全屏 Dialog + resultText/Reload 降级（Reload 仅 resources/read 并更新资源 hash）。`McpAppWebView` 可信 shell + iframe `sandbox="allow-scripts"`（无 same-origin），`ui/initialize`→initialized→tool-input→tool-result；size-changed 钳 120..1200dp，未声明 display modes 时由 Host 决定 inline/fullscreen。
+- **安全**：CSP 按资源 `_meta.ui.csp` 生成，未声明域默认拒绝；仅主 shell 的 WebMessage 可驱动原生白名单效果；不注册相册 media resolver，不允许通用原生桥、Cookie、持久 DOM Storage。现有 `HtmlCard` 零桥策略不变。
+- **回归**：`InteractiveAppPartTest`、`McpAppArtifactRepositoryTest`、`McpAppsProtocolTest`、`McpAppCspTest`、`McpAppSandboxGuardTest`；真机 WeatherSG 地图渲染/缩放/拖动/全屏/进程恢复已验收。
 
 ## 5. 规划中卡片
 

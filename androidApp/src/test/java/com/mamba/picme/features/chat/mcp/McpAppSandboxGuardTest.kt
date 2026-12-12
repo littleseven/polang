@@ -17,6 +17,8 @@ class McpAppSandboxGuardTest {
         assertTrue(source.contains("allowContentAccess = false"))
         assertTrue(source.contains("domStorageEnabled = false"))
         assertTrue(source.contains("cacheMode = WebSettings.LOAD_NO_CACHE"))
+        assertTrue(source.contains(".setDomain(\"mcp-app-host.invalid\")"))
+        assertTrue(source.contains("doOnLayout"))
     }
 
     @Test
@@ -27,5 +29,7 @@ class McpAppSandboxGuardTest {
         assertFalse(shell.contains("allow-same-origin"))
         assertTrue(shell.contains("event.origin !== \"null\""))
         assertTrue(shell.contains("event.source !== appFrame.contentWindow"))
+        assertTrue(shell.contains("JSON.parse(message)"))
+        assertTrue(shell.contains("appFrame.style.height = height + 'px'"))
     }
 }

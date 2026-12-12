@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.mamba.picme.agent.core.mcp.McpServerConfig
 import com.mamba.picme.BuildConfig
 import com.mamba.picme.PoLangApplication
 import com.mamba.picme.R
@@ -71,65 +72,22 @@ internal fun McpServerSettingsEntry() {
         onDismissRequest = { if (!state.connecting) showDialog = false },
         title = { Text(stringResource(R.string.mcp_servers_title)) },
         text = {
-            Column {
-                Text(
-                    text = stringResource(R.string.mcp_server_weathersg_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = endpoint,
-                    onValueChange = { endpoint = it },
-                    label = { Text(stringResource(R.string.mcp_server_endpoint_label)) },
-                    singleLine = true,
-                    enabled = !state.connecting,
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                )
-                if (cloudAgent) {
-                    Text(
-                        text = stringResource(R.string.mcp_server_cloud_required),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                state.error?.let {
-                    Text(
-                        text = it,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                servers.forEach { server ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(server.name, style = MaterialTheme.typography.bodyLarge)
-                            Text(server.endpoint, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(
-                            checked = server.enabled,
-                            onCheckedChange = { enabled ->
-                                scope.launch { registry.setEnabled(server.id, enabled) }
-                            },
-                        )
-                        IconButton(onClick = {
-                            scope.launch {
-                                registry.remove(server.id)
-                                app.container.mcpAppArtifactRepository.deleteServer(server.id)
-                            }
-                        }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Delete,
-                                contentDescription = stringResource(R.string.mcp_server_delete),
-                            )
-                        }
+            McpServerDialogContent(
+                endpoint = endpoint,
+                onEndpointChange = { endpoint = it },
+                cloudAgent = cloudAgent,
+                state = state,
+                servers = servers,
+                onEnabledChange = { serverId, enabled ->
+                    scope.launch { registry.setEnabled(serverId, enabled) }
+                },
+                onDelete = { serverId ->
+                    scope.launch {
+                        registry.remove(serverId)
+                        app.container.mcpAppArtifactRepository.deleteServer(serverId)
                     }
-                }
-            }
+                },
+            )
         },
         confirmButton = {
             TextButton(
@@ -158,4 +116,68 @@ internal fun McpServerSettingsEntry() {
             }
         },
     )
+}
+
+@Composable
+private fun McpServerDialogContent(
+    endpoint: String,
+    onEndpointChange: (String) -> Unit,
+    cloudAgent: Boolean,
+    state: McpServerConnectionUiState,
+    servers: List<McpServerConfig>,
+    onEnabledChange: (String, Boolean) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    Column {
+        Text(
+            text = stringResource(R.string.mcp_server_weathersg_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = endpoint,
+            onValueChange = onEndpointChange,
+            label = { Text(stringResource(R.string.mcp_server_endpoint_label)) },
+            singleLine = true,
+            enabled = !state.connecting,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        )
+        if (cloudAgent) {
+            Text(
+                text = stringResource(R.string.mcp_server_cloud_required),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        state.error?.let { error ->
+            Text(
+                text = error,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        servers.forEach { server ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(server.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(server.endpoint, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = server.enabled,
+                    onCheckedChange = { enabled -> onEnabledChange(server.id, enabled) },
+                )
+                IconButton(onClick = { onDelete(server.id) }) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = stringResource(R.string.mcp_server_delete),
+                    )
+                }
+            }
+        }
+    }
 }

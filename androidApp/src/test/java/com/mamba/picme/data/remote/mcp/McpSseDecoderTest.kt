@@ -4,8 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import com.mamba.picme.agent.core.mcp.int
 import com.mamba.picme.agent.core.mcp.string
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 class McpSseDecoderTest {
     @Test

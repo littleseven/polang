@@ -11,12 +11,14 @@
 (function () {
   const appFrame = document.getElementById('appFrame');
   window.PolangBridge = {
-    load: function (html) {
+    load: function (html, height) {
+      appFrame.style.height = height + 'px';
       appFrame.srcdoc = html;
     },
     fromNative: function (message) {
       if (!appFrame.contentWindow) return;
-      appFrame.contentWindow.postMessage(message, '*');
+      const payload = typeof message === 'string' ? JSON.parse(message) : message;
+      appFrame.contentWindow.postMessage(payload, '*');
     }
   };
   window.addEventListener('message', function (event) {

@@ -28,7 +28,7 @@ class McpOkHttpTransport(
 
     init {
         if (!McpEndpointPolicy.isAllowed(endpoint, debug)) {
-            throw McpException(-32600, "Invalid MCP endpoint")
+            throw McpException(CODE_INVALID_ENDPOINT, "Invalid MCP endpoint")
         }
     }
 
@@ -42,7 +42,7 @@ class McpOkHttpTransport(
             .build(),
     ) { response ->
         response.use {
-            if (response.code in 300..399) throw McpException(-32000, "MCP redirects are not allowed")
+            if (response.code in REDIRECT_RANGE_START..REDIRECT_RANGE_END) throw McpException(CODE_REDIRECT, "MCP redirects are not allowed")
             if (!response.isSuccessful) throw McpException(response.code, "HTTP ${response.code}")
             response.header("Mcp-Session-Id")?.let { sessionId = it }
             val body = response.body?.let(::readLimited) ?: ""
@@ -55,25 +55,27 @@ class McpOkHttpTransport(
         val id = sessionId ?: return
         sessionId = null
         runCatching {
-            execute(Request.Builder().url(endpoint).delete().build()) { response -> response.close() }
+            execute(
+                Request.Builder()
+                    .url(endpoint)
+                    .header("Mcp-Session-Id", id)
+                    .delete()
+                    .build(),
+            ) { response -> response.close() }
         }
     }
 
     private suspend fun <T> execute(request: Request, block: (Response) -> T): T = withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { continuation ->
             val call = client.newBuilder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
+                .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .build()
                 .newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
-            try {
-                continuation.resumeWith(Result.success(block(call.execute())))
-            } catch (error: Throwable) {
-                continuation.resumeWith(Result.failure(error))
-            }
+            continuation.resumeWith(runCatching { block(call.execute()) })
         }
     }
 
@@ -85,9 +87,9 @@ class McpOkHttpTransport(
                 val count = input.read(buffer)
                 if (count < 0) break
                 if (output.size() + count > MAX_MCP_BODY_BYTES) {
-                    throw McpException(-32603, "MCP response exceeds ${MAX_MCP_BODY_BYTES / 1024 / 1024} MiB")
+                    throw McpException(CODE_INTERNAL_ERROR, "MCP response exceeds ${MAX_MCP_BODY_BYTES / BYTES_PER_KIB / BYTES_PER_KIB} MiB")
                 }
-                output.write(buffer, 0, count)
+                output.write(buffer, BUFFER_START, count)
             }
         }
         return output.toString(Charsets.UTF_8.name())
@@ -107,3 +109,13 @@ object McpEndpointPolicy {
 }
 
 private fun buildEmptyObject(): JsonObject = kotlinx.serialization.json.buildJsonObject { }
+
+private const val CODE_INVALID_ENDPOINT = -32600
+private const val CODE_REDIRECT = -32000
+private const val CODE_INTERNAL_ERROR = -32603
+private const val READ_TIMEOUT_SECONDS = 30L
+private const val CONNECT_TIMEOUT_SECONDS = 15L
+private const val REDIRECT_RANGE_START = 300
+private const val REDIRECT_RANGE_END = 399
+private const val BYTES_PER_KIB = 1024
+private const val BUFFER_START = 0

@@ -55,6 +55,37 @@ class McpServerRegistryTest {
         assertEquals(1, registry.catalogVersion)
     }
 
+    @Test
+    fun reloadReadsResourceFromOriginalServerWithoutCallingTool() = runTest {
+        val transport = FakeTransport()
+        val registry = McpServerRegistry(FakeStore(), { McpClient(it, transport) }, RecordingArtifacts())
+        registry.connect("https://weathersg.sausheong.dev/mcp")
+
+        val resource = registry.readResource("weathersg", "ui://weather/map")
+
+        assertEquals("<html>map</html>", resource.text)
+        assertEquals(
+            listOf("initialize", "notifications/initialized", "tools/list", "resources/read"),
+            transport.methods,
+        )
+    }
+
+    @Test
+    fun coldReloadReconnectsSavedServerWithoutCallingTool() = runTest {
+        val transport = FakeTransport()
+        val store = FakeStore()
+        store.upsert(McpServerConfig("weathersg", "WeatherSG", "https://weathersg.sausheong.dev/mcp"))
+        val registry = McpServerRegistry(store, { McpClient(it, transport) }, RecordingArtifacts())
+
+        val resource = registry.readResource("weathersg", "ui://weather/map")
+
+        assertEquals("<html>map</html>", resource.text)
+        assertEquals(
+            listOf("initialize", "notifications/initialized", "tools/list", "resources/read"),
+            transport.methods,
+        )
+    }
+
     private class FakeStore : McpServerConfigStore {
         private val items = MutableStateFlow<List<McpServerConfig>>(emptyList())
         override val configs: Flow<List<McpServerConfig>> = items
@@ -83,7 +114,10 @@ class McpServerRegistryTest {
     }
 
     private class FakeTransport : McpTransport {
+        val methods = mutableListOf<String>()
+
         override suspend fun post(request: JsonObject): JsonObject {
+            methods += request.string("method")
             return when (request.string("method")) {
                 "initialize" -> buildJsonObject { put("protocolVersion", "2025-11-25") }
                 "tools/list" -> json("""{"tools":[

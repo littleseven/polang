@@ -85,7 +85,7 @@ class McpAppsProtocol(
             ?.mapNotNull { it.stringOrNull() }
             ?.mapNotNull { value -> McpAppDisplayMode.entries.firstOrNull { it.name.equals(value, true) } }
             ?.toSet()
-            ?: setOf(McpAppDisplayMode.INLINE)
+            ?: setOf(McpAppDisplayMode.INLINE, McpAppDisplayMode.FULLSCREEN)
         message.intOrNull("id")?.let { id ->
             outbound += McpAppEffect.SendToView(buildJsonObject {
                 put("jsonrpc", "2.0")

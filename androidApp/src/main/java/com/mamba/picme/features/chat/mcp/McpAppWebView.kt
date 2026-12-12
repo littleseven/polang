@@ -9,6 +9,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.RequiresApi
+import androidx.core.view.doOnLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -19,6 +20,7 @@ import com.mamba.picme.agent.core.mcp.McpAppEffect
 import com.mamba.picme.agent.core.mcp.McpAppsProtocol
 import com.mamba.picme.agent.core.mcp.McpResource
 import com.mamba.picme.agent.core.mcp.McpTool
+import com.mamba.picme.BuildConfig
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.domain.chat.McpAppDisplayMode
 import java.io.ByteArrayInputStream
@@ -28,6 +30,13 @@ import org.json.JSONObject
 
 private const val MCP_HOST_ORIGIN = "https://mcp-app-host.invalid"
 
+data class McpAppCallbacks(
+    val onResize: (Int) -> Unit,
+    val onDisplayMode: (McpAppDisplayMode) -> Unit,
+    val onOpenLink: (String) -> Unit,
+    val onRenderFailed: () -> Unit,
+)
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun McpAppWebView(
@@ -35,16 +44,10 @@ fun McpAppWebView(
     tool: McpTool,
     arguments: JsonObject,
     result: JsonObject,
-    onResize: (Int) -> Unit,
-    onDisplayMode: (McpAppDisplayMode) -> Unit,
-    onOpenLink: (String) -> Unit,
-    onRenderFailed: () -> Unit,
+    callbacks: McpAppCallbacks,
     modifier: Modifier = Modifier,
 ) {
-    val currentResize = rememberUpdatedState(onResize)
-    val currentDisplayMode = rememberUpdatedState(onDisplayMode)
-    val currentOpenLink = rememberUpdatedState(onOpenLink)
-    val currentRenderFailed = rememberUpdatedState(onRenderFailed)
+    val currentCallbacks = rememberUpdatedState(callbacks)
 
     AndroidView(
         modifier = modifier,
@@ -55,10 +58,10 @@ fun McpAppWebView(
                 tool = tool,
                 arguments = arguments,
                 result = result,
-                onResize = { currentResize.value(it) },
-                onDisplayMode = { currentDisplayMode.value(it) },
-                onOpenLink = { currentOpenLink.value(it) },
-                onRenderFailed = { currentRenderFailed.value() },
+                onResize = { currentCallbacks.value.onResize(it) },
+                onDisplayMode = { currentCallbacks.value.onDisplayMode(it) },
+                onOpenLink = { currentCallbacks.value.onOpenLink(it) },
+                onRenderFailed = { currentCallbacks.value.onRenderFailed() },
             )
             controller.webView.tag = controller
             controller.configure()
@@ -88,7 +91,9 @@ private class McpAppHostController(
     private var loaded = false
 
     fun configure() {
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         val assetLoader = WebViewAssetLoader.Builder()
+            .setDomain("mcp-app-host.invalid")
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(webView.context))
             .build()
         val csp = McpAppCsp.from(resource.meta ?: JsonObject(emptyMap()))
@@ -115,7 +120,7 @@ private class McpAppHostController(
             override fun onPageFinished(view: WebView, url: String) {
                 if (!loaded && url.startsWith(MCP_HOST_ORIGIN)) {
                     loaded = true
-                    loadApp()
+                    view.doOnLayout { loadApp() }
                 }
             }
 
@@ -144,7 +149,7 @@ private class McpAppHostController(
 
     private fun loadApp() {
         val html = McpAppCsp.from(resource.meta ?: JsonObject(emptyMap())).inject(resource.text)
-        webView.evaluateJavascript("PolangBridge.load(${JSONObject.quote(html)})", null)
+        webView.evaluateJavascript("PolangBridge.load(${JSONObject.quote(html)}, ${webView.height})", null)
         drainEffects()
     }
 

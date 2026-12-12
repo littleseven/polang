@@ -45,36 +45,37 @@ fun McpAppCard(
     onOpenLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var payload by remember(part.resourceHash, part.resultSnapshotId) { mutableStateOf<Payload?>(null) }
-    var failed by remember(part.resourceHash, part.resultSnapshotId) { mutableStateOf(false) }
+    var activePart by remember(part) { mutableStateOf(part) }
+    var payload by remember(activePart.resourceHash, activePart.resultSnapshotId) { mutableStateOf<Payload?>(null) }
+    var failed by remember(activePart.resourceHash, activePart.resultSnapshotId) { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    var heightPx by remember(part.partId) { mutableIntStateOf(part.measuredHeightPx ?: 420) }
-    var displayMode by remember(part.partId) { mutableStateOf(part.displayMode) }
+    var heightPx by remember(activePart.partId) { mutableIntStateOf(activePart.measuredHeightPx ?: 420) }
+    var displayMode by remember(activePart.partId) { mutableStateOf(activePart.displayMode) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(part.resourceHash, part.resultSnapshotId, retry) {
+    LaunchedEffect(activePart.resourceHash, activePart.resultSnapshotId, retry) {
         failed = false
         payload = null
         runCatching {
-            val resource = repository.readResource(part)
-            val result = repository.readResult(part)
+            val resource = repository.readResource(activePart)
+            val result = repository.readResult(activePart)
             Payload(resource, result)
         }.onSuccess { payload = it }.onFailure { failed = true }
     }
 
     fun updateHeight(value: Int) {
         heightPx = value
-        scope.launch { repository.updateDisplay(messageId, part.partId, displayMode, value) }
+        scope.launch { repository.updateDisplay(messageId, activePart.partId, displayMode, value) }
     }
     fun updateMode(value: McpAppDisplayMode) {
         displayMode = value
-        scope.launch { repository.updateDisplay(messageId, part.partId, value, heightPx) }
+        scope.launch { repository.updateDisplay(messageId, activePart.partId, value, heightPx) }
     }
 
     Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
         Column {
             Text(
-                text = "MCP App · ${part.serverId}",
+                text = "MCP App · ${activePart.serverId}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -82,24 +83,39 @@ fun McpAppCard(
             when {
                 failed -> {
                     Text(
-                        text = part.resultText,
+                        text = activePart.resultText,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
-                    TextButton(onClick = { retry += 1 }, modifier = Modifier.align(Alignment.End)) {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                failed = false
+                                runCatching { repository.reloadResource(activePart) }
+                                    .onSuccess { updated ->
+                                        activePart = updated
+                                        retry += 1
+                                    }
+                                    .onFailure { failed = true }
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
                         Text(stringResource(R.string.mcp_app_retry))
                     }
                 }
                 payload == null -> CircularProgressIndicator(modifier = Modifier.padding(16.dp))
                 else -> McpAppContent(
                     payload = payload!!,
-                    part = part,
+                    part = activePart,
                     heightPx = heightPx,
                     displayMode = displayMode,
-                    onResize = ::updateHeight,
-                    onDisplayMode = ::updateMode,
-                    onOpenLink = onOpenLink,
-                    onRenderFailed = { failed = true },
+                    callbacks = McpAppCallbacks(
+                        onResize = ::updateHeight,
+                        onDisplayMode = ::updateMode,
+                        onOpenLink = onOpenLink,
+                        onRenderFailed = { failed = true },
+                    ),
                 )
             }
         }
@@ -112,15 +128,12 @@ private fun McpAppContent(
     part: MessagePart.InteractiveApp,
     heightPx: Int,
     displayMode: McpAppDisplayMode,
-    onResize: (Int) -> Unit,
-    onDisplayMode: (McpAppDisplayMode) -> Unit,
-    onOpenLink: (String) -> Unit,
-    onRenderFailed: () -> Unit,
+    callbacks: McpAppCallbacks,
 ) {
     val tool = McpTool(
         name = part.toolName,
         description = part.summary.orEmpty(),
-        inputSchema = JsonObject(emptyMap()),
+        inputSchema = Json.parseToJsonElement(part.inputSchemaJson) as JsonObject,
         meta = buildJsonObject {
             putJsonObject("ui") { put("resourceUri", part.resourceUri) }
         },
@@ -131,20 +144,17 @@ private fun McpAppContent(
         tool = tool,
         arguments = arguments,
         result = payload.result,
-        onResize = onResize,
-        onDisplayMode = onDisplayMode,
-        onOpenLink = onOpenLink,
-        onRenderFailed = onRenderFailed,
+        callbacks = callbacks,
         modifier = Modifier.fillMaxWidth().height(heightPx.dp),
     )
     if (displayMode == McpAppDisplayMode.FULLSCREEN) {
         Dialog(
-            onDismissRequest = { onDisplayMode(McpAppDisplayMode.INLINE) },
+            onDismissRequest = { callbacks.onDisplayMode(McpAppDisplayMode.INLINE) },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
                 Column {
-                    TextButton(onClick = { onDisplayMode(McpAppDisplayMode.INLINE) }) {
+                    TextButton(onClick = { callbacks.onDisplayMode(McpAppDisplayMode.INLINE) }) {
                         Text(stringResource(R.string.mcp_server_close))
                     }
                     McpAppWebView(
@@ -152,10 +162,7 @@ private fun McpAppContent(
                         tool = tool,
                         arguments = arguments,
                         result = payload.result,
-                        onResize = onResize,
-                        onDisplayMode = onDisplayMode,
-                        onOpenLink = onOpenLink,
-                        onRenderFailed = onRenderFailed,
+                        callbacks = callbacks,
                         modifier = Modifier.fillMaxWidth().weight(1f),
                     )
                 }

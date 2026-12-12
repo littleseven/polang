@@ -38,6 +38,16 @@ class McpAppsProtocolTest {
     }
 
     @Test
+    fun displayModeRequestWithoutDeclaredModesUsesHostDecision() {
+        val protocol = protocol()
+        protocol.onMessage(json("""{"jsonrpc":"2.0","id":1,"method":"ui/initialize","params":{"appCapabilities":{}}}"""))
+
+        protocol.onMessage(json("""{"jsonrpc":"2.0","id":2,"method":"ui/request-display-mode","params":{"mode":"fullscreen"}}"""))
+
+        assertEquals(McpAppDisplayMode.FULLSCREEN, protocol.outbound.filterIsInstance<McpAppEffect.SetDisplayMode>().single().mode)
+    }
+
+    @Test
     fun openLinkOnlyAllowsWebUrlsAndUnsupportedToolsAreRejected() {
         val protocol = protocol()
 

@@ -62,6 +62,7 @@ class InteractiveAppPartTest {
         resourceUri = "ui://weathersg/map",
         resourceHash = "sha256:abc",
         argumentsJson = "{\"layer\":\"all\"}",
+        inputSchemaJson = "{\"type\":\"object\",\"properties\":{\"layer\":{\"type\":\"string\",\"enum\":[\"all\"]}}}",
         resultText = "Singapore weather is sunny",
         resultSnapshotId = "result-1",
         summary = "Singapore map",

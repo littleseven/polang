@@ -1,16 +1,17 @@
 package com.mamba.picme.data.repository
 
+import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.mamba.picme.agent.core.mcp.McpResource
 import com.mamba.picme.agent.core.mcp.McpServerConfig
 import com.mamba.picme.agent.core.mcp.McpTool
-import com.mamba.picme.agent.core.mcp.McpToolNaming
 import com.mamba.picme.agent.core.mcp.modelText
 import com.mamba.picme.data.local.AppDatabase
 import com.mamba.picme.data.local.decodeParts
 import com.mamba.picme.domain.chat.McpAppDisplayMode
 import com.mamba.picme.domain.chat.MessagePart
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -29,13 +30,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class McpAppArtifactRepositoryTest {
+    private lateinit var context: Context
     private lateinit var db: AppDatabase
     private lateinit var repository: McpAppArtifactRepository
+    private lateinit var remoteResource: McpResource
+    private val resourceReads = mutableListOf<Pair<String, String>>()
 
     @Before fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        context = ApplicationProvider.getApplicationContext()
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
-        repository = McpAppArtifactRepository(context, db.chatMessageDao()) { "default" }
+        remoteResource = resource("<html>remote</html>")
+        resourceReads.clear()
+        repository = McpAppArtifactRepository(
+            context = context,
+            dao = db.chatMessageDao(),
+            resourceReader = { serverId, uri ->
+                resourceReads += serverId to uri
+                remoteResource
+            },
+        ) { "default" }
     }
 
     @After fun tearDown() { db.close() }
@@ -53,6 +66,7 @@ class McpAppArtifactRepositoryTest {
         assertTrue(row.partsJson.length < 4_000)
         assertEquals(html, repository.readResource(part).text)
         assertEquals(result, repository.readResult(part))
+        assertEquals(uiTool.inputSchema.toString(), part.inputSchemaJson)
         assertEquals("sunny", result.modelText())
     }
 
@@ -87,6 +101,25 @@ class McpAppArtifactRepositoryTest {
     }
 
     @Test
+    fun reloadReadsRemoteResourceAndUpdatesPartHashWithoutCallingTool() = runTest {
+        repository.onResult(server, uiTool, args, resource("<html>old</html>"), resultWithText("map"))
+        val row = db.chatMessageDao().getMessagesBySession("default").first().single()
+        val original = row.decodeParts().single() as MessagePart.InteractiveApp
+        File(context.filesDir, "mcp_apps/resources/${server.id}-${original.resourceHash}.html").delete()
+        remoteResource = resource("<html>new</html>")
+
+        val reloaded = repository.reloadResource(original)
+
+        assertEquals(listOf(server.id to original.resourceUri), resourceReads)
+        assertTrue(reloaded.resourceHash != original.resourceHash)
+        assertEquals("<html>new</html>", repository.readResource(reloaded).text)
+        val persisted = db.chatMessageDao().getMessageById(row.id)!!
+            .decodeParts().single() as MessagePart.InteractiveApp
+        assertEquals(reloaded.resourceHash, persisted.resourceHash)
+        assertEquals(original.resultSnapshotId, persisted.resultSnapshotId)
+    }
+
+    @Test
     fun deletedServerClearsFilesButKeepsTextPart() = runTest {
         repository.onResult(server, uiTool, args, resource("<html>map</html>"), resultWithText("map"))
         val row = db.chatMessageDao().getMessagesBySession("default").first().single()
@@ -103,7 +136,10 @@ class McpAppArtifactRepositoryTest {
     private val uiTool = McpTool(
         name = "show_map",
         description = "map",
-        inputSchema = buildJsonObject { },
+        inputSchema = Json.parseToJsonElement("""{
+          "type": "object",
+          "properties": {"layer": {"type": "string", "enum": ["all"]}}
+        }""") as kotlinx.serialization.json.JsonObject,
         meta = Json.parseToJsonElement("""{"ui":{"resourceUri":"ui://weather/map"}}""") as kotlinx.serialization.json.JsonObject,
         annotations = buildJsonObject { put("readOnlyHint", true) },
     )

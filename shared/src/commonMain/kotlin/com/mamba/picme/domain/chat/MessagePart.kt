@@ -132,6 +132,7 @@ sealed interface MessagePart {
         val resourceUri: String,
         val resourceHash: String,
         val argumentsJson: String,
+        val inputSchemaJson: String = "{\"type\":\"object\"}",
         val resultText: String,
         val resultSnapshotId: String,
         val modelContextText: String? = null,

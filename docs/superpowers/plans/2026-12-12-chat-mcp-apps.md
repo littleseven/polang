@@ -1,6 +1,6 @@
 # Chat MCP Apps Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 在 Android Chat 中接入任意外部 MCP Streamable HTTP 服务，并让 WeatherSG 地图以可恢复、可交互、受沙箱约束的 MCP App part 出现在真实对话中。
 
@@ -30,7 +30,7 @@
 - Modify: `shared/AGENTS.md`
 - Modify: `androidApp/AGENTS.md`
 
-- [ ] **Step 1: 增加 MCP Apps 决策记录和 `tool_interactive_app` 登记**
+- [x] **Step 1: 增加 MCP Apps 决策记录和 `tool_interactive_app` 登记**
 
 在 ADR-016 顶部增加 2026-12-12 修订：值域 15→16；D3/D6 零桥只约束第一方 LLM HTML；MCP App 使用独立可信 shell、白名单 JSON-RPC 和 CSP，不开放相册媒体。`CHAT_CARD_CATALOG` 增加字段示例：
 
@@ -52,12 +52,12 @@
 }
 ```
 
-- [ ] **Step 2: 运行文档门禁**
+- [x] **Step 2: 运行文档门禁**
 
 Run: `python3 scripts/check_doc_sync.py`
 Expected: PASS；若只报仓库既有问题，记录输出且不修改无关文档。
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add docs/02-ARCHITECTURE/ADR/ADR-016-chat-parts-model-mainstream-alignment.md docs/03-TECHNICAL-SPECS/CHAT_PROTOCOL_TECH_SPEC.md docs/03-TECHNICAL-SPECS/CHAT_CARD_CATALOG.md shared/AGENTS.md androidApp/AGENTS.md
@@ -72,7 +72,7 @@ git commit -m "docs(chat): allow isolated MCP Apps host"
 - Create: `shared/src/commonMain/kotlin/com/mamba/picme/agent/core/mcp/McpClient.kt`
 - Test: `shared/src/commonTest/kotlin/com/mamba/picme/agent/core/mcp/McpClientTest.kt`
 
-- [ ] **Step 1: 写失败的元数据、分页和握手测试**
+- [x] **Step 1: 写失败的元数据、分页和握手测试**
 
 ```kotlin
 @Test
@@ -104,12 +104,12 @@ fun initializeAdvertisesAppsAndListsAllPages() = runTest {
 }
 ```
 
-- [ ] **Step 2: 运行测试确认编译失败**
+- [x] **Step 2: 运行测试确认编译失败**
 
 Run: `./gradlew :shared:jvmTest --tests '*McpClientTest*'`
 Expected: FAIL，引用 `McpTool`/`McpClient` 尚未定义。
 
-- [ ] **Step 3: 实现 DTO、传输接口与 Client**
+- [x] **Step 3: 实现 DTO、传输接口与 Client**
 
 ```kotlin
 @Serializable
@@ -146,12 +146,12 @@ class McpClient(private val endpoint: String, private val transport: McpTranspor
 
 请求必须携带 `protocolVersion=2026-01-26` 和 `capabilities.extensions["io.modelcontextprotocol/ui"].mimeTypes=["text/html;profile=mcp-app"]`；ID 原子递增，错误响应抛 `McpException(code,message)`。资源仅接受 `ui://`、`text/html;profile=mcp-app`、非空 `text`，blob 在 Android 传输适配层预先解码。
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 Run: `./gradlew :shared:jvmTest --tests '*McpClientTest*'`
 Expected: PASS，含嵌套/deprecated 元数据、app-only、两页目录、JSON-RPC 错误。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add shared/src/commonMain/kotlin/com/mamba/picme/agent/core/mcp shared/src/commonTest/kotlin/com/mamba/picme/agent/core/mcp
@@ -166,7 +166,7 @@ git commit -m "feat(mcp): add protocol client and app metadata"
 - Test: `androidApp/src/test/java/com/mamba/picme/data/remote/mcp/McpOkHttpTransportTest.kt`
 - Test: `androidApp/src/test/java/com/mamba/picme/data/remote/mcp/McpSseDecoderTest.kt`
 
-- [ ] **Step 1: 写 MockWebServer 失败测试**
+- [x] **Step 1: 写 MockWebServer 失败测试**
 
 ```kotlin
 @Test
@@ -188,12 +188,12 @@ fun initializeKeepsSessionAndDecodesSse() = runTest {
 
 另写：raw JSON、多个 data 行、HTTP 401、跨 origin 重定向拒绝、空 202、调用取消触发 `Call.cancel`、body 超过 12 MiB 拒绝。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `./gradlew :androidApp:testDebugUnitTest --tests '*McpOkHttpTransportTest*' --tests '*McpSseDecoderTest*'`
 Expected: FAIL，类不存在。
 
-- [ ] **Step 3: 实现传输**
+- [x] **Step 3: 实现传输**
 
 ```kotlin
 class McpOkHttpTransport(
@@ -220,12 +220,12 @@ class McpOkHttpTransport(
 
 仅 HTTPS；`BuildConfig.DEBUG` 才允许 `localhost/127.0.0.1/[::1]` HTTP。非 2xx、3xx、JSON-RPC error 均映射结构化 `McpException`，不记录 body/token。
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 Run: 同 Step 2。
 Expected: PASS。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add androidApp/src/main/java/com/mamba/picme/data/remote/mcp androidApp/src/test/java/com/mamba/picme/data/remote/mcp
@@ -241,7 +241,7 @@ git commit -m "feat(mcp): add Android streamable HTTP transport"
 - Test: `shared/src/commonTest/kotlin/com/mamba/picme/agent/core/mcp/McpToolSchemaMapperTest.kt`
 - Test: `shared/src/commonTest/kotlin/com/mamba/picme/agent/core/mcp/McpServerRegistryTest.kt`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```kotlin
 @Test
@@ -262,12 +262,12 @@ fun appOnlyToolNeverAppearsInModelRegistry() {
 
 覆盖 object/list/anyOf/null、required、嵌套 object、未知 type 拒绝、内部名冲突、只读注解、结果委托。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `./gradlew :shared:jvmTest --tests '*McpToolSchemaMapperTest*' --tests '*McpServerRegistryTest*'`
 Expected: FAIL。
 
-- [ ] **Step 3: 实现映射、工具与注册表**
+- [x] **Step 3: 实现映射、工具与注册表**
 
 ```kotlin
 object McpToolSchemaMapper {
@@ -299,12 +299,12 @@ class McpKoogTool(
 
 `McpServerRegistry` 显式持有 store/clientFactory/artifactHandler，暴露 `modelTools(): List<McpKoogTool>`、`catalogVersion: Int`、`connect/remove/setEnabled`。M1 对非只读工具返回 `approval_required`，不把其静默注册成可自动执行工具。
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 Run: 同 Step 2。
 Expected: PASS。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add shared/src/commonMain/kotlin/com/mamba/picme/agent/core/mcp shared/src/commonTest/kotlin/com/mamba/picme/agent/core/mcp
@@ -319,16 +319,16 @@ git commit -m "feat(mcp): map remote schemas into Koog tools"
 - Modify: `androidApp/src/main/java/com/mamba/picme/agent/AndroidAgentComposition.kt:69-94`
 - Test: `shared/src/commonTest/kotlin/com/mamba/picme/agent/core/inference/remote/RemoteChatEngineTest.kt`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 新增 fake provider：版本 1 无外部工具时复用原 agent；版本 2 加 `mcp_weather__show_map` 后必须重建，prompt 和 registry 同时包含该工具；静态工具子集回合不得意外纳入 MCP。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `./gradlew :shared:jvmTest --tests '*RemoteChatEngineTest*'`
 Expected: FAIL，`externalChatToolsProvider` 不存在。
 
-- [ ] **Step 3: 实现组合根接缝**
+- [x] **Step 3: 实现组合根接缝**
 
 ```kotlin
 data class AgentDependencies(
@@ -340,12 +340,12 @@ data class AgentDependencies(
 
 `RemoteChatEngine` 每回合读取外部工具和版本；全量路径合并静态+外部工具，prompt 由合并 descriptors 重建，cache 增加 `externalToolSetVersion`。`resolveToolSetOverride` 用合并列表做白名单过滤；外部列表为空时逐行走旧路径。Android 组合根注入 `{ registry.modelTools() }` 与 `{ registry.catalogVersion }`。
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 Run: 同 Step 2。
 Expected: PASS，旧缓存行为不变，外部版本变化触发一次重建。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add shared/src/commonMain/kotlin/com/mamba/picme/agent/core/facade/AgentDependencies.kt shared/src/commonMain/kotlin/com/mamba/picme/agent/core/inference/remote/RemoteChatEngine.kt androidApp/src/main/java/com/mamba/picme/agent/AndroidAgentComposition.kt shared/src/commonTest/kotlin/com/mamba/picme/agent/core/inference/remote/RemoteChatEngineTest.kt
@@ -364,7 +364,7 @@ git commit -m "feat(chat): inject dynamic MCP tools per turn"
 - Test: `shared/src/commonTest/kotlin/com/mamba/picme/domain/chat/ChatListFlattenerTest.kt`
 - Test: `shared/src/iosTest/kotlin/com/mamba/picme/data/history/ChatHistoryStoreCodecTest.kt`
 
-- [ ] **Step 1: 写编解码、投影、回灌和拍平失败测试**
+- [x] **Step 1: 写编解码、投影、回灌和拍平失败测试**
 
 ```kotlin
 @Test
@@ -379,12 +379,12 @@ fun interactiveAppRoundTripsAndReplaysWithoutHtml() {
 }
 ```
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `./gradlew :shared:jvmTest --tests '*MessagePartsCodecTest*' --tests '*ChatModelInputTest*' --tests '*ChatListFlattenerTest*'`
 Expected: FAIL，sealed when 与类型不存在。
 
-- [ ] **Step 3: 实现 part 与所有映射**
+- [x] **Step 3: 实现 part 与所有映射**
 
 ```kotlin
 @Serializable
@@ -412,7 +412,7 @@ enum class McpAppDisplayMode { INLINE, FULLSCREEN }
 
 投影 content=`resultText`、metadata=null；回灌 ToolCall 使用真实内部工具名与原始 args，ToolResult 使用 `resultText`；新增 `ChatListItem.TYPE_INTERACTIVE_APP` 独立桶，OUTPUT_AVAILABLE 之外的中间/错误态沿用 `cardContentType`。
 
-- [ ] **Step 4: 运行 JVM 与 iOS 编解码测试**
+- [x] **Step 4: 运行 JVM 与 iOS 编解码测试**
 
 Run: `./gradlew :shared:jvmTest --tests '*MessagePartsCodecTest*' --tests '*ChatModelInputTest*' --tests '*ChatListFlattenerTest*'`
 Expected: PASS。
@@ -420,7 +420,7 @@ Expected: PASS。
 Run: `./gradlew :shared:iosX64Test --tests '*ChatHistoryStoreCodecTest*'`
 Expected: PASS；主机不支持该任务时明确记录，不以跳过冒充通过。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add shared/src/commonMain/kotlin/com/mamba/picme/domain/chat shared/src/commonTest/kotlin/com/mamba/picme/domain/chat shared/src/iosTest
@@ -437,7 +437,7 @@ git commit -m "feat(chat): add interactive app message part"
 - Modify: `androidApp/src/main/java/com/mamba/picme/di/AppContainer.kt`
 - Test: `androidApp/src/test/java/com/mamba/picme/data/repository/McpAppArtifactRepositoryTest.kt`
 
-- [ ] **Step 1: 写缓存和发布失败测试**
+- [x] **Step 1: 写缓存和发布失败测试**
 
 使用 Robolectric `ApplicationProvider.getApplicationContext()` 与 Room in-memory DAO：
 
@@ -456,12 +456,12 @@ fun weatherResultPersistsSmallPartAndLargeFiles() = runTest {
 
 另写：同 hash 复用、8 MiB 拒绝、结果快照恢复、displayMode/height 原位更新、删除服务保留文本 part 但缓存失效、无 resourceUri 不写卡。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `./gradlew :androidApp:testDebugUnitTest --tests '*McpAppArtifactRepositoryTest*'`
 Expected: FAIL。
 
-- [ ] **Step 3: 实现 DataStore 配置、文件缓存和发布器**
+- [x] **Step 3: 实现 DataStore 配置、文件缓存和发布器**
 
 ```kotlin
 interface McpAppArtifactHandler {
@@ -491,12 +491,12 @@ class McpAppArtifactRepository(
 
 DataStore 新增 `mcp_servers_json` Flow/setter；`McpServerRepository` 实现 shared `McpServerConfigStore`。AppContainer 以 `by lazy` 暴露 registry/repository。
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 Run: 同 Step 2。
 Expected: PASS。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add androidApp/src/main/java/com/mamba/picme/domain/repository/UserSettingsRepository.kt androidApp/src/main/java/com/mamba/picme/data/preferences/UserPreferencesRepository.kt androidApp/src/main/java/com/mamba/picme/data/repository androidApp/src/main/java/com/mamba/picme/di/AppContainer.kt androidApp/src/test/java/com/mamba/picme/data/repository
@@ -516,7 +516,7 @@ git commit -m "feat(mcp): persist servers and app artifacts"
 - Modify: `androidApp/src/main/java/com/mamba/picme/features/settings/AGENTS.md`
 - Test: `androidApp/src/test/java/com/mamba/picme/features/settings/McpEndpointPolicyTest.kt`
 
-- [ ] **Step 1: 写 endpoint 与状态失败测试**
+- [x] **Step 1: 写 endpoint 与状态失败测试**
 
 ```kotlin
 @Test
@@ -529,16 +529,16 @@ fun remoteEndpointRequiresHttps() {
 
 再测 userinfo、非 HTTP scheme、空白 URL 拒绝。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `./gradlew :androidApp:testDebugUnitTest --tests '*McpEndpointPolicyTest*'`
 Expected: FAIL。
 
-- [ ] **Step 3: 实现自包含设置条目**
+- [x] **Step 3: 实现自包含设置条目**
 
 参照 `ReportIssueEntry` 经 Application container 取 registry，使用 `collectAsState` 展示连接状态和工具数。提供 URL 输入、默认 WeatherSG 快捷填充、连接/重试、停用/启用、删除；云端 Agent 开启时显示“外部 MCP 需端侧 Agent 编排”并不发起连接。全部文案五语同步。
 
-- [ ] **Step 4: 运行测试与资源检查**
+- [x] **Step 4: 运行测试与资源检查**
 
 Run: `./gradlew :androidApp:testDebugUnitTest --tests '*McpEndpointPolicyTest*'`
 Expected: PASS。
@@ -553,7 +553,7 @@ assert all(k == keys[0] for k in keys[1:]), [sorted(keys[0] ^ k) for k in keys[1
 PY`
 Expected: PASS，五语 key 对齐。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add androidApp/src/main/java/com/mamba/picme/features/settings androidApp/src/main/res androidApp/src/test/java/com/mamba/picme/features/settings/McpEndpointPolicyTest.kt
@@ -569,7 +569,7 @@ git commit -m "feat(settings): add external MCP server management"
 - Test: `shared/src/commonTest/kotlin/com/mamba/picme/agent/core/mcp/McpAppsProtocolTest.kt`
 - Test: `androidApp/src/test/java/com/mamba/picme/features/chat/mcp/McpAppCspTest.kt`
 
-- [ ] **Step 1: 写协议和 CSP 失败测试**
+- [x] **Step 1: 写协议和 CSP 失败测试**
 
 ```kotlin
 @Test
@@ -591,21 +591,21 @@ fun undeclaredDomainsAreBlocked() {
 
 另写：tool-input 仅一次且在 result 前、size 限制 120..1200、pip 回 inline、未知 method JSON-RPC error、M1 tools/call 拒绝、open-link 仅 http/https、CSP 默认拒绝、meta 注入完整文档。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `./gradlew :shared:jvmTest --tests '*McpAppsProtocolTest*' :androidApp:testDebugUnitTest --tests '*McpAppCspTest*'`
 Expected: FAIL。
 
-- [ ] **Step 3: 实现协议与策略**
+- [x] **Step 3: 实现协议与策略**
 
 `McpAppsProtocol` 输出 sealed `Effect`：`SendToView(json)`、`Resize(height)`、`SetDisplayMode(mode)`、`OpenLink(url)`、`Reject(id,code,message)`、`Audit(method)`。`McpAppHostController` 把 Effect 映射为原生事件，不暴露通用 Kotlin 对象给 JS。`McpAppCsp` 将声明域名写入首个 `<head>`，缺省生成 spec 的 restrictive CSP。
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 Run: 同 Step 2。
 Expected: PASS。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add shared/src/commonMain/kotlin/com/mamba/picme/agent/core/mcp/McpAppsProtocol.kt shared/src/commonTest/kotlin/com/mamba/picme/agent/core/mcp/McpAppsProtocolTest.kt androidApp/src/main/java/com/mamba/picme/features/chat/mcp androidApp/src/test/java/com/mamba/picme/features/chat/mcp
@@ -622,7 +622,7 @@ git commit -m "feat(mcp): add app host protocol and CSP policy"
 - Modify: `androidApp/compose-stability.conf`
 - Test: `androidApp/src/test/java/com/mamba/picme/features/chat/mcp/McpAppSandboxGuardTest.kt`
 
-- [ ] **Step 1: 写静态沙箱守卫和恢复失败测试**
+- [x] **Step 1: 写静态沙箱守卫和恢复失败测试**
 
 ```kotlin
 @Test
@@ -638,12 +638,12 @@ fun mcpContainerNeverUsesNativeObjectBridgeOrGalleryMedia() {
 
 恢复测试：part 只传 `resourceHash/resultSnapshotId`，`McpAppCard` 经 repository 读取 HTML/result，不调用 tools/call。
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `./gradlew :androidApp:testDebugUnitTest --tests '*McpAppSandboxGuardTest*'`
 Expected: FAIL，容器不存在。
 
-- [ ] **Step 3: 实现可信 shell 和原生容器**
+- [x] **Step 3: 实现可信 shell 和原生容器**
 
 shell 使用固定 origin `https://mcp-app-host.invalid/shell.html`，内层 iframe 仅 `sandbox="allow-scripts"`。shell 只接受 `event.source === frame.contentWindow && event.origin === "null"` 的 JSON-RPC，转发给名为 `PolangHost` 的 WebMessageListener；原生 outbound 经 shell 再 `postMessage` 给 iframe。原生校验 `isMainFrame` 和 sourceOrigin。
 
@@ -651,12 +651,12 @@ shell 使用固定 origin `https://mcp-app-host.invalid/shell.html`，内层 ifr
 
 `ChatScreen` 只新增 `TYPE_INTERACTIVE_APP` 分支并调用 `McpAppCard`，逻辑委托给 `features/chat/mcp`。
 
-- [ ] **Step 4: 运行沙箱、Chat 编译与现有 HTML 守卫测试**
+- [x] **Step 4: 运行沙箱、Chat 编译与现有 HTML 守卫测试**
 
 Run: `./gradlew :androidApp:testDebugUnitTest --tests '*McpAppSandboxGuardTest*' --tests '*HtmlSandboxGuardTest*' :androidApp:compileDebugKotlin`
 Expected: PASS，现有 HtmlCard 守卫不变红。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add androidApp/src/main/assets/mcp_app_shell.html androidApp/src/main/java/com/mamba/picme/features/chat/mcp androidApp/src/main/java/com/mamba/picme/features/chat/ChatScreen.kt androidApp/compose-stability.conf androidApp/src/test/java/com/mamba/picme/features/chat/mcp
@@ -671,17 +671,17 @@ git commit -m "feat(chat): render sandboxed MCP app cards"
 - Modify: `docs/superpowers/README.md`
 - Test: `androidApp/src/test/java/com/mamba/picme/features/chat/mcp/WeatherSgSmokeTest.kt`（显式环境变量启用，不进入默认 CI）
 
-- [ ] **Step 1: 跑 shared/Android 全量相关测试**
+- [x] **Step 1: 跑 shared/Android 全量相关测试**
 
 Run: `./gradlew :shared:jvmTest :androidApp:testDebugUnitTest`
 Expected: PASS；与基线相比只允许新增 MCP 测试，不得修无关失败。
 
-- [ ] **Step 2: 编译安装**
+- [x] **Step 2: 编译安装**
 
 Run: `./gradlew :androidApp:assembleDebug :androidApp:installDebug`
 Expected: BUILD SUCCESSFUL 和 Success。
 
-- [ ] **Step 3: 真机执行 WeatherSG 场景**
+- [x] **Step 3: 真机执行 WeatherSG 场景**
 
 添加 `https://weathersg.sausheong.dev/mcp`，发送“显示新加坡天气地图”。采集 logcat 和截图，逐项确认：
 
@@ -692,15 +692,16 @@ Expected: BUILD SUCCESSFUL 和 Success。
 - 进程重启后快照恢复，无第二次 tools/call。
 - 断网、资源失败、删除服务均保留文本降级。
 
-- [ ] **Step 4: 运行质量门禁**
+- [x] **Step 4: 运行质量门禁**
 
 Run: `./gradlew :shared:checkCommonMainPurity :androidApp:detekt :androidApp:assembleDebug`
 Expected: PASS，detekt baseline 不新增豁免。
+Actual: commonMain 纯度与 Debug 构建 PASS；本任务 detekt 新增告警为 0、baseline 无新增豁免。全量 detekt 仍报告 98 条本任务未触碰的存量告警并返回失败，未通过修改无关代码或扩大 baseline 掩盖。
 
 Run: `python3 scripts/check_doc_sync.py && python3 scripts/check_detekt_baseline.py`
 Expected: PASS。
 
-- [ ] **Step 5: 文档同步与最终提交**
+- [x] **Step 5: 文档同步与最终提交**
 
 FEATURES 登记外部 MCP 添加与 WeatherSG 场景；chat.yaml 登记原生来源标识、inline/fullscreen、加载/错误态。若按交付管线删除本 spec/plan，须先把全部长期结论落到 ADR、协议、卡片目录、模块 AGENTS 和 UI spec，并同步摘除索引；M2/M3 未开始时 spec 保留并标 M1 已交付。
 

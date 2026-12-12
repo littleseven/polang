@@ -631,10 +631,14 @@ class AppContainerImpl(
 ) : AppContainer {
 
     override val database by lazy { AppDatabase.getDatabase(context) }
-    override val mcpAppArtifactRepository by lazy {
-        McpAppArtifactRepository(context, database.chatMessageDao()) { ChatToolService.getInstance().chatSessionId }
+    override val mcpAppArtifactRepository: McpAppArtifactRepository by lazy {
+        McpAppArtifactRepository(
+            context = context,
+            dao = database.chatMessageDao(),
+            resourceReader = { serverId, uri -> mcpServerRegistry.readResource(serverId, uri) },
+        ) { ChatToolService.getInstance().chatSessionId }
     }
-    override val mcpServerRegistry by lazy {
+    override val mcpServerRegistry: McpServerRegistry by lazy {
         val httpClient = OkHttpClient()
         McpServerRegistry(
             store = McpServerRepository(userPreferencesRepository),

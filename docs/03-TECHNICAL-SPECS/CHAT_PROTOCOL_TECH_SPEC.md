@@ -301,6 +301,15 @@ iOS 由 AppContainer 把 LocalTurnOpenUiProjection.enabled 注入 provider；Cha
 
 **收益模型（2026-12-04，受控重测修正）**：场景「本地检索 → 云端规划出卡」的首次对照（纯云端 49.7s vs 协同 ≈6s）经重测**不能归因于运行时位置**。重拆 49.7s：37.8s 是 6 次 `refine_media_search` 的端侧执行（自由文本检索要等 MobileCLIP 语义召回，收窄词不在词表时另走 OPUS-MT 翻译回退），10.3s 是 10 轮云端 LLM；桥协议开销实测每次仅 0.16–0.4s。同一模型（`deepseek-v4-flash`，两端相同）、同一句输入、全新会话的受控重测：纯云端加「只检索一次，拿到结果后直接出卡」引导 3/3 为服务端 6–7s、桥调用 1 次；协同 3/3 为端到端 8.5–9.3s、桥调用 0 次——**两者持平**。协同在本场景的真实价值是把端侧工具调用**结构性封顶在 1 次**（行为约束，可用提示 / skill 规则移植给纯云端），不是位置优势；其固定开销（路由 + 端侧 LLM 轮 + 租约 / 移交）与省下的一次桥调用相抵。重测同时暴露端侧检索的缺陷：日期参数字符串化时静默返回 0 张、空查询全库加载卡到 120s 超时、自由文本检索等语义召回、工具超时后应用停在运行态——各模式共担。其中日期参数容错、全库加载、端侧工具超时与「停止生成」（SSE 取消 + 协同取消通知）已于同日修复；数据、归因、缺陷清单与修复状态见 `docs/reviews/2026-12-04-hybrid-local-cloud-ab-evaluation.md`。
 
+## 2.12 外部 MCP Apps（2026-12-12，Android M1）
+
+- **接入**：设置 → 远程模型 → MCP 应用。`McpServerRegistry` 经 `McpClient` 完成 initialize（声明 `io.modelcontextprotocol/ui`）→ initialized → tools/list 分页。M1 支持无鉴权 Streamable HTTP 与明确只读的工具；App-only 与非只读工具不进模型目录。
+- **动态工具**：`McpToolSchemaMapper` 将 object/primitive/array/enum/anyOf JSON Schema 映射为 Koog `Tool<JsonObject,String>`，内部名 `mcp_<server>__<tool>`。组合根按 `catalogVersion` 把外部工具与描述注入 `RemoteChatEngine`；registry/prompt 同源，目录变化重建 agent。
+- **工具产物**：`McpKoogTool` 执行 tools/call；有 `_meta.ui.resourceUri` 时读取 resources/read，独立 `McpAppArtifactRepository` 将 HTML/结果 JSON 写 `files/mcp_apps`，再经 `insertPartsMessage` 落 `tool_interactive_app`。无 UI 资源时只回文本。
+- **parts**：保存原始 toolName/internalToolName、argumentsJson/inputSchemaJson、resultText、resourceHash/resultSnapshotId；HTML 不进 Room 或模型上下文。历史恢复只读缓存，不重跑工具。缓存缺失时用户主动 Reload 经 `McpServerRegistry.readResource` 按需重连并仅执行 resources/read，按新内容 hash 更新目标 part，不重跑 tools/call。
+- **Host**：原生可信 shell + sandboxed iframe，View 经 JSON-RPC/postMessage 完成 ui/initialize→initialized→tool-input→tool-result；M1 支持尺寸、inline/fullscreen、open-link、teardown；其他方法明确返回 JSON-RPC error。
+- **安全**：CSP 按资源 `_meta.ui.csp` 生成，未声明域名默认拒绝；仅主 shell WebMessage 可入原生，第三方 View 无相册媒体、通用原生桥、Cookie 或持久 DOM Storage。第一方 `tool_html` 零桥管线不变。
+
 ## 3. 历史与上下文
 
 本地历史采用主从制：Room 是有界长期轨 SSOT，Koog ChatMemory 是短期派生缓存；云端另有服务端事件溯源。

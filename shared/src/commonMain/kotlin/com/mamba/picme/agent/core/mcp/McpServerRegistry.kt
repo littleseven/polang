@@ -55,6 +55,17 @@ class McpServerRegistry(
                 .map { tool -> McpKoogTool(connected.config, tool, connected.client, artifactHandler) }
         }
 
+    suspend fun readResource(serverId: String, uri: String): McpResource {
+        val connected = connections[serverId] ?: run {
+            val saved = store.configs.first().firstOrNull { it.id == serverId && it.enabled }
+                ?: throw McpException(-32001, "MCP server is not connected")
+            connect(saved.endpoint)
+            connections.getValue(serverId)
+        }
+        if (!connected.config.enabled) throw McpException(-32001, "MCP server is disabled")
+        return connected.client.readResource(uri)
+    }
+
     suspend fun setEnabled(id: String, enabled: Boolean) {
         val connected = connections[id] ?: return
         val updated = connected.config.copy(enabled = enabled)

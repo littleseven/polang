@@ -19,12 +19,11 @@ object McpSseDecoder {
             }.lastOrNull()
         } else {
             body
-        } ?: throw McpException(-32603, "Empty MCP SSE response")
-        val message = try {
-            json.parseToJsonElement(payload) as? JsonObject
-        } catch (error: Throwable) {
-            throw McpException(-32603, "Invalid MCP JSON response")
-        } ?: throw McpException(-32603, "Invalid MCP JSON response")
+        } ?: throw McpException(CODE_INVALID_RESPONSE, "Empty MCP SSE response")
+        val message = runCatching { json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+            ?: throw McpException(CODE_INVALID_RESPONSE, "Invalid MCP JSON response")
         return message.jsonObjectOrNull("result") ?: message
     }
 }
+
+private const val CODE_INVALID_RESPONSE = -32603

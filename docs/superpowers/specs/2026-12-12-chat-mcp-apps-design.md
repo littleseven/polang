@@ -1,6 +1,6 @@
 # Chat MCP Apps 接入设计
 
-> **状态**：已确认，自动实施
+> **状态**：M1 已交付，M2/M3 待排期
 > **日期**：2026-12-12
 > **分支**：`feat/chat-mcp-apps`
 > **上游约束**：ADR-008、ADR-013、ADR-016、ADR-018；`CHAT_PROTOCOL_TECH_SPEC.md`；`CHAT_CARD_CATALOG.md`
@@ -25,7 +25,7 @@
 
 ## 2. 范围与分期
 
-### M1：Android 垂直闭环（本次实施）
+### M1：Android 垂直闭环（已交付）
 
 - 无鉴权的远程 Streamable HTTP 服务：URL 添加、连接、停用、删除、重新连接。
 - `initialize`、MCP Apps 扩展能力协商、`notifications/initialized`、`tools/list`、分页、`tools/call`、`resources/read`、取消与超时。
@@ -91,6 +91,7 @@
 - `partId`、`toolCallId`、`serverId`、`toolName`（服务原始名）、`internalToolName`（Koog 命名空间名）。
 - `resourceUri`、`resourceHash`。
 - `argumentsJson`：原始完整入参；入站调用在传输前限制为 64 KiB。
+- `inputSchemaJson`：原始工具 schema，供 MCP Apps `toolInfo` 校验与恢复；缺省为 `{"type":"object"}` 兼容首批记录。
 - `resultText`：模型回灌文本，最多 32 KiB；HTML 永不进入该字段。
 - `resultSnapshotId`：完整 `CallToolResult` 的私有快照引用。
 - `modelContextText`：M2 起保存最后一次 UI 上下文更新，最多 16 KiB。

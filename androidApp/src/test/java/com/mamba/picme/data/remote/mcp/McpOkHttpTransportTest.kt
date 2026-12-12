@@ -72,6 +72,22 @@ class McpOkHttpTransportTest {
     }
 
     @Test
+    fun closeSendsDeleteWithOriginalSessionId() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200)
+            .setHeader("Mcp-Session-Id", "session-close")
+            .setBody("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"))
+        server.enqueue(MockResponse().setResponseCode(204))
+        val transport = transport()
+        transport.post(request(1, "initialize"))
+        server.takeRequest()
+
+        transport.close()
+
+        assertEquals("session-close", server.takeRequest().getHeader("Mcp-Session-Id"))
+        assertEquals(null, transport.sessionId)
+    }
+
+    @Test
     fun productionRejectsCleartextRemoteEndpoint() {
         assertThrows(McpException::class.java) {
             McpOkHttpTransport("http://example.com/mcp", OkHttpClient(), debug = false)

@@ -374,7 +374,7 @@ class MessagePartsCodecTest {
     }
 
     @Test
-    fun `sealed descriptor locks the 15-value terminal taxonomy`() {
+    fun `sealed descriptor locks the 16-value terminal taxonomy`() {
         // kotlinx.serialization 1.10.0 起 sealed 描述符为 {type, value} 两元素包装，
         // 子类描述符收纳在 "value"（CONTEXTUAL kotlinx.serialization.Sealed<...>）内层——
         // 外层 elementsCount 恒为 2，须下沉一层枚举子类 @SerialName。
@@ -383,8 +383,9 @@ class MessagePartsCodecTest {
         //（命名规约第 2 条「禁嵌实现技术名」首次执行）。
         // 13→14（2026-11-29 Agent 清理 M2 Task 10）：+`data_cleanup_report`（AI 清理回联战报卡，data 类）。
         // 14→15（2026-11-29 Agent 清理 M2 对话路径 C1）：+`data_cleanup_plan`（AI 清理方案摘要卡，data 类）。
+        // 15→16（2026-12-12 MCP Apps）：+`tool_interactive_app`（外部交互 App，tool 类）。
         val sealed = MessagePart.serializer().descriptor.getElementDescriptor(1)
-        assertEquals(15, sealed.elementsCount)
+        assertEquals(16, sealed.elementsCount)
         val serialNames = (0 until sealed.elementsCount)
             .map { sealed.getElementDescriptor(it).serialName }
             .toSet()
@@ -392,7 +393,7 @@ class MessagePartsCodecTest {
             setOf(
                 "text", "image",
                 "reasoning",
-                "tool_chart", "tool_html", "tool_task", "tool_image_edit", "tool_browser",
+                "tool_chart", "tool_html", "tool_task", "tool_image_edit", "tool_browser", "tool_interactive_app",
                 "data_optimize_candidates", "data_genui_program", "data_cleanup_report", "data_cleanup_plan",
                 "source_url", "source_document",
                 // 兜底鉴别值（读时投影，永不出现于生产写路径；归类 DATA 但不携前缀——
