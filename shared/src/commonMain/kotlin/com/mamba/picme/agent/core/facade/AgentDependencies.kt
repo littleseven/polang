@@ -74,4 +74,9 @@ data class AgentDependencies(
      * null = 平台未接线——load_skill 工具仍在工具面但恒回 unknown_skill、prompt 无技能段。
      */
     val skillRepository: SkillRepository? = null,
+
+    /** 外部 MCP 动态工具及目录版本；空实现保持既有 agent 与 prompt 完全不变。 */
+    val externalChatToolsProvider: () -> List<ToolBase<*, *>> = { emptyList() },
+    val externalToolSetVersionProvider: () -> Int = { 0 },
+    val externalChatToolSnapshotProvider: (() -> Pair<Int, List<ToolBase<*, *>>>)? = null,
 )

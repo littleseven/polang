@@ -28,6 +28,7 @@ import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mamba.picme.PoLangApplication
 import com.mamba.picme.R
 import com.mamba.picme.agent.core.intent.ChatLocalOnlyRequests
 import com.mamba.picme.agent.core.model.command.AgentCommand
@@ -1761,6 +1762,7 @@ class ChatViewModel(
             try {
                 optimizeGachaController?.discardPending(sessionId)
                 chatImageStore.evictForSession(sessionId)
+                (context as? PoLangApplication)?.container?.mcpAppArtifactRepository?.deleteSession(sessionId)
                 chatMessageDao.deleteAllMessagesBySession(sessionId)
                 chatSessionDao.deleteSession(sessionId)
                 // 分层记忆 M4 删除传播：Room 长期轨已删，短期轨（Koog 记忆）同步清除，防已删会话记忆泄漏
@@ -4098,6 +4100,7 @@ class ChatViewModel(
             try {
                 val sessionId = _currentSessionId.value
                 optimizeGachaController?.discardPending(sessionId)
+                (context as? PoLangApplication)?.container?.mcpAppArtifactRepository?.deleteSession(sessionId)
                 chatMessageDao.deleteAllMessagesBySession(sessionId)
                 chatSessionDao.updateTitle(sessionId, "New Chat")
                 // 分层记忆 M4 删除传播：短期轨（Koog 记忆）同步清除，下次推理从零窗口起步
@@ -4159,6 +4162,7 @@ class ChatViewModel(
                 }
                 is MessagePart.Chart -> ChatMessageType.CHART
                 is MessagePart.HtmlCard -> ChatMessageType.HTML_CARD
+                is MessagePart.InteractiveApp -> ChatMessageType.TEXT
                 is MessagePart.TaskCard -> ChatMessageType.TASK_CARD
                 is MessagePart.EditResult -> ChatMessageType.EDIT_RESULT
                 is MessagePart.OptimizeCandidates -> ChatMessageType.OPTIMIZE_CANDIDATES

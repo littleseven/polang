@@ -61,7 +61,7 @@ private const val ROUTE_CACHE_TTL_MS: Long = 30_000L
 
 class RemoteChatEngine internal constructor(
     private val configurator: AgentConfigurator,
-    chatToolDescriptors: List<ToolDescriptor>,
+    private val chatToolDescriptors: List<ToolDescriptor>,
     private val chatToolRegistry: ToolRegistry,
     private val chatPromptBuilder: (List<ToolDescriptor>) -> String = ::buildChatSystemPrompt,
     private val chatTools: List<ToolBase<*, *>>? = null,
@@ -72,6 +72,9 @@ class RemoteChatEngine internal constructor(
      * 技能清单段经 config.skillPromptProvider 注入 system prompt 并入 AIAgent 重建键。
      */
     private val skillRepository: SkillRepository? = null,
+    private val externalChatToolsProvider: () -> List<ToolBase<*, *>> = { emptyList() },
+    private val externalToolSetVersionProvider: () -> Int = { 0 },
+    private val externalChatToolSnapshotProvider: (() -> Pair<Int, List<ToolBase<*, *>>>)? = null,
 ) {
 
     private val tag = "RemoteChatEngine"
@@ -127,8 +130,9 @@ class RemoteChatEngine internal constructor(
         /**
          * 意图工具子集的纯计算部分（可单测）：契约子集 ∩ 平台可用工具名。
          *
-         * 返回 null = 保守回退全量工具面，两种触发：
+         * 返回 null = 保守回退全量工具面，三种触发：
          * - 交集为空（契约全数腐烂的极端兜底，宁可全量不可无工具）；
+         * - 除 finish/delay 外核心能力交集为空（平台未注入第一方动态工具时不可裁成空能力）；
          * - 不可用项超过半数（missing.size * 2 > toolNames.size）——
          *   平台工具面远窄于契约（如 iOS 手工清单无 finish/delay）时子集严重缩水，
          *   裁出的残缺的子集比全量更易困住模型，不如全量。
@@ -142,6 +146,8 @@ class RemoteChatEngine internal constructor(
         ): ToolSubsetResolution? {
             val hits = toolNames.intersect(available)
             if (hits.isEmpty()) return null
+            val capabilityNames = toolNames - setOf("finish", "delay")
+            if (capabilityNames.intersect(available).isEmpty()) return null
             // 技能是跨意图元能力：load_skill 恒并入子集（平台具备时）——
             // 技能匹配不依赖意图分类，任何分支都可能需要先加载技能指令。
             val withSkill = hits + (setOf(AgentSkillContract.TOOL_LOAD_SKILL) intersect available)
@@ -193,6 +199,7 @@ class RemoteChatEngine internal constructor(
         val persona: AssistantPersona,
         val replyLanguage: ReplyLanguage,
         val openUiTurnNative: Boolean,
+        val externalToolSetVersion: Int,
     )
 
     private var cachedChatAgent: ChatAgentCache? = null
@@ -508,7 +515,8 @@ class RemoteChatEngine internal constructor(
         replyLanguage: ReplyLanguage,
     ): KoogChatAgent.ChatToolSetOverride? {
         if (toolNames == null) return null
-        val all = chatTools ?: return null
+        val all = (chatTools ?: emptyList()) + externalToolSnapshot().second
+        if (all.isEmpty()) return null
         val available = all.mapTo(mutableSetOf()) { it.descriptor.name }
         val resolution = resolveToolSubset(available, toolNames)
         if (resolution == null) {
@@ -555,6 +563,10 @@ class RemoteChatEngine internal constructor(
      * [processChatReAct] 单点采样（一轮一个开关值：兜底与 agent 实际跑的配置同源）；
      * 其余调用点用缺省现值。
      */
+    private fun externalToolSnapshot(): Pair<Int, List<ToolBase<*, *>>> =
+        externalChatToolSnapshotProvider?.invoke()
+            ?: externalToolSetVersionProvider() to externalChatToolsProvider()
+
     internal fun getChatAgent(
         persona: AssistantPersona,
         replyLanguage: ReplyLanguage,
@@ -562,6 +574,7 @@ class RemoteChatEngine internal constructor(
     ): KoogChatAgent? {
         val cache = cachedChatAgent
         val currentConfig = configurator.getUserRemoteConfig() ?: RemoteModelConfig.PICME_SERVER_DEFAULT
+        val (externalVersion, externalTools) = externalToolSnapshot()
         if (cache != null) {
             val configChanged = cache.config.modelId != currentConfig.modelId
                 || cache.config.baseUrl != currentConfig.baseUrl
@@ -572,11 +585,24 @@ class RemoteChatEngine internal constructor(
                 || cache.persona != persona
                 || cache.replyLanguage != replyLanguage
                 || cache.openUiTurnNative != openUiTurnNative
+                || cache.externalToolSetVersion != externalVersion
             if (configChanged) {
                 Logger.i(tag, "Remote config or persona/language/openUiTurnNative changed (model=${currentConfig.modelId}, persona=$persona, language=$replyLanguage, openUiTurnNative=$openUiTurnNative), rebuilding Chat Agent")
             } else {
                 return cache.agent
             }
+        }
+        val effectiveToolRegistry = if (externalTools.isEmpty()) {
+            chatToolRegistry
+        } else if (chatTools != null) {
+            ToolRegistry { tools(chatTools + externalTools) }
+        } else {
+            chatToolRegistry + ToolRegistry { tools(externalTools) }
+        }
+        val effectiveSystemPrompt = if (externalTools.isEmpty()) {
+            chatSystemPrompt
+        } else {
+            chatPromptBuilder(chatToolDescriptors + externalTools.map { it.descriptor })
         }
         val memProvider = configurator.getMemoryContextProvider()
         val cfg = try {
@@ -589,7 +615,7 @@ class RemoteChatEngine internal constructor(
                 .protocol(currentConfig.protocol)
                 .providerId(currentConfig.providerId)
                 .systemPrompt(
-                    chatSystemPrompt + buildPromptSuffix(
+                    effectiveSystemPrompt + buildPromptSuffix(
                         persona,
                         replyLanguage,
                         today(),
@@ -618,7 +644,7 @@ class RemoteChatEngine internal constructor(
             config = cfg,
             // reflect.ToolSet / asToolsByClass 是 Koog 1.1.1 JVM-only API；工具集→registry 的
             // 反射展开在组合根（Android）完成，与 prompt 清单段同源注入（逐字节等价）。
-            toolRegistry = chatToolRegistry,
+            toolRegistry = effectiveToolRegistry,
             memoryStore = configurator.chatMemoryStore,
         )
         // traceId 注入（原 KoogChatAgent init 内类型判断随迁出）：tool 执行带当轮 traceId。
@@ -629,6 +655,7 @@ class RemoteChatEngine internal constructor(
             persona = persona,
             replyLanguage = replyLanguage,
             openUiTurnNative = openUiTurnNative,
+            externalToolSetVersion = externalVersion,
         )
         Logger.i(tag, "Chat Koog Agent created: model=${cfg.modelName}, baseUrl=${currentConfig.baseUrl.take(40)}")
         return agent

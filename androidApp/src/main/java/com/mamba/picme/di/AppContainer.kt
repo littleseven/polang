@@ -39,7 +39,16 @@ import com.mamba.picme.beauty.api.facedetect.FaceDetector
 import com.mamba.picme.beauty.api.facedetect.FaceDetectorFactory
 import com.mamba.picme.data.local.MlKitOcrProcessor
 import com.mamba.picme.agent.core.facade.AgentOrchestrator
+import com.mamba.picme.agent.core.inference.remote.tool.ChatToolService
+import com.mamba.picme.agent.core.mcp.McpClient
+import com.mamba.picme.agent.core.mcp.McpServerRegistry
+import com.mamba.picme.data.remote.mcp.McpOkHttpTransport
+import com.mamba.picme.data.repository.McpAppArtifactRepository
+import com.mamba.picme.data.repository.McpServerRepository
+import com.mamba.picme.data.repository.PhotoMapRepository
+import com.mamba.picme.domain.chat.mcp.PhotoMapIdentity
 import com.mamba.picme.data.indexing.IndexingTaskQueue
+import okhttp3.OkHttpClient
 import com.mamba.picme.data.indexing.MediaIndexingWorker
 import com.mamba.picme.data.indexing.MediaStoreObserver
 import com.mamba.picme.data.preferences.OtaUpdatePrefs
@@ -480,6 +489,11 @@ interface AppContainer {
     val personDao: PersonDao
     /** Room 数据库（人物页封面解析等需读 media 表的场景共用） */
     val database: AppDatabase
+    /** 外部 MCP 服务与 App 产物发布/缓存。 */
+    val mcpServerRegistry: McpServerRegistry
+    val mcpAppArtifactRepository: McpAppArtifactRepository
+    /** 端侧照片地图的位置投影与产物仓库。 */
+    val photoMapRepository: PhotoMapRepository
     /** 人物领域仓库（命名 / "我"标记 / 人物关系图谱收口，命名对话框与聊天工具共用） */
     val personRepository: PersonRepository
     /** 人物聚类照片导出公共素材目录 */
@@ -621,6 +635,30 @@ class AppContainerImpl(
 ) : AppContainer {
 
     override val database by lazy { AppDatabase.getDatabase(context) }
+    override val mcpAppArtifactRepository: McpAppArtifactRepository by lazy {
+        McpAppArtifactRepository(
+            context = context,
+            dao = database.chatMessageDao(),
+            resourceReader = { serverId, uri ->
+                if (serverId == PhotoMapIdentity.SERVER_ID && uri == PhotoMapIdentity.RESOURCE_URI) {
+                    photoMapRepository.renderResource()
+                } else {
+                    mcpServerRegistry.readResource(serverId, uri)
+                }
+            },
+        ) { ChatToolService.getInstance().chatSessionId }
+    }
+    override val photoMapRepository: PhotoMapRepository by lazy {
+        PhotoMapRepository(context, database.mediaDao())
+    }
+    override val mcpServerRegistry: McpServerRegistry by lazy {
+        val httpClient = OkHttpClient()
+        McpServerRegistry(
+            store = McpServerRepository(userPreferencesRepository),
+            clientFactory = { endpoint -> McpClient(endpoint, McpOkHttpTransport(endpoint, httpClient)) },
+            artifactHandler = mcpAppArtifactRepository,
+        )
+    }
 
     /** 双语词表（全局共享，避免重复加载） */
     private val bilingualVocab: BilingualVocab by lazy {

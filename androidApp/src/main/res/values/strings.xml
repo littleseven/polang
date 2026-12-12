@@ -2038,4 +2038,29 @@
     <string name="cleanup_report_undo">Undo</string>
     <string name="cleanup_report_restored">Restored %1$d items</string>
     <string name="cleanup_report_undo_failed">Restore was not completed</string>
+    <string name="mcp_servers_title">MCP Apps</string>
+    <string name="mcp_servers_subtitle">Connect external MCP tools and interactive apps</string>
+    <string name="mcp_server_endpoint_label">MCP server URL</string>
+    <string name="mcp_server_connect">Connect</string>
+    <string name="mcp_server_connecting">Connecting…</string>
+    <string name="mcp_server_delete">Delete MCP server</string>
+    <string name="mcp_server_cloud_required">External MCP requires on-device Agent orchestration. Turn off Cloud Agent first.</string>
+    <string name="mcp_server_close">Close</string>
+    <string name="mcp_server_weathersg_hint">Try the free WeatherSG demo; no API key is required.</string>
+    <string name="mcp_server_connect_failed">Connection failed. Check the URL and try again.</string>
+    <string name="mcp_app_retry">Reload app</string>
+    <string name="mcp_app_open_link_title">Open external link?</string>
+    <string name="mcp_app_open_link_message">This MCP App wants to open:\n%1$s</string>
+    <string name="mcp_app_open_link_confirm">Open in browser</string>
+    <string name="mcp_app_open_link_failed">No browser is available for this link.</string>
+    <string name="photo_map_title">Photo map</string>
+    <string name="photo_map_fullscreen">Fullscreen</string>
+    <plurals name="photo_map_unlocated">
+        <item quantity="one">%1$d photo without location</item>
+        <item quantity="other">%1$d photos without location</item>
+    </plurals>
+    <plurals name="gallery_view_photo_region">
+        <item quantity="one">%1$d photo in this region</item>
+        <item quantity="other">%1$d photos in this region</item>
+    </plurals>
 </resources>

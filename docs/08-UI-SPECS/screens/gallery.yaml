@@ -1,0 +1,26 @@
+# Gallery UI Spec（照片地图 REGION 增补）
+
+screen: gallery
+status: android_m1_implemented
+platforms:
+  android: supported
+  ios: planned
+
+view_filters:
+  region:
+    entry: "Chat 端侧照片地图区域标记 → MainPagerHost.onRequestGalleryView"
+    request: "GalleryViewRequest(filter=REGION, mediaIds=该 part 私有快照的成员 ids)"
+    source_of_truth: "McpAppArtifactRepository.readPhotoRegion 按当前 part + regionId 反查；禁止跨消息读取"
+    query: "ids 去重 → chunked(999) 读取 → captureDate 降序；空 ids 显示空结果，不回退全量"
+    title: "gallery_view_photo_region plurals（EN/zh-CN/zh-TW/ES/FR 五语），以查库后实际成员数为准"
+    state: "复用既有 isSearchActive + isPersonFilter 过滤态与网格/预览/批选"
+    deletion: "媒体已删除时自然忽略；快照失效或区域不存在不得打开外部浏览器"
+    ios_status: planned
+
+photo_map_card:
+  source: "serverId=polang, serverOrigin=local://polang, resourceUri=ui://polang/photo-map/v1.html（三元组缺一不可，外部服务不得分配 polang ID）"
+  markers: "两位小数网格（约 1 km）+ 成员平均中心 + 数量徽标，区域排序稳定"
+  interactions: "fitBounds、拖动、缩放、单 WebView 全屏；点击区域先关全屏再进入上述 REGION"
+  privacy: "照片/GPS/id 仅在端侧私有缓存；地图仅请求 https://tile.openstreetmap.de 瓦片并显示 OSM 署名"
+  persistence: "tool_interactive_app 私有 HTML/结果快照；进程恢复不重跑 show_photo_map"
+  fallback: "零有效区域只回计数文本；瓦片失败保留计数和标记并显示 Reload，联网后仅重载瓦片；资源淘汰后本地静态重渲染，不查相册"

@@ -83,4 +83,13 @@ class RemoteChatEngineToolSubsetTest {
             ),
         )
     }
+
+    @Test
+    fun `only framework tools available - fallback to full registry`() {
+        val resolution = RemoteChatEngine.resolveToolSubset(
+            available = setOf("finish", "delay", "load_skill"),
+            toolNames = setOf("mcp_polang__show_photo_map", "finish", "delay"),
+        )
+        assertNull(resolution)
+    }
 }

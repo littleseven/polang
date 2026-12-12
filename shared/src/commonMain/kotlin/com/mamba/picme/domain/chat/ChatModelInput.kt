@@ -85,6 +85,16 @@ private fun MessagePart.toModelInput(role: ModelInputRole, messageId: String): L
         ),
     )
 
+    is MessagePart.InteractiveApp -> listOf(
+        ModelInputItem.ToolCall(toolCallId, internalToolName, argsSummary = argumentsJson),
+        ModelInputItem.ToolResult(
+            toolCallId,
+            internalToolName,
+            resultSummary = resultText + modelContextText?.let { "\n\n[Latest UI context]\n$it" }.orEmpty(),
+            isError = state == ToolPartState.OUTPUT_ERROR,
+        ),
+    )
+
     is MessagePart.TaskCard -> listOf(
         ModelInputItem.ToolCall(toolCallId, TOOL_ENGINEER_TASK, argsSummary = task.sourceText),
         ModelInputItem.ToolResult(

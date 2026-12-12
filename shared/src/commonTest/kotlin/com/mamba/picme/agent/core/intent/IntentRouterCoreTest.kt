@@ -58,6 +58,37 @@ class IntentRouterCoreTest {
     }
 
     @Test
+    fun `photo map shortcut targets map intent only for gallery map requests`() {
+        val hit = IntentRouterCore.matchPhotoMapShortcut("在地图上看看我的照片")
+        assertEquals(IntentId.PHOTO_MAP, hit?.deliverable)
+        assertNull(IntentRouterCore.matchPhotoMapShortcut("今天天气地图怎么样"))
+        assertNull(IntentRouterCore.matchPhotoMapShortcut("怎么接入地图服务"))
+        assertEquals(IntentId.PHOTO_MAP, IntentRouterCore.matchPhotoMapShortcut("打开照片地图")?.deliverable)
+        assertEquals(IntentId.PHOTO_MAP, IntentRouterCore.matchPhotoMapShortcut("用地图看看我的全部照片")?.deliverable)
+    }
+
+    @Test
+    fun `photo map shortcut does not hijack filtered search or other intents`() {
+        listOf(
+            "找一下地图截图",
+            "看看景区地图照片",
+            "找上海地铁地图图片",
+            "高德地图截图",
+            "在地图上看看我儿子的照片",
+            "在地图上找去年在上海拍的照片",
+            "地图截图有多少张",
+            "删掉地图照片",
+            "把这张地图照片调亮",
+            "为什么地图上看不到照片",
+            "打开地图查这个地点",
+            "打开地图定位",
+            "去设置打开地图定位",
+        ).forEach { query ->
+            assertNull(IntentRouterCore.matchPhotoMapShortcut(query), "不应命中照片地图捷径: $query")
+        }
+    }
+
+    @Test
     fun `browser shortcut matches urls and phrases while rejecting media nouns and negations`() {
         listOf(
             "用浏览器打开新浪体育 https://sports.sina.com.cn",

@@ -1,7 +1,11 @@
 package com.mamba.picme.agent.core.inference.remote
 
+import ai.koog.agents.core.tools.Tool
+import ai.koog.agents.core.tools.ToolBase
+import ai.koog.agents.core.tools.ToolDescriptor
 import ai.koog.agents.core.tools.ToolRegistry
 import ai.koog.prompt.message.Message
+import ai.koog.serialization.typeToken
 import com.mamba.picme.agent.core.facade.AgentConfigurator
 import com.mamba.picme.agent.core.inference.local.ImageInferenceEngine
 import com.mamba.picme.agent.core.inference.remote.koog.SessionCompaction
@@ -18,10 +22,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonObject
 
-/**
- * U2-3：RemoteChatEngine OpenUI turn-native 开关契约——wrapFinalOutput + effectiveOpenUiContract + getChatAgent 缓存失效。
- */
 class RemoteChatEngineTest {
 
     private val fakeMemoryStore = object : ChatMemoryStore {
@@ -49,7 +51,13 @@ class RemoteChatEngineTest {
         ): String = ""
     }
 
-    private fun newEngine(provider: (() -> Boolean)? = null): RemoteChatEngine {
+    private fun newEngine(
+        provider: (() -> Boolean)? = null,
+        externalTools: () -> List<ToolBase<*, *>> = { emptyList() },
+        externalVersion: () -> Int = { 0 },
+        externalSnapshot: (() -> Pair<Int, List<ToolBase<*, *>>>)? = null,
+        promptBuilder: (List<ToolDescriptor>) -> String = RemoteChatEngine::buildChatSystemPrompt,
+    ): RemoteChatEngine {
         val configurator = AgentConfigurator(
             dispatcherProvider = DispatcherProvider(),
             chatMemoryStore = fakeMemoryStore,
@@ -65,6 +73,11 @@ class RemoteChatEngineTest {
             configurator = configurator,
             chatToolDescriptors = emptyList(),
             chatToolRegistry = ToolRegistry {},
+            chatPromptBuilder = promptBuilder,
+            chatTools = emptyList(),
+            externalChatToolsProvider = externalTools,
+            externalToolSetVersionProvider = externalVersion,
+            externalChatToolSnapshotProvider = externalSnapshot,
         )
     }
 
@@ -125,5 +138,61 @@ class RemoteChatEngineTest {
         enabled = false
         val off2 = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
         assertNotSame(on1, off2)
+    }
+
+    @Test
+    fun `external catalog version rebuilds agent with dynamic tool in prompt`() {
+        var version = 0
+        val prompts = mutableListOf<List<ToolDescriptor>>()
+        val externalTool = object : Tool<JsonObject, String>(
+            argsType = typeToken<JsonObject>(),
+            resultType = typeToken<String>(),
+            descriptor = ToolDescriptor("mcp_weather__show_map", "show map"),
+        ) {
+            override suspend fun execute(args: JsonObject): String = "sunny"
+        }
+        val engine = newEngine(
+            externalTools = { if (version == 0) emptyList() else listOf(externalTool) },
+            externalVersion = { version },
+            promptBuilder = { descriptors ->
+                prompts += descriptors
+                RemoteChatEngine.buildChatSystemPrompt(descriptors)
+            },
+        )
+        val before = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
+
+        version = 1
+        val after = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
+
+        assertNotSame(before, after)
+        assertTrue(prompts.last().any { it.name == "mcp_weather__show_map" })
+        assertSame(after, engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE))
+    }
+
+    @Test
+    fun `atomic external snapshot supplies version and tools together`() {
+        var version = 0
+        var snapshotCalls = 0
+        val externalTool = object : Tool<JsonObject, String>(
+            argsType = typeToken<JsonObject>(),
+            resultType = typeToken<String>(),
+            descriptor = ToolDescriptor("mcp_weather__show_map", "show map"),
+        ) {
+            override suspend fun execute(args: JsonObject): String = "sunny"
+        }
+        val engine = newEngine(
+            externalSnapshot = {
+                snapshotCalls += 1
+                version to if (version == 0) emptyList() else listOf(externalTool)
+            },
+        )
+        val before = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
+
+        version = 1
+        val after = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
+
+        assertNotSame(before, after)
+        assertSame(after, engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE))
+        assertEquals(3, snapshotCalls)
     }
 }

@@ -63,6 +63,7 @@ fun projectChatRow(parts: List<MessagePart>, role: ModelInputRole): ChatRowProje
             content = primary.html,
             metadata = htmlCardMetadata(primary.meta),
         )
+        is MessagePart.InteractiveApp -> ChatRowProjection("tool_interactive_app", primary.resultText, null)
         is MessagePart.TaskCard -> ChatRowProjection(
             type = EngineerTaskState.ROOM_TYPE,
             content = "",

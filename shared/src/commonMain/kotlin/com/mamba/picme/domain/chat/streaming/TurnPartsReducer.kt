@@ -213,6 +213,7 @@ class TurnPartsReducer {
     private fun MessagePart.withToolState(state: ToolPartState): MessagePart = when (this) {
         is MessagePart.Chart -> copy(state = state)
         is MessagePart.HtmlCard -> copy(state = state)
+        is MessagePart.InteractiveApp -> copy(state = state)
         is MessagePart.TaskCard -> copy(state = state)
         is MessagePart.BrowserLive -> copy(state = state)
         else -> this // Text / Reasoning / source / data part 无工具状态机，不动

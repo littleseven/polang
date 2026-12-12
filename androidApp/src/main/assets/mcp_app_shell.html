@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>html,body,#appFrame{margin:0;padding:0;border:0;width:100%;height:100%;background:transparent}#appFrame{display:block}</style>
+</head>
+<body>
+<iframe id="appFrame" sandbox="allow-scripts"></iframe>
+<script>
+(function () {
+  const appFrame = document.getElementById('appFrame');
+  window.PolangBridge = {
+    load: function (html, height) {
+      appFrame.style.height = height + 'px';
+      appFrame.srcdoc = html;
+    },
+    resize: function (height) {
+      appFrame.style.height = height + 'px';
+    },
+    fromNative: function (message) {
+      if (!appFrame.contentWindow) return;
+      const payload = typeof message === 'string' ? JSON.parse(message) : message;
+      appFrame.contentWindow.postMessage(payload, '*');
+    }
+  };
+  window.addEventListener('message', function (event) {
+    if (event.origin !== "null" || event.source !== appFrame.contentWindow) return;
+    const message = event.data;
+    if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') return;
+    if (typeof message.method !== 'string' || message.method.length > 128) return;
+    const serialized = JSON.stringify(message);
+    if (new TextEncoder().encode(serialized).length > 65536) return;
+    PolangHost.postMessage(serialized);
+  });
+})();
+</script>
+</body>
+</html>

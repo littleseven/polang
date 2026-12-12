@@ -222,16 +222,16 @@ class MessagePartsCodecTest {
     }
 
     @Test
-    fun `sealed descriptor locks the 15-value terminal taxonomy`() {
+    fun `sealed descriptor locks the 16-value terminal taxonomy`() {
         val sealed = MessagePart.serializer().descriptor.getElementDescriptor(1)
-        assertEquals(15, sealed.elementsCount)
+        assertEquals(16, sealed.elementsCount)
         val serialNames = (0 until sealed.elementsCount)
             .map { sealed.getElementDescriptor(it).serialName }
             .toSet()
         assertEquals(
             setOf(
                 "text", "image", "reasoning",
-                "tool_chart", "tool_html", "tool_task", "tool_image_edit", "tool_browser",
+                "tool_chart", "tool_html", "tool_task", "tool_image_edit", "tool_browser", "tool_interactive_app",
                 "data_optimize_candidates", "data_genui_program", "data_cleanup_report", "data_cleanup_plan",
                 "source_url", "source_document",
                 "tombstone",

@@ -88,6 +88,16 @@ class ChatRoutingPolicyTest {
     }
 
     @Test
+    fun `photo map uses only local mcp tool and disables openui`() {
+        val loop = assertIs<ChatRoutingPolicy.RouteDecision.FullAgentLoop>(
+            ChatRoutingPolicy.decide(result(routerOutput(IntentId.PHOTO_MAP, confidence = 1.0), RoutePath.PATTERN_SHORTCUT)),
+        )
+
+        assertEquals(setOf("mcp_polang__show_photo_map", "finish", "delay"), loop.toolNames)
+        assertFalse(loop.openUiContract)
+    }
+
+    @Test
     fun `decision carries deliverables for hybrid pre-judgment`() {
         val single = assertIs<ChatRoutingPolicy.RouteDecision.FullAgentLoop>(
             ChatRoutingPolicy.decide(result(routerOutput(IntentId.VIEW_PHOTOS))),

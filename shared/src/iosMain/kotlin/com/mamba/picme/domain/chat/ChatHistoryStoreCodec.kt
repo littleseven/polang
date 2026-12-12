@@ -194,6 +194,7 @@ object ChatHistoryStoreCodec {
         }
         is MessagePart.Chart -> ChatMessageType.CHART
         is MessagePart.HtmlCard -> ChatMessageType.HTML_CARD
+        is MessagePart.InteractiveApp -> ChatMessageType.TEXT
         is MessagePart.TaskCard -> ChatMessageType.TASK_CARD
         is MessagePart.EditResult -> ChatMessageType.EDIT_RESULT
         is MessagePart.OptimizeCandidates -> ChatMessageType.OPTIMIZE_CANDIDATES

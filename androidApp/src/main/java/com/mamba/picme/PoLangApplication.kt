@@ -36,6 +36,7 @@ import com.mamba.picme.data.remote.picme.WebSearchClient
 import com.mamba.picme.data.repository.MediaMetadataBackfiller
 import com.mamba.picme.di.AppContainer
 import com.mamba.picme.di.AppContainerImpl
+import com.mamba.picme.di.PhotoMapComposition
 import com.mamba.picme.service.organize.PreAnalysisScheduler
 import com.mamba.picme.domain.memory.MemoryContextProviderImpl
 import com.mamba.picme.agent.core.remote.config.LatestLlmWireTap
@@ -325,7 +326,13 @@ class PoLangApplication : Application(), ImageLoaderFactory {
             ),
             store = FileSkillCacheStore(this),
         )
-        AndroidAgentComposition.initialize(this, skillRepository = skillRepository)
+        AndroidAgentComposition.initialize(
+            this,
+            skillRepository = skillRepository,
+            mcpServerRegistry = container.mcpServerRegistry,
+            photoMapTool = PhotoMapComposition.tool(container),
+        )
+        applicationScope.launch { container.mcpServerRegistry.restoreConnections() }
 
         // 注册应用级 Capability（只注册一次，永不注销）
         initializeCapabilities()

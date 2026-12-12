@@ -55,8 +55,8 @@ ChatViewModel.sendMessage
 
 1. **浏览器捷径**：URL 或浏览器句式 → `BROWSE_WEB`。
 2. **本地信号门控**：无相册域信号 → `OPEN_QA` 直通。
-3. **pattern 捷径**：常见看/找/搜照片句式 → `VIEW_PHOTOS`。
-4. **LLM 闭集分类**：12 意图（2026-11-29 增 AI 清理 `CLEANUP_PHOTOS`），temperature=0、maxTokens=256、非流式；每次尝试 3s（2026-12-04 由 1.5s 上调：实测云端分类均值 ~1.1s、尾部 ~1.4s 贴线，9 跑 hybrid 3 跑误降级），schema 失败可重试一次，重试另计 3s。超时或置信度 <0.6 降级 `OPEN_QA`。
+3. **照片地图 / pattern 捷径**：明确「整个相册/我的照片 + 地图浏览」→ `PHOTO_MAP`；常见看/找/搜照片句式 → `VIEW_PHOTOS`。地图截图、人物/时间/地点过滤、统计和清理请求不走照片地图捷径。
+4. **LLM 闭集分类**：13 意图（2026-12-12 增照片地图 `PHOTO_MAP`），temperature=0、maxTokens=256、非流式；每次尝试 3s（2026-12-04 由 1.5s 上调：实测云端分类均值 ~1.1s、尾部 ~1.4s 贴线，9 跑 hybrid 3 跑误降级），schema 失败可重试一次，重试另计 3s。超时或置信度 <0.6 降级 `OPEN_QA`。
 5. **云端例外**：设置页「云端 Agent」实验开关开着时，清理类请求与清理对话里的接续指令仍走本地循环（shared `ChatLocalOnlyRequests`——云端会话没有清理设备工具），见 `CAPABILITY_REGISTRY.md` §16。
 
 `ChatRoutingPolicy` 恒返 `FullAgentLoop`，路由结果用于工具裁剪而非绕过 Agent。BROWSE_WEB 限 browser_* 七件套；VIEW_PHOTOS/REFINE_RESULTS 的契约仍指 RICH_HTML_CARD/render_html，turn-native on 时由 OpenUI 契约覆盖为句柄 + PhotoGrid。每次判定写 `routing_audit_log`，不记录用户 query 原文。
@@ -103,7 +103,7 @@ Android `ChatToolService` 当前有 **44 个方法级 @Tool**（2026-11-29 起 4
 
 - 参数不用 Kotlin 默认值。除同步 `finish` 直接返回 summary 外，其余均为 suspend；`adjust_image` 走注入 handler，其余大多数经 `dispatchCommand(scene=CHAT)`。
 - dispatch 默认 **20s**；browser_* 25s（层叠：引擎页面加载上限 15s < registry 内层 25s ≤ dispatch 外层 25s）；web_search、load_skill 15s；AI 清理三工具 24s（`CLEANUP_DISPATCH_TIMEOUT_MS`）。finish 不经 dispatch。
-- 可靠单意图路径使用「契约白名单 + finish/delay」，并并入平台可用的 load_skill。OPEN_QA、降级、secondary 双产出、未注入工具、空交集或缺失过半时保守使用全量。
+- 可靠单意图路径使用「契约白名单 + finish/delay」，并并入平台可用的 load_skill。OPEN_QA、降级、secondary 双产出、未注入工具、空交集、除 finish/delay 外核心能力空交集或缺失过半时保守使用全量。
 - **逐回合轮数上限（2026-12-02）**：`IntentDef.maxLlmRounds` 随工具子集一并下发（Koog maxIterations 语义，引擎 ×3 换算为节点步数）——看照片 / 富卡片 6、浏览器 8、导航 / 设置 4、其余 5、OPEN_QA 与非 LLM 判定路径缺省 10（`DEFAULT_MAX_LLM_ROUNDS`，镜像 `RemoteReActAgentConfig.maxIterations`）。每次 LLM 轮全额重发固定开销，上限直接决定最坏回合成本；取值 = 契约 ruleText 最短调用序列 + 1~2 轮余量。
 - Android 的 ToolRegistry 与 prompt 清单同自反射展开。iOS 使用 **10 件** `ChatToolManifest`（7 相册 + ai_optimize + render_html + load_skill），由一致性测试对齐 JVM 真源；skill 双桥缺失时执行降级。
 
@@ -301,6 +301,17 @@ iOS 由 AppContainer 把 LocalTurnOpenUiProjection.enabled 注入 provider；Cha
 
 **收益模型（2026-12-04，受控重测修正）**：场景「本地检索 → 云端规划出卡」的首次对照（纯云端 49.7s vs 协同 ≈6s）经重测**不能归因于运行时位置**。重拆 49.7s：37.8s 是 6 次 `refine_media_search` 的端侧执行（自由文本检索要等 MobileCLIP 语义召回，收窄词不在词表时另走 OPUS-MT 翻译回退），10.3s 是 10 轮云端 LLM；桥协议开销实测每次仅 0.16–0.4s。同一模型（`deepseek-v4-flash`，两端相同）、同一句输入、全新会话的受控重测：纯云端加「只检索一次，拿到结果后直接出卡」引导 3/3 为服务端 6–7s、桥调用 1 次；协同 3/3 为端到端 8.5–9.3s、桥调用 0 次——**两者持平**。协同在本场景的真实价值是把端侧工具调用**结构性封顶在 1 次**（行为约束，可用提示 / skill 规则移植给纯云端），不是位置优势；其固定开销（路由 + 端侧 LLM 轮 + 租约 / 移交）与省下的一次桥调用相抵。重测同时暴露端侧检索的缺陷：日期参数字符串化时静默返回 0 张、空查询全库加载卡到 120s 超时、自由文本检索等语义召回、工具超时后应用停在运行态——各模式共担。其中日期参数容错、全库加载、端侧工具超时与「停止生成」（SSE 取消 + 协同取消通知）已于同日修复；数据、归因、缺陷清单与修复状态见 `docs/reviews/2026-12-04-hybrid-local-cloud-ab-evaluation.md`。
 
+## 2.12 外部 MCP Apps（2026-12-12，Android M1）
+
+- **接入**：设置 → 远程模型 → MCP 应用。`McpServerRegistry` 经 `McpClient` 完成 initialize（声明 `io.modelcontextprotocol/ui`）→ initialized → tools/list 分页（循环/空 cursor 失败关闭）。M1 支持无鉴权 Streamable HTTP 与明确只读的工具；App-only、畸形 visibility 与非只读工具不进模型目录，单个不支持 schema 的工具只降级自身。应用启动后台恢复已启用服务，停用/离线服务也可修改开关或删除。
+- **身份与快照**：`serverId` 以主机首段为可读前缀，仅真实 endpoint 冲突时追加稳定哈希；`serverOrigin` 保存完整 `scheme://host[:port]` 供原生来源行展示，避免跨源覆盖与误删。registry 以互斥写入和不可变原子快照同时提供目录版本与工具列表，失败重连不替换旧连接。
+- **动态工具**：`McpToolSchemaMapper` 将 object/primitive/array/enum/anyOf JSON Schema 映射为 Koog `Tool<JsonObject,String>`，内部名 `mcp_<server>__<tool>`。组合根按 `catalogVersion` 把外部工具与描述注入 `RemoteChatEngine`；registry/prompt 同源，目录变化重建 agent。
+- **工具产物**：`McpKoogTool` 执行 tools/call；有 `_meta.ui.resourceUri` 时读取 resources/read，独立 `McpAppArtifactRepository` 将 HTML/结果 JSON 写 `files/mcp_apps`，再经 `insertPartsMessage` 落 `tool_interactive_app`。无 UI 资源时只回文本。
+- **parts**：保存原始 toolName/internalToolName、argumentsJson/inputSchemaJson、resultText、resourceHash/resultSnapshotId；HTML 不进 Room 或模型上下文。历史恢复只读缓存，不重跑工具。缓存缺失时用户主动 Reload：外部服务经 `McpServerRegistry.readResource` 按需重连并仅执行 resources/read；第一方照片地图本地重渲染静态 HTML，不查相册。两者均按新内容 hash 更新目标 part、保护当前结果快照且不重跑 tools/call。
+- **Host**：原生可信 shell + sandboxed iframe，View 经 JSON-RPC/postMessage 完成 ui/initialize→initialized→tool-input→tool-result；M1 支持尺寸、inline/fullscreen、open-link、teardown；其他方法明确返回 JSON-RPC error。全屏是单 WebView 的临时 UI 态，不随 Room 自动弹回；open-link 仅合法公网 HTTPS，经原生确认后交系统浏览器；第一方精确照片区域 URL 走本地相册，伪造或 `.invalid` 保留域名链接直接拒绝。
+- **端侧照片地图**：`PhotoMapKoogTool`（`mcp_polang__show_photo_map`）与外部 registry 工具共享原子快照。`MediaDao` 只读 id/latitude/longitude/captureDate 四列与未定位 COUNT，shared 按两位小数网格聚类，复用 `McpAppArtifactRepository` 发布 `ui://polang/photo-map/v1.html`。结果 GPS/id 仅在 `structuredContent` 私有快照；模型文本只含计数。`ui://polang` 区域链接必须同时满足第一方三元组（`serverId=polang`、`serverOrigin=local://polang`、精确照片地图资源 URI）和精确 `https://gallery.polang.invalid/regions/{id}`，经快照反查后构造 `GalleryViewFilter.REGION`；伪造/第三方保留域名链接直接拒绝，普通公网链接才走原生确认。外部服务不得分配保留的 `polang` ID。
+- **安全**：CSP 按资源 `_meta.ui.csp` 生成，未声明域名默认拒绝；仅主 shell WebMessage 可入原生，第三方 View 无相册媒体、通用原生桥、Cookie 或持久 DOM Storage。第一方 `tool_html` 零桥管线不变。
+
 ## 3. 历史与上下文
 
 本地历史采用主从制：Room 是有界长期轨 SSOT，Koog ChatMemory 是短期派生缓存；云端另有服务端事件溯源。
@@ -348,13 +359,14 @@ Android 以 DataStore `koog_memory_<sessionId>` 保存。`KoogSessionHistoryProv
 ## 4. 设计不变式
 
 1. **媒体隐私**：图片/视频字节不进入远程推理；URI 与图片历史仅作受控文本/占位。
-2. **HTML 沙箱**：无卡内到原生的 JS 指令桥；清洗上限 128KB，剔除远程 script、iframe、form 等高危内容。
+2. **HTML 沙箱**：第一方 `tool_html` 无卡内到原生的 JS 指令桥；清洗上限 128KB，剔除远程 script、iframe、form 等高危内容。外部 `tool_interactive_app` 使用独立 MCP Apps Host：可信 shell + sandboxed iframe + CSP + 白名单 JSON-RPC；不继承该清洗器，也绝不开放相册媒体或通用原生桥。
 3. **文案分离**：observation 可硬编码中文供模型消费；用户文案必须平台本地化。
 4. **瞬态不落库**：流式快照、OpenUI 预览和浏览器帧不写 Room；结构性任务事件、测高和 viewState 的持久化不属于瞬态快照。
 5. **parts-first**：partsJson 为权威，标量列只能由 projection 派生，运行时不得绕过 parts 写接缝。
 6. **解码保底**：损坏行降级 Text；未知 part 类型用 Tombstone 保留位置。
 7. **终稿附带物**：reasoning/source 只随成功终稿落库；普通文本与 OpenUI 的 parts 顺序按 §2.10，不混用规则。
-8. **工具同源**：Android registry/prompt 共用反射真源；iOS 手工清单必须由一致性测试约束。
+8. **工具同源**：Android 内建 registry/prompt 共用反射真源；iOS 手工清单必须由一致性测试约束。外部 MCP 工具由 `McpServerRegistry` 按目录版本注入，registry/prompt 同源，App-only 工具不得进入模型目录。
+9. **外部 App 恢复**：`tool_interactive_app` 的 partsJson 只存引用与文本结果；HTML/完整结果走私有缓存，历史恢复禁止自动重新执行外部工具。
 
 ---
 

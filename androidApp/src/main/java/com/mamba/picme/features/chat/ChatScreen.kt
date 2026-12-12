@@ -4,6 +4,10 @@
 package com.mamba.picme.features.chat
 
 import com.mamba.picme.core.designsystem.ChatBubbleTokens
+import com.mamba.picme.features.chat.mcp.McpAppCard
+import com.mamba.picme.features.chat.mcp.PhotoMapActions
+import com.mamba.picme.features.chat.mcp.PhotoMapLinkAction
+import com.mamba.picme.features.gallery.GalleryViewRequest
 import com.mamba.picme.core.designsystem.Spacing
 import com.mamba.picme.domain.chat.ChatMessageType
 import com.mamba.picme.domain.chat.ChatListItem
@@ -280,6 +284,7 @@ fun ChatScreen(
     onNavigateToPhotoEditor: (uri: String, autoOptimize: Boolean) -> Unit = { _, _ -> },
     /** 证件照导航（预览统一 MediaPager 后的底栏证件照入口；仅图库媒体可路由） */
     onNavigateToIDPhoto: (uri: String) -> Unit = {},
+    onRequestGalleryView: (GalleryViewRequest) -> Unit = {},
     /** 任务中心入口（US-12 顶栏任务图标） */
     onNavigateToTaskCenter: () -> Unit = {},
     /** OpenUI 卡 @Navigate 出口：目的地闭集 + 可选参数，业务映射在外层 */
@@ -862,6 +867,30 @@ fun ChatScreen(
                                                 frameWidth = opts.outWidth,
                                                 frameHeight = opts.outHeight,
                                             )
+                                        },
+                                    )
+                                }
+                                ChatListItem.TYPE_INTERACTIVE_APP -> {
+                                    val part = item.part as MessagePart.InteractiveApp
+                                    val repository = (context.applicationContext as PoLangApplication)
+                                        .container.mcpAppArtifactRepository
+                                    McpAppCard(
+                                        messageId = item.message.id,
+                                        part = part,
+                                        repository = repository,
+                                        onOpenLink = { url ->
+                                            when (PhotoMapActions.classifyLink(part, url)) {
+                                                PhotoMapLinkAction.LOCAL_REGION -> scope.launch {
+                                                    PhotoMapActions.galleryRequest(part, url, repository)
+                                                        ?.let(onRequestGalleryView)
+                                                }
+                                                PhotoMapLinkAction.EXTERNAL -> runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                }.onFailure {
+                                                    Toast.makeText(context, R.string.mcp_app_open_link_failed, Toast.LENGTH_SHORT).show()
+                                                }
+                                                PhotoMapLinkAction.REJECT -> Unit
+                                            }
                                         },
                                     )
                                 }

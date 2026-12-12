@@ -21,6 +21,9 @@ enum class IntentId {
     /** 看/找照片、图片（交付物 = 图集卡：search_media 取数 + render_html 出卡）。 */
     VIEW_PHOTOS,
 
+    /** 在整个相册地图上按区域浏览照片。 */
+    PHOTO_MAP,
+
     /** 在上一轮搜索结果上加条件窄化（"只要4月的""换成夜景"）。 */
     REFINE_RESULTS,
 
@@ -95,6 +98,9 @@ data class IntentDef(
 /** 意图契约表：路由策略层（ChatRoutingPolicy）与 CI 一致性测试的唯一事实源。 */
 object ChatIntentContract {
 
+    const val PHOTO_MAP_TOOL = "mcp_polang__show_photo_map"
+    val DYNAMIC_LOCAL_TOOLS = setOf(PHOTO_MAP_TOOL)
+
     val intents: List<IntentDef> = listOf(
         IntentDef(
             id = IntentId.VIEW_PHOTOS,
@@ -107,6 +113,14 @@ object ChatIntentContract {
             // search(1) → [load_skill(2)] → [refine(3)] → 终稿(4)，+2 轮余量
             turnNativeProgram = true,
             maxLlmRounds = 6,
+        ),
+        IntentDef(
+            id = IntentId.PHOTO_MAP,
+            uiContract = UiArtifact.RICH_HTML_CARD,
+            allowedTools = listOf(PHOTO_MAP_TOOL),
+            ruleText = "在整个相册地图上浏览：只调用 mcp_polang__show_photo_map 出本地 MCP App，不走 search_media/render_html",
+            turnNativeProgram = false,
+            maxLlmRounds = 3,
         ),
         IntentDef(
             id = IntentId.REFINE_RESULTS,

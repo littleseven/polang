@@ -2,6 +2,7 @@ package com.mamba.picme.agent
 
 import android.content.Context
 import android.view.WindowManager
+import ai.koog.agents.core.tools.ToolBase
 import ai.koog.agents.core.tools.ToolRegistry
 import ai.koog.agents.core.tools.reflect.asToolsByClass
 import com.mamba.picme.agent.core.facade.AgentDependencies
@@ -9,6 +10,7 @@ import com.mamba.picme.agent.core.facade.AgentOrchestrator
 import com.mamba.picme.agent.core.inference.local.llm.LocalLlmEngine
 import com.mamba.picme.agent.core.inference.remote.tool.CameraToolService
 import com.mamba.picme.agent.core.inference.remote.tool.ChatToolService
+import com.mamba.picme.agent.core.mcp.McpServerRegistry
 import com.mamba.picme.agent.core.inference.remote.tool.RemoteControlToolService
 import com.mamba.picme.agent.core.platform.logging.Logger
 import com.mamba.picme.agent.core.platform.storage.KoogMessageMemoryStore
@@ -55,7 +57,12 @@ object AndroidAgentComposition {
      *   本组合根只负责注入；null = 不接线（load_skill 恒回 unknown_skill、prompt 无技能段）。
      */
     @Synchronized
-    fun initialize(context: Context, skillRepository: SkillRepository? = null) {
+    fun initialize(
+        context: Context,
+        skillRepository: SkillRepository? = null,
+        mcpServerRegistry: McpServerRegistry? = null,
+        photoMapTool: ToolBase<*, *>? = null,
+    ) {
         if (initialized) {
             Logger.w(TAG, "initialize called twice, skipping")
             return
@@ -70,6 +77,7 @@ object AndroidAgentComposition {
         // registry 同源派生，保证 system prompt「可用工具」段与 agent 实际持有工具零漂移。
         val chatTools = ChatToolService.getInstance().asToolsByClass()
         val cameraTools = CameraToolService.getInstance().asToolsByClass()
+        val localMcpTools = listOfNotNull(photoMapTool)
 
         AgentOrchestrator.initialize(
             AgentDependencies(
@@ -90,6 +98,14 @@ object AndroidAgentComposition {
                     ToolRegistry { tools(RemoteControlToolService(wm)) }
                 },
                 skillRepository = skillRepository,
+                externalChatToolsProvider = { localMcpTools + mcpServerRegistry?.modelTools().orEmpty() },
+                externalToolSetVersionProvider = { mcpServerRegistry?.catalogVersion ?: 0 },
+                externalChatToolSnapshotProvider = {
+                    val snapshot = mcpServerRegistry?.toolCatalogSnapshot()
+                    val version = snapshot?.first ?: 0
+                    val remoteTools = snapshot?.second.orEmpty().map { tool -> tool as ToolBase<*, *> }
+                    version to localMcpTools + remoteTools
+                },
             ),
         )
         initialized = true

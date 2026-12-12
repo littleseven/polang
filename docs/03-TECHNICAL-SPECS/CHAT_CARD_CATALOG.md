@@ -1,7 +1,7 @@
 # Chat 卡片目录（数据 · UI 样式 · 渲染技术 SSOT）
 
 > **定位**：聊天消息流中一切卡片/气泡的登记目录——每张卡片给出**协议实例**（入口 tool_call JSON + Room 落库 JSON）、**UI 样式**（Ardot 设计稿帧 + refs 图）、**渲染技术**（渲染组件与机制）。
-> **日期**：2026-09-27 建立；2026-11-29 随主聊天协议复核修订（BrowserLive 占位、AG-UI v2 默认路径、OpenUI parts 顺序与测高接缝）；2026-11-29 AI 清理闭环 M2 登记 `data_cleanup_report` / `data_cleanup_plan` 两卡（§4.11 / §4.12，值域 13 → 15）
+> **日期**：2026-09-27 建立；2026-11-29 随主聊天协议复核修订（BrowserLive 占位、AG-UI v2 默认路径、OpenUI parts 顺序与测高接缝）；2026-11-29 AI 清理闭环 M2 登记 `data_cleanup_report` / `data_cleanup_plan` 两卡（§4.11 / §4.12，值域 13 → 15）；2026-12-12 登记外部 `tool_interactive_app`（值域 15 → 16）
 > **上游**：ADR-016（chat 消息内容模型与渲染架构，宪法级——已整合原 ADR-014）、`JS_ENGINE_TECH_SPEC.md` §7/§7.1（图表/HTML 卡实现 SSOT）、`2026-09-26-html-card-two-tier-design.md`（双形态 + 任务卡 HTML 化）
 > **维护规则**：① 新增卡片 = 同一原子提交内登记本目录（协议/UI/渲染三列齐）；② 卡片视觉改版 = 先改 Ardot 画布 → 快照 refs → 回写本目录 UI 列与状态标注；③ 本目录只做登记与索引，实现细节以各上游文档为准，禁止反向漂移；④ 协议演进（parts/回灌）须过 §0.3 OpenAI 兼容对照六条硬约束。
 
@@ -31,7 +31,7 @@
 }
 ```
 
-`type` part 鉴别值全集（**2026-11-08 终态，4+1 分类 13 值；2026-11-29 AI 清理闭环 M2 增补两值 → 15 值**；演进编年已出清，git 历史可查；命名规约立法全文——单数 snake_case 语义名/集合负载可复数/禁嵌技术名/前缀即分类/新增值过审查 + codec Tombstone 兜底钉——见 ADR-016 D1 末条）：
+`type` part 鉴别值全集（**2026-11-08 终态，4+1 分类 13 值；2026-11-29 AI 清理闭环 M2 增补两值 → 15 值；2026-12-12 MCP Apps 增补 `tool_interactive_app` → 16 值**；演进编年已出清，git 历史可查；命名规约立法全文——单数 snake_case 语义名/集合负载可复数/禁嵌技术名/前缀即分类/新增值过审查 + codec Tombstone 兜底钉——见 ADR-016 D1 末条）：
 
 | 分类 | 值 | 语义 | 回灌 LLM |
 |---|---|---|---|
@@ -43,6 +43,7 @@
 | tool_ | `tool_task` | 工程师任务卡 | tool-call/result 对 |
 | tool_ | `tool_image_edit` | 编辑结果卡 | 回灌 description |
 | tool_ | `tool_browser` | 浏览器直播定格卡 | tool-call/result 对（摘要投影） |
+| tool_ | `tool_interactive_app` | 外部 MCP App（独立沙箱/资源快照） | 原始入参 + 文本结果；HTML/完整 UI 数据剥离 |
 | data_ | `data_optimize_candidates` | AI 优化抽卡候选组 | ❌ 剥离 |
 | data_ | `data_genui_program` | GenUI 卡（OpenUI 程序；自 `data_ui_openui` 语义化改名） | ❌ 剥离 |
 | data_ | `data_cleanup_report` | AI 清理战报卡（2026-11-29；端侧生成，数字由引擎算；§4.11） | ❌ 剥离 |
@@ -59,7 +60,7 @@
 
 协议演进下旧版本读新版本数据的兜底机制，三铁律：**不崩溃、不丢消息、可感知（升级提示）**。
 
-- **`tombstone` 鉴别值**：`MessagePart.Tombstone(partId, originalType, summary?)`（sealed 15 子类型之一；category 归 DATA 属**特例**——仅按 category 过滤挡不住它，判型锚/剥离逻辑须显式类型排除；不回灌 LLM，bare 无前缀）。**读时合成，永不出现于生产写路径**（parts-first 写点不构造、流式瞬态不落库；例外 = 备份 v6 恢复对退役卡行落 Tombstone——粗映射表产物）；原始 payload 保留在 `partsJson` 原文，升级新版本后同一行自动恢复为正式卡片（解码幂等）。
+- **`tombstone` 鉴别值**：`MessagePart.Tombstone(partId, originalType, summary?)`（sealed 16 子类型之一；category 归 DATA 属**特例**——仅按 category 过滤挡不住它，判型锚/剥离逻辑须显式类型排除；不回灌 LLM，bare 无前缀）。**读时合成，永不出现于生产写路径**（parts-first 写点不构造、流式瞬态不落库；例外 = 备份 v6 恢复对退役卡行落 Tombstone——粗映射表产物）；原始 payload 保留在 `partsJson` 原文，升级新版本后同一行自动恢复为正式卡片（解码幂等）。
 - **part 级细粒度解码**（`MessagePartsCodec.decode`）：逐元素独立解码——未知 part 类型 / 已知类型字段损坏 → 原位合成 `Tombstone(originalType)` 占位（块序保住，同消息其余 part 正常渲染）；payload 携带可读摘要字段（`fallbackSummary`/`summary`/`text`/`markdown`）时提升为 `summary`；仅整体结构损坏（非 JSON 数组）才返回 null。前向兼容钉：伪造未来值 `data_future_x` 编解码往返 → `Tombstone(originalType="data_future_x")`（commonTest + iosTest 双钉）。
 - **Room 行级兜底**（`decodeParts`）：partsJson 损坏行降级原文 Text part，不丢消息（v28 重置后无 legacy 标量列回退路径）。
 - **iOS 同口径**：`ChatHistoryStoreCodec` parts 数组逐元素 `decodePartOrTombstone`；history 文件 envelope v6 门禁（version < 6 整体忽略）后无 legacy 格式读者。
@@ -170,6 +171,25 @@ M1 期 partsJson 曾为标量列的纯函数双写，2026-11-08 值域终态批�
     "measuredHeightPx": null,
     "summary": "NVIDIA 2026 Q3 业绩概览"
   }
+}
+
+// tool_interactive_app（外部 MCP App；resourceHash/resultSnapshotId 指向私有文件，HTML 不进 partsJson）
+{
+  "type": "tool_interactive_app",
+  "partId": "p2",
+  "toolCallId": "mcp-7f3…",
+  "serverId": "weathersg",
+  "serverOrigin": "https://weathersg.sausheong.dev",
+  "toolName": "show_singapore_weather_map",
+  "internalToolName": "mcp_weathersg__show_singapore_weather_map",
+  "resourceUri": "ui://weathersg/singapore-weather-map/v1.html",
+  "resourceHash": "sha256…",
+  "argumentsJson": "{\"layer\":\"all\"}",
+  "inputSchemaJson": "{\"type\":\"object\",\"properties\":{\"layer\":{\"type\":\"string\",\"enum\":[\"all\",\"forecast\",\"rainfall\"]}}}",
+  "resultText": "No forecast areas currently indicate rain…",
+  "resultSnapshotId": "result-7f3…",
+  "state": "OUTPUT_AVAILABLE",
+  "summary": "Singapore weather map"
 }
 
 // tool_task ← task_card（state = ToolPartState 七态投影；task 内字段与 legacy engineer_task 键同名）
@@ -1455,6 +1475,14 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
 
 ---
 
+## tool_interactive_app · 外部 MCP App 交互卡（2026-12-12 Android M1）
+
+- **入口协议**：外部 MCP `tools/list` 中 `_meta.ui.resourceUri`（兼容 deprecated flat key）声明 `ui://` 资源；模型经动态 Koog `tools/call` 触发，随后 Host 执行 `resources/read`。`visibility` 缺省 `["model","app"]`；M1 仅明确只读的 model 工具自动执行。
+- **parts/持久化**：`MessagePart.InteractiveApp`，`type="tool_interactive_app"`、category=TOOL，投影 content=resultText。保存 toolCallId/serverId/serverOrigin/toolName/internalToolName/resourceUri/resourceHash/argumentsJson/inputSchemaJson/resultText/resultSnapshotId/state/displayMode/measuredHeightPx/summary。HTML 与完整结果 JSON 在 `files/mcp_apps`，不进 partsJson、不进 LLM 上下文；恢复禁止重跑 tools/call。
+- **渲染**：shared `ChatListFlattener` 产 `TYPE_INTERACTIVE_APP` 独立 item；Android `McpAppCard` 完整 origin 原生来源行 + 动态高度/单 WebView 全屏 Dialog（临时 UI 态）+ resultText/Reload 降级（按 messageId 定位，Reload 仅 resources/read 并更新资源 hash）；外链需原生确认后交系统浏览器。`McpAppWebView` 可信 shell + iframe `sandbox="allow-scripts"`（无 same-origin），`ui/initialize`→initialized→tool-input→tool-result；size-changed 钳 120..1200dp，未声明 display modes 时由 Host 决定 inline/fullscreen。
+- **安全**：CSP 按资源 `_meta.ui.csp` 生成，未声明域默认拒绝；仅主 shell 的 WebMessage 可驱动原生白名单效果；不注册相册 media resolver，不允许通用原生桥、Cookie、持久 DOM Storage。现有 `HtmlCard` 零桥策略不变。
+- **回归**：`InteractiveAppPartTest`、`McpAppArtifactRepositoryTest`、`McpAppsProtocolTest`、`McpAppCspTest`、`McpAppSandboxGuardTest`；真机 WeatherSG 地图渲染/缩放/拖动/全屏/进程恢复已验收。
+
 ## 5. 规划中卡片
 
 ### 5.1 审批三要素卡（📋 spec 定稿待实施）
@@ -1512,3 +1540,11 @@ v5 备份恢复粗映射（唯一残存 legacy 知识，只活在备份模块）
 | 任务卡产品线 | `docs/superpowers/specs/2026-09-25-engineer-task-card-design.md` · UserTask 协议 2026-09-26 |
 | 设计稿 | Ardot polang-ui-spec（fileId 715061534788814）HtmlCard 页 438:2 · ChatComponents 页 438:328；refs `docs/08-UI-SPECS/screens/refs/ardot/` |
 | 样式 tokens | `docs/03-TECHNICAL-SPECS/DESIGN_TOKENS_SPEC.md` |
+
+## tool_interactive_app · 端侧照片地图（2026-12-12 Android M1）
+
+- **入口协议**：端侧动态工具 `mcp_polang__show_photo_map`（无参、只读）读取轻量位置投影，按两位小数网格聚类，复用 `McpAppArtifactRepository` 发布 `ui://polang/photo-map/v1.html`。外部 MCP 服务不是依赖。
+- **parts/持久化**：`serverId=polang`、`serverOrigin=local://polang`。`structuredContent.regions` 与 ids 只在私有结果快照，HTML 不内嵌 ids；模型只收到媒体/区域/无定位数量。零有效区域不创建卡片。
+- **渲染**：vendored Leaflet 1.9.4 内联，区域数量徽标 + fitBounds + OSM 署名；地图只请求 `https://tile.openstreetmap.de`。inline/全屏、拖动/缩放、进程恢复沿用 MCP App Host。
+- **区域导航**：仅 `serverId=polang` 且精确 `https://gallery.polang.invalid/regions/{regionId}` 可读取当前快照并构造 `GalleryViewRequest(REGION, mediaIds)`，进入现有相册过滤网格。伪造 URL、第三方 part 和跨区域 id 均失败关闭，不打开外部浏览器。
+- **回归**：`PhotoMapClustererTest`、`PhotoMapLinksTest`、`PhotoMapHtmlTest`、`PhotoMapKoogToolTest`、`PhotoMapActionsTest`、`GalleryViewRequestTest` 与 `McpAppArtifactRepositoryTest.photoRegionReadsOnlyMatchingSnapshot`；真机验收整个相册地图和区域成员。

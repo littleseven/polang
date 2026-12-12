@@ -2025,4 +2025,29 @@
     <string name="cleanup_report_undo">復原</string>
     <string name="cleanup_report_restored">已復原 %1$d 項</string>
     <string name="cleanup_report_undo_failed">復原未完成</string>
+    <string name="mcp_servers_title">MCP 應用</string>
+    <string name="mcp_servers_subtitle">連接外部 MCP 工具與互動式應用</string>
+    <string name="mcp_server_endpoint_label">MCP 服務網址</string>
+    <string name="mcp_server_connect">連接</string>
+    <string name="mcp_server_connecting">正在連接…</string>
+    <string name="mcp_server_delete">刪除 MCP 服務</string>
+    <string name="mcp_server_cloud_required">外部 MCP 需要使用裝置端 Agent 編排，請先關閉雲端 Agent。</string>
+    <string name="mcp_server_close">關閉</string>
+    <string name="mcp_server_weathersg_hint">可免費體驗 WeatherSG 範例，無需 API Key。</string>
+    <string name="mcp_server_connect_failed">連接失敗，請檢查服務網址後重試。</string>
+    <string name="mcp_app_retry">重新載入應用</string>
+    <string name="mcp_app_open_link_title">開啟外部連結？</string>
+    <string name="mcp_app_open_link_message">此 MCP 應用想要開啟：\n%1$s</string>
+    <string name="mcp_app_open_link_confirm">在瀏覽器中開啟</string>
+    <string name="mcp_app_open_link_failed">沒有可用於開啟此連結的瀏覽器。</string>
+    <string name="photo_map_title">照片地圖</string>
+    <string name="photo_map_fullscreen">全螢幕</string>
+    <plurals name="photo_map_unlocated">
+        <item quantity="one">%1$d 張照片無定位</item>
+        <item quantity="other">%1$d 張照片無定位</item>
+    </plurals>
+    <plurals name="gallery_view_photo_region">
+        <item quantity="one">此區域的 %1$d 張照片</item>
+        <item quantity="other">此區域的 %1$d 張照片</item>
+    </plurals>
 </resources>

@@ -260,6 +260,11 @@ interface UserSettingsRepository {
     val cloudAgUiEnabledFlow: Flow<Boolean>
     suspend fun updateCloudAgUiEnabled(enabled: Boolean)
 
+    // ── 外部 MCP 服务 ──────────────────────────────────────────
+    /** 外部 MCP 服务 JSON 列表；默认空实现保持测试替身与既有平台行为。 */
+    val mcpServersJsonFlow: Flow<String> get() = kotlinx.coroutines.flow.flowOf("[]")
+    suspend fun updateMcpServersJson(value: String) {}
+
     // ── 服务端邮箱认证 ──────────────────────────────────────────
     val serverAuthTokenFlow: Flow<String>
     val serverAuthEmailFlow: Flow<String>
