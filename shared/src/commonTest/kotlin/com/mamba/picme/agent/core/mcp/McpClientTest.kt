@@ -55,6 +55,32 @@ class McpClientTest {
     }
 
     @Test
+    fun malformedVisibilityFailsClosed() {
+        val tool = McpTool(
+            name = "app_only",
+            inputSchema = buildJsonObject { },
+            meta = buildJsonObject {
+                putJsonObject("ui") { put("visibility", "app") }
+            },
+        )
+
+        assertFalse(tool.visibleToModel)
+        assertFalse(tool.visibleToApp)
+    }
+
+    @Test
+    fun repeatedOrBlankPaginationCursorIsRejected() = runTest {
+        val transport = FakeMcpTransport()
+        transport.responses["tools/list"] = mutableListOf(
+            json("""{"tools":[],"nextCursor":"next"}"""),
+            json("""{"tools":[],"nextCursor":"next"}"""),
+        )
+        val client = McpClient("https://example.test/mcp", transport)
+
+        assertFailsWith<McpException> { client.listTools() }
+    }
+
+    @Test
     fun connectAdvertisesAppsAndListsEveryToolPage() = runTest {
         val transport = FakeMcpTransport()
         transport.responses["tools/list"] = mutableListOf(

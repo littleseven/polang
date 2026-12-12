@@ -330,6 +330,7 @@ class PoLangApplication : Application(), ImageLoaderFactory {
             skillRepository = skillRepository,
             mcpServerRegistry = container.mcpServerRegistry,
         )
+        applicationScope.launch { container.mcpServerRegistry.restoreConnections() }
 
         // 注册应用级 Capability（只注册一次，永不注销）
         initializeCapabilities()

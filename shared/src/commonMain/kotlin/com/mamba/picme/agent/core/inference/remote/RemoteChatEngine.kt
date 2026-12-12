@@ -74,6 +74,7 @@ class RemoteChatEngine internal constructor(
     private val skillRepository: SkillRepository? = null,
     private val externalChatToolsProvider: () -> List<ToolBase<*, *>> = { emptyList() },
     private val externalToolSetVersionProvider: () -> Int = { 0 },
+    private val externalChatToolSnapshotProvider: (() -> Pair<Int, List<ToolBase<*, *>>>)? = null,
 ) {
 
     private val tag = "RemoteChatEngine"
@@ -511,7 +512,7 @@ class RemoteChatEngine internal constructor(
         replyLanguage: ReplyLanguage,
     ): KoogChatAgent.ChatToolSetOverride? {
         if (toolNames == null) return null
-        val all = (chatTools ?: emptyList()) + externalChatToolsProvider()
+        val all = (chatTools ?: emptyList()) + externalToolSnapshot().second
         if (all.isEmpty()) return null
         val available = all.mapTo(mutableSetOf()) { it.descriptor.name }
         val resolution = resolveToolSubset(available, toolNames)
@@ -559,6 +560,10 @@ class RemoteChatEngine internal constructor(
      * [processChatReAct] 单点采样（一轮一个开关值：兜底与 agent 实际跑的配置同源）；
      * 其余调用点用缺省现值。
      */
+    private fun externalToolSnapshot(): Pair<Int, List<ToolBase<*, *>>> =
+        externalChatToolSnapshotProvider?.invoke()
+            ?: externalToolSetVersionProvider() to externalChatToolsProvider()
+
     internal fun getChatAgent(
         persona: AssistantPersona,
         replyLanguage: ReplyLanguage,
@@ -566,8 +571,7 @@ class RemoteChatEngine internal constructor(
     ): KoogChatAgent? {
         val cache = cachedChatAgent
         val currentConfig = configurator.getUserRemoteConfig() ?: RemoteModelConfig.PICME_SERVER_DEFAULT
-        val externalTools = externalChatToolsProvider()
-        val externalVersion = externalToolSetVersionProvider()
+        val (externalVersion, externalTools) = externalToolSnapshot()
         if (cache != null) {
             val configChanged = cache.config.modelId != currentConfig.modelId
                 || cache.config.baseUrl != currentConfig.baseUrl

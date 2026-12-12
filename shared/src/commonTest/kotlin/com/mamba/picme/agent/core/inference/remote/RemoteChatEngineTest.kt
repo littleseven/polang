@@ -65,6 +65,7 @@ class RemoteChatEngineTest {
         provider: (() -> Boolean)? = null,
         externalTools: () -> List<ToolBase<*, *>> = { emptyList() },
         externalVersion: () -> Int = { 0 },
+        externalSnapshot: (() -> Pair<Int, List<ToolBase<*, *>>>)? = null,
         promptBuilder: (List<ToolDescriptor>) -> String = RemoteChatEngine::buildChatSystemPrompt,
     ): RemoteChatEngine {
         val configurator = AgentConfigurator(
@@ -88,6 +89,7 @@ class RemoteChatEngineTest {
             chatTools = emptyList(),
             externalChatToolsProvider = externalTools,
             externalToolSetVersionProvider = externalVersion,
+            externalChatToolSnapshotProvider = externalSnapshot,
         )
     }
 
@@ -239,6 +241,33 @@ class RemoteChatEngineTest {
         assertNotSame(before, after)
         assertTrue(prompts.last().any { it.name == "mcp_weather__show_map" })
         assertSame(after, engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE))
+    }
+
+    @Test
+    fun `atomic external snapshot supplies version and tools together`() {
+        var version = 0
+        var snapshotCalls = 0
+        val externalTool = object : Tool<JsonObject, String>(
+            argsType = typeToken<JsonObject>(),
+            resultType = typeToken<String>(),
+            descriptor = ToolDescriptor("mcp_weather__show_map", "show map"),
+        ) {
+            override suspend fun execute(args: JsonObject): String = "sunny"
+        }
+        val engine = newEngine(
+            externalSnapshot = {
+                snapshotCalls += 1
+                version to if (version == 0) emptyList() else listOf(externalTool)
+            },
+        )
+        val before = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
+
+        version = 1
+        val after = engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE)
+
+        assertNotSame(before, after)
+        assertSame(after, engine.getChatAgent(AssistantPersona.DEFAULT, ReplyLanguage.SIMPLIFIED_CHINESE))
+        assertEquals(3, snapshotCalls)
     }
 
     @Test

@@ -42,8 +42,11 @@ class McpClient(
 
     suspend fun listTools(): List<McpTool> {
         val tools = mutableListOf<McpTool>()
+        val cursors = mutableSetOf<String>()
         var cursor: String? = null
+        var pages = 0
         do {
+            if (++pages > MAX_TOOL_PAGES) throw McpException(-32603, "Too many tools/list pages")
             val result = request(
                 "tools/list",
                 buildJsonObject { cursor?.let { put("cursor", it) } },
@@ -51,6 +54,9 @@ class McpClient(
             val page = result.jsonArray("tools").map { codec.decodeFromJsonElement(McpTool.serializer(), it) }
             tools += page
             cursor = result.stringOrNull("nextCursor")
+            if (cursor != null && (cursor.isBlank() || !cursors.add(cursor))) {
+                throw McpException(-32603, "Invalid tools/list cursor")
+            }
         } while (cursor != null)
         return tools
     }
@@ -95,6 +101,10 @@ class McpClient(
             throw McpException(error.int("code"), error.string("message"))
         }
         return response
+    }
+
+    private companion object {
+        const val MAX_TOOL_PAGES = 50
     }
 
     private suspend fun notify(method: String) {

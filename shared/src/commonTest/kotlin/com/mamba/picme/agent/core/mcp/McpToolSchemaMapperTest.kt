@@ -47,6 +47,22 @@ class McpToolSchemaMapperTest {
     }
 
     @Test
+    fun unsupportedTopLevelShapesAndUnknownRequiredNamesAreRejected() {
+        assertFailsWith<McpSchemaException> {
+            McpToolSchemaMapper.map(McpTool(name = "ref", inputSchema = schema("""{"${'$'}ref":"#/${'$'}defs/tool"}""")), "ref")
+        }
+        assertFailsWith<McpSchemaException> {
+            McpToolSchemaMapper.map(
+                McpTool(name = "required", inputSchema = schema("""{"type":"object","required":["missing"]}""")),
+                "required",
+            )
+        }
+        assertFailsWith<McpSchemaException> {
+            McpToolSchemaMapper.map(McpTool(name = "empty", inputSchema = schema("""{}""")), "empty")
+        }
+    }
+
+    @Test
     fun unknownSchemaTypeIsRejected() {
         val tool = McpTool(name = "bad", inputSchema = schema("""{"type":"object","properties":{"x":{"type":"custom"}}}"""))
         assertFailsWith<McpSchemaException> { McpToolSchemaMapper.map(tool, "bad") }

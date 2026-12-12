@@ -34,6 +34,8 @@ import com.mamba.picme.PoLangApplication
 import com.mamba.picme.R
 import com.mamba.picme.data.remote.mcp.McpEndpointPolicy
 import com.mamba.picme.core.designsystem.AppColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 data class McpServerConnectionUiState(val connecting: Boolean = false, val error: String? = null)
@@ -55,21 +57,21 @@ internal fun McpServerSettingsEntry() {
     var showDialog by remember { mutableStateOf(false) }
     var endpoint by remember { mutableStateOf("https://weathersg.sausheong.dev/mcp") }
     var state by remember { mutableStateOf(McpServerConnectionUiState()) }
+    var connectJob by remember { mutableStateOf<Job?>(null) }
+
+    fun closeDialog() {
+        connectJob?.cancel()
+        state = McpServerSettingsReducer.succeeded(state)
+        showDialog = false
+    }
 
     LaunchedEffect(Unit) { registry.restoreConnections() }
 
-    SettingsListRow(
-        title = stringResource(R.string.mcp_servers_title),
-        subtitle = stringResource(R.string.mcp_servers_subtitle),
-        valueText = servers.size.takeIf { it > 0 }?.toString(),
-        icon = Icons.Outlined.Cloud,
-        iconBlockColor = AppColors.vibrantBlue,
-        onClick = { showDialog = true },
-    )
+    McpServerEntryRow(serverCount = servers.size, onClick = { showDialog = true })
 
     if (!showDialog) return
     AlertDialog(
-        onDismissRequest = { if (!state.connecting) showDialog = false },
+        onDismissRequest = ::closeDialog,
         title = { Text(stringResource(R.string.mcp_servers_title)) },
         text = {
             McpServerDialogContent(
@@ -79,7 +81,16 @@ internal fun McpServerSettingsEntry() {
                 state = state,
                 servers = servers,
                 onEnabledChange = { serverId, enabled ->
-                    scope.launch { registry.setEnabled(serverId, enabled) }
+                    scope.launch {
+                        runCatching { registry.setEnabled(serverId, enabled) }
+                            .onFailure { error ->
+                                if (error is CancellationException) throw error
+                                state = McpServerSettingsReducer.failed(
+                                    state,
+                                    context.getString(R.string.mcp_server_connect_failed),
+                                )
+                            }
+                    }
                 },
                 onDelete = { serverId ->
                     scope.launch {
@@ -95,10 +106,11 @@ internal fun McpServerSettingsEntry() {
                     McpEndpointPolicy.isAllowed(endpoint, BuildConfig.DEBUG),
                 onClick = {
                     state = McpServerSettingsReducer.started(state)
-                    scope.launch {
+                    connectJob = scope.launch {
                         runCatching { registry.connect(endpoint.trim()) }
                             .onSuccess { state = McpServerSettingsReducer.succeeded(state) }
-                            .onFailure {
+                            .onFailure { error ->
+                                if (error is CancellationException) throw error
                                 state = McpServerSettingsReducer.failed(
                                     state,
                                     context.getString(R.string.mcp_server_connect_failed),
@@ -111,10 +123,22 @@ internal fun McpServerSettingsEntry() {
             }
         },
         dismissButton = {
-            TextButton(onClick = { if (!state.connecting) showDialog = false }) {
+            TextButton(onClick = ::closeDialog) {
                 Text(stringResource(R.string.mcp_server_close))
             }
         },
+    )
+}
+
+@Composable
+private fun McpServerEntryRow(serverCount: Int, onClick: () -> Unit) {
+    SettingsListRow(
+        title = stringResource(R.string.mcp_servers_title),
+        subtitle = stringResource(R.string.mcp_servers_subtitle),
+        valueText = serverCount.takeIf { it > 0 }?.toString(),
+        icon = Icons.Outlined.Cloud,
+        iconBlockColor = AppColors.vibrantBlue,
+        onClick = onClick,
     )
 }
 

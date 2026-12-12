@@ -54,9 +54,26 @@ class McpAppsProtocolTest {
         protocol.onMessage(json("""{"jsonrpc":"2.0","id":4,"method":"ui/open-link","params":{"url":"https://weather.com"}}"""))
         protocol.onMessage(json("""{"jsonrpc":"2.0","id":5,"method":"ui/open-link","params":{"url":"file:///private"}}"""))
         protocol.onMessage(json("""{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"other"}}"""))
+        protocol.onMessage(json("""{"jsonrpc":"2.0","id":7,"method":"ui/open-link","params":{"url":"http://127.0.0.1/admin"}}"""))
+        protocol.onMessage(json("""{"jsonrpc":"2.0","id":8,"method":"ui/open-link","params":{"url":"https://user@evil.test"}}"""))
+        protocol.onMessage(json("""{"jsonrpc":"2.0","id":9,"method":"ui/open-link","params":{"url":"https://localhost/admin"}}"""))
 
         assertEquals("https://weather.com", protocol.outbound.filterIsInstance<McpAppEffect.OpenLink>().single().url)
-        assertEquals(listOf(5, 6), protocol.outbound.filterIsInstance<McpAppEffect.Reject>().map { it.id })
+        assertEquals(listOf("5", "6", "7", "8", "9"), protocol.outbound.filterIsInstance<McpAppEffect.Reject>().map { it.id.toString() })
+    }
+
+    @Test
+    fun stringJsonRpcIdsAndRealToolCallIdArePreserved() {
+        val protocol = protocol()
+
+        protocol.onMessage(json("""{"jsonrpc":"2.0","id":"init-1","method":"ui/initialize","params":{}}"""))
+        protocol.onMessage(json("""{"jsonrpc":"2.0","id":"ping-1","method":"ping"}"""))
+
+        val responses = protocol.outbound.filterIsInstance<McpAppEffect.SendToView>().map { it.message }
+        assertEquals("init-1", responses[0].string("id"))
+        assertEquals("tool-call-1", responses[0].jsonObject("result").jsonObject("hostContext")
+            .jsonObject("toolInfo").string("id"))
+        assertEquals("ping-1", responses[1].string("id"))
     }
 
     private fun protocol(): McpAppsProtocol {
@@ -65,6 +82,7 @@ class McpAppsProtocolTest {
             tool = tool,
             arguments = json("""{"layer":"all"}"""),
             result = json("""{"content":[{"type":"text","text":"sunny"}]}"""),
+            toolCallId = "tool-call-1",
         )
     }
 }

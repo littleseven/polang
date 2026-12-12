@@ -97,7 +97,7 @@ Gradle target：`android`（KMP android library 插件）+ `jvm()` + `iosX64()` 
 >
 > **ChatListFlattener date chip（2026-12-05 Ardot 批次）**：`domain/chat/ChatListFlattener` 新增参数 `insertDateChips: Boolean = false`（默认 false 保既有行为，调用侧显式开启）——开启后按系统时区日界（epochDays 分桶）在每日首条消息前合成 `TYPE_DATE_CHIP` 列表 item（key=`date_chip:<dayBucket>`，message=日界首条消息作时间戳锚点，part=null，`isTurnStart=true` 承担日界大间距、后随 item 仅段落档间距）；Android `ChatScreen` 渲染为 `ChatDateChip` 居中胶囊，iOS 待跟随（chat.yaml §3.3/§9.1）。
 
-> **MCP Apps Host（2026-12-12，Android M1 已落地）**：`agent/core/mcp/` 承载外部 MCP Client、Streamable HTTP 抽象、动态 JSON Schema→Koog 工具与 Apps 协议状态机；官方 SDK 0.16 会拉升 Kotlin/Ktor 依赖故不引入，M1 Android 以 OkHttp 实现传输。外部工具经组合根按目录版本注入 `RemoteChatEngine`，App-only 不进模型。`tool_interactive_app` 为第 16 值，HTML/完整结果存平台私有缓存，partsJson 仅存引用与文本结果；恢复禁止重跑工具，缓存缺失的主动 Reload 由 `McpServerRegistry.readResource` 按需重连并仅重读资源。独立 MCP Apps 沙箱与第一方零桥 HtmlCard 不互相放宽。
+> **MCP Apps Host（2026-12-12，Android M1 已落地）**：`agent/core/mcp/` 承载外部 MCP Client、Streamable HTTP 抽象、动态 JSON Schema→Koog 工具与 Apps 协议状态机；官方 SDK 0.16 会拉升 Kotlin/Ktor 依赖故不引入，M1 Android 以 OkHttp 实现传输。外部工具经组合根按不可变原子目录快照（版本 + 工具列表）注入 `RemoteChatEngine`，App-only/畸形 visibility/不支持 schema 失败关闭或逐件降级；`serverId` 冲突时追加稳定哈希，`serverOrigin` 保存完整来源，冷启动恢复已启用服务。`tool_interactive_app` 为第 16 值，HTML/完整结果存平台私有缓存，partsJson 仅存引用与文本结果；恢复禁止重跑工具，缓存缺失的主动 Reload 由 `McpServerRegistry.readResource` 按需重连并仅重读资源。独立 MCP Apps 沙箱与第一方零桥 HtmlCard 不互相放宽。
 
 ## 3. 依赖方向
 

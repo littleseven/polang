@@ -2,6 +2,7 @@ package com.mamba.picme.agent
 
 import android.content.Context
 import android.view.WindowManager
+import ai.koog.agents.core.tools.ToolBase
 import ai.koog.agents.core.tools.ToolRegistry
 import ai.koog.agents.core.tools.reflect.asToolsByClass
 import com.mamba.picme.agent.core.facade.AgentDependencies
@@ -97,6 +98,11 @@ object AndroidAgentComposition {
                 skillRepository = skillRepository,
                 externalChatToolsProvider = { mcpServerRegistry?.modelTools().orEmpty() },
                 externalToolSetVersionProvider = { mcpServerRegistry?.catalogVersion ?: 0 },
+                externalChatToolSnapshotProvider = {
+                    mcpServerRegistry?.toolCatalogSnapshot()?.let { snapshot ->
+                        snapshot.first to snapshot.second.map { tool -> tool as ToolBase<*, *> }
+                    } ?: (0 to emptyList())
+                },
             ),
         )
         initialized = true

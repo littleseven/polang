@@ -57,6 +57,7 @@ class InteractiveAppPartTest {
         partId = "p0",
         toolCallId = "mcp-call-1",
         serverId = "weathersg",
+        serverOrigin = "https://weathersg.sausheong.dev",
         toolName = "show_singapore_weather_map",
         internalToolName = "mcp_weathersg__show_singapore_weather_map",
         resourceUri = "ui://weathersg/map",

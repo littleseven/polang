@@ -38,10 +38,14 @@ data class McpTool(
             annotations?.boolOrNull("destructiveHint") != true
 
     private val visibility: Set<String>
-        get() = meta?.jsonObjectOrNull("ui")?.jsonArrayOrNull("visibility")
-            ?.mapNotNull { (it as? JsonObject)?.stringOrNull("value") ?: it.stringOrNull() }
-            ?.toSet()
-            ?: setOf("model", "app")
+        get() {
+            val ui = meta?.jsonObjectOrNull("ui") ?: return setOf("model", "app")
+            if ("visibility" !in ui) return setOf("model", "app")
+            return ui.jsonArrayOrNull("visibility")
+                ?.mapNotNull { (it as? JsonObject)?.stringOrNull("value") ?: it.stringOrNull() }
+                ?.toSet()
+                .orEmpty()
+        }
 }
 
 data class McpResource(

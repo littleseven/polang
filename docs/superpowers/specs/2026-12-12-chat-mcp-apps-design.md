@@ -88,7 +88,7 @@
 
 线格式：`tool_interactive_app`。字段：
 
-- `partId`、`toolCallId`、`serverId`、`toolName`（服务原始名）、`internalToolName`（Koog 命名空间名）。
+- `partId`、`toolCallId`、`serverId`（冲突时追加稳定哈希）、`serverOrigin`（完整来源，旧记录缺省回退 serverId）、`toolName`（服务原始名）、`internalToolName`（Koog 命名空间名）。
 - `resourceUri`、`resourceHash`。
 - `argumentsJson`：原始完整入参；入站调用在传输前限制为 64 KiB。
 - `inputSchemaJson`：原始工具 schema，供 MCP Apps `toolInfo` 校验与恢复；缺省为 `{"type":"object"}` 兼容首批记录。

@@ -2,6 +2,7 @@ package com.mamba.picme.agent.core.mcp
 
 import ai.koog.agents.core.tools.Tool
 import ai.koog.serialization.typeToken
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 
 interface McpArtifactHandler {
@@ -30,8 +31,11 @@ class McpKoogTool(
         require(definition.readOnly) { "approval_required" }
         require(args.toString().encodeToByteArray().size <= MAX_ARGUMENT_BYTES) { "arguments_too_large" }
         val result = client.callTool(originalName, args)
+        if (result.boolOrNull("isError") == true) return result.modelText()
         val resource = definition.resourceUri?.let { uri ->
-            runCatching { client.readResource(uri) }.getOrNull()
+            runCatching { client.readResource(uri) }
+                .onFailure { error -> if (error is CancellationException) throw error }
+                .getOrNull()
         }
         return artifacts.onResult(server, definition, args, resource, result)
     }
@@ -49,6 +53,13 @@ object McpToolNaming {
         val withoutScheme = endpoint.substringAfter("://", endpoint)
         val host = withoutScheme.substringBefore('/').substringBefore(':')
         return sanitize(host.substringBefore('.')).ifBlank { "server" }
+    }
+
+    fun origin(endpoint: String): String {
+        val scheme = endpoint.substringBefore("://", "https")
+        val authority = endpoint.substringAfter("://", endpoint)
+            .substringBefore('/').substringBefore('?').substringBefore('#')
+        return "$scheme://$authority"
     }
 
     private fun sanitize(value: String): String = buildString(value.length) {

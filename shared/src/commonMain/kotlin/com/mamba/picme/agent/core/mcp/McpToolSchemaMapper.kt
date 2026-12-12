@@ -12,8 +12,17 @@ class McpSchemaException(message: String) : IllegalArgumentException(message)
 
 object McpToolSchemaMapper {
     fun map(tool: McpTool, internalName: String): ToolDescriptor {
-        val properties = tool.inputSchema.jsonObjectOrNull("properties") ?: emptyObject()
-        val required = tool.inputSchema.jsonArrayOrNull("required")?.mapNotNull { it.stringOrNull() }?.toSet().orEmpty()
+        val schema = tool.inputSchema
+        if (UNSUPPORTED_TOP_LEVEL_KEYS.any(schema::containsKey)) {
+            throw McpSchemaException("Unsupported top-level schema composition")
+        }
+        if (schema.stringOrNull("type") != "object") throw McpSchemaException("Root schema must be an object")
+        val properties = schema.jsonObjectOrNull("properties") ?: emptyObject()
+        if ("required" in schema && schema.jsonArrayOrNull("required") == null) {
+            throw McpSchemaException("Required must be an array")
+        }
+        val required = schema.jsonArrayOrNull("required")?.mapNotNull { it.stringOrNull() }?.toSet().orEmpty()
+        if (required.any { it !in properties }) throw McpSchemaException("Required property is not declared")
         return ToolDescriptor(
             name = internalName,
             description = tool.description,
@@ -75,3 +84,5 @@ object McpToolSchemaMapper {
 }
 
 private fun emptyObject() = JsonObject(emptyMap())
+
+private val UNSUPPORTED_TOP_LEVEL_KEYS = setOf("${'$'}ref", "oneOf", "allOf")

@@ -179,6 +179,7 @@ M1 期 partsJson 曾为标量列的纯函数双写，2026-11-08 值域终态批�
   "partId": "p2",
   "toolCallId": "mcp-7f3…",
   "serverId": "weathersg",
+  "serverOrigin": "https://weathersg.sausheong.dev",
   "toolName": "show_singapore_weather_map",
   "internalToolName": "mcp_weathersg__show_singapore_weather_map",
   "resourceUri": "ui://weathersg/singapore-weather-map/v1.html",
@@ -1477,8 +1478,8 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
 ## tool_interactive_app · 外部 MCP App 交互卡（2026-12-12 Android M1）
 
 - **入口协议**：外部 MCP `tools/list` 中 `_meta.ui.resourceUri`（兼容 deprecated flat key）声明 `ui://` 资源；模型经动态 Koog `tools/call` 触发，随后 Host 执行 `resources/read`。`visibility` 缺省 `["model","app"]`；M1 仅明确只读的 model 工具自动执行。
-- **parts/持久化**：`MessagePart.InteractiveApp`，`type="tool_interactive_app"`、category=TOOL，投影 content=resultText。保存 toolCallId/serverId/toolName/internalToolName/resourceUri/resourceHash/argumentsJson/inputSchemaJson/resultText/resultSnapshotId/state/displayMode/measuredHeightPx/summary。HTML 与完整结果 JSON 在 `files/mcp_apps`，不进 partsJson、不进 LLM 上下文；恢复禁止重跑 tools/call。
-- **渲染**：shared `ChatListFlattener` 产 `TYPE_INTERACTIVE_APP` 独立 item；Android `McpAppCard` 原生来源行 + 动态高度/全屏 Dialog + resultText/Reload 降级（Reload 仅 resources/read 并更新资源 hash）。`McpAppWebView` 可信 shell + iframe `sandbox="allow-scripts"`（无 same-origin），`ui/initialize`→initialized→tool-input→tool-result；size-changed 钳 120..1200dp，未声明 display modes 时由 Host 决定 inline/fullscreen。
+- **parts/持久化**：`MessagePart.InteractiveApp`，`type="tool_interactive_app"`、category=TOOL，投影 content=resultText。保存 toolCallId/serverId/serverOrigin/toolName/internalToolName/resourceUri/resourceHash/argumentsJson/inputSchemaJson/resultText/resultSnapshotId/state/displayMode/measuredHeightPx/summary。HTML 与完整结果 JSON 在 `files/mcp_apps`，不进 partsJson、不进 LLM 上下文；恢复禁止重跑 tools/call。
+- **渲染**：shared `ChatListFlattener` 产 `TYPE_INTERACTIVE_APP` 独立 item；Android `McpAppCard` 完整 origin 原生来源行 + 动态高度/单 WebView 全屏 Dialog（临时 UI 态）+ resultText/Reload 降级（按 messageId 定位，Reload 仅 resources/read 并更新资源 hash）；外链需原生确认后交系统浏览器。`McpAppWebView` 可信 shell + iframe `sandbox="allow-scripts"`（无 same-origin），`ui/initialize`→initialized→tool-input→tool-result；size-changed 钳 120..1200dp，未声明 display modes 时由 Host 决定 inline/fullscreen。
 - **安全**：CSP 按资源 `_meta.ui.csp` 生成，未声明域默认拒绝；仅主 shell 的 WebMessage 可驱动原生白名单效果；不注册相册 media resolver，不允许通用原生桥、Cookie、持久 DOM Storage。现有 `HtmlCard` 零桥策略不变。
 - **回归**：`InteractiveAppPartTest`、`McpAppArtifactRepositoryTest`、`McpAppsProtocolTest`、`McpAppCspTest`、`McpAppSandboxGuardTest`；真机 WeatherSG 地图渲染/缩放/拖动/全屏/进程恢复已验收。
 

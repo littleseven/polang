@@ -2,7 +2,9 @@ package com.mamba.picme.agent.core.mcp
 
 import com.mamba.picme.domain.chat.McpAppDisplayMode
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
@@ -15,7 +17,7 @@ sealed interface McpAppEffect {
     data class Resize(val heightPx: Int) : McpAppEffect
     data class SetDisplayMode(val mode: McpAppDisplayMode) : McpAppEffect
     data class OpenLink(val url: String) : McpAppEffect
-    data class Reject(val id: Int, val code: Int, val message: String) : McpAppEffect
+    data class Reject(val id: JsonElement, val code: Int, val message: String) : McpAppEffect
     data class Audit(val method: String) : McpAppEffect
 }
 
@@ -23,13 +25,15 @@ class McpAppsProtocol(
     private val tool: McpTool,
     private val arguments: JsonObject,
     private val result: JsonObject,
+    private val toolCallId: String = tool.name,
+    initialDisplayMode: McpAppDisplayMode = McpAppDisplayMode.INLINE,
 ) {
     val outbound = mutableListOf<McpAppEffect>()
 
     private var initialized = false
     private var inputSent = false
     private var resultSent = false
-    private var displayMode = McpAppDisplayMode.INLINE
+    private var displayMode = initialDisplayMode
     private var appDisplayModes = setOf(McpAppDisplayMode.INLINE)
 
     fun onMessage(message: JsonObject) {
@@ -38,12 +42,12 @@ class McpAppsProtocol(
         when (method) {
             "ui/initialize" -> initialize(message, params)
             "ui/notifications/initialized" -> sendInitialData()
-            "ping" -> message.intOrNull("id")?.let { id -> respond(id, buildJsonObject { }) }
+            "ping" -> message.requestId()?.let { id -> respond(id, buildJsonObject { }) }
             "ui/notifications/size-changed" -> resize(params)
             "ui/request-display-mode" -> requestDisplayMode(message, params)
             "ui/open-link" -> openLink(message, params)
             "notifications/message" -> outbound += McpAppEffect.Audit(method)
-            else -> message.intOrNull("id")?.let { id -> reject(id, -32601, "Method not supported: $method") }
+            else -> message.requestId()?.let { id -> reject(id, -32601, "Method not supported: $method") }
         }
     }
 
@@ -86,7 +90,7 @@ class McpAppsProtocol(
             ?.mapNotNull { value -> McpAppDisplayMode.entries.firstOrNull { it.name.equals(value, true) } }
             ?.toSet()
             ?: setOf(McpAppDisplayMode.INLINE, McpAppDisplayMode.FULLSCREEN)
-        message.intOrNull("id")?.let { id ->
+        message.requestId()?.let { id ->
             outbound += McpAppEffect.SendToView(buildJsonObject {
                 put("jsonrpc", "2.0")
                 put("id", id)
@@ -99,7 +103,7 @@ class McpAppsProtocol(
                     }
                     putJsonObject("hostContext") {
                         putJsonObject("toolInfo") {
-                            put("id", message["id"] ?: kotlinx.serialization.json.JsonNull)
+                            put("id", toolCallId)
                             put("tool", Json.encodeToJsonElement(McpTool.serializer(), tool))
                         }
                         put("theme", "light")
@@ -147,7 +151,7 @@ class McpAppsProtocol(
     }
 
     private fun requestDisplayMode(message: JsonObject, params: JsonObject) {
-        val id = message.intOrNull("id") ?: return
+        val id = message.requestId() ?: return
         val requested = params.stringOrNull("mode")
         val mode = McpAppDisplayMode.entries.firstOrNull { it.name.equals(requested, true) }
         if (mode != null && mode in appDisplayModes) displayMode = mode
@@ -156,9 +160,9 @@ class McpAppsProtocol(
     }
 
     private fun openLink(message: JsonObject, params: JsonObject) {
-        val id = message.intOrNull("id") ?: return
+        val id = message.requestId() ?: return
         val url = params.stringOrNull("url").orEmpty()
-        if (url.startsWith("https://") || url.startsWith("http://")) {
+        if (isAllowedExternalLink(url)) {
             outbound += McpAppEffect.OpenLink(url)
             respond(id, buildJsonObject { })
         } else {
@@ -166,7 +170,7 @@ class McpAppsProtocol(
         }
     }
 
-    private fun respond(id: Int, result: JsonObject) {
+    private fun respond(id: JsonElement, result: JsonObject) {
         outbound += McpAppEffect.SendToView(buildJsonObject {
             put("jsonrpc", "2.0")
             put("id", id)
@@ -174,7 +178,7 @@ class McpAppsProtocol(
         })
     }
 
-    private fun reject(id: Int, code: Int, message: String) {
+    private fun reject(id: JsonElement, code: Int, message: String) {
         outbound += McpAppEffect.Reject(id, code, message)
         outbound += McpAppEffect.SendToView(buildJsonObject {
             put("jsonrpc", "2.0")
@@ -187,5 +191,34 @@ class McpAppsProtocol(
     }
 }
 
+private fun JsonObject.requestId(): JsonPrimitive? = this["id"] as? JsonPrimitive
+
 private fun JsonObject.intOrNull(key: String): Int? =
-    (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull
+    (this[key] as? JsonPrimitive)?.intOrNull
+
+private fun isAllowedExternalLink(url: String): Boolean {
+    if (url.length > MAX_EXTERNAL_LINK_CHARS || !url.startsWith("https://")) return false
+    if (url.any { it.code <= ' '.code || it == '\\' }) return false
+    val authority = url.removePrefix("https://").substringBefore('/').substringBefore('?').substringBefore('#')
+    if (authority.isBlank() || '@' in authority) return false
+    val colon = authority.lastIndexOf(':')
+    if (colon >= 0 && authority.substring(colon + 1).toIntOrNull() == null) return false
+    val host = (if (colon >= 0) authority.substring(0, colon) else authority).lowercase().removeSuffix(".")
+    if (host.isBlank() || ':' in host || !host.all { it.isLetterOrDigit() || it == '.' || it == '-' }) return false
+    if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return false
+    val octets = host.split('.').map { it.toIntOrNull() }
+    if (octets.size == IPV4_OCTET_COUNT && octets.all { it != null && it in 0..MAX_OCTET }) {
+        val first = octets[0]!!
+        val second = octets[1]!!
+        if (first == 0 || first == 10 || first == 127 || (first == 169 && second == 254) ||
+            (first == 172 && second in 16..31) || (first == 192 && second == 168)
+        ) {
+            return false
+        }
+    }
+    return true
+}
+
+private const val MAX_EXTERNAL_LINK_CHARS = 2048
+private const val IPV4_OCTET_COUNT = 4
+private const val MAX_OCTET = 255

@@ -9,6 +9,7 @@ import com.mamba.picme.agent.core.mcp.McpTool
 import com.mamba.picme.agent.core.mcp.modelText
 import com.mamba.picme.data.local.AppDatabase
 import com.mamba.picme.data.local.decodeParts
+import com.mamba.picme.data.local.replacePartsMessage
 import com.mamba.picme.domain.chat.McpAppDisplayMode
 import com.mamba.picme.domain.chat.MessagePart
 import java.io.File
@@ -67,6 +68,7 @@ class McpAppArtifactRepositoryTest {
         assertEquals(html, repository.readResource(part).text)
         assertEquals(result, repository.readResult(part))
         assertEquals(uiTool.inputSchema.toString(), part.inputSchemaJson)
+        assertEquals("https://weathersg.sausheong.dev", part.serverOrigin)
         assertEquals("sunny", result.modelText())
     }
 
@@ -92,12 +94,28 @@ class McpAppArtifactRepositoryTest {
     }
 
     @Test
-    fun oversizedResourceIsRejectedWithoutWritingRow() = runTest {
+    fun missingResourcePersistsRetryableTextPartAndResultSnapshot() = runTest {
+        val text = repository.onResult(server, uiTool, args, null, resultWithText("retry"))
+
+        assertEquals("retry", text)
+        val part = db.chatMessageDao().getMessagesBySession("default").first().single()
+            .decodeParts().single() as MessagePart.InteractiveApp
+        assertTrue(part.resourceHash.isEmpty())
+        expectResourceFailure { repository.readResource(part) }
+        assertEquals("retry", repository.readResult(part).modelText())
+    }
+
+    @Test
+    fun oversizedResourceFallsBackToRetryableTextPart() = runTest {
         val html = "x".repeat(MAX_MCP_RESOURCE_BYTES + 1)
-        expectResourceFailure {
-            repository.onResult(server, uiTool, args, resource(html), resultWithText("too large"))
-        }
-        assertTrue(db.chatMessageDao().getMessagesBySession("default").first().isEmpty())
+
+        val text = repository.onResult(server, uiTool, args, resource(html), resultWithText("too large"))
+
+        assertEquals("too large", text)
+        val part = db.chatMessageDao().getMessagesBySession("default").first().single()
+            .decodeParts().single() as MessagePart.InteractiveApp
+        assertTrue(part.resourceHash.isEmpty())
+        assertEquals("too large", repository.readResult(part).modelText())
     }
 
     @Test
@@ -108,7 +126,7 @@ class McpAppArtifactRepositoryTest {
         File(context.filesDir, "mcp_apps/resources/${server.id}-${original.resourceHash}.html").delete()
         remoteResource = resource("<html>new</html>")
 
-        val reloaded = repository.reloadResource(original)
+        val reloaded = repository.reloadResource(row.id, original)
 
         assertEquals(listOf(server.id to original.resourceUri), resourceReads)
         assertTrue(reloaded.resourceHash != original.resourceHash)
@@ -117,6 +135,61 @@ class McpAppArtifactRepositoryTest {
             .decodeParts().single() as MessagePart.InteractiveApp
         assertEquals(reloaded.resourceHash, persisted.resourceHash)
         assertEquals(original.resultSnapshotId, persisted.resultSnapshotId)
+    }
+
+    @Test
+    fun reloadUsesMessageIdAndPreservesLatestDisplayStateInMultiPartMessage() = runTest {
+        repository.onResult(server, uiTool, args, resource("<html>old</html>"), resultWithText("map"))
+        val row = db.chatMessageDao().getMessagesBySession("default").first().single()
+        val original = row.decodeParts().single() as MessagePart.InteractiveApp
+        val displayed = original.copy(displayMode = McpAppDisplayMode.FULLSCREEN, measuredHeightPx = 640)
+        db.chatMessageDao().replacePartsMessage(
+            row,
+            listOf(MessagePart.Text(partId = "intro", markdown = "weather"), displayed),
+        )
+        remoteResource = resource("<html>new</html>")
+
+        val reloaded = repository.reloadResource(row.id, original)
+
+        assertEquals(McpAppDisplayMode.FULLSCREEN, reloaded.displayMode)
+        assertEquals(640, reloaded.measuredHeightPx)
+        val parts = db.chatMessageDao().getMessageById(row.id)!!.decodeParts()
+        assertEquals("weather", (parts[0] as MessagePart.Text).markdown)
+        assertEquals(reloaded.resourceHash, (parts[1] as MessagePart.InteractiveApp).resourceHash)
+    }
+
+    @Test
+    fun cacheTrimDeletesOldestResourcePairAndProtectsNewWrites() = runTest {
+        val root = File(context.filesDir, "mcp_apps")
+        val resources = File(root, "resources").apply { mkdirs() }
+        val results = File(root, "results").apply { mkdirs() }
+        val oldHtml = File(resources, "weathersg-old.html").apply { writeText("1234567890") }
+        val oldMeta = File(resources, "weathersg-old.meta.json").apply { writeText("1234567890") }
+        val oldResult = File(results, "weathersg-old.json").apply { writeText("1234567890") }
+        val newHtml = File(resources, "weathersg-new.html").apply { writeText("1234567890") }
+        val newMeta = File(resources, "weathersg-new.meta.json").apply { writeText("1234567890") }
+        val newResult = File(results, "weathersg-new.json").apply { writeText("1234567890") }
+        listOf(oldHtml, oldMeta, oldResult).forEach { it.setLastModified(1_000) }
+        listOf(newHtml, newMeta, newResult).forEach { it.setLastModified(2_000) }
+
+        repository.trimCache(limitBytes = 30, protectedFiles = setOf(newHtml, newMeta, newResult))
+
+        assertTrue(!oldHtml.exists() && !oldMeta.exists())
+        assertTrue(newHtml.exists() && newMeta.exists() && newResult.exists())
+        assertTrue(!oldResult.exists())
+    }
+
+    @Test
+    fun deletingSessionRemovesOnlyItsResultSnapshots() = runTest {
+        repository.onResult(server, uiTool, args, resource("<html>map</html>"), resultWithText("map"))
+        val part = db.chatMessageDao().getMessagesBySession("default").first().single()
+            .decodeParts().single() as MessagePart.InteractiveApp
+        val result = File(context.filesDir, "mcp_apps/results/${part.resultSnapshotId}.json")
+
+        repository.deleteSession("default")
+
+        assertTrue(!result.exists())
+        assertEquals("<html>map</html>", repository.readResource(part).text)
     }
 
     @Test

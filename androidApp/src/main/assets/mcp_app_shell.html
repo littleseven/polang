@@ -15,6 +15,9 @@
       appFrame.style.height = height + 'px';
       appFrame.srcdoc = html;
     },
+    resize: function (height) {
+      appFrame.style.height = height + 'px';
+    },
     fromNative: function (message) {
       if (!appFrame.contentWindow) return;
       const payload = typeof message === 'string' ? JSON.parse(message) : message;
@@ -26,7 +29,9 @@
     const message = event.data;
     if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') return;
     if (typeof message.method !== 'string' || message.method.length > 128) return;
-    PolangHost.postMessage(JSON.stringify(message));
+    const serialized = JSON.stringify(message);
+    if (new TextEncoder().encode(serialized).length > 65536) return;
+    PolangHost.postMessage(serialized);
   });
 })();
 </script>

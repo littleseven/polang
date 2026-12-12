@@ -2049,4 +2049,8 @@
     <string name="mcp_server_weathersg_hint">Try the free WeatherSG demo; no API key is required.</string>
     <string name="mcp_server_connect_failed">Connection failed. Check the URL and try again.</string>
     <string name="mcp_app_retry">Reload app</string>
+    <string name="mcp_app_open_link_title">Open external link?</string>
+    <string name="mcp_app_open_link_message">This MCP App wants to open:\n%1$s</string>
+    <string name="mcp_app_open_link_confirm">Open in browser</string>
+    <string name="mcp_app_open_link_failed">No browser is available for this link.</string>
 </resources>

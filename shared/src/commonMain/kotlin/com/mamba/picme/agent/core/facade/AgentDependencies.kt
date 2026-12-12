@@ -78,4 +78,5 @@ data class AgentDependencies(
     /** 外部 MCP 动态工具及目录版本；空实现保持既有 agent 与 prompt 完全不变。 */
     val externalChatToolsProvider: () -> List<ToolBase<*, *>> = { emptyList() },
     val externalToolSetVersionProvider: () -> Int = { 0 },
+    val externalChatToolSnapshotProvider: (() -> Pair<Int, List<ToolBase<*, *>>>)? = null,
 )

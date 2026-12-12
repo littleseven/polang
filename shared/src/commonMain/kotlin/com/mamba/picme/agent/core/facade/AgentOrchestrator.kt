@@ -134,6 +134,7 @@ class AgentOrchestrator private constructor(
         skillRepository = deps.skillRepository,
         externalChatToolsProvider = deps.externalChatToolsProvider,
         externalToolSetVersionProvider = deps.externalToolSetVersionProvider,
+        externalChatToolSnapshotProvider = deps.externalChatToolSnapshotProvider,
     )
 
     /** 端侧 VLM 模型加载服务（TAG 打标 Worker / 图像理解专用，经 `getLlmEngine()` 取引擎）。 */

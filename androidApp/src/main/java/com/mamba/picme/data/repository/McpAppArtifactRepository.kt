@@ -18,6 +18,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -49,12 +50,16 @@ class McpAppArtifactRepository(
         result: JsonObject,
     ): String = withContext(Dispatchers.IO) {
         val modelText = result.modelText().take(MAX_MODEL_RESULT_CHARS)
-        if (resource == null) return@withContext modelText
+        val resourceUri = tool.resourceUri ?: return@withContext modelText
         val resultText = result.toString()
-        if (resultText.encodeToByteArray().size > MAX_MCP_RESULT_BYTES) {
-            throw McpResourceException("MCP tool result is too large")
-        }
-        val hash = cacheResource(server.id, resource)
+        if (resultText.encodeToByteArray().size > MAX_MCP_RESULT_BYTES) return@withContext modelText
+        val hash = resource?.let { value ->
+            try {
+                cacheResource(server.id, value)
+            } catch (_: McpResourceException) {
+                ""
+            }
+        }.orEmpty()
         results.mkdirs()
         val snapshotId = "${server.id}-${UUID.randomUUID()}"
         atomicWrite(File(results, "$snapshotId.json"), resultText)
@@ -64,16 +69,24 @@ class McpAppArtifactRepository(
             serverId = server.id,
             toolName = tool.name,
             internalToolName = McpToolNaming.internal(server.id, tool.name),
-            resourceUri = resource.uri,
+            resourceUri = resourceUri,
             resourceHash = hash,
             argumentsJson = arguments.toString(),
             inputSchemaJson = tool.inputSchema.toString(),
             resultText = modelText,
             resultSnapshotId = snapshotId,
             summary = modelText.lineSequence().firstOrNull()?.take(SUMMARY_MAX_CHARS),
+            serverOrigin = McpToolNaming.origin(server.endpoint),
         )
         dao.insertPartsMessage(sessionId(), ModelInputRole.ASSISTANT, listOf(part))
-        trimCache()
+        val base = "${server.id}-$hash"
+        trimCache(
+            protectedFiles = setOf(
+                File(resources, "$base.html"),
+                File(resources, "$base.meta.json"),
+                File(results, "$snapshotId.json"),
+            ),
+        )
         modelText
     }
 
@@ -81,7 +94,11 @@ class McpAppArtifactRepository(
         val base = "${part.serverId}-${part.resourceHash}"
         val html = File(resources, "$base.html")
         if (!html.isFile) throw McpResourceException("MCP App resource is unavailable")
-        val meta = File(resources, "$base.meta.json").takeIf { it.isFile }?.readText().orEmpty()
+        val metaFile = File(resources, "$base.meta.json").takeIf { it.isFile }
+        val now = System.currentTimeMillis()
+        html.setLastModified(now)
+        metaFile?.setLastModified(now)
+        val meta = metaFile?.readText().orEmpty()
         McpResource(
             uri = part.resourceUri,
             mimeType = "text/html;profile=mcp-app",
@@ -93,23 +110,23 @@ class McpAppArtifactRepository(
     suspend fun readResult(part: MessagePart.InteractiveApp): JsonObject = withContext(Dispatchers.IO) {
         val file = File(results, "${part.resultSnapshotId}.json")
         if (!file.isFile) throw McpResourceException("MCP tool result snapshot is unavailable")
+        file.setLastModified(System.currentTimeMillis())
         json.parseToJsonElement(file.readText()) as JsonObject
     }
 
-    suspend fun reloadResource(part: MessagePart.InteractiveApp): MessagePart.InteractiveApp =
+    suspend fun reloadResource(messageId: String, part: MessagePart.InteractiveApp): MessagePart.InteractiveApp =
         withContext(Dispatchers.IO) {
-            val resource = resourceReader(part.serverId, part.resourceUri)
-            if (resource.uri != part.resourceUri) throw McpResourceException("MCP App resource URI changed")
-            val updated = part.copy(resourceHash = cacheResource(part.serverId, resource))
-            val existing = dao.getAllMessages().firstOrNull { row ->
-                row.type == "tool_interactive_app" && row.decodeParts().any { candidate ->
-                    candidate is MessagePart.InteractiveApp &&
-                        candidate.partId == part.partId && candidate.toolCallId == part.toolCallId
-                }
-            } ?: throw McpResourceException("MCP App message is unavailable")
+            val existing = dao.getMessageById(messageId) ?: throw McpResourceException("MCP App message is unavailable")
+            val current = existing.decodeParts().filterIsInstance<MessagePart.InteractiveApp>()
+                .firstOrNull { candidate ->
+                    candidate.partId == part.partId && candidate.toolCallId == part.toolCallId
+                } ?: throw McpResourceException("MCP App part is unavailable")
+            val resource = resourceReader(current.serverId, current.resourceUri)
+            if (resource.uri != current.resourceUri) throw McpResourceException("MCP App resource URI changed")
+            val updated = current.copy(resourceHash = cacheResource(current.serverId, resource))
             val parts = existing.decodeParts().map { candidate ->
                 if (candidate is MessagePart.InteractiveApp &&
-                    candidate.partId == part.partId && candidate.toolCallId == part.toolCallId
+                    candidate.partId == current.partId && candidate.toolCallId == current.toolCallId
                 ) {
                     updated
                 } else {
@@ -117,7 +134,13 @@ class McpAppArtifactRepository(
                 }
             }
             dao.replacePartsMessage(existing, parts)
-            trimCache()
+            val base = "${current.serverId}-${updated.resourceHash}"
+            trimCache(
+                protectedFiles = setOf(
+                    File(resources, "$base.html"),
+                    File(resources, "$base.meta.json"),
+                ),
+            )
             updated
         }
 
@@ -138,7 +161,14 @@ class McpAppArtifactRepository(
         dao.replacePartsMessage(existing, parts)
     }
 
-    fun deleteServer(serverId: String) {
+    suspend fun deleteSession(sessionId: String) = withContext(Dispatchers.IO) {
+        dao.getMessagesBySession(sessionId).first()
+            .flatMap { it.decodeParts() }
+            .filterIsInstance<MessagePart.InteractiveApp>()
+            .forEach { part -> File(results, "${part.resultSnapshotId}.json").delete() }
+    }
+
+    suspend fun deleteServer(serverId: String) = withContext(Dispatchers.IO) {
         resources.listFiles()?.forEach { if (it.name.startsWith("$serverId-")) it.delete() }
         results.listFiles()?.forEach { if (it.name.startsWith("$serverId-")) it.delete() }
     }
@@ -164,16 +194,37 @@ class McpAppArtifactRepository(
         }
     }
 
-    private fun trimCache() {
-        val files = (resources.listFiles().orEmpty().toList() + results.listFiles().orEmpty().toList())
-            .filter { it.isFile }
-            .sortedByDescending { it.lastModified() }
-        var total = files.sumOf { it.length() }
-        files.forEach { file ->
-            if (total <= MAX_MCP_CACHE_BYTES) return@forEach
-            total -= file.length()
-            file.delete()
+    internal fun trimCache(
+        limitBytes: Long = MAX_MCP_CACHE_BYTES,
+        protectedFiles: Set<File> = emptySet(),
+    ) {
+        val resourceFiles = resources.listFiles().orEmpty().filter { it.isFile }.sortedBy { it.lastModified() }
+        val resultFiles = results.listFiles().orEmpty().filter { it.isFile }.sortedBy { it.lastModified() }
+        var total = (resourceFiles + resultFiles).sumOf { it.length() }
+        resourceFiles.plus(resultFiles).forEach { file ->
+            if (total <= limitBytes) return@forEach
+            val candidates = resourcePair(file)
+            if (candidates.any(protectedFiles::contains)) return@forEach
+            candidates.forEach { candidate ->
+                if (candidate.isFile) {
+                    total -= candidate.length()
+                    candidate.delete()
+                }
+            }
         }
+    }
+
+    private fun resourcePair(file: File): List<File> = when {
+        file.parentFile != resources -> listOf(file)
+        file.name.endsWith(".meta.json") -> listOf(
+            file,
+            File(resources, file.name.removeSuffix(".meta.json") + ".html"),
+        )
+        file.name.endsWith(".html") -> listOf(
+            file,
+            File(resources, file.name.removeSuffix(".html") + ".meta.json"),
+        )
+        else -> listOf(file)
     }
 
     private fun sha256(bytes: ByteArray): String =

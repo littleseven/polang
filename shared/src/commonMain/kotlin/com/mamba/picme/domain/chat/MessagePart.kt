@@ -140,6 +140,7 @@ sealed interface MessagePart {
         val displayMode: McpAppDisplayMode = McpAppDisplayMode.INLINE,
         val measuredHeightPx: Int? = null,
         val summary: String? = null,
+        val serverOrigin: String = "",
     ) : MessagePart {
         override val category: PartCategory get() = PartCategory.TOOL
     }

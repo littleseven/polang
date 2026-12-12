@@ -9,26 +9,28 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.RequiresApi
-import androidx.core.view.doOnLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnLayout
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
+import com.mamba.picme.BuildConfig
 import com.mamba.picme.agent.core.mcp.McpAppEffect
 import com.mamba.picme.agent.core.mcp.McpAppsProtocol
 import com.mamba.picme.agent.core.mcp.McpResource
 import com.mamba.picme.agent.core.mcp.McpTool
-import com.mamba.picme.BuildConfig
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.domain.chat.McpAppDisplayMode
 import java.io.ByteArrayInputStream
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.json.JSONObject
 
 private const val MCP_HOST_ORIGIN = "https://mcp-app-host.invalid"
+private const val MAX_MCP_VIEW_MESSAGE_BYTES = 64 * 1024
 
 data class McpAppCallbacks(
     val onResize: (Int) -> Unit,
@@ -37,13 +39,19 @@ data class McpAppCallbacks(
     val onRenderFailed: () -> Unit,
 )
 
+data class McpAppViewConfig(
+    val tool: McpTool,
+    val arguments: JsonObject,
+    val result: JsonObject,
+    val toolCallId: String,
+    val displayMode: McpAppDisplayMode,
+)
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun McpAppWebView(
     resource: McpResource,
-    tool: McpTool,
-    arguments: JsonObject,
-    result: JsonObject,
+    config: McpAppViewConfig,
     callbacks: McpAppCallbacks,
     modifier: Modifier = Modifier,
 ) {
@@ -55,9 +63,7 @@ fun McpAppWebView(
             val controller = McpAppHostController(
                 webView = WebView(context),
                 resource = resource,
-                tool = tool,
-                arguments = arguments,
-                result = result,
+                config = config,
                 onResize = { currentCallbacks.value.onResize(it) },
                 onDisplayMode = { currentCallbacks.value.onDisplayMode(it) },
                 onOpenLink = { currentCallbacks.value.onOpenLink(it) },
@@ -66,6 +72,9 @@ fun McpAppWebView(
             controller.webView.tag = controller
             controller.configure()
             controller.webView
+        },
+        update = { webView ->
+            (webView.tag as? McpAppHostController)?.resize()
         },
         onRelease = { webView ->
             (webView.tag as? McpAppHostController)?.teardown()
@@ -78,15 +87,19 @@ fun McpAppWebView(
 private class McpAppHostController(
     val webView: WebView,
     private val resource: McpResource,
-    tool: McpTool,
-    arguments: JsonObject,
-    result: JsonObject,
+    private val config: McpAppViewConfig,
     private val onResize: (Int) -> Unit,
     private val onDisplayMode: (McpAppDisplayMode) -> Unit,
     private val onOpenLink: (String) -> Unit,
     private val onRenderFailed: () -> Unit,
 ) {
-    private val protocol = McpAppsProtocol(tool, arguments, result)
+    private val protocol = McpAppsProtocol(
+        tool = config.tool,
+        arguments = config.arguments,
+        result = config.result,
+        toolCallId = config.toolCallId,
+        initialDisplayMode = config.displayMode,
+    )
     private var effectIndex = 0
     private var loaded = false
 
@@ -139,6 +152,12 @@ private class McpAppHostController(
         ) { _, message, sourceOrigin, isMainFrame, _ ->
             if (!isMainFrame || sourceOrigin.toString() != MCP_HOST_ORIGIN) return@addWebMessageListener
             val raw = message.data ?: return@addWebMessageListener
+            if (raw.length > MAX_MCP_VIEW_MESSAGE_BYTES ||
+                raw.toByteArray(Charsets.UTF_8).size > MAX_MCP_VIEW_MESSAGE_BYTES
+            ) {
+                Logger.w("PoLang:McpApp", "View RPC rejected: message too large")
+                return@addWebMessageListener
+            }
             runCatching { Json.parseToJsonElement(raw) as JsonObject }
                 .getOrNull()
                 ?.let(protocol::onMessage)
@@ -149,9 +168,16 @@ private class McpAppHostController(
 
     private fun loadApp() {
         val html = McpAppCsp.from(resource.meta ?: JsonObject(emptyMap())).inject(resource.text)
-        webView.evaluateJavascript("PolangBridge.load(${JSONObject.quote(html)}, ${webView.height})", null)
+        webView.evaluateJavascript("PolangBridge.load(${JSONObject.quote(html)}, $cssHeight)", null)
         drainEffects()
     }
+
+    fun resize() {
+        if (webView.height > 0) webView.evaluateJavascript("PolangBridge.resize($cssHeight)", null)
+    }
+
+    private val cssHeight: Int
+        get() = (webView.height / webView.resources.displayMetrics.density).roundToInt()
 
     private fun drainEffects() {
         while (effectIndex < protocol.outbound.size) {

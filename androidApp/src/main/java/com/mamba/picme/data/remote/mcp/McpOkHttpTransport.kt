@@ -23,6 +23,7 @@ class McpOkHttpTransport(
     private val client: OkHttpClient,
     debug: Boolean = BuildConfig.DEBUG,
 ) : McpTransport {
+    @Volatile
     var sessionId: String? = null
         private set
 
@@ -47,7 +48,7 @@ class McpOkHttpTransport(
             response.header("Mcp-Session-Id")?.let { sessionId = it }
             val body = response.body?.let(::readLimited) ?: ""
             if (body.isBlank()) return@use buildEmptyObject()
-            McpSseDecoder.decode(body)
+            McpSseDecoder.decode(body, request["id"])
         }
     }
 
@@ -70,6 +71,7 @@ class McpOkHttpTransport(
             val call = client.newBuilder()
                 .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .build()
@@ -114,6 +116,7 @@ private const val CODE_INVALID_ENDPOINT = -32600
 private const val CODE_REDIRECT = -32000
 private const val CODE_INTERNAL_ERROR = -32603
 private const val READ_TIMEOUT_SECONDS = 30L
+private const val CALL_TIMEOUT_SECONDS = 30L
 private const val CONNECT_TIMEOUT_SECONDS = 15L
 private const val REDIRECT_RANGE_START = 300
 private const val REDIRECT_RANGE_END = 399

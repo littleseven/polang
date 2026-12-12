@@ -872,7 +872,13 @@ fun ChatScreen(
                                         messageId = item.message.id,
                                         part = part,
                                         repository = (context.applicationContext as PoLangApplication).container.mcpAppArtifactRepository,
-                                        onOpenLink = { url -> previewLinkUrl = url },
+                                        onOpenLink = { url ->
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            }.onFailure {
+                                                Toast.makeText(context, R.string.mcp_app_open_link_failed, Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
                                     )
                                 }
                                 ChatListItem.TYPE_TASK_CARD -> {
