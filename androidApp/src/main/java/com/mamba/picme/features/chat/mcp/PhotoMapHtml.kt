@@ -72,6 +72,7 @@ private const val TEMPLATE = """<!DOCTYPE html>
       document.getElementById('reload').style.display = 'none';
       tileLayer = L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', {
         maxZoom: 19,
+        detectRetina: true,
         attribution: '&copy; OpenStreetMap contributors'
       });
       tileLayer.on('tileerror', function () {

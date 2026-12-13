@@ -6,6 +6,13 @@ import org.junit.Test
 
 class PhotoMapHtmlTest {
     @Test
+    fun htmlEnablesRetinaTilesOnHighDensityScreens() {
+        val html = PhotoMapHtml(leafletJs = "", leafletCss = "").render()
+
+        assertTrue(html.contains("detectRetina: true"))
+    }
+
+    @Test
     fun htmlBundlesMapLibraryAndOnlyAllowsOsmTiles() {
         val html = PhotoMapHtml(leafletJs = "/* bundled leaflet */", leafletCss = "/* bundled css */").render()
 

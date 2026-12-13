@@ -1562,6 +1562,6 @@ v5 备份恢复粗映射（唯一残存 legacy 知识，只活在备份模块）
 
 - **入口协议**：端侧动态工具 `mcp_polang__show_photo_map`（无参、只读）读取轻量位置投影，按两位小数网格聚类，复用 `McpAppArtifactRepository` 发布 `ui://polang/photo-map/v1.html`。外部 MCP 服务不是依赖。
 - **parts/持久化**：`serverId=polang`、`serverOrigin=local://polang`。`structuredContent.regions` 与 ids 只在私有结果快照，HTML 不内嵌 ids；模型只收到媒体/区域/无定位数量。零有效区域不创建卡片。
-- **渲染**：vendored Leaflet 1.9.4 内联，区域数量徽标 + fitBounds + OSM 署名；地图只请求 `https://tile.openstreetmap.de`。inline/全屏、拖动/缩放、进程恢复沿用 MCP App Host。
+- **渲染**：vendored Leaflet 1.9.4 内联，区域数量徽标 + fitBounds + OSM 署名；地图只请求 `https://tile.openstreetmap.de`，瓦片层开启 `detectRetina` 以改善高分屏文字和道路清晰度。inline/全屏、拖动/缩放、进程恢复沿用 MCP App Host。
 - **区域导航**：仅 `serverId=polang` 且精确 `https://gallery.polang.invalid/regions/{regionId}` 可读取当前快照并构造 `GalleryViewRequest(REGION, mediaIds)`，进入现有相册过滤网格。伪造 URL、第三方 part 和跨区域 id 均失败关闭，不打开外部浏览器。
 - **回归**：`PhotoMapClustererTest`、`PhotoMapLinksTest`、`PhotoMapHtmlTest`、`PhotoMapKoogToolTest`、`PhotoMapActionsTest`、`GalleryViewRequestTest` 与 `McpAppArtifactRepositoryTest.photoRegionReadsOnlyMatchingSnapshot`；真机验收整个相册地图和区域成员。
