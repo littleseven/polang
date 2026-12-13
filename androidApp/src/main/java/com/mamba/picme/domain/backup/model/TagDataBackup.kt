@@ -44,7 +44,7 @@ data class TagDataBackup(
 ) {
     companion object {
         /** 当前备份格式版本（恢复侧版本门禁阈值：≥ 此值走 partsJson 直通道）。 */
-        const val CURRENT_VERSION: Int = 6
+        const val CURRENT_VERSION: Int = 7
     }
 }
 

@@ -19,6 +19,9 @@ import com.mamba.picme.data.local.dao.PhotoEditRecipeDao
 import com.mamba.picme.data.local.dao.TagDao
 import com.mamba.picme.data.local.dao.TagScanTaskDao
 import com.mamba.picme.data.local.dao.UserTaskDao
+import com.mamba.picme.data.artifact.ArtifactDao
+import com.mamba.picme.data.artifact.ArtifactEntity
+import com.mamba.picme.data.artifact.ArtifactRevisionEntity
 import com.mamba.picme.data.local.entity.ChatImageCacheEntity
 import com.mamba.picme.data.local.entity.CleanupPlanEntity
 import com.mamba.picme.data.local.entity.FaceEmbeddingEntity
@@ -61,9 +64,11 @@ import com.mamba.picme.data.model.MediaEntity
         DedupHashEntity::class,
         UserTaskEntity::class,
         LocalHandleEntity::class,
-        CleanupPlanEntity::class
+        CleanupPlanEntity::class,
+        ArtifactEntity::class,
+        ArtifactRevisionEntity::class
     ],
-    version = 30,
+    version = 31,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -86,6 +91,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun userTaskDao(): UserTaskDao
     abstract fun localHandleDao(): LocalHandleDao
     abstract fun cleanupPlanDao(): CleanupPlanDao
+    abstract fun artifactDao(): ArtifactDao
 
     companion object {
         @Volatile
@@ -109,7 +115,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_23_24, MIGRATION_24_25,
                         MIGRATION_25_26, MIGRATION_26_27,
                         MIGRATION_27_28, MIGRATION_28_29,
-                        MIGRATION_29_30
+                        MIGRATION_29_30, MIGRATION_30_31
                     )
                     .build()
                 INSTANCE = instance
@@ -645,6 +651,32 @@ abstract class AppDatabase : RoomDatabase() {
                         "`status` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, `executedJson` TEXT NOT NULL, " +
                         "`approvedAt` INTEGER, `completedAt` INTEGER, PRIMARY KEY(`id`))"
                 )
+            }
+        }
+
+        internal val MIGRATION_30_31 = object : Migration(30, 31) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `artifacts` (" +
+                        "`artifactId` TEXT NOT NULL PRIMARY KEY, `sessionId` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `owner` TEXT NOT NULL, `originTurnId` TEXT NOT NULL, " +
+                        "`taskId` TEXT, `currentRevisionId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `rendererHint` TEXT NOT NULL, " +
+                        "`fallbackSummary` TEXT NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `artifact_revisions` (" +
+                        "`artifactId` TEXT NOT NULL, `sessionId` TEXT NOT NULL, `revisionId` TEXT NOT NULL, " +
+                        "`parentRevisionId` TEXT, `sequence` INTEGER NOT NULL, `contentText` TEXT, " +
+                        "`contentRef` TEXT, `mimeType` TEXT NOT NULL, `contentHash` TEXT NOT NULL, " +
+                        "`editSetId` TEXT, `sessionLogId` TEXT, `createdAt` INTEGER NOT NULL, " +
+                        "`metadataJson` TEXT NOT NULL, PRIMARY KEY(`artifactId`, `revisionId`), " +
+                        "FOREIGN KEY(`artifactId`) REFERENCES `artifacts`(`artifactId`) ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_artifacts_sessionId` ON `artifacts`(`sessionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_artifacts_originTurnId` ON `artifacts`(`originTurnId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_artifact_revisions_artifactId` ON `artifact_revisions`(`artifactId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_artifact_revisions_sessionId` ON `artifact_revisions`(`sessionId`)")
             }
         }
     }

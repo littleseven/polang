@@ -10,6 +10,12 @@ import com.mamba.picme.core.browser.BrowserFrameStream
 import com.mamba.picme.data.remote.picme.ClaudeChatClient
 import com.mamba.picme.data.remote.picme.CloudAgentApi
 import com.mamba.picme.data.remote.picme.PoLangAuthClient
+import com.mamba.picme.domain.chat.ConversationStore
+import com.mamba.picme.domain.turn.TurnArtifactContext
+import com.mamba.picme.data.repository.McpAppArtifactRepository
+import com.mamba.picme.data.artifact.LegacyArtifactMigration
+import com.mamba.picme.features.chat.artifacts.TaskArtifactDelivery
+import com.mamba.picme.domain.task.EngineerTaskActionDispatcher
 import com.mamba.picme.domain.repository.ChatImageStore
 import com.mamba.picme.domain.repository.AndroidMediaRepository
 import com.mamba.picme.domain.repository.UserSettingsRepository
@@ -64,7 +70,14 @@ class ChatViewModelDependencies(
     /** 云端 Agent SSE 客户端（ADR-018 实验线）；null = 未接线（单测默认），云端开关视为关。 */
     val cloudAgentApi: CloudAgentApi? = null,
     /** 云端工具桥端侧执行器；null = 未接线（单测默认），云端开关视为关。 */
-    val deviceToolExecutor: DeviceToolExecutor? = null
+    val deviceToolExecutor: DeviceToolExecutor? = null,
+    /** Artifact 回合交付边界；生产由 AppContainer 注入。 */
+    val conversationStore: ConversationStore,
+    val turnArtifactContext: TurnArtifactContext? = null,
+    val mcpAppArtifactRepository: McpAppArtifactRepository? = null,
+    val taskArtifactDelivery: TaskArtifactDelivery? = null,
+    val engineerTaskActionDispatcher: EngineerTaskActionDispatcher? = null,
+    val legacyArtifactMigration: LegacyArtifactMigration? = null,
 ) {
     /**
      * app_tool_request 采集执行器。null = 未接线（单测默认不注入则功能关闭）。

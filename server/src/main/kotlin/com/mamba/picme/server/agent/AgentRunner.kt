@@ -11,6 +11,7 @@ import com.mamba.picme.agent.core.model.context.ReplyLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
+import java.util.UUID
 
 private val logger = LoggerFactory.getLogger("picme-agent")
 
@@ -94,6 +95,7 @@ class AgentRunner(
     ): AgentEvent {
         // 执行器提前构建：滚动摘要与 Koog loop 共用同一网关/鉴权/模型
         val built = executorFactory.create(target)
+        val turnId = UUID.randomUUID().toString()
 
         // 1. 历史装载（先于本轮用户消息落流）
         var history = AgentEventRepository.listBySession(session.id, limit = Int.MAX_VALUE)
@@ -253,7 +255,13 @@ class AgentRunner(
                 AgentEventRepository.append(
                     session.id, AgentEventSource.AGENT, AgentEventRole.ASSISTANT,
                     // 终结兜底（GenUI 唯一化）：合法 normalize 放行 / 非法兜底 Markdown 包装
-                    payload = AgentEventPayload.Message(OpenUiTurnNative.ensureValidProgram(result, replyLanguage)),
+                    payload = AgentEventPayload.Artifact(
+                        ServerArtifactFactory.genui(
+                            sessionId = session.id,
+                            turnId = turnId,
+                            program = OpenUiTurnNative.ensureValidProgram(result, replyLanguage),
+                        ),
+                    ),
                 ),
             )
             val finish = AgentEventRepository.append(

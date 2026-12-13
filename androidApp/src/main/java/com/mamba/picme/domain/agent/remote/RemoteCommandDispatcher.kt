@@ -5,12 +5,15 @@ import android.view.WindowManager
 import com.mamba.picme.agent.core.facade.AgentOrchestrator
 import com.mamba.picme.agent.core.inference.remote.tool.RemoteControlToolService
 import com.mamba.picme.core.common.Logger
-import com.mamba.picme.data.local.ChatMessageDao
 import com.mamba.picme.data.local.ChatSessionDao
 import com.mamba.picme.data.local.ChatSessionEntity
-import com.mamba.picme.data.local.insertPartsMessage
-import com.mamba.picme.domain.chat.MessagePart
-import com.mamba.picme.domain.chat.ModelInputRole
+import com.mamba.picme.domain.chat.ConversationStore
+import com.mamba.picme.domain.model.AiAgentCommand
+import com.mamba.picme.domain.turn.InputEnvelope
+import com.mamba.picme.domain.turn.TurnOrigin
+import com.mamba.picme.domain.agent.TurnInputDispatcher
+import com.mamba.picme.agent.core.model.context.AgentContext
+import com.mamba.picme.agent.core.model.context.AgentScene
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -40,8 +43,9 @@ import kotlinx.coroutines.withTimeout
 class RemoteCommandDispatcher(
     private val channel: RemoteChannel,
     context: Context,
-    private val chatMessageDao: ChatMessageDao,
-    private val chatSessionDao: ChatSessionDao
+    private val chatSessionDao: ChatSessionDao,
+    private val conversationStore: ConversationStore,
+    private val inputDispatcher: TurnInputDispatcher,
 ) {
 
     private val tag = "RemoteDispatcher"
@@ -129,10 +133,21 @@ class RemoteCommandDispatcher(
             // ── ReAct Agent 路径（统一走 AgentOrchestrator）──
             try {
                 val result = withTimeout(TIMEOUT_MS) {
-                    orchestrator.processRemoteImInput(text, TIMEOUT_MS)
+                    inputDispatcher.dispatch(
+                        InputEnvelope(
+                            text = text,
+                            origin = TurnOrigin.IM,
+                            agentContext = AgentContext(
+                                scene = AgentScene.CHAT,
+                                memorySessionId = sessionId(),
+                            ),
+                        ),
+                    )
                 }
                 val reply = result.fold(
-                    onSuccess = { it },
+                    onSuccess = { command ->
+                        (command as? AiAgentCommand.TextReply)?.message ?: "已执行 ${command::class.simpleName}"
+                    },
                     onFailure = { error -> "❌ ${error.message ?: "未知错误"}" }
                 )
                 Logger.i(tag, "远程命令执行完毕，回复：$reply")
@@ -198,12 +213,7 @@ class RemoteCommandDispatcher(
 
     private suspend fun saveUserMessage(content: String) {
         try {
-            chatMessageDao.insertPartsMessage(
-                sessionId = sessionId(),
-                role = ModelInputRole.USER,
-                parts = listOf(MessagePart.Text(partId = "p0", markdown = content)),
-            )
-            chatSessionDao.touchSession(sessionId())
+            conversationStore.appendUser(sessionId(), content)
         } catch (e: Exception) {
             Logger.w(tag, "Failed to save user message", e)
         }
@@ -211,13 +221,7 @@ class RemoteCommandDispatcher(
 
     private suspend fun saveAgentMessage(content: String) {
         try {
-            chatMessageDao.insertPartsMessage(
-                sessionId = sessionId(),
-                role = ModelInputRole.ASSISTANT,
-                parts = listOf(MessagePart.Text(partId = "p0", markdown = content)),
-                modelUsed = "feishu_remote",
-            )
-            chatSessionDao.touchSession(sessionId())
+            conversationStore.appendAgentText(sessionId(), content, "feishu_remote")
         } catch (e: Exception) {
             Logger.w(tag, "Failed to save agent message", e)
         }

@@ -62,7 +62,7 @@ class Migration2930Test {
 
         // ── Step 3：重开——执行 MIGRATION_29_30 并做全库 schema 校验（DDL 不匹配即抛）──
         val db = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
-            .addMigrations(AppDatabase.MIGRATION_29_30)
+            .addMigrations(AppDatabase.MIGRATION_29_30, AppDatabase.MIGRATION_30_31)
             .allowMainThreadQueries()
             .build()
         val raw = db.openHelper.writableDatabase
@@ -70,7 +70,7 @@ class Migration2930Test {
         // ── Step 4：表存在、存量行不变、版本号 30、新表可往返 ──
         assertEquals(1L, queryLong(raw, "SELECT COUNT(*) FROM `sqlite_master` WHERE `type`='table' AND `name`='cleanup_plan'"))
         assertEquals(1L, queryLong(raw, "SELECT COUNT(*) FROM `media_assets`"))
-        assertEquals(30L, queryLong(raw, "PRAGMA user_version"))
+        assertEquals(31L, queryLong(raw, "PRAGMA user_version"))
         // 批准凭据是一列（不是 payload 里的键）：迁移建出的表必须带它
         val columns = columnNames(raw, "cleanup_plan")
         assertTrue("cleanup_plan columns=$columns", "approvedAt" in columns)

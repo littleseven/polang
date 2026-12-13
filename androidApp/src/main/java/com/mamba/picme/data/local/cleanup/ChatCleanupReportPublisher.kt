@@ -1,48 +1,40 @@
 package com.mamba.picme.data.local.cleanup
 
-import com.mamba.picme.data.local.ChatMessageDao
 import com.mamba.picme.data.local.ChatSessionDao
-import com.mamba.picme.data.local.insertPartsMessage
+import com.mamba.picme.domain.artifact.ArtifactContent
+import com.mamba.picme.domain.artifact.ArtifactKind
+import com.mamba.picme.domain.artifact.RendererHint
 import com.mamba.picme.domain.chat.MessagePart
-import com.mamba.picme.domain.chat.ModelInputRole
+import com.mamba.picme.domain.chat.MessagePartsCodec
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupReportPublisher
 import com.mamba.picme.domain.repository.UserSettingsRepository
+import com.mamba.picme.features.chat.artifacts.TaskArtifactDelivery
 import kotlinx.coroutines.flow.first
 
-/**
- * 回联战报卡的聊天实现：方案执行完成后向**当前**聊天会话插一条 agent 消息
- * （单 part [MessagePart.CleanupReport]，数字由引擎算好落在 part 里，不经 LLM）。
- * 当前会话已删则静默跳过——只留任务中心历史。
- */
 class ChatCleanupReportPublisher(
-    private val chatMessageDao: ChatMessageDao,
+    private val delivery: TaskArtifactDelivery,
     private val chatSessionDao: ChatSessionDao,
     private val settingsRepository: UserSettingsRepository,
 ) : CleanupReportPublisher {
-
     override suspend fun publish(plan: CleanupPlan) {
         val sessionId = settingsRepository.chatCurrentSessionIdFlow.first()
-        // 会话已删：静默，只留任务中心历史
         if (chatSessionDao.getSession(sessionId) == null) return
-        chatSessionDao.touchSession(sessionId)
-        chatMessageDao.insertPartsMessage(
+        val report = plan.toReportPart()
+        delivery.publish(
             sessionId = sessionId,
-            role = ModelInputRole.ASSISTANT,
-            parts = listOf(plan.toReportPart()),
-            modelUsed = MODEL_USED,
+            taskId = plan.id,
+            kind = ArtifactKind.CLEANUP_REPORT,
+            content = ArtifactContent.Text(MessagePartsCodec.encodePart(report), "application/x-cleanup-report"),
+            rendererHint = RendererHint.CLEANUP_REPORT,
+            summary = "${report.trashedCount} · ${report.freedBytes}",
+            metadata = mapOf("planId" to plan.id),
         )
-    }
-
-    companion object {
-        const val MODEL_USED = "cleanup_plan"
     }
 }
 
-/** 方案 → 战报 part；`byCategory` 键 = `CleanupCategory.name`，值 = 该类目下已回收的成员数。 */
 internal fun CleanupPlan.toReportPart(): MessagePart.CleanupReport {
     val executed = executedUris.toSet()
-    // 同类目多组（每个重复组 / 每个转存来源各成一组）的已回收数相加；toMap 会覆盖只留最后一组
     val byCategory = groups
         .mapNotNull { group ->
             val count = group.members.count { member -> member.uri in executed }

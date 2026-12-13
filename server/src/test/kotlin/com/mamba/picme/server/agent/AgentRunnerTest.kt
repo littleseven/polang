@@ -100,14 +100,14 @@ class AgentRunnerTest {
         assertEquals(AgentEventType.FINISH, finish.type)
         val events = AgentEventRepository.listBySession(session.id)
         assertEquals(
-            listOf(AgentEventType.MESSAGE, AgentEventType.MESSAGE, AgentEventType.FINISH),
+            listOf(AgentEventType.MESSAGE, AgentEventType.ARTIFACT, AgentEventType.FINISH),
             events.map { it.type },
         )
         assertEquals(AgentEventSource.USER, events[0].source)
         assertEquals(AgentEventPayload.Message("你好"), events[0].payload)
         assertEquals(AgentEventSource.AGENT, events[1].source)
         // 合法程序经 ensureValidProgram（normalize 恒等于此类形态）原样落流
-        assertEquals(AgentEventPayload.Message("root = Markdown(\"你好，我是云端 Agent\")"), events[1].payload)
+        assertEquals("root = Markdown(\"你好，我是云端 Agent\")", events[1].payload.presentationText())
         assertEquals(AgentEventPayload.Finish("done"), events[2].payload)
         // SSE 发射顺序 = 落流顺序
         assertEquals(events.map { it.id }, emitted.map { it.id })
@@ -125,12 +125,12 @@ class AgentRunnerTest {
 
         val events = AgentEventRepository.listBySession(session.id)
         val finalMessage = events
-            .filter { event -> event.type == AgentEventType.MESSAGE && event.source == AgentEventSource.AGENT }
-            .map { event -> event.payload as AgentEventPayload.Message }
+            .filter { event -> event.type == AgentEventType.ARTIFACT && event.source == AgentEventSource.AGENT }
+            .map { event -> event.payload.presentationText() }
             .last()
         assertEquals(
             "// summary: 文本回复\nroot = Markdown(\"你好，我是云端 Agent\")",
-            finalMessage.content,
+            finalMessage,
         )
     }
 
@@ -229,7 +229,7 @@ class AgentRunnerTest {
         assertEquals(
             listOf(
                 AgentEventType.MESSAGE, AgentEventType.ACTION,
-                AgentEventType.OBSERVATION, AgentEventType.MESSAGE, AgentEventType.FINISH,
+                AgentEventType.OBSERVATION, AgentEventType.ARTIFACT, AgentEventType.FINISH,
             ),
             events.map { it.type },
         )
@@ -243,7 +243,7 @@ class AgentRunnerTest {
         assertTrue(observation.content.isNotBlank())
         // pending 不变式：工具闭环后无 pending
         assertTrue(AgentEventRepository.pendingActions(session.id).isEmpty())
-        assertEquals(AgentEventPayload.Message("root = Markdown(\"现在是中午\")"), events[3].payload)
+        assertEquals("root = Markdown(\"现在是中午\")", events[3].payload.presentationText())
     }
 
     @Test
@@ -461,10 +461,10 @@ class AgentRunnerTest {
             // 合法程序经 ensureValidProgram 原样落流
             val events = AgentEventRepository.listBySession(session.id)
             val finalMessage = events
-                .filter { event -> event.type == AgentEventType.MESSAGE && event.source == AgentEventSource.AGENT }
-                .map { event -> event.payload as AgentEventPayload.Message }
+                .filter { event -> event.type == AgentEventType.ARTIFACT && event.source == AgentEventSource.AGENT }
+                .map { event -> event.payload.presentationText() }
                 .last()
-            assertEquals(content, finalMessage.content)
+            assertEquals(content, finalMessage)
             assertEquals(1, sseServer.callCount.get()) // 纯 content 回合：单次 LLM 调用
         } finally {
             sseServer.close()
@@ -509,11 +509,11 @@ class AgentRunnerTest {
                 bodies.getOrNull(1)?.contains("你上次的输出未通过校验") == true,
             )
             // 纠正消息落 prompt 不落事件流：首轮坏答复与纠正指令都不落流
-            val messages = events
+            val artifacts = events
                 .filter { it.source == AgentEventSource.AGENT }
-                .map { it.payload }.filterIsInstance<AgentEventPayload.Message>()
-            assertEquals("root = Card([Text(\"修正后\")])", messages.last().content)
-            assertEquals(1, messages.count { it.content != "这不是程序" })
+                .map { it.payload }.filterIsInstance<AgentEventPayload.Artifact>()
+            assertEquals("root = Card([Text(\"修正后\")])", artifacts.last().presentationText())
+            assertEquals(1, artifacts.count { it.presentationText() != "这不是程序" })
         } finally {
             sseServer.close()
         }
@@ -547,9 +547,10 @@ class AgentRunnerTest {
 
             assertEquals(AgentEventPayload.Finish("done"), finish.payload)
             assertEquals("纠正一次后放行（共 2 次 LLM 调用）", 2, sseServer.callCount.get())
-            val final = events.map { it.payload }.filterIsInstance<AgentEventPayload.Message>().last()
-            assertTrue("兜底包装缺失: ${final.content.take(80)}", final.content.startsWith("// summary:"))
-            assertTrue(final.content.contains("root = Markdown("))
+            val final = events.map { it.payload }.filterIsInstance<AgentEventPayload.Artifact>().last()
+                .presentationText().orEmpty()
+            assertTrue("兜底包装缺失: ${final.take(80)}", final.startsWith("// summary:"))
+            assertTrue(final.contains("root = Markdown("))
         } finally {
             sseServer.close()
         }
@@ -585,8 +586,9 @@ class AgentRunnerTest {
 
             assertEquals(AgentEventPayload.Finish("done"), finish.payload)
             assertEquals("合法程序不得触发纠正回环", 1, sseServer.callCount.get())
-            val final = events.map { it.payload }.filterIsInstance<AgentEventPayload.Message>().last()
-            assertTrue("终结程序应原样落流，实际：${final.content.take(80)}", final.content.contains("卡片已下发"))
+            val final = events.map { it.payload }.filterIsInstance<AgentEventPayload.Artifact>().last()
+                .presentationText().orEmpty()
+            assertTrue("终结程序应原样落流，实际：${final.take(80)}", final.contains("卡片已下发"))
         } finally {
             sseServer.close()
         }

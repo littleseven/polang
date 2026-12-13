@@ -42,7 +42,8 @@ data class ChatRowProjection(val type: String, val content: String, val metadata
  * parts 首元素判型落 TEXT」的失锚风险。
  */
 fun primaryPartOf(parts: List<MessagePart>): MessagePart? =
-    parts.firstOrNull { part ->
+    parts.filterIsInstance<MessagePart.ArtifactRef>().firstOrNull()
+        ?: parts.firstOrNull { part ->
         // Tombstone 显式排除：其 category 归 DATA，但它是读侧合成占位
         //（未知/退役 part 的可读投影），不主导消息 kind
         part !is MessagePart.Tombstone &&
@@ -81,6 +82,7 @@ fun projectChatRow(parts: List<MessagePart>, role: ModelInputRole): ChatRowProje
             metadata = metadataJson.encodeToString(OptimizeCandidateGroup.serializer(), primary.group),
         )
         is MessagePart.OpenUiCard -> ChatRowProjection(OpenUiContract.PART_TYPE, MessagePartsCodec.encodePart(primary), null)
+        is MessagePart.ArtifactRef -> ChatRowProjection("data_artifact", MessagePartsCodec.encodePart(primary), null)
         // AI 清理回联战报：负载全在 partsJson，标量 content 留空、不派生 metadata
         //（同 OptimizeCandidates 口径）；type 字面量与 @SerialName 的同步由 commonTest 钉住
         is MessagePart.CleanupReport -> ChatRowProjection(CleanupReportPartType, "", null)

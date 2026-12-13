@@ -38,7 +38,8 @@ import kotlinx.serialization.json.encodeToJsonElement
 object ChatHistoryStoreCodec {
 
     /** 历史文件线格式版本（envelope 信封，2026-11-08 值域终态）：低于本版的文件整体忽略。 */
-    const val FILE_VERSION = 6
+    const val FILE_VERSION = 7
+    private const val MIN_SUPPORTED_VERSION = 6
 
     private val json = Json {
         // 前向兼容：新版本字段旧版本解码时忽略
@@ -65,7 +66,7 @@ object ChatHistoryStoreCodec {
         val envelope = runCatching {
             json.decodeFromString(ChatHistoryFileEnvelope.serializer(), text)
         }.getOrNull() ?: return null
-        if (envelope.version < FILE_VERSION) return null
+        if (envelope.version < MIN_SUPPORTED_VERSION) return null
         return envelope.messages.map { it.toDomain() }
     }
 
@@ -201,6 +202,7 @@ object ChatHistoryStoreCodec {
         // OpenUI GenUI 卡（2026-11-12 iOS 渲染落地）：parts-first 判型对齐 Android 投影；
         // 渲染分流 ChatListFlattener TYPE_OPENUI_CARD → OpenUiCardView
         is MessagePart.OpenUiCard -> ChatMessageType.OPENUI_CARD
+        is MessagePart.ArtifactRef -> ChatMessageType.TEXT
         // iOS 浏览器直播卡未落地（M1 Android-only）：防御性落文本，正式映射随 iOS 跟随任务
         is MessagePart.BrowserLive -> ChatMessageType.TEXT
         // AI 清理回联战报（data part，2026-11-29 仅 Android 落地）：iOS 渲染未跟随，判型防御性落文本

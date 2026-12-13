@@ -74,14 +74,14 @@ fun McpAppCard(
     fun updateHeight(value: Int) {
         heightPx = value
         scope.launch {
-            repository.updateDisplay(messageId, activePart.partId, McpAppDisplayMode.INLINE, value)
+            repository.updateDisplay(messageId, activePart.toolCallId, McpAppDisplayMode.INLINE, value)
         }
     }
 
     fun updateMode(value: McpAppDisplayMode) {
         displayMode = value
         scope.launch {
-            repository.updateDisplay(messageId, activePart.partId, McpAppDisplayMode.INLINE, heightPx)
+            repository.updateDisplay(messageId, activePart.toolCallId, McpAppDisplayMode.INLINE, heightPx)
         }
     }
 

@@ -6,15 +6,22 @@ import androidx.test.core.app.ApplicationProvider
 import com.mamba.picme.R
 import com.mamba.picme.agent.core.capability.BrowserSessionCapability
 import com.mamba.picme.agent.core.capability.BrowserTransport
+import com.mamba.picme.agent.core.model.context.ReplyLanguage
+import com.mamba.picme.data.artifact.AndroidArtifactStore
 import com.mamba.picme.data.local.AppDatabase
+import com.mamba.picme.data.local.RoomConversationStore
 import com.mamba.picme.data.local.decodeParts
 import com.mamba.picme.domain.browser.BrowserActionRequest
 import com.mamba.picme.domain.browser.BrowserActionResult
 import com.mamba.picme.domain.browser.BrowserFrameResult
 import com.mamba.picme.domain.browser.BrowserStatus
+import com.mamba.picme.domain.artifact.ArtifactContent
 import com.mamba.picme.domain.chat.MessagePart
+import com.mamba.picme.domain.chat.MessagePartsCodec
 import com.mamba.picme.domain.chat.ToolPartState
 import com.mamba.picme.domain.chat.streaming.TurnPartsReducer
+import com.mamba.picme.features.chat.ChatTurnCoordinator
+import com.mamba.picme.features.chat.artifacts.TaskArtifactDelivery
 import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -90,7 +97,14 @@ class BrowserLiveSessionControllerTest {
             scope = backgroundScope,
             browserFrameStream = null,
             capabilityProvider = { BrowserSessionCapability(transport) },
-            chatMessageDao = db.chatMessageDao(),
+            delivery = TaskArtifactDelivery(
+                deliverDetached = { turn, draft ->
+                    ChatTurnCoordinator(RoomConversationStore(db, AndroidArtifactStore(db)))
+                        .publishDetached(turn, draft)
+                },
+            ) {
+                ReplyLanguage.SIMPLIFIED_CHINESE
+            },
             currentSessionId = { SESSION_ID },
             stringContext = { context },
             isTurnInFlight = { false },
@@ -119,10 +133,16 @@ class BrowserLiveSessionControllerTest {
         testScheduler.runCurrent()
     }
 
-    private suspend fun persistedBrowserCards(): List<MessagePart.BrowserLive> =
-        db.chatMessageDao().getRecentMessages(SESSION_ID, limit = 10)
+    private suspend fun persistedBrowserCards(): List<MessagePart.BrowserLive> {
+        val store = AndroidArtifactStore(db)
+        return db.chatMessageDao().getRecentMessages(SESSION_ID, limit = 10)
             .flatMap { it.decodeParts() }
-            .filterIsInstance<MessagePart.BrowserLive>()
+            .filterIsInstance<MessagePart.ArtifactRef>()
+            .mapNotNull { ref ->
+                val content = store.revision(ref.artifactId, ref.revisionId)?.content as? ArtifactContent.Text
+                content?.let { MessagePartsCodec.decode("[${it.value}]")?.singleOrNull() as? MessagePart.BrowserLive }
+            }
+    }
 
     @Test
     fun `settle close fires at grace deadline and persists frozen card`() = runTest {

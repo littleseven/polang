@@ -69,6 +69,7 @@ import com.mamba.picme.core.common.Logger
 import com.mamba.picme.R
 import com.mamba.picme.data.preferences.UserPreferencesRepository
 import com.mamba.picme.domain.model.AiAgentCommand
+import com.mamba.picme.domain.agent.OrchestratorTurnInputDispatcher
 import com.mamba.picme.domain.usecase.AiAgentUseCase
 import com.mamba.picme.features.camera.voice.SystemAsrEngine
 import com.mamba.picme.features.camera.voice.VoiceCommandCoordinator
@@ -161,7 +162,8 @@ fun createVoiceCommandCoordinator(
         scope = scope,
         onTranscript = onTranscript,
         onAgentResponse = onAgentResponse,
-        context = context
+        context = context,
+        turnInputDispatcher = OrchestratorTurnInputDispatcher(aiAgentUseCase),
     )
 }
 

@@ -40,12 +40,23 @@ internal fun java.io.Writer.writeSseFrame(obj: JsonObject) {
 }
 
 internal fun eventJson(e: AgentEvent) = buildJsonObject {
+    val artifact = e.payload as? AgentEventPayload.Artifact
     put("id", e.id)
-    put("type", e.type.wire)
+    put("type", if (artifact == null) e.type.wire else AgentEventType.MESSAGE.wire)
     put("source", e.source.wire)
     put("role", e.role.wire)
     e.parentId?.let { put("parent_id", it) }
-    put("payload", AgentEventPayloadCodec.encodeToElement(e.payload))
+    put(
+        "payload",
+        AgentEventPayloadCodec.encodeToElement(
+            artifact?.let {
+                AgentEventPayload.Message(
+                    (it.draft.content as? com.mamba.picme.domain.artifact.ArtifactContent.Text)?.value
+                        ?: it.draft.fallbackSummary,
+                )
+            } ?: e.payload,
+        ),
+    )
     put("created_at", e.createdAt)
 }
 
@@ -145,6 +156,15 @@ internal class AgUiFrameSink(
     }
 
     override suspend fun onAgentEvent(event: AgentEvent) {
+        val artifact = event.payload as? AgentEventPayload.Artifact
+        if (artifact != null) {
+            val content = (artifact.draft.content as? com.mamba.picme.domain.artifact.ArtifactContent.Text)?.value
+                ?: artifact.draft.fallbackSummary
+            onAgentEvent(
+                event.copy(type = AgentEventType.MESSAGE, payload = AgentEventPayload.Message(content)),
+            )
+            return
+        }
         when (val payload = event.payload) {
             is AgentEventPayload.Message -> when (event.role) {
                 AgentEventRole.ASSISTANT -> {

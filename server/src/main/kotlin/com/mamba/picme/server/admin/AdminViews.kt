@@ -3,6 +3,7 @@ package com.mamba.picme.server.admin
 import com.mamba.picme.server.appJson
 import com.mamba.picme.server.agent.AgentEventPayload
 import com.mamba.picme.server.agent.OpenUiStringScan
+import com.mamba.picme.server.agent.presentationText
 import com.mamba.picme.server.agent.SkillCenter
 import com.mamba.picme.server.analytics.formatCostCny
 import com.mamba.picme.server.auth.AiEngineerWhitelistService
@@ -637,7 +638,7 @@ object AdminViews {
             }
             p("meta") { +"创建于 ${fmtTs(session.createdAt)} · 更新于 ${fmtTs(session.updatedAt)}" }
             // 手机扫码预览（0.9.35）：最终程序存在即可扫码——Skill 调试产物 / Agent 直接输出同口径
-            val finalProgram = events.lastOrNull { it.payload is AgentEventPayload.Message && it.role != "user" }
+            val finalProgram = events.lastOrNull { it.payload?.presentationText() != null && it.role != "user" }
             if (finalProgram != null) {
                 div("qr-row") {
                     unsafe { raw(QrCodeSvg.svg(openUiPreviewDeepLink(session.id))) }
@@ -1191,7 +1192,7 @@ object AdminViews {
             val a = it.payload as? AgentEventPayload.Action
             a != null && a.tool != "load_skill"
         }
-        val finalMsg = events.lastOrNull { it.payload is AgentEventPayload.Message && it.role != "user" }
+        val finalMsg = events.lastOrNull { it.payload?.presentationText() != null && it.role != "user" }
         fun observationOf(actionId: Long): AgentEventPayload.Observation? =
             events.firstOrNull { (it.payload as? AgentEventPayload.Observation)?.actionEventId == actionId }
                 ?.payload as? AgentEventPayload.Observation
@@ -1277,7 +1278,7 @@ object AdminViews {
                     if (finalMsg == null) {
                         p("meta") { +"（尚未产出）" }
                     } else {
-                        val program = (finalMsg.payload as AgentEventPayload.Message).content
+                        val program = finalMsg.payload?.presentationText().orEmpty()
                         // ── 可视化预览（0.9.37）：组件树整树渲染进手机壳；prepare 失败回落
                         //    Html 组件沙箱 iframe / Markdown 根 commonmark 旧提取链 ──
                         // 手机扫码预览（0.9.35）：调试包「OpenUI 调试」页扫码 →
@@ -3607,6 +3608,7 @@ object AdminViews {
     private fun eventClass(e: AgentEventRow, actionIds: Set<Long>): String = when (val p = e.payload) {
         null -> "ev-warn"
         is AgentEventPayload.Message -> if (e.role == "user") "ev-user" else "ev-assistant"
+        is AgentEventPayload.Artifact -> "ev-assistant"
         is AgentEventPayload.Action -> "ev-action"
         is AgentEventPayload.Observation -> buildString {
             append("ev-obs")
@@ -3635,6 +3637,7 @@ object AdminViews {
                 }
             }
             is AgentEventPayload.Message -> div("ev-content") { +p.content }
+            is AgentEventPayload.Artifact -> div("ev-content") { +(p.presentationText() ?: p.draft.fallbackSummary) }
             is AgentEventPayload.Action -> {
                 div("ev-content") {
                     b { +p.tool }

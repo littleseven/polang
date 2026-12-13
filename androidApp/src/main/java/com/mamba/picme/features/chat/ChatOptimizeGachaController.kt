@@ -72,6 +72,11 @@ class ChatOptimizeGachaController(
 
     fun hasPending(messageId: String): Boolean = pendingGroups.containsKey(messageId)
 
+    fun rekeyPending(messageId: String, committedMessageId: String) {
+        if (messageId == committedMessageId) return
+        pendingGroups.remove(messageId)?.let { pendingGroups[committedMessageId] = it.copy(messageId = committedMessageId) }
+    }
+
     /**
      * 抽卡（新消息）。
      *

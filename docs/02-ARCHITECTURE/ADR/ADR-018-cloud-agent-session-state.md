@@ -23,7 +23,7 @@ ADR-017 已定向：云端 Agent 运行时用 Koog JVM，复用 `:shared` 编排
 借鉴 OpenHands 的成熟设计，服务端新增两张表：
 
 - `agent_session`：会话元数据 + 生命周期状态机（`running / paused / waiting_confirmation / finished / error`）；
-- `agent_event`：**不可变、类型化、只追加**的事件流。事件类型最小集：`Message`（用户/系统）、`Action`（模型决定调工具）、`Observation`（工具结果）、`Condensation`（上下文压缩动作本身也是事件，历史不篡改只投影）、`Finish`。
+- `agent_event`：**不可变、类型化、只追加**的事件流。事件类型最小集：`Message`（用户/系统）、`Action`（模型决定调工具）、`Observation`（工具结果）、`Condensation`（上下文压缩动作本身也是事件，历史不篡改只投影）、`Finish`、`Artifact`（正式 GENUI 作品，保存 ArtifactDraft；旧 Message 历史仍可回放）。Artifact 不向后续模型回合回灌完整程序，只投影降级摘要；v1/v2 sink 将同一 Artifact 编码为既有文本三态帧，线协议兼容不改变执行路径。
 
 每条事件带**三维正交标注**：`source`（user/agent/environment，真实来源）、`role`（投影给模型时的 system/user/assistant/tool）、`parent_id`（会话树分支锚点）。「写给模型看的」与「实际发生的」在数据模型上分离——审计与回放不依赖 LLM role 反推。
 

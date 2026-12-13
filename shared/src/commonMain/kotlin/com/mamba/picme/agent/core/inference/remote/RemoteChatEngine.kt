@@ -316,7 +316,7 @@ class RemoteChatEngine internal constructor(
         //（横滑卡退役后 lastArtifact 语义 = 上轮出过图集卡，供 refine 指代判定）
         val hasSearchBase = agentContext.recentSearchResults.isNotEmpty()
         val state = CompactChatState(
-            lastArtifact = if (hasSearchBase) UiArtifact.RICH_HTML_CARD else null,
+            lastArtifact = if (hasSearchBase) UiArtifact.PHOTO_GRID else null,
             hasSearchBase = hasSearchBase,
         )
         val routing = router.route(
@@ -366,6 +366,7 @@ class RemoteChatEngine internal constructor(
                     }
                     val base = StreamChatResult(
                         fullResponse = summary,
+                        deliverables = turn.deliverables,
                         metrics = StreamMetrics(
                             latencyMs = latencyMs,
                             promptTokens = metrics?.promptTokens?.toLong(),

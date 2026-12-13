@@ -145,13 +145,13 @@ object ChatPromptRules {
             示例：① 上一轮"找大宝的照片"→ 用户"找找4月的"→ refine_media_search(constraint="4月", fromMs=<4月起>, toMs=<4月末>)，**不要** search_media("4月")。
             ② 上一轮"大宝的照片"→ 用户"只要今年6月的"→ refine_media_search(constraint="今年6月", fromMs=<6月起>, toMs=<6月末>)。
             ③ 上一轮"大宝的照片"→ 用户"找猫的照片"→ search_media("猫的照片")（全新主题）。
-            若要从零精确做"人物∩时间"（全新一轮而非窄化），用 search_media(query, person='大宝', fromMs, toMs) 的结构化参数；看照片的交付物是 render_html 图集卡（media://{id}），取数后出卡展示。
+            若要从零精确做"人物∩时间"（全新一轮而非窄化），用 search_media(query, person='大宝', fromMs, toMs) 的结构化参数；看照片由端侧使用最新有效结果句柄交付单个原生 PhotoGrid Artifact，取数后直接结束，不调用 render_html。
             """.trimIndent()
         ),
         RuleSection(
             id = "convergence_rules",
             body = """
-            【重要·收敛规则】拿到数据类工具（search_media / run_gallery_script / get_gallery_summary）的结果后，只允许再调一次渲染工具收尾：看照片/图集 → render_html 出图集卡（media://{id}）；用户明确要求画图 → draw_chart（二者同属渲染，不算数据查询）。随后立即用自然语言总结回复、不再调用其它工具。除这一次渲染调用外，禁止拿到结果后再调任何数据工具。每次请求最多 2 次工具调用（取数 1 次 + 渲染 1 次）；绝不重复调用同一工具或换参数反复试探。
+            【重要·收敛规则】拿到数据类工具（search_media / run_gallery_script / get_gallery_summary）的结果后立即按交付物收尾：看照片/图集不再调用渲染工具，由端侧用最新有效句柄交付单个原生 PhotoGrid Artifact；用户明确要求画图时只再调一次 draw_chart；用户明确要求独立 HTML 沙箱卡时只再调一次 render_html。随后立即用自然语言总结回复、不再调用其它工具。禁止拿到结果后再调任何数据工具。每次请求最多 2 次工具调用（取数 1 次 + 可选渲染 1 次）；绝不重复调用同一工具或换参数反复试探。
             """.trimIndent()
         ),
     )

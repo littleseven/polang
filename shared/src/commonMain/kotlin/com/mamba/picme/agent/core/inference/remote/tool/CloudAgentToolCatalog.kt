@@ -3,6 +3,15 @@ package com.mamba.picme.agent.core.inference.remote.tool
 import ai.koog.agents.core.tools.ToolDescriptor
 import ai.koog.agents.core.tools.ToolParameterDescriptor
 import ai.koog.agents.core.tools.ToolParameterType
+import com.mamba.picme.agent.core.model.command.CommandRisk
+import com.mamba.picme.domain.capability.CapabilityDescriptor
+import com.mamba.picme.domain.capability.CapabilityExecutorKind
+import com.mamba.picme.domain.capability.DataExitPolicy
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 /**
  * 云端 Agent 工具注册表（Locality 静态声明）——每工具 description + params +
@@ -136,4 +145,41 @@ object CloudAgentToolCatalog {
             optionalParameters = spec.params.filterNot { it.required }.map { it.toDescriptor() },
         )
     }
+}
+
+fun cloudCapabilityDescriptors(): List<CapabilityDescriptor> = CloudAgentToolCatalog.localTools().map { spec ->
+    val inputSchema = buildJsonObject {
+        put("type", "object")
+        putJsonObject("properties") {
+            spec.params.forEach { param ->
+                putJsonObject(param.name) {
+                    put("type", "string")
+                    put("description", param.description)
+                }
+            }
+        }
+        putJsonArray("required") {
+            spec.params.filter { it.required }.forEach { param -> add(param.name) }
+        }
+    }.toString()
+    CapabilityDescriptor(
+        id = spec.name,
+        version = 1,
+        inputSchemaJson = inputSchema,
+        outputSchemaJson = "{\"type\":\"string\"}",
+        executorKind = if (spec.executor == ToolExecutor.LOCAL) {
+            CapabilityExecutorKind.NATIVE
+        } else {
+            CapabilityExecutorKind.CLOUD
+        },
+        riskLevel = CommandRisk.READ_ONLY,
+        scopes = setOf("gallery.read"),
+        dataExitPolicy = DataExitPolicy.TEXT_METADATA,
+        requiredPermissions = emptySet(),
+        timeoutMs = CloudAgentToolContract.DEVICE_TOOL_TIMEOUT_MS,
+        idempotent = true,
+        reversible = false,
+        remoteInvocable = true,
+        description = spec.description,
+    )
 }

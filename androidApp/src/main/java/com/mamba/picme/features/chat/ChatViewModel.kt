@@ -18,8 +18,12 @@ import com.mamba.picme.domain.chat.primaryPartOf
 import com.mamba.picme.domain.chat.projectChatRow
 import com.mamba.picme.domain.chat.roleOf
 import com.mamba.picme.domain.chat.toToolPartState
-import com.mamba.picme.domain.chat.openui.OpenUiContract
 import com.mamba.picme.domain.chat.openui.OpenUiProgramSummary
+import com.mamba.picme.domain.turn.TurnContext
+import com.mamba.picme.domain.turn.TurnOrigin
+import com.mamba.picme.domain.task.TaskAction
+import com.mamba.picme.domain.turn.TurnPresentation
+import com.mamba.picme.domain.turn.TurnRuntimeOwner
 
 import android.content.Context
 import android.content.res.Configuration
@@ -39,6 +43,7 @@ import com.mamba.picme.agent.core.model.context.MediaAsset
 import com.mamba.picme.agent.core.model.context.MediaType
 import com.mamba.picme.agent.core.model.context.SearchIntent
 import com.mamba.picme.agent.core.model.context.SearchResultSnapshot
+import com.mamba.picme.agent.core.intent.IntentId
 import com.mamba.picme.agent.core.model.context.toReplyLanguage
 import com.mamba.picme.agent.core.model.config.AiAgentPrivacyLevel
 import com.mamba.picme.agent.core.facade.AgentOrchestrator
@@ -72,8 +77,6 @@ import com.mamba.picme.BuildConfig
 import android.os.Build
 import com.mamba.picme.data.local.ChatMessageDao
 import com.mamba.picme.data.local.decodeParts
-import com.mamba.picme.data.local.insertPartsMessage
-import com.mamba.picme.data.local.replacePartsMessage
 import com.mamba.picme.data.local.toModelInputItems
 import com.mamba.picme.data.remote.picme.ClaudeEvent
 import com.mamba.picme.data.remote.picme.ClaudeUnauthorizedException
@@ -120,9 +123,9 @@ import com.mamba.picme.domain.chat.cloud.CloudTurnErrorKind
 import com.mamba.picme.domain.chat.cloud.CloudTurnEvent
 import com.mamba.picme.domain.chat.cloud.CloudTurnReducer
 import com.mamba.picme.domain.chat.cloud.CloudTurnState
+import com.mamba.picme.domain.chat.cloud.projectTurn
 import com.mamba.picme.domain.chat.cloud.cloudTurnErrorKind
-import com.mamba.picme.domain.chat.cloud.persistedMessages
-import com.mamba.picme.domain.chat.updateOpenUiViewState
+import com.mamba.picme.features.chat.artifacts.ArtifactDraftFactories
 import com.mamba.picme.features.cloudagent.agentStepLabelRes
 import com.mamba.picme.features.gallery.MediaViewModel
 import com.mamba.picme.features.gallery.components.shareMediaAssets
@@ -154,7 +157,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "ChatViewModel"
 private const val MAX_MESSAGES = 500
@@ -333,6 +335,14 @@ class ChatViewModel(
     private val browserFrameStream = dependencies.browserFrameStream
     private val cloudAgentApi = dependencies.cloudAgentApi
     private val deviceToolExecutor = dependencies.deviceToolExecutor
+    private val conversationStore = dependencies.conversationStore
+    private val legacyArtifactMigration = dependencies.legacyArtifactMigration
+    private val turnCoordinator = ChatTurnCoordinator(
+        conversationStore = conversationStore,
+        turnArtifactContext = dependencies.turnArtifactContext,
+        mcpAppArtifactRepository = dependencies.mcpAppArtifactRepository,
+        scope = viewModelScope,
+    )
 
     /** 正在推帧（观看中）的浏览器会话集合（无帧流时恒空集，UI 侧按未连接降级展示）。 */
     val browserStreamConnected: StateFlow<Set<String>> =
@@ -348,7 +358,7 @@ class ChatViewModel(
         scope = viewModelScope,
         browserFrameStream = browserFrameStream,
         capabilityProvider = ::browserSessionCapability,
-        chatMessageDao = chatMessageDao,
+        delivery = dependencies.taskArtifactDelivery,
         currentSessionId = { _currentSessionId.value },
         stringContext = ::stringContext,
         isTurnInFlight = { activeChatJob != null },
@@ -580,11 +590,7 @@ class ChatViewModel(
             var taskId: String? = null
             try {
                 ensureSessionExists(sessionId)
-                chatMessageDao.insertPartsMessage(
-                    sessionId = sessionId,
-                    role = ModelInputRole.USER,
-                    parts = listOf(MessagePart.Text(partId = "p0", markdown = text)),
-                )
+                conversationStore.appendUser(sessionId, text)
                 chatSessionDao.touchSession(sessionId)
 
                 val token = _serverAuthToken.value
@@ -779,34 +785,38 @@ class ChatViewModel(
         val msgId = UUID.randomUUID().toString()
         // 任务卡时代：交付审批收口到 TASK_CARD（审批唯一入口），
         // 新气泡不再登记 claudeDeliverOverrides；confirmClaudeDeliver 仅供 legacy 内存 override 使用。
-        chatMessageDao.insertPartsMessage(
-            sessionId = sessionId,
-            role = ModelInputRole.ASSISTANT,
-            parts = listOf(MessagePart.Text(partId = "p0", markdown = state.text)),
-            modelUsed = currentModelLabel(),
-            id = msgId,
-            extraMetadataJson = JSONObject().put("claude_agent_state", state.toJson()).toString(),
+        conversationStore.commitTurn(
+            TurnPresentation(
+                turnId = msgId,
+                sessionId = sessionId,
+                parts = listOf(MessagePart.Text(partId = "p0", markdown = state.text)),
+                performance = null,
+                metadata = mapOf("claude_agent_state" to state.toJson().toString()),
+            ),
+            emptyList(),
         )
-        chatSessionDao.touchSession(sessionId)
     }
 
     /** 任务卡 upsert（REPLACE 同 id 重插，对齐 gacha metadata 覆写先例）；timestamp 恒为 startedAtMs，卡片锚定提交位置。 */
     private suspend fun persistEngineerTask(sessionId: String, state: EngineerTaskState) {
         // 展示层 overlay 的持久化失败不应中止推理（launch 内异常直接崩溃，故就地吞掉只记日志）
         runCatching {
-            chatMessageDao.insertPartsMessage(
-                sessionId = sessionId,
-                role = ModelInputRole.ASSISTANT,
-                parts = listOf(
-                    MessagePart.TaskCard(
-                        partId = "p0",
-                        toolCallId = state.taskId,
-                        state = state.status.toToolPartState(),
-                        task = state,
+            conversationStore.commitTurn(
+                TurnPresentation(
+                    turnId = state.taskId,
+                    sessionId = sessionId,
+                    parts = listOf(
+                        MessagePart.TaskCard(
+                            partId = "p0",
+                            toolCallId = state.taskId,
+                            state = state.status.toToolPartState(),
+                            task = state,
+                        ),
                     ),
+                    performance = null,
+                    timestamp = state.startedAtMs,
                 ),
-                id = state.taskId,
-                timestamp = state.startedAtMs,
+                emptyList(),
             )
         }.onFailure { e ->
             if (e is CancellationException) throw e
@@ -1407,6 +1417,19 @@ class ChatViewModel(
     private val _guestBannerDismissed = MutableStateFlow(false)
 
     init {
+        dependencies.engineerTaskActionDispatcher?.register { sessionId, task, action ->
+            when (action) {
+                TaskAction.CONTINUE -> continueEngineerTaskFromCenter(sessionId, task.taskId)
+                TaskAction.DELIVER -> deliverEngineerTaskFromCenter(sessionId, task.taskId)
+                TaskAction.ABANDON -> abandonEngineerTaskFromCenter(sessionId, task.taskId)
+                TaskAction.SKIP_DELIVER -> skipEngineerDeliverFromCenter(sessionId, task.taskId)
+                TaskAction.RETRY -> retryEngineerTaskFromCenter(sessionId, task.taskId)
+                TaskAction.PAUSE,
+                TaskAction.RESUME,
+                TaskAction.CANCEL,
+                -> Unit
+            }
+        }
         viewModelScope.launch {
             userSettingsRepository.serverAuthTokenFlow.collect { token ->
                 _serverAuthToken.value = token
@@ -1616,6 +1639,7 @@ class ChatViewModel(
     private fun loadMessages() {
         viewModelScope.launch {
             try {
+                legacyArtifactMigration?.migrateBatch()
                 _currentSessionId
                     .flatMapLatest { sessionId ->
                         chatMessageDao.getMessagesBySession(sessionId)
@@ -1851,7 +1875,7 @@ class ChatViewModel(
                         HtmlCardSmokeSamples.LOCAL_MEDIA_ID_PLACEHOLDER,
                         localMediaId.toString()
                     )
-                    emitHtmlCardMessage(html, summary = sample.summary, display = sample.display)
+                    publishHtmlArtifact(html, summary = sample.summary, display = sample.display)
                 }
             }
             return
@@ -1873,6 +1897,19 @@ class ChatViewModel(
         launchChatRound {
             val sessionId = _currentSessionId.value
             replyUsedSandbox = false
+            turnCoordinator.beginTurn(
+                context = TurnContext(
+                    turnId = java.util.UUID.randomUUID().toString(),
+                    sessionId = sessionId,
+                    origin = TurnOrigin.TEXT,
+                    intent = IntentId.OPEN_QA,
+                    runtimeOwner = TurnRuntimeOwner.LOCAL,
+                    traceId = null,
+                    replyLanguage = userSettingsRepository.appLanguageFlow.first()
+                        .toReplyLanguage(Locale.getDefault().toLanguageTag()),
+                ),
+                query = text,
+            )
             // 用户发新消息即放弃未确认的抽卡（落库 dismiss）
             discardPendingOptimizeGacha()
             try {
@@ -1893,11 +1930,7 @@ class ChatViewModel(
                 } else {
                     listOf(MessagePart.Text(partId = "p0", markdown = text))
                 }
-                chatMessageDao.insertPartsMessage(
-                    sessionId = sessionId,
-                    role = ModelInputRole.USER,
-                    parts = userParts,
-                )
+                conversationStore.appendUserParts(sessionId, userParts)
                 chatSessionDao.touchSession(sessionId)
 
                 // 1.2 访客渐进引导：仅未注册时计数；恰好跨阈值当次插入提示消息并弹出双选项引导（>阈值不再弹）
@@ -2046,7 +2079,8 @@ class ChatViewModel(
                         var programPreviewPath = false
                         when (event) {
                             // 工具结果文本面：本地路径不消费（HYBRID 协调器在 runHybridTurn 直读）
-                            is ChatStreamEvent.ToolCallFinished -> Unit
+                            is ChatStreamEvent.ToolCallFinished ->
+                                turnCoordinator.onToolResult(event.toolName, event.resultText)
                             is ChatStreamEvent.TextSnapshot -> {
                                 if (localTurnOpenUiEnabled &&
                                     (openUiPreviewRound || OpenUiProgramSummary.looksLikeProgramPrefix(event.text))
@@ -2176,22 +2210,26 @@ class ChatViewModel(
                                 // 聊天页命令分发失败时，优先展示模型原始回复，避免把"暂不支持此操作"抛给用户
                                 Logger.w(TAG, "Capability dispatch failed in chat, falling back to full response. error=${actionValue.message}, detail=${actionValue.detail}")
                                 insertAssistantFinalMessage(
-                                    sessionId, streamResult.fullResponse.ifBlank { actionValue.message },
+                                    streamResult.fullResponse.ifBlank { actionValue.message },
                                     currentModelLabel(), performance, turnReasoning, turnSources,
+                                    streamResult.deliverables,
                                 )
                             } else {
-                                handleAgentAction(actionValue, sessionId, currentModelLabel(), performance, turnReasoning, turnSources)
+                                handleAgentAction(
+                                    actionValue, sessionId, currentModelLabel(), performance, turnReasoning, turnSources,
+                                    streamResult.deliverables,
+                                )
                             }
                         } else {
                             // 纯文本回复：保存到 Room（REMOTE 场景或 LOCAL 的 text_reply）——
                             // 统一嗅探落卡（开关 on 且程序文本 → OpenUiCard；否则原文本路径）
                             insertAssistantFinalMessage(
-                                sessionId = sessionId,
                                 text = streamResult.fullResponse,
                                 modelUsed = currentModelLabel(),
                                 performance = performance,
                                 reasoningParts = turnReasoning,
                                 sourceParts = turnSources,
+                                deliverables = streamResult.deliverables,
                             )
                         }
                     },
@@ -2294,6 +2332,7 @@ class ChatViewModel(
                 insertAgentMessage(sessionId, errorContent, "error")
                 chatSessionDao.touchSession(sessionId)
             } finally {
+                turnCoordinator.clearTransientState()
                 _isProcessing.value = false
                 _pendingNonCardTool.value = null
                 // browser 直播卡 turn 结束兜底：非终态会话 close + 定格落库，随后清空 live 态
@@ -2382,7 +2421,6 @@ class ChatViewModel(
             _streamingMessage.value = null
             val state = synchronized(reducer) { reducer.state }
             persistCloudTurnMessages(
-                sessionId = sessionId,
                 state = state,
                 includeTrailingText = result.isSuccess && state.serverError == null,
             )
@@ -2467,23 +2505,24 @@ class ChatViewModel(
 
     /** SSE 结束后按序持久化 shared Reducer 产出的 Text/OpenUI Parts。 */
     private suspend fun persistCloudTurnMessages(
-        sessionId: String,
         state: CloudTurnState,
         includeTrailingText: Boolean,
         /** HYBRID 留痕：端侧段步数挂回合末条消息（性能 metadata），null = 非协同回合。 */
         hybridLocalSteps: Int? = null,
     ) {
-        val messages = state.persistedMessages(includeTrailingText)
-        messages.forEachIndexed { index, message ->
-            chatMessageDao.insertPartsMessage(
-                sessionId = sessionId,
-                role = ModelInputRole.ASSISTANT,
-                parts = message.parts,
-                modelUsed = message.modelUsed,
-                extraMetadataJson = performanceMetadataJson(message.performance, if (index == messages.lastIndex) hybridLocalSteps else null),
+        val activeContext = turnCoordinator.activeContextOrNull()
+        if (activeContext != null) {
+            val projected = state.projectTurn(
+                context = activeContext.copy(runtimeOwner = TurnRuntimeOwner.CLOUD),
+                includeTrailingText = includeTrailingText,
+                hybridLocalSteps = hybridLocalSteps,
             )
+            if (projected.presentation.parts.isNotEmpty()) {
+                conversationStore.commitTurn(projected.presentation, projected.drafts)
+            }
+            _openUiStreamProgram.value = null
+            return
         }
-        chatSessionDao.touchSession(sessionId)
         _openUiStreamProgram.value = null
     }
 
@@ -2620,7 +2659,7 @@ class ChatViewModel(
                     viewModelScope.launch {
                         when (val sanitized = HtmlCardSanitizer.sanitize(event.html)) {
                             is HtmlCardSanitizer.Result.Ok ->
-                                emitHtmlCardMessage(
+                                publishHtmlArtifact(
                                     sanitized.html,
                                     summary = event.summary.ifBlank { null },
                                 )
@@ -2758,7 +2797,7 @@ class ChatViewModel(
                     _streamingMessage.value = null
                     // 走本地流程同一落库口径：OpenUI 程序落卡（data part），不把含 local:// 的程序文本漏进文本历史
                     if (finalText.isNotBlank()) {
-                        insertAssistantFinalMessage(sessionId, finalText, currentModelLabel(), null, emptyList(), emptyList())
+                        insertAssistantFinalMessage(finalText, currentModelLabel(), null, emptyList(), emptyList())
                     }
                     return
                 }
@@ -2843,7 +2882,6 @@ class ChatViewModel(
             _streamingMessage.value = null
             val state = synchronized(reducer) { reducer.state }
             persistCloudTurnMessages(
-                sessionId,
                 state,
                 includeTrailingText = cloud.isSuccess && state.serverError == null,
                 hybridLocalSteps = toolCalls.size,
@@ -2957,12 +2995,15 @@ class ChatViewModel(
         performance: LlmPerformance? = null,
         reasoningParts: List<MessagePart.Reasoning> = emptyList(),
         sourceParts: List<MessagePart.SourceUrl> = emptyList(),
+        deliverables: Set<IntentId> = emptySet(),
     ) {
         when (action) {
             is AgentAction.TextReply -> {
                 // 流式 turn 终稿（remote ReAct 恒走此分支）：reasoning/source 随行落库——
                 // 统一嗅探落卡（开关 on 且程序文本 → OpenUiCard；否则原文本路径）
-                insertAssistantFinalMessage(sessionId, action.message, modelLabel, performance, reasoningParts, sourceParts)
+                insertAssistantFinalMessage(
+                    action.message, modelLabel, performance, reasoningParts, sourceParts, deliverables,
+                )
             }
             is AgentAction.Success -> {
                 when (val cmd = action.command) {
@@ -3027,7 +3068,8 @@ class ChatViewModel(
             legacyAiOptimize(sessionId, targetUri, modelUsed, performance)
             return
         }
-        val messageId = UUID.randomUUID().toString()
+        val messageId = turnCoordinator.takeIf { it.hasActiveTurn() }?.currentMessageId()
+            ?: UUID.randomUUID().toString()
         when (val outcome = controller.draw(messageId, targetUri, sessionId)) {
             is ChatOptimizeGachaController.DrawOutcome.Candidates -> {
                 insertOptimizeCandidatesMessage(
@@ -3228,7 +3270,7 @@ class ChatViewModel(
                 val htmlCard = obj?.entries?.get("html") as? JsValue.Str
                 when {
                     chart != null -> {
-                        emitChartMessage(chart.value)
+                        publishChartArtifact(chart.value)
                         (obj.entries["summary"] as? JsValue.Str)?.value
                             ?: stringContext().getString(R.string.chat_chart_generated)
                     }
@@ -3237,7 +3279,7 @@ class ChatViewModel(
                             is HtmlCardSanitizer.Result.Ok -> {
                                 // summary 一并落库（metadata html_card.summary：查看器标题/兜底封面文案）
                                 val summary = (obj.entries["summary"] as? JsValue.Str)?.value
-                                emitHtmlCardMessage(sanitized.html, summary = summary)
+                                publishHtmlArtifact(sanitized.html, summary = summary)
                                 summary ?: stringContext().getString(R.string.chat_html_card_generated)
                             }
                             is HtmlCardSanitizer.Result.Rejected -> {
@@ -3255,75 +3297,50 @@ class ChatViewModel(
         }
     }
 
-    /**
-     * 把端侧 JS 生成的图表 SVG 作为一条 [ChatMessageType.CHART] 消息**落库**。
-     *
-     * 聊天消息列表由 DB Flow 驱动，每次写入都会整体重载；若图卡只在内存，会被后续消息
-     * 的重载冲掉（表现为“图先出现又消失”）。落库后图卡随会话持久，跨重载/重启均保留。
-     */
-    private suspend fun emitChartMessage(svg: String) {
-        chatMessageDao.insertPartsMessage(
-            sessionId = _currentSessionId.value,
-            role = ModelInputRole.ASSISTANT,
-            parts = listOf(MessagePart.Chart(partId = "p0", svg = svg)),
-            id = "chart_" + System.currentTimeMillis(),
-            modelUsed = "chart",
-        )
+    /** 将图表交给当前 Turn 的 Artifact 缓冲区；无活动 Turn 时使用独立任务交付 Turn。 */
+    private suspend fun publishChartArtifact(svg: String) {
+        if (turnCoordinator.hasActiveTurn() == true) {
+            turnCoordinator.publishChart(svg)
+            return
+        }
+        val context = detachedTurn(_currentSessionId.value, IntentId.DRAW_CHART)
+        turnCoordinator.publishDetached(context, ArtifactDraftFactories.chart(context, svg))
         // ADR-016：产物回填 turn 装配器（占位原位填充；无待关联调用时 no-op）
         feedToolOutput(TurnPartsReducer.TOOL_DRAW_CHART) { toolCallId ->
             MessagePart.Chart(partId = toolCallId, svg = svg)
         }
     }
 
-    /** HTML 卡消息 id 序号兜底（同毫秒连发防主键碰撞被 REPLACE 覆盖）。 */
-    private val htmlMessageSeq = AtomicInteger(0)
-
-    /**
-     * 把清洗后的自包含 HTML 作为一条 [ChatMessageType.HTML_CARD] 消息**落库**。
-     * 与 [emitChartMessage] 同理：消息列表由 DB Flow 驱动，卡片必须落库才能跨重载持久。
-     *
-     * 双形态元数据：part [MessagePart.HtmlCard.meta] 记 LLM display 声明与
-     * summary（端侧终判 displayMode/测高由 [persistHtmlCardDisplayMode] 在测高后回填）。
-     */
-    private suspend fun emitHtmlCardMessage(html: String, summary: String? = null, display: String? = null) {
+    /** 将清洗后的 HTML 交给当前 Turn；展示形态与测高写入 Artifact metadata。 */
+    private suspend fun publishHtmlArtifact(html: String, summary: String? = null, display: String? = null) {
+        if (turnCoordinator.hasActiveTurn() == true) {
+            turnCoordinator.publishHtml(html, summary, display)
+            return
+        }
         val meta = HtmlCardMeta(
             display = display?.trim()?.lowercase()?.ifBlank { null },
             summary = summary?.ifBlank { null }
         )
-        chatMessageDao.insertPartsMessage(
-            sessionId = _currentSessionId.value,
-            role = ModelInputRole.ASSISTANT,
-            parts = listOf(MessagePart.HtmlCard(partId = "p0", html = html, meta = meta)),
-            // 同毫秒多张卡（/html 冒烟集连发）需序号兜底，否则主键相同被 REPLACE 覆盖丢卡
-            id = "html_" + System.currentTimeMillis() + "_" + htmlMessageSeq.incrementAndGet(),
-            modelUsed = "html_card",
-        )
-        // ADR-016：产物回填 turn 装配器（同 emitChartMessage）
+        val context = detachedTurn(_currentSessionId.value, IntentId.RENDER_RICH_HTML)
+        turnCoordinator.publishDetached(context, ArtifactDraftFactories.html(context, html, summary, display))
+        // ADR-016：产物回填 turn 装配器（同 publishChartArtifact）
         feedToolOutput(TurnPartsReducer.TOOL_RENDER_HTML) { toolCallId ->
             MessagePart.HtmlCard(partId = toolCallId, html = html, meta = meta)
         }
     }
 
-    /**
-     * 端侧终判回写（HtmlCard 首次分流判定回调）：displayMode + 测高合并进 HtmlCard part 的
-     * [HtmlCardMeta]（parts-first：part 原位 copy 后经 [replacePartsMessage] 覆写同 id 行），
-     * 幂等——已持久化同值时跳过写库（重组重复回调不产 DB churn）。
-     * 持久化后会话重开/列表回收后卡片形态不跳变。
-     */
+    /** 将 HTML 的展示形态和测高写入 Artifact metadata，重启后沿用同一判定。 */
     fun persistHtmlCardDisplayMode(messageId: String, mode: HtmlCardDisplayMode, measuredHeightPx: Int?) {
         viewModelScope.launch(Dispatchers.Default) {
-            val entity = chatMessageDao.getMessageById(messageId) ?: return@launch
-            if (entity.type != "tool_html") return@launch
-            val parts = entity.decodeParts()
-            val htmlPart = parts.firstOrNull() as? MessagePart.HtmlCard ?: return@launch
-            if (htmlPart.meta.displayMode == mode) return@launch
-            val nextMeta = htmlPart.meta.copy(
-                displayMode = mode,
-                measuredHeightPx = measuredHeightPx?.takeIf { it > 0 } ?: htmlPart.meta.measuredHeightPx,
-            )
-            chatMessageDao.replacePartsMessage(
-                entity,
-                parts.map { part -> if (part === htmlPart) htmlPart.copy(meta = nextMeta) else part },
+            val ref = chatMessageDao.getMessageById(messageId)?.decodeParts()
+                ?.filterIsInstance<MessagePart.ArtifactRef>()?.firstOrNull() ?: return@launch
+            conversationStore.updateArtifactMetadata(
+                messageId,
+                ref.artifactId,
+                buildMap {
+                    put("displayMode", mode.name)
+                    measuredHeightPx?.takeIf { it > 0 }?.let { put("measuredHeightPx", it.toString()) }
+                },
             )
         }
     }
@@ -3364,7 +3381,7 @@ class ChatViewModel(
             }
             val obj = result as? JsValue.Obj
             val chart = obj?.entries?.get("chart") as? JsValue.Str
-            if (chart != null) emitChartMessage(chart.value)
+            if (chart != null) publishChartArtifact(chart.value)
             (obj?.entries?.get("summary") as? JsValue.Str)?.value
                 ?: stringContext().getString(R.string.chat_chart_generated)
         }
@@ -3382,9 +3399,12 @@ class ChatViewModel(
         display: String?,
         traceId: String?
     ): String = withContext(Dispatchers.Default) {
+        if (turnCoordinator.shouldRejectHtml() == true) {
+            return@withContext "普通照片浏览不调用 render_html；请结束回合，由端侧交付原生 PhotoGrid"
+        }
         when (val result = HtmlCardSanitizer.sanitize(html)) {
             is HtmlCardSanitizer.Result.Ok -> {
-                emitHtmlCardMessage(result.html, summary = summary, display = display)
+                publishHtmlArtifact(result.html, summary = summary, display = display)
                 summary?.takeIf { it.isNotBlank() }
                     ?: stringContext().getString(R.string.chat_html_card_generated)
             }
@@ -3541,43 +3561,41 @@ class ChatViewModel(
      * 开关 off（回滚位）或非程序文本（防御不可达——engine 层 ensureValidProgram 已兜底
      * 包程序，T6）→ 原 [insertAgentMessage] 文本路径，行为逐字节不变。
      */
+    private suspend fun detachedTurn(sessionId: String, intent: IntentId): TurnContext = TurnContext(
+        turnId = UUID.randomUUID().toString(),
+        sessionId = sessionId,
+        origin = TurnOrigin.TASK,
+        intent = intent,
+        runtimeOwner = TurnRuntimeOwner.LOCAL,
+        traceId = null,
+        replyLanguage = userSettingsRepository.appLanguageFlow.first()
+            .toReplyLanguage(Locale.getDefault().toLanguageTag()),
+    )
+
     private suspend fun insertAssistantFinalMessage(
-        sessionId: String,
         text: String,
         modelUsed: String,
         performance: LlmPerformance?,
         reasoningParts: List<MessagePart.Reasoning>,
         sourceParts: List<MessagePart.SourceUrl>,
+        deliverables: Set<IntentId> = emptySet(),
     ) {
-        if (userSettingsRepository.localTurnOpenUiEnabledFlow.first() &&
-            OpenUiProgramSummary.looksLikeProgram(text)
-        ) {
-            chatMessageDao.insertPartsMessage(
-                sessionId = sessionId,
-                role = ModelInputRole.ASSISTANT,
-                parts = reasoningParts + sourceParts + MessagePart.OpenUiCard(
-                    partId = "p0",
-                    program = text,
-                    fallbackSummary = OpenUiProgramSummary.extractFallbackSummary(text),
-                    langVersion = OpenUiContract.LANG_VERSION,
-                ),
-                modelUsed = modelUsed,
-                extraMetadataJson = performanceMetadataJson(performance),
-            )
-            chatSessionDao.touchSession(sessionId)
-        } else {
-            insertAgentMessage(sessionId, text, modelUsed, performance, reasoningParts, sourceParts)
-        }
+        turnCoordinator.finish(
+            text = text,
+            deliverables = deliverables,
+            reasoning = reasoningParts,
+            sources = sourceParts,
+            performance = performance,
+            allowGenUi = userSettingsRepository.localTurnOpenUiEnabledFlow.first(),
+            modelUsed = modelUsed,
+        )
     }
 
     /** OpenUI 卡交互态持久化（US-7 对偶，openui P2）：同 part id 覆写，重建时作初始 state。 */
     suspend fun persistOpenUiViewState(messageId: String, viewState: String) {
         val entity = chatMessageDao.getMessageById(messageId) ?: return
-        val parts = entity.decodeParts()
-        val part = parts.filterIsInstance<MessagePart.OpenUiCard>().firstOrNull() ?: return
-        val updated = updateOpenUiViewState(parts, part.partId, viewState)
-        if (updated === parts) return
-        chatMessageDao.replacePartsMessage(entity, updated)
+        val ref = entity.decodeParts().filterIsInstance<MessagePart.ArtifactRef>().firstOrNull() ?: return
+        conversationStore.updateArtifactMetadata(messageId, ref.artifactId, mapOf("viewState" to viewState))
     }
 
     /** 非挂起包装：组合作用域随页面离开即取消会丢选择态，统一改由 viewModelScope 承载。 */
@@ -3650,31 +3668,14 @@ class ChatViewModel(
         reasoningParts: List<MessagePart.Reasoning> = emptyList(),
         sourceParts: List<MessagePart.SourceUrl> = emptyList(),
     ) {
-        chatMessageDao.insertPartsMessage(
+        turnCoordinator.appendText(
             sessionId = sessionId,
-            role = ModelInputRole.ASSISTANT,
-            parts = reasoningParts + MessagePart.Text(partId = "p0", markdown = content) + sourceParts,
+            text = content,
             modelUsed = modelUsed,
-            extraMetadataJson = performanceMetadataJson(performance),
+            performance = performance,
+            reasoning = reasoningParts,
+            sources = sourceParts,
         )
-        chatSessionDao.touchSession(sessionId)
-    }
-
-    /** 性能指标 → metadata JSON 字段（落库格式 SSOT：parsePerformanceMetadata 的逆变换）。 */
-    private fun performanceMetadataJson(performance: LlmPerformance?, hybridLocalSteps: Int? = null): String? {
-        return performance?.let {
-            JSONObject().apply {
-                put("prompt_len", it.promptLen)
-                put("decode_len", it.decodeLen)
-                put("prefill_time_ms", it.prefillTimeMs)
-                put("decode_time_ms", it.decodeTimeMs)
-                put("prefill_speed", it.prefillSpeed.toDouble())
-                put("decode_speed", it.decodeSpeed.toDouble())
-                put("used_sandbox", it.usedSandbox)
-                // HYBRID 留痕（spec §11 改进项）：端侧段步数挂回合末条消息，性能行据此渲染「端云协同」标签
-                if (hybridLocalSteps != null) put("hybrid_local_steps", hybridLocalSteps)
-            }.toString()
-        }
     }
 
     /**
@@ -3687,14 +3688,17 @@ class ChatViewModel(
         modelUsed: String,
         performance: LlmPerformance? = null
     ) {
-        chatMessageDao.insertPartsMessage(
-            sessionId = sessionId,
-            role = ModelInputRole.ASSISTANT,
-            parts = listOf(MessagePart.Image(partId = "p0", ref = imageUri)),
+        if (turnCoordinator.hasActiveTurn() == true) {
+            turnCoordinator.publishMedia(imageUri, saved = false, modelUsed = modelUsed, performance = performance)
+            return
+        }
+        val context = detachedTurn(sessionId, IntentId.EDIT_IMAGE)
+        turnCoordinator.publishDetached(
+            context,
+            ArtifactDraftFactories.media(context, imageUri, saved = false),
             modelUsed = modelUsed,
-            extraMetadataJson = performanceMetadataJson(performance),
+            performance = performance,
         )
-        chatSessionDao.touchSession(sessionId)
     }
 
     /**
@@ -3709,24 +3713,27 @@ class ChatViewModel(
         modelUsed: String,
         performance: LlmPerformance? = null
     ) {
-        chatMessageDao.insertPartsMessage(
-            sessionId = sessionId,
-            role = ModelInputRole.ASSISTANT,
-            parts = listOf(
-                MessagePart.EditResult(
-                    partId = "p0",
-                    ref = imageUri,
-                    description = explanation,
-                    suggestions = listOf(
-                        stringContext().getString(R.string.chat_edit_suggestion_brighter),
-                        stringContext().getString(R.string.chat_edit_suggestion_fine_tune)
-                    ),
-                ),
-            ),
-            modelUsed = modelUsed,
-            extraMetadataJson = performanceMetadataJson(performance),
+        val suggestions = listOf(
+            stringContext().getString(R.string.chat_edit_suggestion_brighter),
+            stringContext().getString(R.string.chat_edit_suggestion_fine_tune),
         )
-        chatSessionDao.touchSession(sessionId)
+        if (turnCoordinator.hasActiveTurn() == true) {
+            turnCoordinator.publishEditResult(
+                imageUri,
+                explanation,
+                suggestions,
+                modelUsed = modelUsed,
+                performance = performance,
+            )
+            return
+        }
+        val context = detachedTurn(sessionId, IntentId.EDIT_IMAGE)
+        turnCoordinator.publishDetached(
+            context,
+            ArtifactDraftFactories.editResult(context, imageUri, explanation, suggestions),
+            modelUsed = modelUsed,
+            performance = performance,
+        )
     }
 
     /** 插入候选卡组消息（parts-first：OptimizeCandidates part 直建），并按推荐卡初始化选中态。 */
@@ -3737,15 +3744,20 @@ class ChatViewModel(
         group: OptimizeCandidateGroup,
         modelUsed: String
     ) {
-        chatMessageDao.insertPartsMessage(
-            sessionId = sessionId,
-            role = ModelInputRole.ASSISTANT,
-            parts = listOf(MessagePart.OptimizeCandidates(partId = "p0", group = group)),
-            id = messageId,
+        if (turnCoordinator.hasActiveTurn() == true) {
+            val committedMessageId = turnCoordinator.publishOptimize(messageId, group, modelUsed)
+            optimizeGachaController?.rekeyPending(messageId, committedMessageId)
+            _gachaSelections.value = _gachaSelections.value + (committedMessageId to group.recommendedIndex)
+            return
+        }
+        val context = detachedTurn(sessionId, IntentId.EDIT_IMAGE)
+        val committedMessageId = turnCoordinator.publishDetached(
+            context,
+            ArtifactDraftFactories.optimize(context, messageId, group),
             modelUsed = modelUsed,
         )
-        chatSessionDao.touchSession(sessionId)
-        _gachaSelections.value = _gachaSelections.value + (messageId to group.recommendedIndex)
+        optimizeGachaController?.rekeyPending(messageId, committedMessageId)
+        _gachaSelections.value = _gachaSelections.value + (committedMessageId to group.recommendedIndex)
     }
 
     /** 点选候选卡（同时触发全屏预览，由 UI 侧处理）。 */
@@ -3766,12 +3778,13 @@ class ChatViewModel(
             try {
                 when (val outcome = controller.reroll(messageId)) {
                     is ChatOptimizeGachaController.RerollOutcome.Rerolled -> {
-                        chatMessageDao.getMessageById(messageId)?.let { entity ->
-                            chatMessageDao.replacePartsMessage(
-                                entity,
-                                listOf(MessagePart.OptimizeCandidates(partId = "p0", group = outcome.group)),
-                            )
-                        }
+                        turnCoordinator.replaceOptimize(
+                            messageId = messageId,
+                            sessionId = _currentSessionId.value,
+                            group = outcome.group,
+                            language = userSettingsRepository.appLanguageFlow.first()
+                                .toReplyLanguage(Locale.getDefault().toLanguageTag()),
+                        )
                         _gachaSelections.value = _gachaSelections.value + (messageId to outcome.group.recommendedIndex)
                         onResult(true)
                     }
@@ -3798,10 +3811,20 @@ class ChatViewModel(
                 onResult(false)
                 return@launch
             }
-            chatMessageDao.getMessageById(messageId)?.let { entity ->
-                chatMessageDao.replacePartsMessage(
-                    entity,
-                    listOf(MessagePart.Image(partId = "p0", ref = result.imageUri)),
+            conversationStore.readArtifact(messageId)?.let { artifact ->
+                conversationStore.replaceArtifact(
+                    messageId,
+                    artifact.copy(
+                        kind = com.mamba.picme.domain.artifact.ArtifactKind.MEDIA,
+                        slot = "media",
+                        revisionId = "r-${UUID.randomUUID()}",
+                        content = com.mamba.picme.domain.artifact.ArtifactContent.Reference(
+                            result.imageUri,
+                            "image/*",
+                        ),
+                        rendererHint = com.mamba.picme.domain.artifact.RendererHint.NATIVE_MEDIA,
+                        metadata = artifact.metadata + ("saved" to "false"),
+                    ),
                 )
             }
             _gachaSelections.value = _gachaSelections.value - messageId
@@ -3899,11 +3922,7 @@ class ChatViewModel(
 
                 // 1. 保存用户图片消息到 Room（parts-first：user 纯图单 Image part，ref = 内部存储路径）
                 val userParts = listOf(MessagePart.Image(partId = "p0", ref = persistedUri))
-                chatMessageDao.insertPartsMessage(
-                    sessionId = sessionId,
-                    role = ModelInputRole.USER,
-                    parts = userParts,
-                )
+                conversationStore.appendUserParts(sessionId, userParts)
                 _lastUserImageUri.value = persistedUri
                 chatSessionDao.touchSession(sessionId)
 
@@ -4167,6 +4186,7 @@ class ChatViewModel(
                 is MessagePart.EditResult -> ChatMessageType.EDIT_RESULT
                 is MessagePart.OptimizeCandidates -> ChatMessageType.OPTIMIZE_CANDIDATES
                 is MessagePart.OpenUiCard -> ChatMessageType.OPENUI_CARD
+                is MessagePart.ArtifactRef -> ChatMessageType.TEXT
                 // BrowserLive 直播卡不由此处主导消息 kind（由 BrowserLiveOverlay 原位覆写），判型防御性落文本
                 is MessagePart.BrowserLive -> ChatMessageType.TEXT
                 // reasoning/source 均不主导消息 kind（reasoning 折叠块 / source chips 由拍平 item 渲染），
@@ -4203,8 +4223,10 @@ class ChatViewModel(
             performance = metadata?.let { parsePerformanceMetadata(it) },
             claudeAgent = parseClaudeAgentState(metadata),
             optimizeCandidates = (primary as? MessagePart.OptimizeCandidates)?.group,
-            gachaInteractive = primary is MessagePart.OptimizeCandidates &&
-                optimizeGachaController?.hasPending(id) == true,
+            gachaInteractive = (
+                primary is MessagePart.OptimizeCandidates ||
+                    (primary is MessagePart.ArtifactRef && primary.presentationHint == "OPTIMIZE_CANDIDATES")
+                ) && optimizeGachaController?.hasPending(id) == true,
             engineerTask = (primary as? MessagePart.TaskCard)?.task,
             // ADR-016：全量恢复填充（decodeParts：partsJson 权威直读，损坏行
             // 降级原文 Text part）——UI 渲染源切到 parts（flattenChatItems 拍平），每条消息

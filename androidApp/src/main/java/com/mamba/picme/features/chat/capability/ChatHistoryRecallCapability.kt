@@ -10,7 +10,7 @@ import com.mamba.picme.agent.core.model.context.AgentErrorCode
 import com.mamba.picme.agent.core.model.context.PageContext
 import com.mamba.picme.agent.core.runtime.state.SceneManager
 import com.mamba.picme.core.common.Logger
-import com.mamba.picme.data.local.ChatMessageDao
+import com.mamba.picme.domain.chat.ConversationStore
 
 /**
  * 聊天历史召回 Capability（CHAT 场景，recall_chat_history 工具执行体）。
@@ -23,7 +23,7 @@ import com.mamba.picme.data.local.ChatMessageDao
  * commonTest 同源）；⚠️ 返回文本为硬编码中文模型侧 observation，绝不直达用户气泡（I18N）。
  */
 class ChatHistoryRecallCapability(
-    private val chatMessageDao: ChatMessageDao
+    private val conversationStore: ConversationStore
 ) : BaseCapability() {
 
     private val tag = "PoLang:ChatHistoryRecall"
@@ -77,7 +77,7 @@ class ChatHistoryRecallCapability(
     ): Result<AgentAction> {
         val sessionId = context.memorySessionId
         val limit = ChatHistoryRecall.clampLimit(command.limit)
-        val rows = chatMessageDao.searchTextMessages(sessionId, command.query.trim(), limit)
+        val rows = conversationStore.searchTextHistory(sessionId, command.query.trim(), limit)
         // DAO 按 timestamp DESC 取最近 N 条 → 反转为时间正序（observation 语义）
         val lines = rows.asReversed().map { row ->
             ChatHistoryRecall.HistoryLine(

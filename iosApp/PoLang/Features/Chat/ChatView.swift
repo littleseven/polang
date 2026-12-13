@@ -272,7 +272,8 @@ struct ChatView: View {
             pendingToolName: viewModel.pendingToolName,
             // browser-vnc 直播卡 Task 13 新增参数（ObjC 导出不支持 Kotlin 默认值）；
             // iOS 直播卡未落地（M1 Android-only），传空集合，正式组装随 iOS 跟随任务
-            persistedBrowserSessionIds: []
+            persistedBrowserSessionIds: [],
+            insertDateChips: true
         )
     }
 
@@ -351,6 +352,9 @@ struct ChatView: View {
                             onOpenUiReady: { scrollToBottom(proxy) },
                             onOpenUiToAssistant: { text in
                                 viewModel.send(text)
+                            },
+                            onMcpMetadataChange: { messageId, updates in
+                                viewModel.updateArtifactMetadata(messageId: messageId, updates: updates)
                             }
                         )
                         .id(item.key)
@@ -668,7 +672,7 @@ struct MarkdownText: View {
 /// USER（无视 parts）与 legacy 桶（parts 空 / claudeAgent / agent_image /
 /// agent_edit_result / 流式占位）。part 拍平项（文本/图卡/媒体/抽卡/工具态/HTML）
 /// 由 `ChatListItemView` 分桶渲染。媒体卡与 chart/gacha 载荷不再挂在气泡上。
-private struct MessageBubble: View {
+struct MessageBubble: View {
     let message: ChatMessage
     var onMediaPreview: (String, Bool) -> Void = { _, _ in }
     @Environment(\.colorScheme) private var cs
@@ -833,6 +837,7 @@ private struct ChatListItemView: View {
     var onOpenUiReady: () -> Void = {}
     /// OpenUI 卡内回话入口（@ToAssistant 以用户消息发进会话）
     var onOpenUiToAssistant: (String) -> Void = { _ in }
+    var onMcpMetadataChange: (String, [String: String]) -> Void = { _, _ in }
 
     var body: some View {
         if item.part == nil {
@@ -855,9 +860,43 @@ private struct ChatListItemView: View {
         case t.TYPE_TOOL_PLACEHOLDER, t.TYPE_TOOL_ERROR, t.TYPE_TOOL_STATUS: toolStatusItem
         case t.TYPE_TOMBSTONE: tombstoneItem
         case t.TYPE_OPENUI_CARD: openUiCardItem
+        case t.TYPE_ARTIFACT: artifactItem
         // TYPE_BROWSER_LIVE：iOS 直播卡未落地（browser-vnc M1 Android-only，明确不在本批），
         // 维持空渲染 + PARITY 台账独立跟踪
         default: EmptyView()
+        }
+    }
+
+    @ViewBuilder private var artifactItem: some View {
+        if let ref = item.part as? MessagePartArtifactRef {
+            VStack(alignment: .leading, spacing: 4) {
+                ArtifactPresenter(
+                    messageId: item.message.id,
+                    ref: ref,
+                    onMediaPreview: onMediaPreview,
+                    onOpenHtmlFullpage: onOpenHtmlFullpage,
+                    onOpenHtmlLink: onOpenHtmlLink,
+                    onOpenHtmlMedia: onOpenHtmlMedia,
+                    onHtmlDisplayFinalized: onHtmlDisplayFinalized,
+                    onOpenUiViewStateChange: onOpenUiViewStateChange,
+                    onOpenUiPhotoTap: onOpenUiPhotoTap,
+                    onOpenUiCustomAction: onOpenUiCustomAction,
+                    onOpenUiReady: onOpenUiReady,
+                    onOpenUiToAssistant: onOpenUiToAssistant,
+                    gachaInteractive: gachaInteractive,
+                    gachaSelectedIndex: gachaSelectedIndex,
+                    gachaRerolling: gachaRerolling,
+                    onGachaSelection: onGachaSelection,
+                    onGachaReroll: onGachaReroll,
+                    onGachaConfirm: onGachaConfirm,
+                    onGachaCardTap: onGachaCardTap,
+                    onMcpMetadataChange: { messageId, _, updates in
+                        onMcpMetadataChange(messageId, updates)
+                    })
+                if item.isLastPartOfMessage, let perf = item.message.performance {
+                    OpenUiPerformanceRow(performance: perf)
+                }
+            }
         }
     }
 

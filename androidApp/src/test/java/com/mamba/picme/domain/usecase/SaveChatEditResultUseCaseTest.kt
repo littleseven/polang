@@ -1,11 +1,17 @@
 package com.mamba.picme.domain.usecase
 
-import com.mamba.picme.data.local.ChatMessageDao
-import com.mamba.picme.data.local.ChatMessageEntity
-import com.mamba.picme.data.local.decodeParts
-import com.mamba.picme.domain.chat.MessagePart
-import com.mamba.picme.domain.chat.MessagePartsCodec
+import com.mamba.picme.agent.core.intent.IntentId
+import com.mamba.picme.agent.core.model.context.ReplyLanguage
+import com.mamba.picme.domain.artifact.ArtifactContent
+import com.mamba.picme.domain.artifact.ArtifactDraft
+import com.mamba.picme.domain.artifact.ArtifactKind
+import com.mamba.picme.domain.artifact.ArtifactTrustDomain
+import com.mamba.picme.domain.artifact.RendererHint
+import com.mamba.picme.domain.chat.ConversationStore
 import com.mamba.picme.domain.repository.ChatImageStore
+import com.mamba.picme.domain.turn.TurnContext
+import com.mamba.picme.domain.turn.TurnOrigin
+import com.mamba.picme.domain.turn.TurnRuntimeOwner
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -17,42 +23,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SaveChatEditResultUseCaseTest {
+    private val conversation = mockk<ConversationStore>(relaxed = true)
+    private val images = mockk<ChatImageStore>(relaxed = true)
 
     @After
     fun tearDown() = unmockkAll()
 
-    /** 编辑结果行（parts-first：EditResult part 落 partsJson）。 */
-    private fun msg(part: MessagePart.EditResult) = ChatMessageEntity(
-        id = "m1", sessionId = "default", type = "tool_image_edit", role = "agent",
-        content = "已提亮", timestamp = 1, modelUsed = "m",
-        partsJson = MessagePartsCodec.encode(listOf(part)),
-    )
-
     @Test
-    fun `happy path copies to gallery, repoints part ref, marks saved`() = runTest {
-        // useCase 会校验源文件存在，必须用真实临时文件
+    fun `happy path copies artifact to gallery and commits a new saved revision`() = runTest {
         val src = java.io.File(System.getProperty("java.io.tmpdir"), "polang_save_test_${System.nanoTime()}.jpg")
             .apply { writeBytes(ByteArray(10)) }
         try {
-            val dao = mockk<ChatMessageDao>(relaxed = true)
-            val store = mockk<ChatImageStore>(relaxed = true)
-            coEvery { dao.getMessageById("m1") } returns msg(MessagePart.EditResult("p0", "file://${src.absolutePath}", "已提亮"))
-            coEvery { store.copyToGallery(any()) } returns "content://media/external/images/media/77"
+            val draft = draft("file://${src.absolutePath}", saved = false)
+            coEvery { conversation.readArtifact("m1") } returns draft
+            coEvery { images.copyToGallery(any()) } returns "content://media/external/images/media/77"
 
-            val result = SaveChatEditResultUseCase(store, dao).execute("m1")
+            val result = SaveChatEditResultUseCase(images, conversation).execute("m1")
 
             assertTrue(result.isSuccess)
             assertEquals("content://media/external/images/media/77", result.getOrNull())
-            coVerify { store.copyToGallery(src.absolutePath) }
-            coVerify { store.markSaved(src.absolutePath) }
+            coVerify { images.copyToGallery(src.absolutePath) }
+            coVerify { images.markSaved(src.absolutePath) }
             coVerify {
-                dao.insertMessage(match { entity ->
-                    val saved = entity.decodeParts().single() as MessagePart.EditResult
-                    entity.id == "m1" && saved.saved &&
-                        saved.ref == "content://media/external/images/media/77" &&
-                        entity.metadata!!.contains("\"imageUri\":\"content://media/external/images/media/77\"") &&
-                        entity.metadata.contains("\"saved\":true")
-                })
+                conversation.replaceArtifact(
+                    "m1",
+                    match {
+                        it.artifactId == draft.artifactId && it.revisionId != draft.revisionId &&
+                            (it.content as ArtifactContent.Reference).ref == "content://media/external/images/media/77" &&
+                            it.metadata["saved"] == "true"
+                    },
+                )
             }
         } finally {
             src.delete()
@@ -60,47 +60,56 @@ class SaveChatEditResultUseCaseTest {
     }
 
     @Test
-    fun `idempotent when already saved returns existing content uri and does not copy again`() = runTest {
-        val dao = mockk<ChatMessageDao>(relaxed = true)
-        val store = mockk<ChatImageStore>(relaxed = true)
-        coEvery { dao.getMessageById("m1") } returns
-            msg(MessagePart.EditResult("p0", "content://media/external/images/media/77", "已提亮", saved = true))
+    fun `idempotent saved artifact does not copy again`() = runTest {
+        coEvery { conversation.readArtifact("m1") } returns
+            draft("content://media/external/images/media/77", saved = true)
 
-        val result = SaveChatEditResultUseCase(store, dao).execute("m1")
+        val result = SaveChatEditResultUseCase(images, conversation).execute("m1")
 
         assertTrue(result.isSuccess)
         assertEquals("content://media/external/images/media/77", result.getOrNull())
-        coVerify(exactly = 0) { store.copyToGallery(any()) }
-        coVerify(exactly = 0) { store.markSaved(any()) }
+        coVerify(exactly = 0) { images.copyToGallery(any()) }
+        coVerify(exactly = 0) { conversation.replaceArtifact(any(), any()) }
     }
 
     @Test
-    fun `fails when source file evicted and does not mutate message`() = runTest {
-        val dao = mockk<ChatMessageDao>(relaxed = true)
-        val store = mockk<ChatImageStore>(relaxed = true)
-        coEvery { dao.getMessageById("m1") } returns msg(MessagePart.EditResult("p0", "file:///x/gone.jpg", "已提亮"))
-        coEvery { store.copyToGallery(any()) } returns null // 文件已不在 → 复制失败
+    fun `missing source file fails without changing artifact`() = runTest {
+        coEvery { conversation.readArtifact("m1") } returns draft("file:///x/gone.jpg", saved = false)
 
-        val result = SaveChatEditResultUseCase(store, dao).execute("m1")
+        val result = SaveChatEditResultUseCase(images, conversation).execute("m1")
 
         assertTrue(result.isFailure)
-        coVerify(exactly = 0) { dao.insertMessage(any()) }
-        coVerify(exactly = 0) { store.markSaved(any()) }
+        coVerify(exactly = 0) { conversation.replaceArtifact(any(), any()) }
+        coVerify(exactly = 0) { images.markSaved(any()) }
     }
 
     @Test
-    fun `fails for message without saveable image part`() = runTest {
-        val dao = mockk<ChatMessageDao>(relaxed = true)
-        val store = mockk<ChatImageStore>(relaxed = true)
-        coEvery { dao.getMessageById("m1") } returns ChatMessageEntity(
-            id = "m1", sessionId = "default", type = "text", role = "agent",
-            content = "纯文本", timestamp = 1,
-            partsJson = MessagePartsCodec.encode(listOf(MessagePart.Text("p0", "纯文本"))),
+    fun `text or missing artifact is not saveable`() = runTest {
+        coEvery { conversation.readArtifact("m1") } returns null
+
+        val result = SaveChatEditResultUseCase(images, conversation).execute("m1")
+
+        assertTrue(result.isFailure)
+        coVerify(exactly = 0) { conversation.replaceArtifact(any(), any()) }
+    }
+
+    private fun draft(ref: String, saved: Boolean): ArtifactDraft {
+        val context = TurnContext(
+            "turn-1", "default", TurnOrigin.TASK, IntentId.EDIT_IMAGE,
+            TurnRuntimeOwner.LOCAL, null, ReplyLanguage.ENGLISH,
         )
-
-        val result = SaveChatEditResultUseCase(store, dao).execute("m1")
-
-        assertTrue(result.isFailure)
-        coVerify(exactly = 0) { dao.insertMessage(any()) }
+        return ArtifactDraft(
+            artifactId = "edit-turn-1",
+            sessionId = context.sessionId,
+            kind = ArtifactKind.EDIT_RESULT,
+            slot = "edit_result",
+            revisionId = "r1",
+            content = ArtifactContent.Reference(ref, "image/*"),
+            rendererHint = RendererHint.NATIVE_EDIT_RESULT,
+            fallbackSummary = "Edited",
+            trustDomain = ArtifactTrustDomain.FIRST_PARTY,
+            originTurnId = context.turnId,
+            metadata = mapOf("saved" to saved.toString()),
+        )
     }
 }

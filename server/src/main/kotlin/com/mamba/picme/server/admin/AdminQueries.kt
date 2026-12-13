@@ -1289,7 +1289,7 @@ object AdminQueries {
             val finalProgramSessionIds = AgentEvents.select(AgentEvents.sessionId)
                 .where {
                     (AgentEvents.sessionId inList sessions.map { it.id }) and
-                        (AgentEvents.type eq "message") and
+                        (AgentEvents.type inList listOf("message", "artifact")) and
                         (AgentEvents.role eq "assistant")
                 }
                 .withDistinct()

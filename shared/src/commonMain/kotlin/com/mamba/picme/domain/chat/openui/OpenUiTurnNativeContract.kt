@@ -26,10 +26,8 @@ import com.mamba.picme.agent.core.platform.logging.Logger
  * - [identityLine]：身份行——server 缺省「你是 PoLang 云端 Agent。」，端侧传端侧措辞；
  * - [toolNote]：结构约定段工具句——server 缺省「需要服务器时间时调用 server_time
  *   工具；」（端侧 registry 无 server_time 时传空串剔除该句）；
- * - [toolModeOverride]：模式覆盖段——server 缺省空串（无覆盖段）；端侧传入
- *   「看照片不调 render_html、终结程序即交付物」覆盖声明（端侧基础规则段
- *   ChatPromptRules 含 render_html 收敛规则，与响应即程序冲突需覆盖；云端
- *   prompt 无该规则段，无需覆盖）。
+ * - [toolModeOverride]：可选模式覆盖槽——端云缺省均为空串；仅在存在明确
+ *   上文冲突时注入，照片交付由意图契约与端侧 Artifact 工厂收口。
  * 契约其余字节端云逐字相同；组装顺序逐字节钉住（分段常量 raw string 顶格，
  * 禁 re-indent——前导空白是字符串值的一部分）。
  */
@@ -125,10 +123,8 @@ Query 取数语句）：
      * 数据卡形态段 + 结构约定段 + 工具句 + 取数收尾 + 模式覆盖槽 + DSL 规则 +
      * 组件全量清单）。server 侧缺省参数输出与现网 SYSTEM_PROMPT 逐字节一致。
      *
-     * [toolModeOverride]：模式覆盖槽——端侧 turn-native 模式下基础规则段
-     * （ChatPromptRules 收敛规则）与工具描述里的 render_html 图集卡指引与「响应即程序」
-     * 冲突（模型服从前者），端侧经本槽注入覆盖声明；server 缺省空串（云端 prompt
-     * 无此冲突，逐字节不变）。
+     * [toolModeOverride]：预留给确有上文冲突的端云变体；普通照片已在意图契约
+     * 与基础规则中禁 HTML，并由端侧 Artifact 工厂交付，不再注入额外覆盖段。
      */
     fun buildSystemPrompt(
         identityLine: String = DEFAULT_IDENTITY_LINE,

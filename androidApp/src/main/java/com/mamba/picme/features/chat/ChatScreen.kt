@@ -104,7 +104,6 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ImageNotSupported
 import androidx.compose.material.icons.rounded.Keyboard
@@ -169,6 +168,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mamba.picme.PoLangApplication
 import com.mamba.picme.R
 import com.mamba.picme.core.common.Logger
+import com.mamba.picme.features.chat.artifacts.ArtifactPresenterRegistry
+import com.mamba.picme.features.chat.artifacts.rememberEditArtifact
+import com.mamba.picme.features.chat.artifacts.rememberBrowserArtifact
+import com.mamba.picme.features.chat.artifacts.rememberCleanupPlanArtifact
+import com.mamba.picme.features.chat.artifacts.rememberCleanupReportArtifact
+import com.mamba.picme.features.chat.artifacts.rememberInteractiveAppArtifact
+import com.mamba.picme.features.chat.artifacts.rememberMediaArtifact
+import com.mamba.picme.features.chat.artifacts.rememberOptimizeArtifact
+import com.mamba.picme.features.chat.artifacts.rememberPhotoSetOpenUiPart
 import com.mamba.picme.features.chat.openui.OpenUiCardHost
 import com.mamba.picme.features.chat.openui.OpenUiNavigateTarget
 import com.mamba.picme.features.chat.openui.OpenUiStreamingCard
@@ -187,7 +195,6 @@ import com.mamba.picme.features.gallery.components.TagScanToggleGuardDialog
 import com.mamba.picme.features.gallery.components.rememberTagScanToggleState
 import com.mamba.picme.service.tag.TagGenerationService
 import com.mamba.picme.features.common.topbar.AppTopBarNavBack
-import com.mamba.picme.features.chat.ChatThreadSidebar
 import com.mamba.picme.data.download.ModelPathConfig
 import com.mamba.picme.data.preferences.UserPreferencesRepository
 import com.mamba.picme.features.common.chat.AgentMarkdown
@@ -996,10 +1003,195 @@ fun ChatScreen(
                                 ChatListItem.TYPE_TOOL_ERROR -> {
                                     ToolStatusChip(text = stringResource(R.string.chat_card_generate_failed), isError = true)
                                 }
+                                ChatListItem.TYPE_ARTIFACT -> {
+                                    val ref = item.part as MessagePart.ArtifactRef
+                                    val artifactStore = (context.applicationContext as PoLangApplication).container.artifactStore
+                                    when (ref.presentationHint) {
+                                        "NATIVE_MEDIA" -> {
+                                            val uri = rememberMediaArtifact(ref, artifactStore)
+                                            if (uri != null) {
+                                                ChatMessageItem(
+                                                    message = item.message.copy(
+                                                        type = ChatMessageType.IMAGE,
+                                                        content = uri,
+                                                        imageUri = uri,
+                                                    ),
+                                                    onImageClick = {
+                                                        imagePreview = ChatImagePreviewState(
+                                                            listOf(ImagePreviewPage(item.message.id, uri, isEditableResult = false, isSaved = false)),
+                                                            0,
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
+                                        "NATIVE_EDIT_RESULT" -> {
+                                            val edit = rememberEditArtifact(ref, artifactStore)
+                                            if (edit != null) {
+                                                ChatMessageItem(
+                                                    message = item.message.copy(
+                                                        type = ChatMessageType.EDIT_RESULT,
+                                                        content = edit.description,
+                                                        imageUri = edit.ref,
+                                                        parts = listOf(edit),
+                                                    ),
+                                                    onImageClick = { msg ->
+                                                        viewModel.touchEditImage(msg.imageUri)
+                                                        imagePreview = ChatImagePreviewState(
+                                                            listOf(
+                                                                ImagePreviewPage(
+                                                                    messageId = item.message.id,
+                                                                    rawUri = edit.ref.orEmpty(),
+                                                                    isEditableResult = true,
+                                                                    isSaved = false,
+                                                                ),
+                                                            ),
+                                                            0,
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
+                                        "OPTIMIZE_CANDIDATES" -> {
+                                            val group = rememberOptimizeArtifact(ref, artifactStore)
+                                            if (group != null) {
+                                                val selected = gachaSelections[item.message.id] ?: group.recommendedIndex
+                                                GachaCandidateStrip(
+                                                    group = group,
+                                                    selectedIndex = selected,
+                                                    interactive = item.message.gachaInteractive,
+                                                    rerolling = item.message.id in gachaRerolling,
+                                                    onSelect = { index ->
+                                                        viewModel.onOptimizeGachaSelection(item.message.id, index)
+                                                        val pages = group.candidates.mapIndexedNotNull { candidateIndex, candidate ->
+                                                            candidate.thumbPath.takeIf { it.isNotBlank() }?.let { path ->
+                                                                ImagePreviewPage(
+                                                                    messageId = "${item.message.id}#$candidateIndex",
+                                                                    rawUri = path,
+                                                                    isEditableResult = false,
+                                                                    isSaved = false,
+                                                                )
+                                                            }
+                                                        }
+                                                        if (pages.isNotEmpty()) {
+                                                            val startAt = pages.indexOfFirst {
+                                                                it.messageId == "${item.message.id}#$index"
+                                                            }.coerceAtLeast(0)
+                                                            imagePreview = ChatImagePreviewState(pages, startAt)
+                                                        }
+                                                    },
+                                                    onReroll = {
+                                                        viewModel.onOptimizeGachaReroll(item.message.id) { ok ->
+                                                            if (!ok) Toast.makeText(context, gachaRerollUnavailableText, Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    },
+                                                    onConfirm = {
+                                                        viewModel.onOptimizeGachaConfirm(item.message.id, selected) { ok ->
+                                                            if (!ok) Toast.makeText(context, gachaConfirmFailedText, Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                        "CLEANUP_PLAN" -> {
+                                            val plan = rememberCleanupPlanArtifact(ref, artifactStore)
+                                            if (plan != null) {
+                                                CleanupPlanPartBlock(plan, cleanupPlanFlow, onOpenCleanupPlan)
+                                            }
+                                        }
+                                        "CLEANUP_REPORT" -> {
+                                            val report = rememberCleanupReportArtifact(ref, artifactStore)
+                                            if (report != null) {
+                                                CleanupReportPartBlock(
+                                                    report,
+                                                    cleanupPlanFlow,
+                                                    onOpenCleanupPlan,
+                                                    onUndoCleanup,
+                                                )
+                                            }
+                                        }
+                                        "BROWSER_SNAPSHOT" -> {
+                                            val browser = rememberBrowserArtifact(ref, artifactStore)
+                                            if (browser != null) {
+                                                BrowserLiveCard(
+                                                    part = browser,
+                                                    onOpenFullPreview = { frame ->
+                                                        val opts = android.graphics.BitmapFactory.Options()
+                                                            .apply { inJustDecodeBounds = true }
+                                                        val bytes = android.util.Base64.decode(frame, android.util.Base64.DEFAULT)
+                                                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                                                        browserFramePreview = BrowserFramePreviewState(
+                                                            sessionId = browser.sessionId,
+                                                            frameBase64 = frame,
+                                                            frameWidth = opts.outWidth,
+                                                            frameHeight = opts.outHeight,
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
+                                        "MCP_APPS" -> {
+                                            val interactive = rememberInteractiveAppArtifact(ref, artifactStore)
+                                            if (interactive != null) {
+                                                McpAppCard(
+                                                    messageId = item.message.id,
+                                                    part = interactive,
+                                                    repository = (context.applicationContext as PoLangApplication)
+                                                        .container.mcpAppArtifactRepository,
+                                                    onOpenLink = { url ->
+                                                        when (PhotoMapActions.classifyLink(interactive, url)) {
+                                                            PhotoMapLinkAction.LOCAL_REGION -> scope.launch {
+                                                                PhotoMapActions.galleryRequest(
+                                                                    interactive,
+                                                                    url,
+                                                                    (context.applicationContext as PoLangApplication)
+                                                                        .container.mcpAppArtifactRepository,
+                                                                )?.let(onRequestGalleryView)
+                                                            }
+                                                            PhotoMapLinkAction.EXTERNAL -> context.startActivity(
+                                                                Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+                                                            )
+                                                            PhotoMapLinkAction.REJECT -> Unit
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                        else -> ArtifactPresenterRegistry(
+                                            ref = ref,
+                                            store = artifactStore,
+                                            cacheKey = item.key,
+                                            viewportHeightDp = listViewportStableHeightDp,
+                                            previewViewportHeightDp = listViewportHeightDp,
+                                            isListScrolling = isListScrolling,
+                                            onOpenLink = { url -> previewLinkUrl = url },
+                                            onOpenFullpage = { html, title ->
+                                                fullpageHtmlCard = HtmlFullpageContent(html, title, item.message.id)
+                                            },
+                                            onOpenMedia = { html, id -> openHtmlMediaPreview(html, item.message.id, id) },
+                                            onChartClick = { svg -> previewChartSvg = svg },
+                                            onDisplayModeResolved = { mode, measured ->
+                                                viewModel.persistHtmlCardDisplayMode(item.message.id, mode, measured)
+                                            },
+                                        )
+                                    }
+                                }
                                 ChatListItem.TYPE_OPENUI_CARD -> {
                                     // openui P2：data_genui_program 卡——session 求值渲染（US-7 对偶：
                                     // 交互态经 onViewStateChange 持久化）；handle 缺失等 → 降级占位卡
-                                    val part = item.part as? MessagePart.OpenUiCard
+                                    val part = when (val candidate = item.part) {
+                                        is MessagePart.OpenUiCard -> candidate
+                                        is MessagePart.ArtifactRef ->
+                                            if (candidate.presentationHint == "NATIVE_PHOTO_GRID" || candidate.presentationHint == "OPENUI") {
+                                                rememberPhotoSetOpenUiPart(
+                                                    candidate,
+                                                    (context.applicationContext as PoLangApplication).container.artifactStore,
+                                                )
+                                            } else {
+                                                null
+                                            }
+                                        else -> null
+                                    }
                                     if (part != null) {
                                         Column {
                                             if (item.message.id == OPENUI_STREAM_PREVIEW_ID) {

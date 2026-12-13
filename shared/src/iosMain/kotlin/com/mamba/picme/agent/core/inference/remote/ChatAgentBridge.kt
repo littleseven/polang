@@ -53,6 +53,8 @@ class ChatAgentBridge(
 
     private var currentJob: Job? = null
 
+    var onDeliverables: ((List<String>) -> Unit)? = null
+
     /** 当前会话的 memory ID。Swift 侧切会话时经 [setSessionId] 切换。 */
     private var sessionId: String = initialSessionId
 
@@ -115,6 +117,7 @@ class ChatAgentBridge(
                 )
                 result.fold(
                     onSuccess = { streamResult ->
+                        onDeliverables?.invoke(streamResult.deliverables.map { it.name })
                         onComplete(streamResult.fullResponse, null, streamResult.metrics)
                     },
                     onFailure = { e ->

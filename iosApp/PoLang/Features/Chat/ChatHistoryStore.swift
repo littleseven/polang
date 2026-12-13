@@ -34,21 +34,24 @@ final class ChatHistoryStore {
 
     private let sessionsFileName = "chat_sessions.json"
     private let currentSessionKey = "polang_chat_current_session_id"
+    private let directory: URL
+
+    init(directory: URL? = nil) {
+        self.directory = directory ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
+    }
 
     // 以下路径与文件读写方法 nonisolated：全会话扫描（任务中心工程师 Tab）在后台线程消费——
     // 本类无可变存储态（仅 let 常量 + 无状态文件 I/O），脱离 MainActor 安全；legacy 兜底的
     // 迁移写盘（loadMessages → saveMessages）为原子整文件替换，并发重写同内容幂等。
 
     nonisolated private var sessionsFileURL: URL {
-        Self.documents.appendingPathComponent(sessionsFileName)
+        directory.appendingPathComponent(sessionsFileName)
     }
 
-    nonisolated private static var documents: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    }
 
     nonisolated private func messagesFileURL(sessionId: String) -> URL {
-        Self.documents.appendingPathComponent("chat_history_\(sessionId).json")
+        directory.appendingPathComponent("chat_history_\(sessionId).json")
     }
 
     // MARK: - 会话索引
@@ -107,27 +110,28 @@ final class ChatHistoryStore {
 
     // MARK: - 消息（每会话文件）
 
-    /// 读取消息：envelope v6（ChatHistoryStoreCodec）——`version` 缺失（envelope 前的
-    /// 裸数组格式 / legacy Swift Codable 格式）或 <6 的旧文件**整体忽略**返回空
-    /// （与 Android Room v28 聊天表重置语义对齐——聊天历史属已批准的可重置范围，
-    /// 无迁移路径）；当前版本内行级容错由 codec 承载（未知 part 原位 Tombstone、
-    /// 损坏行降级 Text，不丢消息）。nonisolated：全会话扫描离主线程消费。
+    /// 读取消息：envelope v7（兼容 v6）。旧卡由 LegacyArtifactMigration 在开放渲染前转为
+    /// ArtifactRef；未知 part 原位 Tombstone，损坏行降级 Text，不丢消息。
+    /// nonisolated：全会话扫描可离主线程消费。
     nonisolated func loadMessages(sessionId: String) -> [ChatMessage] {
         guard let data = try? Data(contentsOf: messagesFileURL(sessionId: sessionId)),
               let text = String(data: data, encoding: .utf8) else { return [] }
         return ChatHistoryStoreCodec.shared.decode(text: text) ?? []
     }
 
-    /// 落盘消息：ChatHistoryStoreCodec 整包编码（envelope v6 信封 + 9 值 kind→wire +
+    /// 落盘消息：ChatHistoryStoreCodec 整包编码（envelope v7 信封 + kind→wire +
     /// parts 嵌套数组，与 Android MessagePartsCodec 同一线格式；瞬态字段不落库）。
     /// nonisolated：供后台线程消费（原子整文件替换）。
-    nonisolated func saveMessages(sessionId: String, messages: [ChatMessage]) {
+    @discardableResult
+    nonisolated func saveMessages(sessionId: String, messages: [ChatMessage]) -> Bool {
         do {
             let text = ChatHistoryStoreCodec.shared.encode(messages: messages)
-            try text.data(using: .utf8)?.write(to: messagesFileURL(sessionId: sessionId), options: .atomic)
+            guard let data = text.data(using: .utf8) else { return false }
+            try data.write(to: messagesFileURL(sessionId: sessionId), options: .atomic)
+            return true
         } catch {
-            // 持久化失败不阻断聊天，下次启动从上次成功的文件恢复
             print("ChatHistoryStore: saveMessages failed — \(error)")
+            return false
         }
     }
 

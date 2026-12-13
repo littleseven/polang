@@ -72,13 +72,17 @@ class CapabilityDispatchHandler(
             )
         val params = obj.entries["params"] as? JsValue.Obj
         val command = buildCommand(method, params)
+        val risk = CommandRisk.ofMethod(method) ?: throw JsBridgeException(
+            JsBridgeException.HANDLER_ERROR,
+            "capability risk is undeclared: $method",
+        )
 
-        if (CommandRisk.ofMethod(method) != CommandRisk.READ_ONLY) {
+        if (risk != CommandRisk.READ_ONLY) {
             val confirmed = confirmationMutex.withLock {
                 withTimeoutOrNull(confirmationTimeoutMs) {
                     requestConfirmation(
                         method,
-                        CommandRisk.ofMethod(method),
+                        risk,
                         targetCountOf(command),
                         previewIdsOf(command),
                     )

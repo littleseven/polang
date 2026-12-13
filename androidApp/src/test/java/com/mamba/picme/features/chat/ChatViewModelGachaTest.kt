@@ -67,35 +67,35 @@ class ChatViewModelGachaTest : ChatViewModelTestBase() {
 
         val slot = slot<ChatMessageEntity>()
         coVerify { chatMessageDao.insertMessage(capture(slot)) }
-        assertEquals(OptimizeCandidateGroup.MESSAGE_TYPE, slot.captured.type)
-        assertEquals("msg1", slot.captured.id)
-        // 投影 metadata = group JSON（kotlinx 线格式；经语义读取器 fromJson 断言等值——
-        // 数字字面量 6.0/6 与缺省键 rejected 不构成内容差异，读侧均有默认值兜底）
-        assertEquals(group(), OptimizeCandidateGroup.fromJson(slot.captured.metadata))
-        assertEquals(listOf(MessagePart.OptimizeCandidates("p0", group())), slot.captured.decodeParts())
-        assertEquals(1, vm.gachaSelections.value["msg1"])
+        assertEquals("data_artifact", slot.captured.type)
+        val ref = slot.captured.decodeParts().filterIsInstance<MessagePart.ArtifactRef>().single()
+        val restored = conversationStore.readArtifact(slot.captured.id)
+        assertEquals(group(), com.mamba.picme.domain.artifact.ArtifactPayloadCodec.optimizeCandidates(
+            (restored?.content as com.mamba.picme.domain.artifact.ArtifactContent.Text).value))
+        assertEquals(1, vm.gachaSelections.value[slot.captured.id])
+        assertEquals(ref.artifactId, restored?.artifactId)
     }
 
     @Test
     fun `onOptimizeGachaConfirm rewrites message to agent image`() = runTest {
         val vm = newViewModel()
         advanceUntilIdle()
-        coEvery { gachaController.confirm("msg1", 1) } returns
+        val inserted = mutableListOf<ChatMessageEntity>()
+        coEvery { chatMessageDao.insertMessage(capture(inserted)) } answers { }
+        vm.insertOptimizeCandidatesMessage("default", "msg1", group(), "remote_deepseek")
+        advanceUntilIdle()
+        val messageId = inserted.last().id
+        coEvery { gachaController.confirm(messageId, 1) } returns
             ChatOptimizeGachaController.ConfirmResult("file:///full.jpg", mockk())
-        coEvery { chatMessageDao.getMessageById("msg1") } returns gachaEntity()
 
-        vm.onOptimizeGachaConfirm("msg1", 1) { }
+        vm.onOptimizeGachaConfirm(messageId, 1) { }
         advanceUntilIdle()
 
-        val slot = slot<ChatMessageEntity>()
-        coVerify { chatMessageDao.insertMessage(capture(slot)) }
-        assertEquals("image", slot.captured.type)
-        assertEquals("agent", slot.captured.role)
-        assertEquals("msg1", slot.captured.id)
-        assertTrue(slot.captured.metadata!!.contains("file:///full.jpg"))
-        assertEquals("file:///full.jpg", slot.captured.content)
-        // 旧 gacha 投影键随旧 parts 出清
-        assertTrue(!slot.captured.metadata!!.contains("sourceImageUri"))
+        val restored = conversationStore.readArtifact(messageId)
+        assertEquals(com.mamba.picme.domain.artifact.ArtifactKind.MEDIA, restored?.kind)
+        assertEquals("file:///full.jpg", (restored?.content as? com.mamba.picme.domain.artifact.ArtifactContent.Reference)?.ref)
+        assertEquals(messageId, inserted.last().id)
+        assertEquals("data_artifact", inserted.last().type)
     }
 
     @Test
@@ -116,19 +116,22 @@ class ChatViewModelGachaTest : ChatViewModelTestBase() {
     fun `onOptimizeGachaReroll rewrites message parts and resets selection`() = runTest {
         val vm = newViewModel()
         advanceUntilIdle()
+        val inserted = mutableListOf<ChatMessageEntity>()
+        coEvery { chatMessageDao.insertMessage(capture(inserted)) } answers { }
+        vm.insertOptimizeCandidatesMessage("default", "msg1", group(), "remote_deepseek")
+        advanceUntilIdle()
+        val messageId = inserted.last().id
         val newGroup = group().copy(drawIndex = 2, recommendedIndex = 0)
-        coEvery { gachaController.reroll("msg1") } returns
+        coEvery { gachaController.reroll(messageId) } returns
             ChatOptimizeGachaController.RerollOutcome.Rerolled(newGroup)
-        coEvery { chatMessageDao.getMessageById("msg1") } returns gachaEntity()
 
-        vm.onOptimizeGachaReroll("msg1") { }
+        vm.onOptimizeGachaReroll(messageId) { }
         advanceUntilIdle()
 
-        val slot = slot<ChatMessageEntity>()
-        coVerify { chatMessageDao.insertMessage(capture(slot)) }
-        assertEquals(newGroup, OptimizeCandidateGroup.fromJson(slot.captured.metadata))
-        assertEquals(listOf(MessagePart.OptimizeCandidates("p0", newGroup)), slot.captured.decodeParts())
-        assertEquals(0, vm.gachaSelections.value["msg1"])
+        val restored = conversationStore.readArtifact(messageId)
+        assertEquals(newGroup, com.mamba.picme.domain.artifact.ArtifactPayloadCodec.optimizeCandidates(
+            (restored?.content as com.mamba.picme.domain.artifact.ArtifactContent.Text).value))
+        assertEquals(0, vm.gachaSelections.value[messageId])
     }
 
     @Test
@@ -169,7 +172,7 @@ class ChatViewModelGachaTest : ChatViewModelTestBase() {
 
         vm.insertOptimizeCandidatesMessage("default", "msg1", group(), "remote_deepseek")
         advanceUntilIdle()
-        assertEquals(1, vm.gachaSelections.value["msg1"])
+        assertEquals(1, vm.gachaSelections.value.values.single())
 
         vm.clearChat()
         advanceUntilIdle()

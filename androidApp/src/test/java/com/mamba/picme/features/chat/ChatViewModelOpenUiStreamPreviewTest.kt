@@ -573,8 +573,9 @@ class ChatViewModelOpenUiStreamPreviewTest : ChatViewModelTestBase() {
 
         coVerify { registry.dispatch(any(), any()) }
         val parts = inserted.single { it.role == "agent" }.decodeParts()
-        val card = parts.filterIsInstance<MessagePart.OpenUiCard>().single()
-        assertEquals(program, card.program)
-        assertEquals("p0", card.partId)
+        val ref = parts.filterIsInstance<MessagePart.ArtifactRef>().single()
+        val artifact = conversationStore.readArtifact(inserted.single { it.role == "agent" }.id)
+        assertEquals(program, (artifact?.content as? com.mamba.picme.domain.artifact.ArtifactContent.Text)?.value)
+        assertEquals("p0", ref.partId)
     }
 }

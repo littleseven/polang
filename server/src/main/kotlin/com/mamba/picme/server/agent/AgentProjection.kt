@@ -48,6 +48,10 @@ object AgentProjection {
      * 投影老化与 [AgentCondenser] 的预算估算 / 摘要输入共用同一口径。
      */
     internal fun agedContent(event: AgentEvent): String {
+        if (event.payload is AgentEventPayload.Artifact) {
+            val summary = event.payload.draft.fallbackSummary
+            return if (summary.isEmpty()) "[已展示卡片]" else "[已展示卡片] $summary"
+        }
         val content = (event.payload as? AgentEventPayload.Message)?.content ?: return ""
         return if (event.role == AgentEventRole.ASSISTANT && OpenUiProgramSummary.looksLikeProgram(content)) {
             agedProgramProjection(content)
@@ -84,6 +88,9 @@ object AgentProjection {
         val coveredUpTo = latestCondensation?.upToEventId ?: 0L
         val dialogue = events.mapNotNull { e ->
             val payload = e.payload
+            if (payload is AgentEventPayload.Artifact) {
+                return@mapNotNull ProjectedMessage.Assistant(agedContent(e))
+            }
             if (payload !is AgentEventPayload.Message) return@mapNotNull null
             if (e.role == AgentEventRole.SYSTEM) return@mapNotNull null // 已在头部处理
             if (e.id <= coveredUpTo) return@mapNotNull null

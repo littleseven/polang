@@ -272,6 +272,11 @@ private fun contentTypeOf(message: ChatMessage, part: MessagePart): String = whe
     is MessagePart.TaskCard -> ChatListItem.TYPE_TASK_CARD
     is MessagePart.OptimizeCandidates -> ChatListItem.TYPE_OPTIMIZE_CANDIDATES
     is MessagePart.OpenUiCard -> ChatListItem.TYPE_OPENUI_CARD
+    is MessagePart.ArtifactRef -> if (part.presentationHint == "NATIVE_PHOTO_GRID" || part.presentationHint == "OPENUI") {
+        ChatListItem.TYPE_OPENUI_CARD
+    } else {
+        ChatListItem.TYPE_ARTIFACT
+    }
     // AI 清理回联战报卡（data_cleanup_report）：原生卡片独立桶，不落正文
     is MessagePart.CleanupReport -> ChatListItem.TYPE_CLEANUP_REPORT
     // AI 清理方案摘要卡（data_cleanup_plan）：与战报卡分桶（渲染不同），不落正文
@@ -334,6 +339,7 @@ data class ChatListItem(
 
         /** OpenUI GenUI 卡（data_genui_program，openui P1）。 */
         const val TYPE_OPENUI_CARD = "openui_card"
+        const val TYPE_ARTIFACT = "artifact"
 
         /** AI 清理回联战报卡（data_cleanup_report：方案执行完成后的原生战报卡）。 */
         const val TYPE_CLEANUP_REPORT = "cleanup_report"

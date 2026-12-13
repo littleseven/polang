@@ -4,6 +4,8 @@ import com.mamba.picme.agent.core.inference.remote.StreamChatResult
 import com.mamba.picme.core.agenttools.DeviceToolExecutor
 import com.mamba.picme.data.local.ChatMessageEntity
 import com.mamba.picme.data.local.ChatSessionEntity
+import com.mamba.picme.data.local.decodeParts
+import com.mamba.picme.domain.chat.MessagePart
 import com.mamba.picme.data.remote.picme.CloudAgentApi
 import com.mamba.picme.data.remote.picme.CloudFrame
 import com.mamba.picme.domain.chat.streaming.AgUiFrame
@@ -18,7 +20,6 @@ import kotlinx.serialization.json.put
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -150,12 +151,14 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         advanceUntilIdle()
 
         val rows = assistantRows(inserted)
-        assertEquals(listOf("text", "data_genui_program", "text"), rows.map { it.type })
-        assertEquals(listOf("cloud_agent", "cloud_agent", "cloud_agent"), rows.map { it.modelUsed })
-        // 性能行挂回合末条（渲染在全部内容之后），不夹在导语与卡片之间
-        assertNull(rows[0].metadata)
-        assertNull(rows[1].metadata)
-        assertEquals(100L, JSONObject(rows[2].metadata ?: "{}").optLong("prompt_len"))
+        assertEquals(emptyList<String>(), rows.filter { it.modelUsed == "error" }.map { it.content })
+        assertEquals(1, rows.size)
+        assertEquals(listOf("data_artifact"), rows.map { it.type })
+        assertEquals(listOf("cloud_agent"), rows.map { it.modelUsed })
+        val parts = rows.single().decodeParts()
+        assertEquals(listOf("导语", "尾随"), parts.filterIsInstance<MessagePart.Text>().map { it.markdown })
+        assertEquals(1, parts.filterIsInstance<MessagePart.ArtifactRef>().size)
+        assertEquals(100L, JSONObject(rows[0].metadata ?: "{}").optLong("prompt_len"))
         assertEquals(1, cloudAgentApi.v2CallCount)
     }
 
@@ -176,7 +179,7 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         advanceUntilIdle()
 
         val rows = assistantRows(inserted)
-        assertEquals(listOf("text", "data_genui_program", "text"), rows.map { it.type })
+        assertEquals(listOf("data_artifact", "text"), rows.map { it.type })
         assertEquals("server failure", rows.last().content)
         assertFalse(rows.any { it.content.contains("不应落库") })
     }
@@ -203,7 +206,7 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         val rows = assistantRows(inserted)
         assertEquals(2, cloudAgentApi.v2CallCount)
         assertEquals(1, rows.size)
-        assertEquals("新回答", rows.single().content)
+        assertEquals("新回答", rows.single().decodeParts().filterIsInstance<MessagePart.Text>().single().markdown)
         assertFalse(rows.any { it.content.contains("旧回答") })
     }
 
@@ -231,7 +234,7 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         assertEquals("terminal is not a round-in-flight, no cancel round-trip", 0, cloudAgentApi.cancelRoundCalls)
         val rows = assistantRows(inserted)
         assertEquals(1, rows.size)
-        assertEquals("新回答", rows.single().content)
+        assertEquals("新回答", rows.single().decodeParts().filterIsInstance<MessagePart.Text>().single().markdown)
         assertFalse(rows.any { it.content.contains("session_terminal") })
     }
 
@@ -258,7 +261,7 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         assertEquals("exactly one preemptive retry", 2, cloudAgentApi.v2CallCount)
         val rows = assistantRows(inserted)
         assertEquals(1, rows.size)
-        assertEquals("新回答", rows.single().content)
+        assertEquals("新回答", rows.single().decodeParts().filterIsInstance<MessagePart.Text>().single().markdown)
         assertEquals("cloud_agent", rows.single().modelUsed)
     }
 
@@ -278,9 +281,7 @@ class ChatViewModelCloudTurnTest : ChatViewModelTestBase() {
         assertEquals("only one preempt attempt, no retry loop", 1, cloudAgentApi.cancelRoundCalls)
         assertEquals(2, cloudAgentApi.v2CallCount)
         val rows = assistantRows(inserted)
-        assertEquals(1, rows.size)
-        assertEquals("上一轮还在跑", rows.single().content)
-        assertEquals("error", rows.single().modelUsed)
+        assertEquals(listOf("上一轮还在跑" to "error"), rows.map { it.content to it.modelUsed })
     }
 
     @Test

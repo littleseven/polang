@@ -1,6 +1,6 @@
 # ADR-015: 意图路由契约与意图路由器——理解归 LLM、策略归代码
 
-**状态**: 已实施（M1 止血 + M2 路由器主干，2026-09-26；2026-11-08 修订：VIEW_PHOTOS/REFINE_RESULTS 直执路径随横滑图集卡退役拆除，全部意图走全量 agent loop；2026-11-29 修订：意图闭集 11 → 12，增 `CLEANUP_PHOTOS`（AI 清理闭环 M2 对话路径），并登记「清理类请求留在端侧」的云端例外）
+**状态**: 已实施（M1 止血 + M2 路由器主干，2026-09-26；2026-11-08 修订：VIEW_PHOTOS/REFINE_RESULTS 直执路径随横滑图集卡退役拆除，全部意图走全量 agent loop；2026-11-29 修订：意图闭集 11 → 12，增 `CLEANUP_PHOTOS`（AI 清理闭环 M2 对话路径），并登记「清理类请求留在端侧」的云端例外；2026-12-13 修订：VIEW_PHOTOS/REFINE_RESULTS 的 UiArtifact=PHOTO_GRID，禁止 render_html/run_gallery_script，DeliveryPolicy 固定 singleSlot(primary_photo_set)，由 TurnProjector 交付一个原生 Artifact）
 **日期**: 2026-09-25（spec 定稿）/ 2026-09-26（M1/M2 实施）
 **决策**: 用户（spec 逐节评审认可）
 **依赖**: ADR-005（远程推理协议）、ADR-007（自然语言搜索）、ADR-008（隐私红线）、ADR-013（KMP 契约）

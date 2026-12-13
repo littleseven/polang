@@ -3,12 +3,17 @@ package com.mamba.picme.data.local.cleanup
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.mamba.picme.data.artifact.AndroidArtifactStore
 import com.mamba.picme.data.local.AppDatabase
 import com.mamba.picme.data.local.ChatMessageDao
 import com.mamba.picme.data.local.ChatSessionDao
 import com.mamba.picme.data.local.ChatSessionEntity
+import com.mamba.picme.data.local.RoomConversationStore
 import com.mamba.picme.data.local.decodeParts
+import com.mamba.picme.agent.core.model.context.ReplyLanguage
+import com.mamba.picme.domain.artifact.ArtifactContent
 import com.mamba.picme.domain.chat.MessagePart
+import com.mamba.picme.domain.chat.MessagePartsCodec
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanMember
@@ -16,6 +21,8 @@ import com.mamba.picme.domain.cleanup.CleanupPlanStatus
 import com.mamba.picme.domain.cleanup.publishIfCompleted
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.repository.UserSettingsRepository
+import com.mamba.picme.features.chat.ChatTurnCoordinator
+import com.mamba.picme.features.chat.artifacts.TaskArtifactDelivery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.flowOf
@@ -72,9 +79,9 @@ class ChatCleanupReportPublisherTest {
         val row = messageDao.getRecentMessages(SESSION_ID, 10).single()
         assertEquals(SESSION_ID, row.sessionId)
         assertEquals("agent", row.role)
-        assertEquals(ChatCleanupReportPublisher.MODEL_USED, row.modelUsed)
-        assertEquals("data_cleanup_report", row.type)
-        val part = row.decodeParts().single() as MessagePart.CleanupReport
+        assertEquals("artifact", row.modelUsed)
+        assertEquals("data_artifact", row.type)
+        val part = reportFor(row)
         assertEquals("plan-1", part.planId)
         assertEquals("p0", part.partId)
         assertEquals(70L, part.freedBytes)
@@ -95,8 +102,7 @@ class ChatCleanupReportPublisherTest {
 
         publisher().publish(plan)
 
-        val part = messageDao.getRecentMessages(SESSION_ID, 10).single().decodeParts().single()
-        val report = part as MessagePart.CleanupReport
+        val report = reportFor(messageDao.getRecentMessages(SESSION_ID, 10).single())
         assertEquals(mapOf("EXACT_DUP" to 2, "APP_NOISE" to 1), report.byCategory)
         assertEquals(110L, report.freedBytes)
         assertEquals(3, report.trashedCount)
@@ -134,10 +140,23 @@ class ChatCleanupReportPublisherTest {
     }
 
     private fun publisher() = ChatCleanupReportPublisher(
-        chatMessageDao = messageDao,
+        delivery = TaskArtifactDelivery(
+            deliverDetached = { turn, draft ->
+                ChatTurnCoordinator(RoomConversationStore(db, AndroidArtifactStore(db)))
+                    .publishDetached(turn, draft)
+            },
+        ) {
+            ReplyLanguage.SIMPLIFIED_CHINESE
+        },
         chatSessionDao = sessionDao,
         settingsRepository = settingsRepository,
     )
+
+    private suspend fun reportFor(row: com.mamba.picme.data.local.ChatMessageEntity): MessagePart.CleanupReport {
+        val ref = row.decodeParts().single() as MessagePart.ArtifactRef
+        val content = AndroidArtifactStore(db).revision(ref.artifactId, ref.revisionId)!!.content as ArtifactContent.Text
+        return MessagePartsCodec.decode("[${content.value}]")!!.single() as MessagePart.CleanupReport
+    }
 
     /** 重复组：[keeper] 保留，[other] 为可回收成员（preselected）。 */
     private fun dupGroup(keeper: String, other: String) = CleanupPlanGroup(

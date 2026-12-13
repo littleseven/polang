@@ -27,6 +27,8 @@ import com.mamba.picme.data.IosAiOptimizeBridge
 import com.mamba.picme.data.IosChartBridge
 import com.mamba.picme.data.IosChatSearchBridge
 import com.mamba.picme.data.IosLocalHandleStore
+import com.mamba.picme.domain.artifact.ArtifactStore
+import com.mamba.picme.domain.artifact.IosArtifactStore
 import com.mamba.picme.data.IosMediaRepository
 import com.mamba.picme.data.IosMediaRepositoryBridge
 import com.mamba.picme.data.IosModelDownloadBridge
@@ -96,6 +98,7 @@ object IosAgentComposition {
      * [createOpenUiCardController] 组装每卡控制器。
      */
     val openUiHandleStore: IosLocalHandleStore = IosLocalHandleStore()
+    val artifactStore: ArtifactStore = IosArtifactStore()
 
     private var openUiMediaSeamImpl: IosOpenUiMediaSeam? = null
 

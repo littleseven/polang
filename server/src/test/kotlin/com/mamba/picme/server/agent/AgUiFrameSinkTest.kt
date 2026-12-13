@@ -111,6 +111,22 @@ class AgUiFrameSinkTest {
     }
 
     @Test
+    fun `artifact final response uses the existing text codec without duplicate delivery`() = runTest {
+        val (sink, writer) = newSink()
+        val program = "root = Markdown(\"hello\")"
+        sink.onProgramDelta(program)
+        sink.onAgentEvent(evt(
+            70,
+            AgentEventRole.ASSISTANT,
+            AgentEventPayload.Artifact(ServerArtifactFactory.genui("sess-1", "turn-1", program)),
+        ))
+
+        val frames = framesOf(writer)
+        assertEquals(listOf("TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END"), frames.map(::typeOf))
+        assertEquals(program, frames[1]["delta"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun `run lifecycle emits start, finished usage metadata, error closure, and suppresses internal payloads`() = runTest {
         val (s1, w1) = newSink()
         s1.onTurnStart()

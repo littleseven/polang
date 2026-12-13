@@ -9,6 +9,7 @@ import com.mamba.picme.data.local.ChatSessionDao
 import com.mamba.picme.core.agenttools.DeviceToolExecutor
 import com.mamba.picme.data.remote.picme.CloudAgentApi
 import com.mamba.picme.data.remote.picme.PoLangAuthClient
+import com.mamba.picme.domain.chat.ConversationStore
 import com.mamba.picme.domain.model.AppLanguage
 import com.mamba.picme.domain.repository.UserSettingsRepository
 import com.mamba.picme.domain.search.MediaSearchEngine
@@ -55,6 +56,7 @@ abstract class ChatViewModelTestBase {
     protected val chatSessionDao: ChatSessionDao = mockk(relaxed = true)
     protected val userSettingsRepository: UserSettingsRepository = mockk(relaxed = true)
     protected val orchestrator: AgentOrchestrator = mockk(relaxed = true)
+    protected open val conversationStore: ConversationStore by lazy { TestConversationStore(chatMessageDao, chatSessionDao) }
 
     // Dep-specific mocks（多数子类使用部分）
     protected val mediaSearchEngine: MediaSearchEngine = mockk(relaxed = true)
@@ -159,6 +161,7 @@ abstract class ChatViewModelTestBase {
             messageDecodeDispatcher = Dispatchers.Main,
             cloudAgentApi = cloudAgentApi,
             deviceToolExecutor = deviceToolExecutor,
+            conversationStore = conversationStore,
         )
     )
 

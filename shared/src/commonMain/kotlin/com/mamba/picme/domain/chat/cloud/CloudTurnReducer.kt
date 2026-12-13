@@ -9,21 +9,31 @@ data class CloudOpenUiFlush(
     val card: CloudTurnEvent.OpenUiCard,
 )
 
+data class CloudArtifactFlush(
+    val leadingText: String,
+    val artifact: CloudArtifact,
+)
+
 data class CloudTurnState(
     val answer: String = "",
-    val openUiFlushes: List<CloudOpenUiFlush> = emptyList(),
+    val artifactFlushes: List<CloudArtifactFlush> = emptyList(),
     val openUiPreview: String? = null,
     val steps: List<AgentStepUi> = emptyList(),
     val done: CloudTurnEvent.Done? = null,
     val serverError: String? = null,
-)
+) {
+    val openUiFlushes: List<CloudOpenUiFlush>
+        get() = artifactFlushes.mapNotNull { flush ->
+            (flush.artifact as? CloudTurnEvent.OpenUiCard)?.let { CloudOpenUiFlush(flush.leadingText, it) }
+        }
+}
 
 class CloudTurnReducer(
     private val stepLabel: ((String) -> String?)? = null,
     private val clock: () -> Long = { nowEpochMillis() },
 ) {
     private val answer = StringBuilder()
-    private val openUiFlushes = mutableListOf<CloudOpenUiFlush>()
+    private val artifactFlushes = mutableListOf<CloudArtifactFlush>()
     private val steps = mutableListOf<AgentStepUi>()
     private val stepStartedAtMs = mutableMapOf<Long, Long>()
     private var openUiPreview: String? = null
@@ -36,7 +46,7 @@ class CloudTurnReducer(
     val state: CloudTurnState
         get() = CloudTurnState(
             answer = answer.toString(),
-            openUiFlushes = openUiFlushes.toList(),
+            artifactFlushes = artifactFlushes.toList(),
             openUiPreview = openUiPreview,
             steps = steps.toList(),
             done = done,
@@ -45,7 +55,7 @@ class CloudTurnReducer(
 
     fun reset() {
         answer.clear()
-        openUiFlushes.clear()
+        artifactFlushes.clear()
         steps.clear()
         stepStartedAtMs.clear()
         openUiPreview = null
@@ -60,7 +70,11 @@ class CloudTurnReducer(
                 answer.append(event.text)
             }
             is CloudTurnEvent.OpenUiCard -> {
-                openUiFlushes += CloudOpenUiFlush(answer.toString(), event)
+                artifactFlushes += CloudArtifactFlush(answer.toString(), event)
+                answer.clear()
+            }
+            is CloudTurnEvent.HtmlCard -> {
+                artifactFlushes += CloudArtifactFlush(answer.toString(), event)
                 answer.clear()
             }
             is CloudTurnEvent.OpenUiCardDelta -> openUiPreview = event.program
@@ -68,9 +82,7 @@ class CloudTurnReducer(
             is CloudTurnEvent.StepFinished -> finishStep(event)
             is CloudTurnEvent.Done -> done = event
             is CloudTurnEvent.Error -> serverError = event.message
-            is CloudTurnEvent.ToolCall,
-            is CloudTurnEvent.HtmlCard,
-            -> Unit
+            is CloudTurnEvent.ToolCall -> Unit
         }
     }
 

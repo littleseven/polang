@@ -6,19 +6,20 @@ import androidx.annotation.VisibleForTesting
 import com.mamba.picme.R
 import com.mamba.picme.agent.core.capability.BrowserSessionCapability
 import com.mamba.picme.agent.core.capability.BrowserSessionDelegate
-import com.mamba.picme.data.local.ChatMessageDao
-import com.mamba.picme.data.local.insertPartsMessage
 import com.mamba.picme.core.browser.InAppBrowserTransport
 import com.mamba.picme.core.browser.BrowserFrameStream
 import com.mamba.picme.domain.browser.BrowserStatus
+import com.mamba.picme.domain.artifact.ArtifactContent
+import com.mamba.picme.domain.artifact.ArtifactKind
+import com.mamba.picme.domain.artifact.RendererHint
 import com.mamba.picme.domain.chat.BrowserActionEntry
 import com.mamba.picme.domain.chat.MessagePart
-import com.mamba.picme.domain.chat.ModelInputRole
+import com.mamba.picme.domain.chat.MessagePartsCodec
 import com.mamba.picme.domain.chat.ToolPartState
 import com.mamba.picme.domain.chat.streaming.TurnPartsReducer
+import com.mamba.picme.features.chat.artifacts.TaskArtifactDelivery
 import com.mamba.picme.features.chat.formatBrowserAction
 import java.util.Collections
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +66,7 @@ class BrowserLiveSessionController(
     private val scope: CoroutineScope,
     private val browserFrameStream: BrowserFrameStream?,
     private val capabilityProvider: () -> BrowserSessionCapability?,
-    private val chatMessageDao: ChatMessageDao,
+    private val delivery: TaskArtifactDelivery?,
     private val currentSessionId: () -> String,
     private val stringContext: () -> Context,
     private val isTurnInFlight: () -> Boolean,
@@ -86,7 +87,6 @@ class BrowserLiveSessionController(
     internal val throttledLiveSessions: Flow<Map<String, MessagePart.BrowserLive>> =
         _liveSessions.sample(BROWSER_LIVE_OVERLAY_THROTTLE_MS).onStart { emit(_liveSessions.value) }
 
-    private val messageSeq = AtomicInteger(0)
 
     /** takeover 动作按会话串行保序的任务链（scroll/typeText 乱序即事故）。 */
     private val actionJobs = HashMap<String, Job>()
@@ -238,12 +238,18 @@ class BrowserLiveSessionController(
      * 提取式自动生效（自非流式消息 parts 提取 sessionId 集合）。
      */
     private suspend fun emitBrowserCardMessage(finalPart: MessagePart.BrowserLive) {
-        chatMessageDao.insertPartsMessage(
+        val delivery = delivery ?: return
+        delivery.publish(
             sessionId = currentSessionId(),
-            role = ModelInputRole.ASSISTANT,
-            parts = listOf(finalPart.copy(partId = "p0")),
-            id = "browser_" + System.currentTimeMillis() + "_" + messageSeq.incrementAndGet(),
-            modelUsed = "browser",
+            taskId = finalPart.sessionId,
+            kind = ArtifactKind.BROWSER_SNAPSHOT,
+            content = ArtifactContent.Text(
+                MessagePartsCodec.encodePart(finalPart.copy(partId = "p0")),
+                "application/x-polang-browser",
+            ),
+            rendererHint = RendererHint.BROWSER_SNAPSHOT,
+            summary = finalPart.resultSummary ?: finalPart.pageTitle.ifBlank { finalPart.currentUrl },
+            metadata = mapOf("sessionId" to finalPart.sessionId),
         )
     }
 

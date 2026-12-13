@@ -56,6 +56,16 @@
 		200C0382A7D9721588D85037 /* TagScanScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DBA144AB7437F7D5D09AC64 /* TagScanScreen.swift */; };
 		20A026126B67FE79C7D41CBE /* ModelConfigStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D4E4E14D74ADC29F46E6C64 /* ModelConfigStore.swift */; };
 		211C81A7622436E307C8804F /* AgentTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83A4E5B05D45DE6B0DAC5ADE /* AgentTextView.swift */; };
+		A17FAC000000000000000001 /* ArtifactPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17FAC000000000000000011 /* ArtifactPresenter.swift */; };
+		A17FAC000000000000000002 /* McpAppSandboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17FAC000000000000000012 /* McpAppSandboxView.swift */; };
+		A17FAC000000000000000006 /* ChatConversationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17FAC000000000000000016 /* ChatConversationStore.swift */; };
+		A17FAC000000000000000007 /* ChatTurnDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17FAC000000000000000017 /* ChatTurnDelivery.swift */; };
+		A17FAC000000000000000008 /* ChatTurnDeliveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17FAC000000000000000018 /* ChatTurnDeliveryTests.swift */; };
+		A17FAC000000000000000009 /* LegacyArtifactMigration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17FAC000000000000000019 /* LegacyArtifactMigration.swift */; };
+		A17FAC00000000000000000A /* LegacyArtifactMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17FAC00000000000000001A /* LegacyArtifactMigrationTests.swift */; };
+		A17FAC000000000000000003 /* ArtifactPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17FAC000000000000000013 /* ArtifactPresenterTests.swift */; };
+		A17FAC000000000000000004 /* ChatConversationStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17FAC000000000000000014 /* ChatConversationStoreTests.swift */; };
+		A17FAC000000000000000005 /* McpAppSandboxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17FAC000000000000000015 /* McpAppSandboxTests.swift */; };
 		219579F40FFF07709C6D15FE /* SharedKit.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = CC41DCB87540E6D688628F0A /* SharedKit.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		230272C64733F346C81AAF61 /* OpenUiCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40779D0A871850A62B488BC9 /* OpenUiCardView.swift */; };
 		23802B5A4B5B76849F5C1979 /* llm_models.json in Resources */ = {isa = PBXBuildFile; fileRef = 56295D0DFFFBDE2CE58B4E41 /* llm_models.json */; };
@@ -756,6 +766,16 @@
 		CA79CD36D14EBA313ED076B6 /* BeautyRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeautyRenderer.swift; sourceTree = "<group>"; };
 		CACE3B96CB1263AF7823F7AA /* SemanticSearchEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemanticSearchEngineTests.swift; sourceTree = "<group>"; };
 		CBD782E8E36A9FEA9FA79BDC /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
+		A17FAC000000000000000011 /* ArtifactPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtifactPresenter.swift; sourceTree = "<group>"; };
+		A17FAC000000000000000012 /* McpAppSandboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpAppSandboxView.swift; sourceTree = "<group>"; };
+		A17FAC000000000000000016 /* ChatConversationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatConversationStore.swift; sourceTree = "<group>"; };
+		A17FAC000000000000000017 /* ChatTurnDelivery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTurnDelivery.swift; sourceTree = "<group>"; };
+		A17FAC000000000000000018 /* ChatTurnDeliveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTurnDeliveryTests.swift; sourceTree = "<group>"; };
+		A17FAC000000000000000019 /* LegacyArtifactMigration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyArtifactMigration.swift; sourceTree = "<group>"; };
+		A17FAC00000000000000001A /* LegacyArtifactMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyArtifactMigrationTests.swift; sourceTree = "<group>"; };
+		A17FAC000000000000000013 /* ArtifactPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtifactPresenterTests.swift; sourceTree = "<group>"; };
+		A17FAC000000000000000014 /* ChatConversationStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatConversationStoreTests.swift; sourceTree = "<group>"; };
+		A17FAC000000000000000015 /* McpAppSandboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = McpAppSandboxTests.swift; sourceTree = "<group>"; };
 		CC41DCB87540E6D688628F0A /* SharedKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = SharedKit.xcframework; path = ../shared/build/XCFrameworks/debug/SharedKit.xcframework; sourceTree = "<group>"; };
 		CC8B316E90692A0BDDB459B8 /* ModelCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelCenterView.swift; sourceTree = "<group>"; };
 		CD0627FEA263697BA34218D1 /* RecipeModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeModels.swift; sourceTree = "<group>"; };
@@ -905,6 +925,11 @@
 				193F63EAB583892331C029EC /* ChatSearchMapping.swift */,
 				E34D74FCD4B7C89F7C8F0A01 /* ChatThreadSidebarView.swift */,
 				63BF84719933EF14442B41E1 /* ChatView.swift */,
+				A17FAC000000000000000011 /* ArtifactPresenter.swift */,
+				A17FAC000000000000000012 /* McpAppSandboxView.swift */,
+				A17FAC000000000000000016 /* ChatConversationStore.swift */,
+				A17FAC000000000000000017 /* ChatTurnDelivery.swift */,
+				A17FAC000000000000000019 /* LegacyArtifactMigration.swift */,
 				25C1567DE4D5839C08508FED /* ChatViewModel.swift */,
 				F20BA9CF4F7DC9D6BAC0601A /* CloudAgentStepLabels.swift */,
 				5EBB5CCC2A02A0096088155A /* CloudAgentStepsTimeline.swift */,
@@ -1159,6 +1184,11 @@
 				FB7DDB9AA3EB6FECD6DC99F9 /* KotlinBridgeTests.swift */,
 				20A8F0C8BAA563FC1B219B93 /* LanguageSwitchTest.swift */,
 				41FADF2421D2CA11195BB825 /* LocalMediaWebViewAssetsTests.swift */,
+				A17FAC000000000000000013 /* ArtifactPresenterTests.swift */,
+				A17FAC000000000000000014 /* ChatConversationStoreTests.swift */,
+				A17FAC000000000000000015 /* McpAppSandboxTests.swift */,
+				A17FAC000000000000000018 /* ChatTurnDeliveryTests.swift */,
+				A17FAC00000000000000001A /* LegacyArtifactMigrationTests.swift */,
 				F003A54DAA857A0FC8324015 /* LocalTurnOpenUiTests.swift */,
 				E17086B010E00405C0140BEF /* MarkdownRenderingSmokeTests.swift */,
 				88B3A7D2ECB09628A09ED556 /* MediaFeedbackTests.swift */,
@@ -2055,6 +2085,11 @@
 				1972E12578E6DD50B58DCFD1 /* ChatSearchMapping.swift in Sources */,
 				317D81278454CA1E8AE869FB /* ChatThreadSidebarView.swift in Sources */,
 				D4642949CCDB334D903C9822 /* ChatView.swift in Sources */,
+				A17FAC000000000000000001 /* ArtifactPresenter.swift in Sources */,
+				A17FAC000000000000000002 /* McpAppSandboxView.swift in Sources */,
+				A17FAC000000000000000006 /* ChatConversationStore.swift in Sources */,
+				A17FAC000000000000000007 /* ChatTurnDelivery.swift in Sources */,
+				A17FAC000000000000000009 /* LegacyArtifactMigration.swift in Sources */,
 				B3B71F57622500177C7CE742 /* ChatViewModel.swift in Sources */,
 				39D57987CABB8D081031E4D1 /* ChineseQueryTranslator.swift in Sources */,
 				89CB6788ABA5CE5DE6816E35 /* CleanupSuggestions.swift in Sources */,
@@ -2296,6 +2331,11 @@
 				D2B18337988C637D6337D94D /* LibraryCompletionTests.swift in Sources */,
 				0F3EB0B4D9708C023A5FC2B0 /* LocalMediaWebViewAssetsTests.swift in Sources */,
 				0E5FE5697D47AA43E1247669 /* LocalTurnOpenUiTests.swift in Sources */,
+				A17FAC000000000000000003 /* ArtifactPresenterTests.swift in Sources */,
+				A17FAC000000000000000004 /* ChatConversationStoreTests.swift in Sources */,
+				A17FAC000000000000000005 /* McpAppSandboxTests.swift in Sources */,
+				A17FAC000000000000000008 /* ChatTurnDeliveryTests.swift in Sources */,
+				A17FAC00000000000000000A /* LegacyArtifactMigrationTests.swift in Sources */,
 				E97B7301D991041C99434B5C /* MarkdownRenderingSmokeTests.swift in Sources */,
 				6EEBB36B72F7FD4AC5C84333 /* MediaFeedbackTests.swift in Sources */,
 				B9043ADC2A178AB770A5ACDE /* MediaPipe468AdapterTests.swift in Sources */,

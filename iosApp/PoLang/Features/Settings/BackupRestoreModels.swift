@@ -8,7 +8,7 @@ import Foundation
 
 /// 备份容器顶层（对应 Kotlin `TagDataBackup`，version=6 + 17 段）。
 struct TagDataBackupContainer {
-    static let currentVersion = 6
+    static let currentVersion = 7
 
     var version: Int = currentVersion
     var exportedAt: Int64 = 0

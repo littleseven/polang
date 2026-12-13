@@ -39,4 +39,11 @@ class ChatPromptRulesTest {
         assertEquals(ChatPromptRules.sections.joinToString("\n\n") { it.body }, rendered)
         assertFalse(rendered.endsWith("\n"))
     }
+
+    @Test
+    fun `photo browsing never instructs the model to render html`() {
+        val rendered = ChatPromptRules.render()
+        assertFalse(rendered.contains("看照片的交付物是 render_html"))
+        assertFalse(rendered.contains("看照片/图集 → render_html"))
+    }
 }

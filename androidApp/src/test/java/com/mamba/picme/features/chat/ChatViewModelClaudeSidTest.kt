@@ -50,6 +50,7 @@ class ChatViewModelClaudeSidTest : ChatViewModelTestBase() {
             chatEditProcessor = mockk(relaxed = true),
             chatImageStore = mockk(relaxed = true),
             saveChatEditResultUseCase = mockk(relaxed = true),
+            conversationStore = conversationStore,
             messageDecodeDispatcher = Dispatchers.Main,
         ).also { it.claudeSidStore = sidStore }
     )

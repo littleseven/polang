@@ -18,7 +18,7 @@ package com.mamba.picme.agent.core.intent
 
 /** 意图闭集（路由器输出的 deliverable 只能取这些值）。 */
 enum class IntentId {
-    /** 看/找照片、图片（交付物 = 图集卡：search_media 取数 + render_html 出卡）。 */
+    /** 看/找照片、图片（交付物 = 原生 PhotoGrid Artifact）。 */
     VIEW_PHOTOS,
 
     /** 在整个相册地图上按区域浏览照片。 */
@@ -63,6 +63,7 @@ enum class UiArtifact {
     CHART,
     EDITED_IMAGE,
     RICH_HTML_CARD,
+    PHOTO_GRID,
     NAV_EFFECT,
     TEXT_ONLY,
 }
@@ -104,12 +105,11 @@ object ChatIntentContract {
     val intents: List<IntentDef> = listOf(
         IntentDef(
             id = IntentId.VIEW_PHOTOS,
-            uiContract = UiArtifact.RICH_HTML_CARD,
-            allowedTools = listOf("search_media", "refine_media_search", "list_person_relations", "render_html"),
-            forbiddenTools = listOf("run_gallery_script"),
+            uiContract = UiArtifact.PHOTO_GRID,
+            allowedTools = listOf("search_media", "refine_media_search", "list_person_relations"),
+            forbiddenTools = listOf("run_gallery_script", "render_html"),
             ruleText = "看/找照片：search_media 取数（人物/时间/人脸走 person/fromMs/toMs/hasFace 结构化参数；画面人数限定如「双人合照」走 faceCount='2'）" +
-                "→ render_html 出图集卡（media://{id} 引用）；可先 load_skill photo-browse 取版式技能；" +
-                "禁止绕脚本路径拿 ids 假装已展示",
+                "→ 端侧由有效结果句柄交付单个原生 PhotoGrid Artifact；禁止调用 render_html，禁止绕脚本路径拿 ids 假装已展示",
             // search(1) → [load_skill(2)] → [refine(3)] → 终稿(4)，+2 轮余量
             turnNativeProgram = true,
             maxLlmRounds = 6,
@@ -124,10 +124,11 @@ object ChatIntentContract {
         ),
         IntentDef(
             id = IntentId.REFINE_RESULTS,
-            uiContract = UiArtifact.RICH_HTML_CARD,
-            allowedTools = listOf("refine_media_search", "search_media", "render_html"),
+            uiContract = UiArtifact.PHOTO_GRID,
+            allowedTools = listOf("refine_media_search", "search_media"),
+            forbiddenTools = listOf("render_html"),
             ruleText = "在上一轮结果内窄化用 refine_media_search 取交集（无基数改 search_media 重搜）" +
-                "→ render_html 重出图集卡",
+                "→ 端侧用最新有效句柄原位更新单个原生 PhotoGrid Artifact，禁止 render_html",
             // refine(1) → [search(2)] → 终稿(3)，+2 轮余量
             turnNativeProgram = true,
             maxLlmRounds = 5,

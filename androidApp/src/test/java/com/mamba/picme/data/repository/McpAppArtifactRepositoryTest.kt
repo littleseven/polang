@@ -1,26 +1,30 @@
 package com.mamba.picme.data.repository
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.mamba.picme.agent.core.intent.IntentId
 import com.mamba.picme.agent.core.mcp.McpResource
 import com.mamba.picme.agent.core.mcp.McpServerConfig
 import com.mamba.picme.agent.core.mcp.McpTool
 import com.mamba.picme.agent.core.mcp.modelText
-import com.mamba.picme.data.local.AppDatabase
-import com.mamba.picme.data.local.decodeParts
-import com.mamba.picme.data.local.replacePartsMessage
+import com.mamba.picme.agent.core.model.context.ReplyLanguage
+import com.mamba.picme.domain.artifact.ArtifactDraft
+import com.mamba.picme.domain.chat.ConversationStore
 import com.mamba.picme.domain.chat.McpAppDisplayMode
 import com.mamba.picme.domain.chat.MessagePart
+import com.mamba.picme.domain.turn.TurnArtifactContext
+import com.mamba.picme.domain.turn.TurnContext
+import com.mamba.picme.domain.turn.TurnOrigin
+import com.mamba.picme.domain.turn.TurnPresentation
+import com.mamba.picme.domain.turn.TurnRuntimeOwner
 import java.io.File
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,134 +36,89 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28])
 class McpAppArtifactRepositoryTest {
     private lateinit var context: Context
-    private lateinit var db: AppDatabase
     private lateinit var repository: McpAppArtifactRepository
-    private lateinit var remoteResource: McpResource
+    private lateinit var turns: TurnArtifactContext
+    private lateinit var conversations: RecordingConversationStore
+    private var remoteResource = resource("<html>remote</html>")
     private val resourceReads = mutableListOf<Pair<String, String>>()
 
     @Before fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
-        remoteResource = resource("<html>remote</html>")
+        turns = TurnArtifactContext()
+        turns.set(turnContext)
+        conversations = RecordingConversationStore()
         resourceReads.clear()
         repository = McpAppArtifactRepository(
-            context = context,
-            dao = db.chatMessageDao(),
-            resourceReader = { serverId, uri ->
-                resourceReads += serverId to uri
-                remoteResource
-            },
-        ) { "default" }
+            resources = McpResourceStore(context),
+            resourceReader = { serverId, uri -> resourceReads += serverId to uri; remoteResource },
+            turnContext = turns,
+            conversationStore = conversations,
+        )
     }
 
-    @After fun tearDown() { db.close() }
-
-    @Test
-    fun largeHtmlLivesInFilesWhileRoomKeepsSmallPart() = runTest {
+    @Test fun largeHtmlLivesInResourceStoreWhileDraftKeepsOpaqueReference() = runTest {
         val html = "<html>" + "x".repeat(875_290) + "</html>"
         val result = resultWithText("sunny")
 
-        val text = repository.onResult(server, uiTool, args, resource(html), result)
+        val text = onResult(server, uiTool, args, resource(html), result)
 
-        assertEquals("sunny", text)
-        val row = db.chatMessageDao().getMessagesBySession("default").first().single()
-        val part = row.decodeParts().single() as MessagePart.InteractiveApp
-        assertTrue(row.partsJson.length < 4_000)
-        assertEquals(html, repository.readResource(part).text)
-        assertEquals(result, repository.readResult(part))
-        assertEquals(uiTool.inputSchema.toString(), part.inputSchemaJson)
-        assertEquals("https://weathersg.sausheong.dev", part.serverOrigin)
-        assertEquals("sunny", result.modelText())
+        assertTrue(text.startsWith("sunny\nartifact:"))
+        val draft = consumeSingleDraft()
+        assertEquals(html, repository.readResource(draft.toInteractiveApp()).text)
+        assertEquals(result, repository.readResult(draft.toInteractiveApp()))
+        assertEquals(uiTool.inputSchema.toString(), draft.metadata["inputSchemaJson"])
+        assertEquals("https://weathersg.sausheong.dev", draft.metadata["serverOrigin"])
+        assertFalse(draft.content.toString().contains(html))
     }
 
-    @Test
-    fun plainToolResultDoesNotCreateCard() = runTest {
-        val text = repository.onResult(server, uiTool.copy(meta = null), args, null, resultWithText("plain"))
+    @Test fun plainToolResultDoesNotCreateDraft() = runTest {
+        val text = onResult(server, uiTool.copy(meta = null), args, null, resultWithText("plain"))
         assertEquals("plain", text)
-        assertTrue(db.chatMessageDao().getMessagesBySession("default").first().isEmpty())
+        assertTrue(repository.consumeDraft("missing") == null)
     }
 
-    @Test
-    fun displayUpdateChangesOnlyTargetPart() = runTest {
-        repository.onResult(server, uiTool, args, resource("<html>map</html>"), resultWithText("map"))
-        val row = db.chatMessageDao().getMessagesBySession("default").first().single()
-        val part = row.decodeParts().single() as MessagePart.InteractiveApp
-
-        repository.updateDisplay(row.id, part.partId, McpAppDisplayMode.FULLSCREEN, 640)
-
-        val updated = db.chatMessageDao().getMessageById(row.id)!!.decodeParts().single() as MessagePart.InteractiveApp
-        assertEquals(McpAppDisplayMode.FULLSCREEN, updated.displayMode)
-        assertEquals(640, updated.measuredHeightPx)
-        assertEquals(part.resourceHash, updated.resourceHash)
+    @Test fun noActiveTurnReturnsTextWithoutPublishingDraft() = runTest {
+        turns.clear(turnContext)
+        val text = onResult(server, uiTool, args, resource("<html>map</html>"), resultWithText("map"))
+        assertEquals("map", text)
     }
 
-    @Test
-    fun missingResourcePersistsRetryableTextPartAndResultSnapshot() = runTest {
-        val text = repository.onResult(server, uiTool, args, null, resultWithText("retry"))
+    @Test fun displayUpdateUsesArtifactMetadataRevisionBoundary() = runTest {
+        onResult(server, uiTool, args, resource("<html>map</html>"), resultWithText("map"))
+        val part = consumeSingleDraft().toInteractiveApp()
 
-        assertEquals("retry", text)
-        val part = db.chatMessageDao().getMessagesBySession("default").first().single()
-            .decodeParts().single() as MessagePart.InteractiveApp
-        assertTrue(part.resourceHash.isEmpty())
+        repository.updateDisplay("agent_turn-1", part.toolCallId, McpAppDisplayMode.FULLSCREEN, 640)
+
+        assertEquals(McpAppDisplayMode.FULLSCREEN.name, conversations.metadata[part.toolCallId]?.get("displayMode"))
+        assertEquals("640", conversations.metadata[part.toolCallId]?.get("measuredHeightPx"))
+    }
+
+    @Test fun missingResourceKeepsResultSnapshotAndCanReloadWithoutCallingTool() = runTest {
+        onResult(server, uiTool, args, null, resultWithText("retry"))
+        val part = consumeSingleDraft().toInteractiveApp()
         expectResourceFailure { repository.readResource(part) }
         assertEquals("retry", repository.readResult(part).modelText())
+
+        remoteResource = resource("<html>new</html>")
+        val reloaded = repository.reloadResource("agent_turn-1", part)
+
+        assertEquals(listOf(server.id to part.resourceUri), resourceReads)
+        assertTrue(reloaded.resourceHash != part.resourceHash)
+        assertEquals("<html>new</html>", repository.readResource(reloaded).text)
+        assertEquals(reloaded.resourceHash, conversations.metadata[part.toolCallId]?.get("resourceHash"))
     }
 
-    @Test
-    fun oversizedResourceFallsBackToRetryableTextPart() = runTest {
+    @Test fun oversizedResourceFallsBackToRetryableDraft() = runTest {
         val html = "x".repeat(MAX_MCP_RESOURCE_BYTES + 1)
+        onResult(server, uiTool, args, resource(html), resultWithText("too large"))
+        val part = consumeSingleDraft().toInteractiveApp()
 
-        val text = repository.onResult(server, uiTool, args, resource(html), resultWithText("too large"))
-
-        assertEquals("too large", text)
-        val part = db.chatMessageDao().getMessagesBySession("default").first().single()
-            .decodeParts().single() as MessagePart.InteractiveApp
         assertTrue(part.resourceHash.isEmpty())
         assertEquals("too large", repository.readResult(part).modelText())
+        expectResourceFailure { repository.readResource(part) }
     }
 
-    @Test
-    fun reloadReadsRemoteResourceAndUpdatesPartHashWithoutCallingTool() = runTest {
-        repository.onResult(server, uiTool, args, resource("<html>old</html>"), resultWithText("map"))
-        val row = db.chatMessageDao().getMessagesBySession("default").first().single()
-        val original = row.decodeParts().single() as MessagePart.InteractiveApp
-        File(context.filesDir, "mcp_apps/resources/${server.id}-${original.resourceHash}.html").delete()
-        remoteResource = resource("<html>new</html>")
-
-        val reloaded = repository.reloadResource(row.id, original)
-
-        assertEquals(listOf(server.id to original.resourceUri), resourceReads)
-        assertTrue(reloaded.resourceHash != original.resourceHash)
-        assertEquals("<html>new</html>", repository.readResource(reloaded).text)
-        val persisted = db.chatMessageDao().getMessageById(row.id)!!
-            .decodeParts().single() as MessagePart.InteractiveApp
-        assertEquals(reloaded.resourceHash, persisted.resourceHash)
-        assertEquals(original.resultSnapshotId, persisted.resultSnapshotId)
-    }
-
-    @Test
-    fun reloadUsesMessageIdAndPreservesLatestDisplayStateInMultiPartMessage() = runTest {
-        repository.onResult(server, uiTool, args, resource("<html>old</html>"), resultWithText("map"))
-        val row = db.chatMessageDao().getMessagesBySession("default").first().single()
-        val original = row.decodeParts().single() as MessagePart.InteractiveApp
-        val displayed = original.copy(displayMode = McpAppDisplayMode.FULLSCREEN, measuredHeightPx = 640)
-        db.chatMessageDao().replacePartsMessage(
-            row,
-            listOf(MessagePart.Text(partId = "intro", markdown = "weather"), displayed),
-        )
-        remoteResource = resource("<html>new</html>")
-
-        val reloaded = repository.reloadResource(row.id, original)
-
-        assertEquals(McpAppDisplayMode.FULLSCREEN, reloaded.displayMode)
-        assertEquals(640, reloaded.measuredHeightPx)
-        val parts = db.chatMessageDao().getMessageById(row.id)!!.decodeParts()
-        assertEquals("weather", (parts[0] as MessagePart.Text).markdown)
-        assertEquals(reloaded.resourceHash, (parts[1] as MessagePart.InteractiveApp).resourceHash)
-    }
-
-    @Test
-    fun cacheTrimDeletesOldestResourcePairAndProtectsNewWrites() = runTest {
+    @Test fun cacheTrimDeletesOldestResourcePairAndProtectsNewWrites() = runTest {
         val root = File(context.filesDir, "mcp_apps")
         val resources = File(root, "resources").apply { mkdirs() }
         val results = File(root, "results").apply { mkdirs() }
@@ -179,11 +138,9 @@ class McpAppArtifactRepositoryTest {
         assertTrue(!oldResult.exists())
     }
 
-    @Test
-    fun deletingSessionRemovesOnlyItsResultSnapshots() = runTest {
-        repository.onResult(server, uiTool, args, resource("<html>map</html>"), resultWithText("map"))
-        val part = db.chatMessageDao().getMessagesBySession("default").first().single()
-            .decodeParts().single() as MessagePart.InteractiveApp
+    @Test fun deletingSessionRemovesOnlyItsResultSnapshots() = runTest {
+        onResult(server, uiTool, args, resource("<html>map</html>"), resultWithText("map"))
+        val part = consumeSingleDraft().toInteractiveApp()
         val result = File(context.filesDir, "mcp_apps/results/${part.resultSnapshotId}.json")
 
         repository.deleteSession("default")
@@ -192,26 +149,19 @@ class McpAppArtifactRepositoryTest {
         assertEquals("<html>map</html>", repository.readResource(part).text)
     }
 
-    @Test
-    fun photoRegionReadsOnlyMatchingSnapshot() = runTest {
+    @Test fun photoRegionReadsOnlyMatchingSnapshot() = runTest {
         val localServer = server.copy(id = "polang", name = "PoLang", endpoint = "local://polang")
-        val localTool = uiTool.copy(
-            meta = Json.parseToJsonElement("""{"ui":{"resourceUri":"ui://polang/photo-map/v1.html"}}""")
-                as kotlinx.serialization.json.JsonObject,
-        )
-        repository.onResult(
+        val localTool = uiTool.copy(meta = Json.parseToJsonElement("""{"ui":{"resourceUri":"ui://polang/photo-map/v1.html"}}""") as kotlinx.serialization.json.JsonObject)
+        onResult(
             localServer,
             localTool,
             args,
             resource("<html>map</html>").copy(uri = "ui://polang/photo-map/v1.html"),
             photoMapResult(),
         )
-        val part = db.chatMessageDao().getMessagesBySession("default").first().single()
-            .decodeParts().single() as MessagePart.InteractiveApp
+        val part = consumeSingleDraft().toInteractiveApp()
 
-        val region = repository.readPhotoRegion(part, "cell:100:200")
-
-        assertEquals(listOf(2L, 1L), region?.mediaIds)
+        assertEquals(listOf(2L, 1L), repository.readPhotoRegion(part, "cell:100:200")?.mediaIds)
         assertEquals(null, repository.readPhotoRegion(part, "cell:999:999"))
         assertEquals(null, repository.readPhotoRegion(part.copy(resultSnapshotId = "other-message"), "cell:100:200"))
         assertEquals(null, repository.readPhotoRegion(part.copy(serverId = "weathersg"), "cell:100:200"))
@@ -220,27 +170,58 @@ class McpAppArtifactRepositoryTest {
         assertEquals(null, repository.readPhotoRegion(part, "cell:100:200"))
     }
 
-    @Test
-    fun deletedServerClearsFilesButKeepsTextPart() = runTest {
-        repository.onResult(server, uiTool, args, resource("<html>map</html>"), resultWithText("map"))
-        val row = db.chatMessageDao().getMessagesBySession("default").first().single()
-        val part = row.decodeParts().single() as MessagePart.InteractiveApp
+    @Test fun deletedServerClearsFilesWithoutCallingTool() = runTest {
+        onResult(server, uiTool, args, resource("<html>map</html>"), resultWithText("map"))
+        val part = consumeSingleDraft().toInteractiveApp()
 
         repository.deleteServer(server.id)
 
         expectResourceFailure { repository.readResource(part) }
-        assertEquals("map", row.decodeParts().single().let { (it as MessagePart.InteractiveApp).resultText })
-        assertNotNull(db.chatMessageDao().getMessageById(row.id))
+        assertTrue(resourceReads.isEmpty())
     }
 
+    private var lastMarkerId: String? = null
+
+    private suspend fun onResult(
+        server: McpServerConfig,
+        tool: McpTool,
+        arguments: JsonObject,
+        resource: McpResource?,
+        result: JsonObject,
+    ): String = repository.onResult(server, tool, arguments, resource, result).also { text ->
+        lastMarkerId = Regex("artifact:([A-Za-z0-9_-]+)").find(text)?.groupValues?.get(1)
+    }
+
+    private fun consumeSingleDraft(): ArtifactDraft {
+        val id = lastMarkerId ?: error("No artifact marker")
+        return checkNotNull(repository.consumeDraft(id))
+    }
+
+    private fun ArtifactDraft.toInteractiveApp() = MessagePart.InteractiveApp(
+        partId = "p0",
+        toolCallId = metadata.getValue("toolCallId"),
+        serverId = metadata.getValue("serverId"),
+        toolName = metadata.getValue("toolName"),
+        internalToolName = metadata.getValue("internalToolName"),
+        resourceUri = metadata.getValue("resourceUri"),
+        resourceHash = metadata.getValue("resourceHash"),
+        argumentsJson = metadata.getValue("argumentsJson"),
+        inputSchemaJson = metadata.getValue("inputSchemaJson"),
+        resultText = metadata.getValue("resultText"),
+        resultSnapshotId = metadata.getValue("resultSnapshotId"),
+        summary = metadata["summary"],
+        serverOrigin = metadata.getValue("serverOrigin"),
+    )
+
+    private val turnContext = TurnContext(
+        "turn-1", "default", TurnOrigin.TEXT, IntentId.OPEN_QA,
+        TurnRuntimeOwner.LOCAL, null, ReplyLanguage.SIMPLIFIED_CHINESE,
+    )
     private val server = McpServerConfig("weathersg", "WeatherSG", "https://weathersg.sausheong.dev/mcp")
     private val uiTool = McpTool(
         name = "show_map",
         description = "map",
-        inputSchema = Json.parseToJsonElement("""{
-          "type": "object",
-          "properties": {"layer": {"type": "string", "enum": ["all"]}}
-        }""") as kotlinx.serialization.json.JsonObject,
+        inputSchema = Json.parseToJsonElement("""{"type":"object","properties":{"layer":{"type":"string","enum":["all"]}}}""") as kotlinx.serialization.json.JsonObject,
         meta = Json.parseToJsonElement("""{"ui":{"resourceUri":"ui://weather/map"}}""") as kotlinx.serialization.json.JsonObject,
         annotations = buildJsonObject { put("readOnlyHint", true) },
     )
@@ -285,6 +266,30 @@ class McpAppArtifactRepositoryTest {
             call()
             throw AssertionError("Expected McpResourceException")
         } catch (_: McpResourceException) {
+        }
+    }
+
+    private class RecordingConversationStore : ConversationStore {
+        val metadata = mutableMapOf<String, MutableMap<String, String>>()
+        var lastMarkerId: String? = null
+        override suspend fun appendUser(sessionId: String, text: String): String = "user"
+        override suspend fun appendUserParts(sessionId: String, parts: List<MessagePart>): String = "user"
+        override suspend fun appendAgentText(sessionId: String, text: String, modelUsed: String?): String = "agent"
+        override suspend fun commitTurn(presentation: TurnPresentation, drafts: List<ArtifactDraft>): String {
+            lastMarkerId = drafts.singleOrNull()?.artifactId
+            return presentation.messageId
+        }
+        override suspend fun replaceParts(messageId: String, parts: List<MessagePart>): String = messageId
+        override suspend fun replaceArtifact(messageId: String, draft: ArtifactDraft): String = messageId
+        override suspend fun readArtifact(messageId: String): ArtifactDraft? = null
+        override suspend fun searchTextHistory(sessionId: String, query: String, limit: Int) = emptyList<com.mamba.picme.domain.chat.ConversationHistoryEntry>()
+        override suspend fun updateArtifactMetadata(
+            messageId: String,
+            artifactId: String,
+            updates: Map<String, String>,
+        ): String {
+            metadata.getOrPut(artifactId) { mutableMapOf() }.putAll(updates)
+            return messageId
         }
     }
 }

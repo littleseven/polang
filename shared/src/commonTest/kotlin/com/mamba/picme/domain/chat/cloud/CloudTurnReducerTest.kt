@@ -78,5 +78,7 @@ class CloudTurnReducerTest {
         assertTrue(reducer.state.steps.isEmpty())
         assertEquals("", reducer.state.answer)
         assertTrue(reducer.state.openUiFlushes.isEmpty())
+        assertEquals(1, reducer.state.artifactFlushes.size)
+        assertEquals(CloudTurnEvent.HtmlCard("<p>x</p>", "summary"), reducer.state.artifactFlushes.single().artifact)
     }
 }

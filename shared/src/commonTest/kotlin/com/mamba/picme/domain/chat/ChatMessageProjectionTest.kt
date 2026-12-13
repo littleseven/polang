@@ -35,6 +35,7 @@ class ChatMessageProjectionTest {
             MessagePart.SourceDocument("p0", "s1", "text/html", "文档") to ModelInputRole.ASSISTANT,
             MessagePart.CleanupReport("p0", "plan-1", 10L, 2, 3, completedAt = 1L) to ModelInputRole.ASSISTANT,
             MessagePart.CleanupPlan("p0", "plan-1") to ModelInputRole.ASSISTANT,
+            MessagePart.ArtifactRef("p0", "a1", "r1", "摘要") to ModelInputRole.ASSISTANT,
             MessagePart.Tombstone("p0", "data_future_x") to ModelInputRole.ASSISTANT,
         )
         samples.forEach { (part, role) ->
@@ -164,6 +165,17 @@ class ChatMessageProjectionTest {
     }
 
     @Test
+    fun `artifact ref anchors mixed turn projection without reordering parts`() {
+        val text = MessagePart.Text("p0", "导语")
+        val artifact = MessagePart.ArtifactRef("p1", "a1", "r1", "照片")
+        val parts = listOf(text, artifact)
+
+        assertEquals(artifact, primaryPartOf(parts))
+        assertEquals("data_artifact", projectChatRow(parts, ModelInputRole.ASSISTANT).type)
+        assertEquals(parts, MessagePartsCodec.decode(MessagePartsCodec.encode(parts)))
+    }
+
+    @Test
     fun `data parts project discriminators json content and metadata`() {
         assertEquals("data_cleanup_report", CleanupReportPartType)
         assertEquals(
@@ -186,6 +198,14 @@ class ChatMessageProjectionTest {
         assertEquals("data_optimize_candidates", opt.type)
         assertEquals("", opt.content)
         assertTrue(opt.metadata!!.contains("\"sourceImageUri\":\"content://media/1\"") && opt.metadata.contains("\"recommendedIndex\":1"))
+    }
+
+    @Test
+    fun `artifact ref projects semantic type and is stripped from model input`() {
+        val part = MessagePart.ArtifactRef("p0", "a1", "r1", "103 张照片")
+        assertEquals("data_artifact", projectChatRow(listOf(part), ModelInputRole.ASSISTANT).type)
+        assertEquals(PartCategory.DATA, part.category)
+        assertTrue(listOf(part).toModelInput(ModelInputRole.ASSISTANT, "m1").isEmpty())
     }
 
     private fun engineerTask(): EngineerTaskState = EngineerTaskState(

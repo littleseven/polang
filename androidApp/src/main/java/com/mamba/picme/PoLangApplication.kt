@@ -28,7 +28,6 @@ import com.mamba.picme.data.download.ModelPathConfig
 import com.mamba.picme.data.download.RecommendedModelAutoDownloader
 import com.mamba.picme.data.local.ChatSessionEntity
 import com.mamba.picme.data.local.FileSkillCacheStore
-import com.mamba.picme.data.local.insertPartsMessage
 import com.mamba.picme.core.browser.InAppBrowserTransport
 import com.mamba.picme.core.browser.WebViewBrowserEngine
 import com.mamba.picme.data.remote.picme.SkillClient
@@ -76,11 +75,10 @@ import com.mamba.picme.features.gallery.capability.GalleryCapability
 // 其他页面级 Capability 由各 Screen 自行创建
 import com.mamba.picme.domain.agent.remote.FeishuChannelHandler
 import com.mamba.picme.domain.agent.remote.RemoteChannelManager
+import com.mamba.picme.domain.agent.OrchestratorTurnInputDispatcher
 import com.mamba.picme.domain.agent.remote.RemoteCommandDispatcher
 import com.mamba.picme.domain.agent.remote.RemotePhotoTracker
 import com.mamba.picme.domain.agent.remote.TelegramChannelHandler
-import com.mamba.picme.domain.chat.MessagePart
-import com.mamba.picme.domain.chat.ModelInputRole
 import com.mamba.picme.domain.model.RemoteChannelType
 import com.mamba.picme.domain.repository.MediaRepository
 import com.mamba.picme.beauty.internal.facedetect.adapter.FaceLandmarkAdapterRegistry
@@ -184,10 +182,11 @@ class PoLangApplication : Application(), ImageLoaderFactory {
     val remoteCommandDispatcher: RemoteCommandDispatcher by lazy {
         val database = AppDatabase.getDatabase(this)
         RemoteCommandDispatcher(
-            remoteChannelManager,
-            this,
-            database.chatMessageDao(),
-            database.chatSessionDao()
+            channel = remoteChannelManager,
+            context = this,
+            chatSessionDao = database.chatSessionDao(),
+            conversationStore = container.conversationStore,
+            inputDispatcher = OrchestratorTurnInputDispatcher(),
         )
     }
 
@@ -790,11 +789,14 @@ class PoLangApplication : Application(), ImageLoaderFactory {
                                     )
                                 )
                             }
-                            chatMessageDao.insertPartsMessage(
+                            container.taskArtifactDelivery.publish(
                                 sessionId = sessionId,
-                                role = ModelInputRole.ASSISTANT,
-                                parts = listOf(MessagePart.Image(partId = "p0", ref = photo.uri)),
-                                modelUsed = sourceTag,
+                                taskId = "$sourceTag-${photo.id}",
+                                kind = com.mamba.picme.domain.artifact.ArtifactKind.MEDIA,
+                                content = com.mamba.picme.domain.artifact.ArtifactContent.Reference(photo.uri, "image/*"),
+                                rendererHint = com.mamba.picme.domain.artifact.RendererHint.NATIVE_MEDIA,
+                                summary = photo.uri,
+                                metadata = mapOf("source" to sourceTag),
                             )
                             chatSessionDao.touchSession(sessionId)
                         } catch (e: Exception) {

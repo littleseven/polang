@@ -186,6 +186,18 @@ sealed interface MessagePart {
         override val category: PartCategory get() = PartCategory.DATA
     }
 
+    @Serializable
+    @SerialName("data_artifact")
+    data class ArtifactRef(
+        override val partId: String,
+        val artifactId: String,
+        val revisionId: String,
+        val fallbackSummary: String,
+        val presentationHint: String? = null,
+    ) : MessagePart {
+        override val category: PartCategory get() = PartCategory.DATA
+    }
+
     /**
      * AI 清理战报（回联卡）：`CLEANUP_EXECUTE` 任务终态后由端侧生成插入，
      * 数据同源 `CleanupPlan`（数字由引擎算，不经 LLM）。`byCategory` 键 = `CleanupCategory.name`。

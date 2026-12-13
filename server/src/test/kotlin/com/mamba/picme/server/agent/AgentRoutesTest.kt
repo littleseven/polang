@@ -201,7 +201,7 @@ class AgentRoutesTest {
 
         val events = runBlocking { AgentEventRepository.listBySession(sessionId) }
         assertEquals(
-            listOf(AgentEventType.MESSAGE, AgentEventType.MESSAGE, AgentEventType.FINISH),
+            listOf(AgentEventType.MESSAGE, AgentEventType.ARTIFACT, AgentEventType.FINISH),
             events.map { it.type },
         )
         // 网关通道消耗配额

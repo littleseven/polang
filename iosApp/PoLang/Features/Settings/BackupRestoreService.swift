@@ -92,8 +92,8 @@ final class BackupRestoreService {
             NSLog("[PoLang:BackupRestore] parse failed: \(error)")
             throw BackupRestoreError.parseFailed(String(describing: error))
         }
-        // 版本门禁：iOS v1 仅接受 v6（Android 兼容 v5 粗映射，iOS 不做——contracts C7）
-        guard backup.version == TagDataBackupContainer.currentVersion else {
+        // 版本门禁：接受 v6/v7；v6 聊天卡由 Artifact 迁移器转正，未来高版本拒绝。
+        guard backup.version >= 6 && backup.version <= TagDataBackupContainer.currentVersion else {
             throw BackupRestoreError.unsupportedVersion(backup.version)
         }
 

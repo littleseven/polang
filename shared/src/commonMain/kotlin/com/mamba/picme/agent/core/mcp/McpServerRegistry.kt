@@ -1,6 +1,8 @@
 package com.mamba.picme.agent.core.mcp
 
 import com.mamba.picme.agent.core.platform.logging.Logger
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +22,7 @@ fun interface McpClientFactory {
     fun create(endpoint: String): McpClient
 }
 
+@OptIn(ExperimentalAtomicApi::class)
 class McpServerRegistry(
     private val store: McpServerConfigStore,
     private val clientFactory: McpClientFactory,
@@ -27,13 +30,11 @@ class McpServerRegistry(
 ) {
     val servers: Flow<List<McpServerConfig>> = store.configs
 
-    val catalogVersion: Int get() = catalog.version
-
     private val mutex = Mutex()
     private val connections = mutableMapOf<String, ConnectedServer>()
 
-    @Volatile
-    private var catalog = CatalogSnapshot(version = 0, tools = emptyList())
+    private val catalog = AtomicReference(CatalogSnapshot(version = 0, tools = emptyList()))
+    val catalogVersion: Int get() = catalog.load().version
 
     suspend fun connect(endpoint: String): McpServerConfig = mutex.withLock {
         connectLocked(endpoint)
@@ -70,9 +71,9 @@ class McpServerRegistry(
         }
     }
 
-    fun modelTools(): List<McpKoogTool> = catalog.tools
+    fun modelTools(): List<McpKoogTool> = catalog.load().tools
 
-    fun toolCatalogSnapshot(): Pair<Int, List<McpKoogTool>> = catalog.version to catalog.tools
+    fun toolCatalogSnapshot(): Pair<Int, List<McpKoogTool>> = catalog.load().version to catalog.load().tools
 
     suspend fun readResource(serverId: String, uri: String): McpResource {
         var connected = mutex.withLock { connections[serverId] }
@@ -141,7 +142,7 @@ class McpServerRegistry(
                             .getOrNull()
                     }
             }
-        catalog = CatalogSnapshot(catalog.version + 1, tools)
+        catalog.store(CatalogSnapshot(catalog.load().version + 1, tools))
     }
 
     private companion object {

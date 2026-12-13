@@ -146,6 +146,7 @@ private fun MessagePart.toModelInput(role: ModelInputRole, messageId: String): L
     // 数字由端侧引擎算）/ CleanupPlan（AI 清理方案摘要卡，只存 planId）同属 data part，不回灌
     is MessagePart.OptimizeCandidates,
     is MessagePart.OpenUiCard,
+    is MessagePart.ArtifactRef,
     is MessagePart.CleanupReport,
     is MessagePart.CleanupPlan,
     is MessagePart.Tombstone,

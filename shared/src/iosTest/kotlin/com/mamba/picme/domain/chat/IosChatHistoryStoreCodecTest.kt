@@ -62,6 +62,13 @@ class IosChatHistoryStoreCodecTest {
                 parts = listOf(MessagePart.OptimizeCandidates("p0", group = gacha)),
             ),
             ChatMessage(
+                id = "a1",
+                type = ChatMessageType.TEXT,
+                content = "artifact",
+                role = ModelInputRole.ASSISTANT,
+                parts = listOf(MessagePart.ArtifactRef("p0", "a1", "r1", "103 photos")),
+            ),
+            ChatMessage(
                 id = "ou1",
                 type = ChatMessageType.OPENUI_CARD,
                 content = "part json",

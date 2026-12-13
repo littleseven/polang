@@ -182,6 +182,24 @@ turn_aggregation:
   streaming_note: "流式进行中的 turn 同样聚合（占位 part → 原位填充，spec §4 占位契约）；占位/瞬态 part 不落库，不改本节视觉规则"
 
 # ============================================================================
+# 3.1a Artifact 中心化交付（2026-12-13 定稿）
+# ============================================================================
+artifact_delivery:
+  status: "双端同一 TurnProjector/ArtifactStore 契约；真机视觉验收另记"
+  message_identity: "agent_<turnId>；同 Turn 重试/纠正/工具回调原位替换，禁止双卡"
+  part: "data_artifact = ArtifactRef(partId, artifactId, revisionId, fallbackSummary, presentationHint?)；DATA 且不回灌"
+  persistence: "ArtifactStore 先提交不可变 Revision，ConversationStore 再提交引用；Android Room v31 / iOS envelope v7；旧卡只在迁移/备份边界解码"
+  native_photo_set:
+    intents: [VIEW_PHOTOS, REFINE_RESULTS]
+    slot: primary_photo_set
+    renderer: "原生 OpenUI PhotoGrid（非 HTML）；标题 + 总数 + 前 6 张 + 查看全部"
+    fallback: "有效句柄时终稿非法/失败不得追加通用错误；无有效句柄才显示文本错误"
+    view_all: "复用 @Navigate(scan_photos, handleId)，不新起 LLM 回合"
+  trust: "rendererHint 不是权限；THIRD_PARTY 恒进 MCP Apps 独立沙箱，不能伪造原生/第一方媒体通道"
+  transient: "DRAFT/半截 OpenUI 不持久化；取消只清 DRAFT，已 COMMITTED 不重复不消失"
+  ios_presenters: "PhotoSet/OpenUI/HTML/Chart/Media/Edit/Optimize/Cleanup/Browser/MCP 均从 Revision 恢复；缺失内容显式降级"
+  mcp_sandbox: "SwiftUI WKWebView 可信 shell + iframe allow-scripts（无 allow-same-origin）+ 非持久数据 + CSP 白名单 + 白名单 JSON-RPC"
+
 # 3.2 parts 拍平渲染矩阵（M4 在途 🔄；spec §7.2 段拍平与列表粒度 + §7.4 卡片 block 复用清单）
 # ============================================================================
 parts_rendering:
@@ -189,7 +207,7 @@ parts_rendering:
   granularity:
     rule: "每个 MessagePart = LazyColumn 独立 item（一条回复的多 part 拍平为连续 items）"
     key: '"${messageId}:${partId}"'  # 块级稳定 key（流式三段式与回收锚点；分轨命名空间：瞬态 txt-N/call-N、持久 p0/p1，见 spec §3 注记）
-    content_type: "按 part 鉴别 type（text/reasoning/source_chips/chart/html_card/interactive_app/task_card/image/edit_result/optimize_candidates/openui_card/browser_live/tombstone/cleanup_report/cleanup_plan + user_message/legacy_message/tool_placeholder/tool_error/tool_status；interactive_app 为外部 MCP App 独立桶；source_chips 为连续 source parts 聚合单 item；cleanup_report / cleanup_plan = 2026-11-29 AI 清理闭环 M2 两卡，各自独立复用桶）——LazyColumn 复用桶，禁无 contentType（性能红线 ADR-016 §4）"
+    content_type: "按 part 鉴别 type（text/reasoning/source_chips/chart/html_card/interactive_app/task_card/image/edit_result/optimize_candidates/openui_card/browser_live/tombstone/cleanup_report/cleanup_plan + user_message/legacy_message/tool_placeholder/tool_error/tool_status；artifact 为 data_artifact 独立桶，经 ArtifactPresenterRegistry / ArtifactPresenter 按信任域和 kind 分发；interactive_app 为外部 MCP App 独立桶；source_chips 为连续 source parts 聚合单 item；cleanup_report / cleanup_plan = 2026-11-29 AI 清理闭环 M2 两卡，各自独立复用桶）——LazyColumn 复用桶，禁无 contentType（性能红线 ADR-016 §4）"
     anti_pattern: "禁止「一条回复一个巨型 item 内部 Column 排段」（回收粒度/重组隔离/测高防抖全面劣化）"
     user_note: "USER 消息（含图文 user_image_text = Image+Text 两 part）整颗单 item 渲染（2026-09-27 M4 定稿：§5 上图下文同气泡不拆 part）；claude 气泡/COMMAND/PLAN_PREVIEW/图片类消息同为整消息 legacy 渲染"
     streaming_note: "流式消息卡 part 三分流：已填充（OUTPUT_AVAILABLE）跳过（产物已落库独立消息行渲染，禁双显）；未完成渲染占位状态行；OUTPUT_ERROR 渲染失败状态行（瞬态不落库）；开放文本块以 paced 内容+光标渲染（打字机节拍保留）"

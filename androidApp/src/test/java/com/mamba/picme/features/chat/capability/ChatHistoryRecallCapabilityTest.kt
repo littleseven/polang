@@ -8,7 +8,9 @@ import com.mamba.picme.agent.core.model.command.AgentCommand
 import com.mamba.picme.agent.core.model.context.AgentAction
 import com.mamba.picme.agent.core.model.context.AgentContext
 import com.mamba.picme.agent.core.model.context.AgentScene
+import com.mamba.picme.data.artifact.AndroidArtifactStore
 import com.mamba.picme.data.local.AppDatabase
+import com.mamba.picme.data.local.RoomConversationStore
 import com.mamba.picme.data.local.insertPartsMessage
 import com.mamba.picme.domain.chat.MessagePart
 import com.mamba.picme.domain.chat.ModelInputRole
@@ -37,7 +39,9 @@ class ChatHistoryRecallCapabilityTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        capability = ChatHistoryRecallCapability(chatMessageDao = db.chatMessageDao())
+        capability = ChatHistoryRecallCapability(
+            conversationStore = RoomConversationStore(db, AndroidArtifactStore(db)),
+        )
     }
 
     @After

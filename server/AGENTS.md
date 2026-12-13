@@ -13,11 +13,13 @@
 
 **阅读对象**：RD、CR、AI Agent
 
-**版本**：0.9.74
+**版本**：0.9.75
 
-**最后更新**：2026-12-05
+**最后更新**：2026-12-13
 
 **状态**：生效中 / 已上线
+
+> **Artifact 事件（2026-12-13）**：AgentRunner 的最终 OpenUI 以 AgentEventPayload.Artifact 落事件流；ServerArtifactFactory 产 GENUI Draft。AgentProjection 只向后续模型回灌降级摘要，不回灌程序；final-program/Admin 回放同时识别旧 Message 与新 Artifact。LegacyKindFrameSink/AgUiFrameSink 将同一 Artifact 编为既有文本帧，线协议兼容不形成第二执行路径。
 
 ---
 

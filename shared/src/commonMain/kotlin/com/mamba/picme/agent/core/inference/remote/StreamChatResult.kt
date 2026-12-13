@@ -1,5 +1,7 @@
 package com.mamba.picme.agent.core.inference.remote
 
+import com.mamba.picme.agent.core.intent.IntentId
+
 /**
  * 流式聊天结果（远程链路）
  *
@@ -14,6 +16,7 @@ data class StreamChatResult(
     val fullResponse: String,
     val metrics: StreamMetrics? = null,
     val commands: List<com.mamba.picme.agent.core.model.command.AgentCommand> = emptyList(),
+    val deliverables: Set<IntentId> = emptySet(),
 )
 
 /**

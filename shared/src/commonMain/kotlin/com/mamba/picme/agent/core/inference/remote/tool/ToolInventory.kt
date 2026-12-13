@@ -1,6 +1,8 @@
 package com.mamba.picme.agent.core.inference.remote.tool
 
 import ai.koog.agents.core.tools.ToolDescriptor
+import com.mamba.picme.domain.capability.CapabilityDescriptor
+import com.mamba.picme.domain.capability.toKoogDescriptor
 
 /**
  * 从 Koog 工具描述元数据生成确定性工具清单（system prompt 用）。
@@ -17,6 +19,9 @@ import ai.koog.agents.core.tools.ToolDescriptor
  * 逐字节等价性由 `ToolPromptDeterminismTest`（shared jvmTest，golden 比对）守卫。
  */
 object ToolInventory {
+
+    fun buildCapabilities(descriptors: List<CapabilityDescriptor>): String =
+        build(descriptors.map { it.toKoogDescriptor() })
 
     /**
      * 生成 [descriptors] 全部工具的清单段，格式：

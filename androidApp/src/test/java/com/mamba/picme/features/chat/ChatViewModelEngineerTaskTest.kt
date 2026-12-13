@@ -77,6 +77,7 @@ class ChatViewModelEngineerTaskTest : ChatViewModelTestBase() {
             chatEditProcessor = mockk(relaxed = true),
             chatImageStore = mockk(relaxed = true),
             saveChatEditResultUseCase = mockk(relaxed = true),
+            conversationStore = conversationStore,
             messageDecodeDispatcher = Dispatchers.Main,
         )
     )

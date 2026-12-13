@@ -1,7 +1,7 @@
 # Chat 请求/回复协议技术规格（Chat Protocol Tech Spec）
 
 > **定位**：主聊天流「输入 → 本地/云端 Agent → 流式响应 → 渲染/落库 → 历史回灌」的当前实况 SSOT。ADR 管设计决策，本文管现在如何运行；逐卡入参、parts 与渲染实例归 `CHAT_CARD_CATALOG.md`。
-> **复核基线**：2026-12-02，main；Koog 1.3.0，AppDatabase v29（聊天表 parts-first 自 Room v28 起）。
+> **复核基线**：2026-12-02，main；Koog 1.3.0，AppDatabase v31（Artifact/Revision 自 v31 起；聊天表 parts-first 自 v28 起）。
 > **上游**：ADR-016（消息模型/渲染）、ADR-015（意图路由）、ADR-008（隐私）、ADR-017/018（云端 Agent）。
 > **维护规则**：请求组装、流式事件、落库或历史管线变化时同步本文。保留稳定章节编号；历史演进与事故经过查 git，不在本文堆编年史。
 
@@ -11,7 +11,7 @@
 
 ```text
 ChatViewModel.sendMessage
-  ├─ 用户消息经 insertPartsMessage 落 Room，创建瞬态占位
+  ├─ 用户消息经 ConversationStore 落 Room，创建瞬态占位
   ├─ cloud_agent_enabled=on 且云端依赖就绪
   │    └─ runCloudTurn → /agent/**（不经本地路由、Koog 记忆或本地 ReAct）
   └─ 本地路径
@@ -25,7 +25,7 @@ ChatViewModel.sendMessage
   ※ web_search source 旁路直喂 reducer；OpenUI 程序快照改道预览，不进上述适配器。
 
 云端流式：v2 AG-UI SSE → AgUiSseParser → AgUiCloudTurnTranslator
-  → CloudTurnReducer → CloudTurnProjection → Room（Android）/ envelope v6（iOS）
+  → CloudTurnReducer → CloudTurnProjection → ConversationStore → Room v31（Android）/ envelope v7（iOS）
   ※ Android 默认 v2，路由缺失时回落 v1；iOS 仅实现 v2。
 
 本地历史：Room chat_messages = 有界长期轨 SSOT
@@ -59,7 +59,7 @@ ChatViewModel.sendMessage
 4. **LLM 闭集分类**：13 意图（2026-12-12 增照片地图 `PHOTO_MAP`），temperature=0、maxTokens=256、非流式；每次尝试 3s（2026-12-04 由 1.5s 上调：实测云端分类均值 ~1.1s、尾部 ~1.4s 贴线，9 跑 hybrid 3 跑误降级），schema 失败可重试一次，重试另计 3s。超时或置信度 <0.6 降级 `OPEN_QA`。
 5. **云端例外**：设置页「云端 Agent」实验开关开着时，清理类请求与清理对话里的接续指令仍走本地循环（shared `ChatLocalOnlyRequests`——云端会话没有清理设备工具），见 `CAPABILITY_REGISTRY.md` §16。
 
-`ChatRoutingPolicy` 恒返 `FullAgentLoop`，路由结果用于工具裁剪而非绕过 Agent。BROWSE_WEB 限 browser_* 七件套；VIEW_PHOTOS/REFINE_RESULTS 的契约仍指 RICH_HTML_CARD/render_html，turn-native on 时由 OpenUI 契约覆盖为句柄 + PhotoGrid。每次判定写 `routing_audit_log`，不记录用户 query 原文。
+`ChatRoutingPolicy` 恒返 `FullAgentLoop`，路由结果用于工具裁剪而非绕过 Agent。BROWSE_WEB 限 browser_* 七件套；VIEW_PHOTOS/REFINE_RESULTS 固定 PHOTO_GRID，单个 `primary_photo_set` 槽由端侧生成原生 Artifact；render_html 与 run_gallery_script 均禁止。每次判定写 `routing_audit_log`，不记录用户 query 原文。
 
 ### 1.3 system prompt
 
@@ -174,25 +174,29 @@ observation 不是用户气泡，也不自动成为 Room 消息；用户可见�
 
 ### 2.4 持久化路径
 
-`partsJson` 是权威列；type/content/metadata 由 `projectChatRow` 派生。写路径统一使用 `insertPartsMessage`、`insertPartsMessages`（备份批量）或 `replacePartsMessage`（原位覆写）。损坏 partsJson 读为原文 Text part，不直接丢消息。
+`partsJson` 是权威列；type/content/metadata 由 `projectChatRow` 派生。生产写入统一经 ConversationStore；Room 写函数只存在于 RoomConversationStore，备份批量与 LegacyArtifactMigration 是明确的兼容边界。损坏 partsJson 读为原文 Text part，不直接丢消息。
+
+Capability/沙盒/MCP 只返回 Observation 与 ArtifactDraft；TurnArtifactBuffer 按槽替换，TurnProjector 生成 `agent_<turnId>` 稳定消息，ArtifactStore 先提交不可变 Revision，再写 `data_artifact` 引用。该 part 不回灌 LLM。
 
 | 来源 | 持久化结果 |
 |---|---|
-| draw_chart | `tool_chart`，content=SVG |
-| render_html / 脚本 HTML | 清洗后 `tool_html`，携带 HTML 卡 meta |
-| 脚本 Chart | 与 draw_chart 同卡族 |
-| search_media / refine | 工具 observation 不单独落库；后续模型终稿才落文本或 OpenUI |
-| edit_image | `tool_image_edit` |
-| ai_optimize | `data_optimize_candidates` |
-| browser_* | 会话结束时落 `tool_browser` 定格卡 |
-| 本地终稿 | turn-native on 且程序形态 → `data_genui_program`；否则 `text` |
-| 工程师气泡/任务卡 | 文本或 `tool_task`，结构性 SSE 事件可即时 upsert |
+| draw_chart / 脚本 Chart | CHART Artifact，Revision 保存 SVG |
+| render_html / 脚本 HTML | 清洗后的 HTML Artifact，display/测高随 Revision metadata 保存 |
+| search_media / refine | observation 不单独落库；有效句柄在 VIEW_PHOTOS/REFINE_RESULTS 终结为单个原生 PHOTO_SET Artifact |
+| edit_image / Agent 媒体 | EDIT_RESULT 或 MEDIA Artifact，原生 Presenter 读取本地引用 |
+| ai_optimize | OPTIMIZE_CANDIDATES Artifact；重抽/确认生成新 Revision，消息 ID 不变 |
+| browser_* | 直播帧只走瞬态；会话结束落 BROWSER_SNAPSHOT Artifact |
+| 本地终稿 | 允许 GenUI 且程序合法 → GENUI Artifact；否则文本仍经 TurnPresentation |
+| 工程师气泡/任务卡 | 经同一 ConversationStore 原位提交；时间戳、状态与结构化 metadata 保留 |
+| MCP Apps / 照片地图 | MCP_APP Artifact 引用私有资源/结果快照；第三方 hint 永不提升为第一方渲染 |
+
+旧 `tool_*`/`data_*` 卡由一次性 LegacyArtifactMigration 转为 ArtifactRef；失败保留原 partsJson，重启后只读重试，不执行工具。Android Room=v31，iOS history/backup=v7。
 
 ### 2.5 live 覆写与回写
 
 - `displayMessages = Room 消息 + 流式消息`，再按 taskId/sessionId 覆写 TaskCard 与 BrowserLive 的 live 态；两条 live 流以 500ms sample 节流并放行首值。
 - 浏览器帧和动作流水只走 UI 通道，不写 Room；会话结束才落定格卡。
-- HTML 测高通过 `replacePartsMessage` 幂等回写；OpenUI viewState 也按 partId 原位更新。
+- HTML 测高与 OpenUI viewState 经 ConversationStore 生成新 Artifact Revision，再以原消息 ID 更新 ArtifactRef；旧 Revision 保持不可变。
 - 工程师任务仅结构性 SSE 事件触发持久化，文本 delta 不触发 Room churn。
 
 ### 2.6 渲染源
@@ -207,6 +211,8 @@ observation 不是用户气泡，也不自动成为 Room 消息；用户可见�
 | 工具异常/超时 | 瞬态标错；Error observation 回传 |
 | 网络失败/120s 超时 | 清占位并落本地化错误文本；guest 403 可引导注册 |
 | 用户停止 | 程序预览半截丢弃；文本仅在 `!isThinking && showCursor` 且非空时落库 |
+| 有效照片结果 + 非法/失败终稿 | 同槽固定原生 PHOTO_SET 兜底；不追加通用「回复生成失败」 |
+| 空 TurnPresentation | 不写空 Agent 消息；实际错误由 ConversationStore 以本地化文本落库 |
 | 工程师 SSE 断连 | RUNNING 中任务裁决 FAILED 并落库 |
 | browser WS 断开 | 保留最后帧，只记日志，不直接判会话失败 |
 | 路由超时/低置信 | 用户无感，降级 OPEN_QA 完整 Agent loop |
@@ -229,8 +235,8 @@ data: [DONE]
 | 轮次 | 模型输出 | App 行为与下一轮新增消息 |
 |---|---|---|
 | 1 | 文本 + search_media call；六个实参完整给出 | 执行搜索；新增 assistant tool_calls 与严格同 id 的 tool result，observation 含计数/id/handle |
-| 2 | 文本 + draw_chart call | 图卡独立落库；新增 assistant call 与 summary tool result |
-| 3 | 无工具调用；turn-native on 时 content 为 `root = Markdown("…")` 等完整程序 | ensureValidProgram 兜底；终稿落 Text 或 OpenUiCard，回合结束 |
+| 2 | 文本 + draw_chart call | CHART Draft 进 Turn buffer；新增 assistant call 与 summary tool result |
+| 3 | 无工具调用；turn-native on 时 content 为完整程序 | ensureValidProgram 兜底；TurnProjector 落 Text 或 GENUI ArtifactRef，回合结束 |
 
 协议不变量：下一轮请求保留历史并追加上轮 assistant 与 tool result；`assistant.tool_calls[i].id` 必须和 tool.tool_call_id 配对；`tool_calls` 表示继续执行，`stop` 表示终结。DEBUG 可用 LlmWireTap 核对真实请求体，本文示例不冒充生产抓包。
 
@@ -306,7 +312,7 @@ iOS 由 AppContainer 把 LocalTurnOpenUiProjection.enabled 注入 provider；Cha
 - **接入**：设置 → 远程模型 → MCP 应用。`McpServerRegistry` 经 `McpClient` 完成 initialize（声明 `io.modelcontextprotocol/ui`）→ initialized → tools/list 分页（循环/空 cursor 失败关闭）。M1 支持无鉴权 Streamable HTTP 与明确只读的工具；App-only、畸形 visibility 与非只读工具不进模型目录，单个不支持 schema 的工具只降级自身。应用启动后台恢复已启用服务，停用/离线服务也可修改开关或删除。
 - **身份与快照**：`serverId` 以主机首段为可读前缀，仅真实 endpoint 冲突时追加稳定哈希；`serverOrigin` 保存完整 `scheme://host[:port]` 供原生来源行展示，避免跨源覆盖与误删。registry 以互斥写入和不可变原子快照同时提供目录版本与工具列表，失败重连不替换旧连接。
 - **动态工具**：`McpToolSchemaMapper` 将 object/primitive/array/enum/anyOf JSON Schema 映射为 Koog `Tool<JsonObject,String>`，内部名 `mcp_<server>__<tool>`。组合根按 `catalogVersion` 把外部工具与描述注入 `RemoteChatEngine`；registry/prompt 同源，目录变化重建 agent。
-- **工具产物**：`McpKoogTool` 执行 tools/call；有 `_meta.ui.resourceUri` 时读取 resources/read，独立 `McpAppArtifactRepository` 将 HTML/结果 JSON 写 `files/mcp_apps`，再经 `insertPartsMessage` 落 `tool_interactive_app`。无 UI 资源时只回文本。
+- **工具产物**：`McpKoogTool` 执行 tools/call；有 `_meta.ui.resourceUri` 时读取 resources/read。McpResourceStore 只保存 HTML/结果 JSON 快照，McpArtifactDraftFactory 产出带 THIRD_PARTY 信任域的 Draft；协调器消费 `artifact:<id>` 回执并经 TurnProjector/ConversationStore 交付 `data_artifact`。无 UI 资源时只回文本，恢复不自动重跑工具。
 - **parts**：保存原始 toolName/internalToolName、argumentsJson/inputSchemaJson、resultText、resourceHash/resultSnapshotId；HTML 不进 Room 或模型上下文。历史恢复只读缓存，不重跑工具。缓存缺失时用户主动 Reload：外部服务经 `McpServerRegistry.readResource` 按需重连并仅执行 resources/read；第一方照片地图本地重渲染静态 HTML，不查相册。两者均按新内容 hash 更新目标 part、保护当前结果快照且不重跑 tools/call。
 - **Host**：原生可信 shell + sandboxed iframe，View 经 JSON-RPC/postMessage 完成 ui/initialize→initialized→tool-input→tool-result；M1 支持尺寸、inline/fullscreen、open-link、teardown；其他方法明确返回 JSON-RPC error。全屏是单 WebView 的临时 UI 态，不随 Room 自动弹回；open-link 仅合法公网 HTTPS，经原生确认后交系统浏览器；第一方精确照片区域 URL 走本地相册，伪造或 `.invalid` 保留域名链接直接拒绝。
 - **端侧照片地图**：`PhotoMapKoogTool`（`mcp_polang__show_photo_map`）与外部 registry 工具共享原子快照。`MediaDao` 只读 id/latitude/longitude/captureDate 四列与未定位 COUNT，shared 按两位小数网格聚类，复用 `McpAppArtifactRepository` 发布 `ui://polang/photo-map/v1.html`。结果 GPS/id 仅在 `structuredContent` 私有快照；模型文本只含计数。`ui://polang` 区域链接必须同时满足第一方三元组（`serverId=polang`、`serverOrigin=local://polang`、精确照片地图资源 URI）和精确 `https://gallery.polang.invalid/regions/{id}`，经快照反查后构造 `GalleryViewFilter.REGION`；伪造/第三方保留域名链接直接拒绝，普通公网链接才走原生确认。外部服务不得分配保留的 `polang` ID。
@@ -321,7 +327,7 @@ iOS 由 AppContainer 把 LocalTurnOpenUiProjection.enabled 注入 provider；Cha
 - `chat_messages` 保存完整 parts，但每会话最多 **500 行**；本地发送收尾物理删除最旧超限行，删后不能再重建或召回。
 - Text 回灌为 TextMessage；Image 只回灌中性占位；EditResult 只回灌 description。
 - Chart/HtmlCard/BrowserLive 回灌为 ToolCall + ToolResult，id 使用 `messageId:partId`；TaskCard 使用自身 task.toolCallId。
-- OptimizeCandidates、OpenUiCard、Source、Reasoning、Tombstone 均剥离。OpenUiCard 的 assistant 终稿因此产生空投影，见 §5。
+- ArtifactRef、OptimizeCandidates、OpenUiCard、Source、Reasoning、Tombstone 均剥离；模型只从对应 Observation/工具结果获知历史。服务端 Artifact 事件投影 `[已展示卡片] summary`，不回灌完整程序。
 
 ### 3.2 Koog 短期轨
 

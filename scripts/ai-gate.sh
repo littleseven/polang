@@ -83,6 +83,9 @@ else
     run_warn "Design Tokens Sync Check" "scripts/gen-design-tokens.py 不存在"
 fi
 
+# 1.6 Artifact 交付边界（能力/沙盒/MCP 不得直写聊天消息）
+run_check "Artifact Architecture Check" "python3 scripts/check_artifact_architecture.py > '$OUTPUT_DIR/artifact_architecture.log' 2>&1"
+
 # 2. 静态代码分析 (detekt)
 run_check "Detekt Static Analysis" "./gradlew detekt > '$OUTPUT_DIR/detekt.log' 2>&1"
 

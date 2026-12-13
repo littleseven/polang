@@ -176,27 +176,22 @@ final class CloudTurnRunnerTests: XCTestCase {
         _ = reducer.onEvent(event: CloudTurnEventDone(
             promptTokens: 100, completionTokens: 50, elapsedMs: 2000, langVersion: 2))
 
-        let finals = reducer.state.persistedMessages(includeTrailingText: true)
-        XCTAssertEqual(finals.count, 3)
-        XCTAssertNotNil(finals[0].performance)
-        XCTAssertNil(finals[1].performance)
-        XCTAssertNil(finals[2].performance)
-        XCTAssertEqual(finals[0].performance?.promptLen, 100)
-        XCTAssertEqual(finals[0].performance?.decodeLen, 50)
-        XCTAssertEqual(finals[0].performance?.decodeTimeMs, 2000)
-        XCTAssertEqual(finals[0].performance?.decodeSpeed ?? 0, 25, accuracy: 0.001)
-        let message = finals[1].toChatMessage(id: "m1", timestamp: 1234)
-        XCTAssertEqual(message.id, "m1")
-        XCTAssertEqual(message.type, .openuiCard)
-        XCTAssertEqual(message.parts.count, 1)
-        XCTAssertEqual(message.parts.first?.partId, "p0")
+        let projected = reducer.state.projectTurn(context: cloudContext(), includeTrailingText: true, hybridLocalSteps: nil)
+        XCTAssertEqual(projected.presentation.parts.count, 3)
+        XCTAssertEqual(projected.drafts.count, 1)
+        XCTAssertEqual(projected.presentation.messageId, "agent_turn-cloud")
+        XCTAssertEqual(projected.presentation.performance?.promptLen, 100)
+        XCTAssertEqual(projected.presentation.performance?.decodeLen, 50)
+        XCTAssertEqual(projected.presentation.performance?.decodeTimeMs, 2000)
+        XCTAssertEqual(projected.presentation.performance?.decodeSpeed ?? 0, 25, accuracy: 0.001)
+        XCTAssertEqual((projected.drafts[0].content as? ArtifactContentText)?.value, "root = Card([])")
 
-        // token 数均为 0 → 不产 performance
         let empty = CloudTurnReducerFactory.make()
         _ = empty.onEvent(event: CloudTurnEventAssistantText(text: "回答"))
         _ = empty.onEvent(event: CloudTurnEventDone(
             promptTokens: 0, completionTokens: 0, elapsedMs: 1200, langVersion: nil))
-        XCTAssertNil(empty.state.persistedMessages(includeTrailingText: true).first?.performance)
+        XCTAssertNil(empty.state.projectTurn(
+            context: cloudContext(), includeTrailingText: true, hybridLocalSteps: nil).presentation.performance)
     }
 
     func testCloudStepsUseLocalizedLabelsWithoutLeakingToolErrors() {
@@ -217,5 +212,11 @@ final class CloudTurnRunnerTests: XCTestCase {
         XCTAssertEqual(step?.status, .failed)
         XCTAssertEqual(step?.label, L("cloud_agent_step_search_media"))
         XCTAssertFalse(step?.label.contains("error:") ?? true, "步骤标签不得泄漏原始工具错误")
+    }
+
+    private func cloudContext() -> TurnContext {
+        TurnContext(
+            turnId: "turn-cloud", sessionId: "session-1", origin: .text,
+            intent: .openQa, runtimeOwner: .cloud, traceId: nil, replyLanguage: .simplifiedChinese)
     }
 }

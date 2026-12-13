@@ -105,4 +105,15 @@ class AgentProjectionTest {
         assertTrue(trimmed.size < 11)
         assertTrue(trimmed.sumOf { KoogMessageMemory.estimateTokens(it.content) } <= 1000)
     }
+
+    @Test
+    fun `artifact projects summary without exposing its program to later model turns`() {
+        val artifact = ServerArtifactFactory.genui("s1", "turn-1", program("照片卡"))
+        val projected = AgentProjection.project(listOf(
+            ev(1, AgentEventRole.USER, AgentEventPayload.Message("看照片")),
+            ev(2, AgentEventRole.ASSISTANT, AgentEventPayload.Artifact(artifact), AgentEventSource.AGENT),
+        ))
+
+        assertEquals(ProjectedMessage.Assistant("[已展示卡片] 照片卡"), projected.last())
+    }
 }

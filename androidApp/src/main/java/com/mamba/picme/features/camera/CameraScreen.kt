@@ -108,6 +108,7 @@ import com.mamba.picme.domain.model.CameraMemoryState
 import com.mamba.picme.domain.model.DetectionModelType
 import com.mamba.picme.domain.model.InferenceEngineType
 import com.mamba.picme.domain.model.VoiceCommandMode
+import com.mamba.picme.domain.agent.OrchestratorTurnInputDispatcher
 import com.mamba.picme.domain.usecase.AiAgentUseCase
 import com.mamba.picme.features.camera.capability.CameraCapability
 import com.mamba.picme.features.camera.facedetect.ImageUtils
@@ -827,7 +828,8 @@ fun CameraContent(
                 }
             },
             kwsEngine = kwsEngine,  // 【新增】启用 KWS 低功耗唤醒词检测
-            context = context
+            context = context,
+            turnInputDispatcher = OrchestratorTurnInputDispatcher(aiAgentUseCase),
         )
     }
 

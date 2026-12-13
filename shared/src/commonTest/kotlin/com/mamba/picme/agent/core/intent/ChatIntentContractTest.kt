@@ -38,13 +38,15 @@ class ChatIntentContractTest {
         val viewPhotos = ChatIntentContract.of(IntentId.VIEW_PHOTOS)
         assertTrue("run_gallery_script" in viewPhotos.forbiddenTools)
         assertTrue("search_media" in viewPhotos.allowedTools)
-        assertTrue("render_html" in viewPhotos.allowedTools)
-        assertEquals(UiArtifact.RICH_HTML_CARD, viewPhotos.uiContract)
+        assertTrue("render_html" in viewPhotos.forbiddenTools)
+        assertTrue("render_html" !in viewPhotos.allowedTools)
+        assertEquals(UiArtifact.PHOTO_GRID, viewPhotos.uiContract)
 
         val refine = ChatIntentContract.of(IntentId.REFINE_RESULTS)
-        assertEquals(UiArtifact.RICH_HTML_CARD, refine.uiContract)
+        assertEquals(UiArtifact.PHOTO_GRID, refine.uiContract)
         assertTrue("refine_media_search" in refine.allowedTools)
-        assertTrue("render_html" in refine.allowedTools)
+        assertTrue("render_html" in refine.forbiddenTools)
+        assertTrue("render_html" !in refine.allowedTools)
 
         val cleanup = ChatIntentContract.of(IntentId.CLEANUP_PHOTOS)
         assertEquals(

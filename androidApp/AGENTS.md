@@ -13,6 +13,8 @@
 
 **阅读对象**：项目开发者、AI Agent
 
+> **Artifact 交付（2026-12-13）**：RoomConversationStore 是 Room 消息唯一生产写边界；ChatTurnCoordinator 统一本地/云端/HYBRID 交付，工具与 MCP 不得直写 DAO。普通照片搜索使用 PhotoSetArtifactFactory + 单槽 PhotoGrid；所有正式卡片为 ArtifactRef。优化重抽/确认复用当前 artifactId 并新建 Revision；任务/调试无活动 Turn 时创建 TASK 交付 Turn。LegacyArtifactMigration 与备份是唯一旧格式兼容边界。`scripts/check_artifact_architecture.py` 在 ai-gate 中强制检查。
+
 ---
 
 ## 1. 核心架构 (Core Architecture)

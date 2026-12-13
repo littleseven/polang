@@ -21,8 +21,8 @@ class CommandRiskTest {
             "get_gallery_summary" to CommandRisk.READ_ONLY,
             "search_media" to CommandRisk.READ_ONLY,
             "run_gallery_script" to CommandRisk.READ_ONLY,
-            "no_such_method" to CommandRisk.READ_ONLY,
-            "" to CommandRisk.READ_ONLY,
+            "no_such_method" to null,
+            "" to null,
         ).forEach { (method, expected) ->
             assertEquals(expected, CommandRisk.ofMethod(method), "method=$method")
         }

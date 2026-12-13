@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.mamba.picme.BuildConfig
 import com.mamba.picme.R
 import com.mamba.picme.agent.core.remote.catalog.ByokCatalogRepository
+import com.mamba.picme.agent.core.model.context.toReplyLanguage
 import com.mamba.picme.agent.core.platform.voice.KeywordSpotterEngine
 import com.mamba.picme.beauty.api.PhotoProcessor
 import com.mamba.picme.beauty.render.GlBeautyPreviewProviderFactory
@@ -23,30 +24,36 @@ import com.mamba.picme.core.agenttools.CloudAgentScriptTools
 import com.mamba.picme.core.agenttools.DeviceToolExecutor
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.core.image.ThumbnailCache
+import com.mamba.picme.data.artifact.AndroidArtifactStore
+import com.mamba.picme.data.artifact.LegacyArtifactMigration
 import com.mamba.picme.data.local.AppDatabase
-import com.mamba.picme.data.local.ChatMessageDao
-import com.mamba.picme.data.local.ChatSessionDao
 import com.mamba.picme.data.local.DedupHashDao
 import com.mamba.picme.data.local.FileByokCatalogCacheStore
 import com.mamba.picme.data.local.HandleLookup
 import com.mamba.picme.data.local.LocalHandleStore
+import com.mamba.picme.features.chat.ChatTurnCoordinator
+import com.mamba.picme.features.chat.artifacts.TaskArtifactDelivery
 import com.mamba.picme.features.chat.openui.OpenUiPhoto
 import com.mamba.picme.features.chat.openui.OpenUiPhotoResolver
 import com.mamba.picme.data.local.MediaDao
 import com.mamba.picme.data.local.RoomUserTaskStore
+import com.mamba.picme.data.local.RoomConversationStore
 import com.mamba.picme.data.local.dao.PersonDao
 import com.mamba.picme.beauty.api.facedetect.FaceDetector
 import com.mamba.picme.beauty.api.facedetect.FaceDetectorFactory
 import com.mamba.picme.data.local.MlKitOcrProcessor
 import com.mamba.picme.agent.core.facade.AgentOrchestrator
-import com.mamba.picme.agent.core.inference.remote.tool.ChatToolService
 import com.mamba.picme.agent.core.mcp.McpClient
 import com.mamba.picme.agent.core.mcp.McpServerRegistry
 import com.mamba.picme.data.remote.mcp.McpOkHttpTransport
 import com.mamba.picme.data.repository.McpAppArtifactRepository
+import com.mamba.picme.data.repository.McpResourceStore
 import com.mamba.picme.data.repository.McpServerRepository
 import com.mamba.picme.data.repository.PhotoMapRepository
 import com.mamba.picme.domain.chat.mcp.PhotoMapIdentity
+import com.mamba.picme.domain.artifact.ArtifactStore
+import com.mamba.picme.domain.chat.ConversationStore
+import com.mamba.picme.domain.turn.TurnArtifactContext
 import com.mamba.picme.data.indexing.IndexingTaskQueue
 import okhttp3.OkHttpClient
 import com.mamba.picme.data.indexing.MediaIndexingWorker
@@ -134,6 +141,7 @@ import com.mamba.picme.features.chat.capability.PersonRelationCapability
 import com.mamba.picme.features.chat.js.QuickJsEngine
 import com.mamba.picme.features.chat.js.loadChartBootstrapJs
 import com.mamba.picme.features.chat.js.registerGalleryHandlers
+import com.mamba.picme.features.chat.taskcenter.EngineerTaskSource
 import com.mamba.picme.features.chat.taskcenter.TaskCenterViewModel
 import com.mamba.picme.features.cloudagent.CloudAgentChatViewModel
 import com.mamba.picme.domain.matting.MattingEngine
@@ -190,6 +198,9 @@ import com.mamba.picme.domain.usertask.TagScanControl
 import com.mamba.picme.domain.usertask.TagScanTaskAdapter
 import com.mamba.picme.domain.usertask.UserTaskErrorCode
 import com.mamba.picme.domain.usertask.UserTaskKind
+import com.mamba.picme.domain.task.EngineerTaskActionDispatcher
+import com.mamba.picme.domain.task.TaskRegistry
+import com.mamba.picme.domain.task.UserTaskSource
 import com.mamba.picme.domain.usertask.UserTaskRegistry
 import com.mamba.picme.domain.usertask.UserTaskStatus
 import androidx.lifecycle.ViewModel
@@ -390,19 +401,13 @@ class MemoriesViewModelFactory(
 
 /** 任务中心页 VM 工厂：跨会话任务卡聚合（chat_messages + chat_sessions join）+ 用户任务注册表。 */
 class TaskCenterViewModelFactory(
-    private val chatMessageDao: ChatMessageDao,
-    private val chatSessionDao: ChatSessionDao,
-    private val userTaskRegistry: UserTaskRegistry,
+    private val taskRegistry: TaskRegistry,
 ) : ViewModelProvider.Factory {
 
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(TaskCenterViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return TaskCenterViewModel(
-                chatMessageDao = chatMessageDao,
-                chatSessionDao = chatSessionDao,
-                userTaskRegistry = userTaskRegistry,
-            ) as T
+            return TaskCenterViewModel(registry = taskRegistry) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }
@@ -489,6 +494,13 @@ interface AppContainer {
     val personDao: PersonDao
     /** Room 数据库（人物页封面解析等需读 media 表的场景共用） */
     val database: AppDatabase
+    val artifactStore: ArtifactStore
+    val conversationStore: ConversationStore
+    val turnArtifactContext: TurnArtifactContext
+    val taskArtifactDelivery: TaskArtifactDelivery
+    val legacyArtifactMigration: LegacyArtifactMigration
+    val taskRegistry: TaskRegistry
+    val engineerTaskActionDispatcher: EngineerTaskActionDispatcher
     /** 外部 MCP 服务与 App 产物发布/缓存。 */
     val mcpServerRegistry: McpServerRegistry
     val mcpAppArtifactRepository: McpAppArtifactRepository
@@ -635,10 +647,25 @@ class AppContainerImpl(
 ) : AppContainer {
 
     override val database by lazy { AppDatabase.getDatabase(context) }
+    override val artifactStore: ArtifactStore by lazy { AndroidArtifactStore(database) }
+    override val legacyArtifactMigration: LegacyArtifactMigration by lazy { LegacyArtifactMigration(database) }
+    override val conversationStore: ConversationStore by lazy { RoomConversationStore(database, artifactStore) }
+    override val turnArtifactContext: TurnArtifactContext by lazy { TurnArtifactContext() }
+    override val taskArtifactDelivery: TaskArtifactDelivery by lazy {
+        TaskArtifactDelivery(
+            deliverDetached = { turn, draft ->
+                ChatTurnCoordinator(conversationStore).publishDetached(turn, draft)
+            },
+        ) {
+            userPreferencesRepository.appLanguageFlow.first()
+                .toReplyLanguage(java.util.Locale.getDefault().toLanguageTag())
+        }
+    }
     override val mcpAppArtifactRepository: McpAppArtifactRepository by lazy {
         McpAppArtifactRepository(
-            context = context,
-            dao = database.chatMessageDao(),
+            resources = McpResourceStore(context),
+            turnContext = turnArtifactContext,
+            conversationStore = conversationStore,
             resourceReader = { serverId, uri ->
                 if (serverId == PhotoMapIdentity.SERVER_ID && uri == PhotoMapIdentity.RESOURCE_URI) {
                     photoMapRepository.renderResource()
@@ -646,7 +673,7 @@ class AppContainerImpl(
                     mcpServerRegistry.readResource(serverId, uri)
                 }
             },
-        ) { ChatToolService.getInstance().chatSessionId }
+        )
     }
     override val photoMapRepository: PhotoMapRepository by lazy {
         PhotoMapRepository(context, database.mediaDao())
@@ -701,7 +728,7 @@ class AppContainerImpl(
     }
 
     override val chatHistoryRecallCapability: ChatHistoryRecallCapability by lazy {
-        ChatHistoryRecallCapability(chatMessageDao = database.chatMessageDao())
+        ChatHistoryRecallCapability(conversationStore = conversationStore)
     }
 
     /** AI 清理对话路径：三工具的执行面 + Capability。 */
@@ -965,7 +992,7 @@ class AppContainerImpl(
     }
 
     private val saveChatEditResultUseCase: SaveChatEditResultUseCase by lazy {
-        SaveChatEditResultUseCase(store = chatImageStore, chatMessageDao = database.chatMessageDao())
+        SaveChatEditResultUseCase(store = chatImageStore, conversationStore = conversationStore)
     }
 
     private val chatEditProcessor: ChatEditProcessor by lazy {
@@ -1045,6 +1072,22 @@ class AppContainerImpl(
 
     override val userTaskRegistry: UserTaskRegistry by lazy {
         UserTaskRegistry(store = RoomUserTaskStore(database.userTaskDao()), scope = userTaskScope)
+    }
+    override val engineerTaskActionDispatcher: EngineerTaskActionDispatcher by lazy {
+        EngineerTaskActionDispatcher()
+    }
+    override val taskRegistry: TaskRegistry by lazy {
+        TaskRegistry(
+            sources = listOf(
+                UserTaskSource(userTaskRegistry),
+                EngineerTaskSource(
+                    messages = database.chatMessageDao(),
+                    sessions = database.chatSessionDao(),
+                    dispatcher = engineerTaskActionDispatcher,
+                ),
+            ),
+            scope = userTaskScope,
+        )
     }
 
     /** 幂等守卫：KDoc 约定不如代码可靠，重复调用直接返回（防双订阅） */
@@ -1399,7 +1442,7 @@ class AppContainerImpl(
 
     override val cleanupReportPublisher: CleanupReportPublisher by lazy {
         ChatCleanupReportPublisher(
-            chatMessageDao = database.chatMessageDao(),
+            delivery = taskArtifactDelivery,
             chatSessionDao = database.chatSessionDao(),
             settingsRepository = userPreferencesRepository,
         )
@@ -1407,7 +1450,7 @@ class AppContainerImpl(
 
     override val cleanupPlanCardPublisher: CleanupPlanCardPublisher by lazy {
         ChatCleanupPlanCardPublisher(
-            chatMessageDao = database.chatMessageDao(),
+            delivery = taskArtifactDelivery,
             chatSessionDao = database.chatSessionDao(),
         )
     }
@@ -1559,7 +1602,13 @@ class AppContainerImpl(
             tagGenerationScheduler = tagGenerationScheduler,
             browserFrameStream = browserFrameStream,
             cloudAgentApi = cloudAgentApi,
-            deviceToolExecutor = deviceToolExecutor
+            deviceToolExecutor = deviceToolExecutor,
+            conversationStore = conversationStore,
+            turnArtifactContext = turnArtifactContext,
+            mcpAppArtifactRepository = mcpAppArtifactRepository,
+            taskArtifactDelivery = taskArtifactDelivery,
+            engineerTaskActionDispatcher = engineerTaskActionDispatcher,
+            legacyArtifactMigration = legacyArtifactMigration,
         ).also { deps ->
             // app_tool_request 采集执行器：工厂依赖容器内数据源，构造后回填（先于 ChatViewModel 创建）
             deps.appToolExecutor = buildAppToolExecutor(deps)
@@ -1636,11 +1685,7 @@ class AppContainerImpl(
     }
 
     override fun createTaskCenterViewModelFactory(): ViewModelProvider.Factory {
-        return TaskCenterViewModelFactory(
-            chatMessageDao = database.chatMessageDao(),
-            chatSessionDao = database.chatSessionDao(),
-            userTaskRegistry = userTaskRegistry,
-        )
+        return TaskCenterViewModelFactory(taskRegistry = taskRegistry)
     }
 
     override fun createCleanupPlanViewModelFactory(planId: String): ViewModelProvider.Factory {

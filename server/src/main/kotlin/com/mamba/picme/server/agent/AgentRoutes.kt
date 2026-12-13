@@ -228,7 +228,7 @@ fun Route.agentRoute(
             }
             val events = AgentEventRepository.listBySession(session.id, afterId = 0, limit = 500)
             val finalMsg = events.lastOrNull {
-                it.role == AgentEventRole.ASSISTANT && it.payload is AgentEventPayload.Message
+                it.role == AgentEventRole.ASSISTANT && it.payload.presentationText() != null
             } ?: return@get call.respond(
                 HttpStatusCode.NotFound,
                 mapOf("error" to "no_final_program"),
@@ -237,7 +237,7 @@ fun Route.agentRoute(
                 buildJsonObject {
                     put("session_id", session.id)
                     put("model", session.model)
-                    put("program", (finalMsg.payload as AgentEventPayload.Message).content)
+                    put("program", finalMsg.payload.presentationText())
                     put("created_at", finalMsg.createdAt)
                 },
             )

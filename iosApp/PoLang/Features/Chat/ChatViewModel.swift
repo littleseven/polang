@@ -114,22 +114,14 @@ final class ChatViewModel: ObservableObject {
             format: L("You've chatted %lld rounds with me 🎉 Register to claim free quota, or configure your own LLM Token — either works to keep chatting!"),
             guestMessageCount
         )
-        messages.append(ChatMessage.make(
-            type: .text, content: notice, role: .assistant,
-            parts: [MessagePartText(partId: "p0", markdown: notice, state: .done)]))
-        touchThread(preview: notice)
-        persist()
+        appendAssistantText(notice, modelUsed: nil, performance: nil)
         showRegistrationSheet = true
     }
 
     /// 配额耗尽提示气泡（server 403 兜底）+ 弹 sheet
     private func showGuestQuotaExhaustedNudge() {
         let notice = L("Trial quota used up. Register to get 1000 free calls.")
-        messages.append(ChatMessage.make(
-            type: .text, content: notice, role: .assistant,
-            parts: [MessagePartText(partId: "p0", markdown: notice, state: .done)]))
-        touchThread(preview: notice)
-        persist()
+        appendAssistantText(notice, modelUsed: nil, performance: nil)
         showRegistrationSheet = true
     }
 
@@ -146,6 +138,12 @@ final class ChatViewModel: ObservableObject {
     func unstageImage() { stagedImage = nil }
 
     private var bridge: ChatAgentBridge?
+    private lazy var conversationStore = ChatConversationStore(
+        history: ChatHistoryStore.shared,
+        artifacts: IosAgentComposition.shared.artifactStore)
+    private lazy var turnDelivery = ChatTurnDelivery(store: conversationStore)
+    private lazy var legacyMigration = LegacyArtifactMigration(store: IosAgentComposition.shared.artifactStore)
+    private var currentTurnDeliverables: [String] = []
     #if DEBUG
     private var didRunAutoPrompt = false
     #endif
@@ -170,14 +168,32 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    private func loadPersistedHistory(sessionId: String) {
+        messages = []
+        Task { @MainActor in
+            try? await legacyMigration.migrateSession(history: ChatHistoryStore.shared, sessionId: sessionId)
+            guard currentSessionId == sessionId else { return }
+            messages = ChatHistoryStore.shared.loadMessages(sessionId: sessionId)
+            restoreGachaSelections()
+        }
+    }
+
     /// 幂等：同一 bridge 重复 configure（tab 切换 onAppear）不重载磁盘，
     /// 避免覆盖流式中的内存消息（Android 侧 Room Flow 天然无此问题）。
     func configure(bridge: ChatAgentBridge) {
         if self.bridge === bridge { return }
         self.bridge = bridge
+        conversationStore.onChange = { [weak self] sessionId in
+            guard let self, self.currentSessionId == sessionId else { return }
+            self.loadPersistedHistory(sessionId: sessionId)
+            self.threads = ChatHistoryStore.shared.loadThreads()
+        }
+        bridge.onDeliverables = { [weak self] names in
+            Task { @MainActor in self?.currentTurnDeliverables = names }
+        }
         currentSessionId = ChatHistoryStore.shared.currentSessionId
         bridge.setSessionId(id: currentSessionId)
-        messages = ChatHistoryStore.shared.loadMessages(sessionId: currentSessionId)
+        loadPersistedHistory(sessionId: currentSessionId)
         #if DEBUG
         // -chatMdDemo(Top)：注入全语法 torture 消息（markdown 渲染真机验证通路；
         // 哨兵 id + persist() DEBUG 过滤，不落盘不污染历史）
@@ -271,6 +287,17 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    private func makeTurnContext(
+        owner: TurnRuntimeOwner,
+        origin: TurnOrigin = .text,
+        intent: IntentId = .openQa
+    ) -> TurnContext {
+        let language = ReplyLanguageKt.replyLanguageFromName(name: Self.currentReplyLanguage())
+        return TurnContext(
+            turnId: UUID().uuidString, sessionId: currentSessionId, origin: origin,
+            intent: intent, runtimeOwner: owner, traceId: nil, replyLanguage: language)
+    }
+
     func send(_ input: String) {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -346,7 +373,13 @@ final class ChatViewModel: ObservableObject {
         ))
         autoTitleIfNeeded(firstUserText: trimmed)
         touchThread(preview: trimmed)
-        persist()
+        Task { @MainActor in
+            let parts: [MessagePart] = stagedLocalId.map { [
+                MessagePartImage(partId: "p0", ref: $0, saved: false),
+                MessagePartText(partId: "p1", markdown: trimmed, state: .done),
+            ] } ?? [MessagePartText(partId: "p0", markdown: trimmed, state: .done)]
+            _ = try? await conversationStore.appendUserParts(sessionId: currentSessionId, parts: parts)
+        }
         // 访客发送计数 + 阈值弹层（chat.yaml §4.1；==20 当次插提示气泡 + 开注册 sheet）
         recordGuestSend()
         // 带图发文本：远程只收文本（图片像素不上传，隐私红线）；暂存图消费掉
@@ -362,11 +395,13 @@ final class ChatViewModel: ObservableObject {
         isProcessing = true
         resetLocalOpenUiPreview()
 
-        // 云端 Agent 实验分支（设置页开关，对齐 Android sendMessage 拦截策略）：复用用户消息
-        // 落库与占位消息，跳过本地编排（pacing/记忆/ReAct/能力分发）；带图消息降级为纯文本
-        // （暂存图已随用户消息上屏，云端只收文本——开关副文案声明）。
-        if UserDefaults.standard.bool(forKey: "cloud_agent_enabled"),
-           IosAgentComposition.shared.cloudAgentToolBridge != nil {
+        currentTurnDeliverables = []
+        let cloudEnabled = UserDefaults.standard.bool(forKey: "cloud_agent_enabled") &&
+            IosAgentComposition.shared.cloudAgentToolBridge != nil
+        turnDelivery.begin(
+            context: makeTurnContext(owner: cloudEnabled ? .cloud : .local),
+            query: trimmed)
+        if cloudEnabled {
             let identity = cloudRoundGuard.begin(sessionId: currentSessionId)
             cloudTurnTask = Task { @MainActor [weak self] in
                 await self?.runCloudTurn(text: trimmed, placeholderId: placeholderId, identity: identity)
@@ -406,7 +441,6 @@ final class ChatViewModel: ObservableObject {
                     self?.completeMessage(
                         id: placeholderId, summary: summary,
                         errorMessage: errorMessage, metrics: metrics)
-                    self?.isProcessing = false
                 }
             }
         )
@@ -612,8 +646,6 @@ final class ChatViewModel: ObservableObject {
                     updateCloudSteps(placeholderId, steps: outcome.reducer.state.steps)
                 } else if event is CloudTurnEventOpenUiCardDelta {
                     openUiStreamProgram = outcome.reducer.openUiPreviewOrNull // 瞬态内存轨；正式卡落库后让位
-                } else if let e = event as? CloudTurnEventHtmlCard {
-                    emitCloudHtmlCard(html: e.html, summary: e.summary)
                 }
             },
             onToolRequest: { [weak self] (request: CloudDeviceToolRequest) in
@@ -624,6 +656,7 @@ final class ChatViewModel: ObservableObject {
                     args: CloudDeviceToolArgs.decode(request.argsJson),
                     sessionId: sessionId,
                     token: token,
+                    outcome: outcome,
                     identity: identity)
             }
         )
@@ -634,7 +667,7 @@ final class ChatViewModel: ObservableObject {
     /// 不阻塞收帧循环，Android toolScope.launch 同构）。
     private func executeCloudTool(
         requestId: String, tool: String, args: [String: String],
-        sessionId: String, token: String, identity: CloudRoundIdentity
+        sessionId: String, token: String, outcome: CloudTurnOutcome, identity: CloudRoundIdentity
     ) {
         Task { @MainActor in
             guard cloudRoundGuard.isCurrent(identity) else { return }
@@ -656,7 +689,7 @@ final class ChatViewModel: ObservableObject {
             var uplink = result
             if let artifact = CloudAgentScriptRunner.parseHtmlArtifact(result) {
                 for card in artifact.cards {
-                    emitCloudHtmlCard(html: card.html, summary: card.summary)
+                    emitCloudHtmlCard(outcome: outcome, html: card.html, summary: card.summary)
                 }
                 var payload: [String: Any] = [
                     "html_card": "emitted",
@@ -679,13 +712,10 @@ final class ChatViewModel: ObservableObject {
     }
 
     /// 云端 HTML 卡：HtmlCardSanitizer 清洗 → ok 落 HTML_CARD 消息 / rejected 降级 summary 纯文本。
-    private func emitCloudHtmlCard(html: String, summary: String) {
+    private func emitCloudHtmlCard(outcome: CloudTurnOutcome, html: String, summary: String) {
         let sanitized = HtmlCardSanitizer.shared.sanitize(html: html)
         if let ok = sanitized as? HtmlCardSanitizerResultOk {
-            appendHtmlCardMessage(html: ok.html, summary: summary.isEmpty ? nil : summary, display: nil)
-        } else if !summary.isEmpty {
-            // Rejected：summary 直接上屏纯文本（Android 并入答复文本的 iOS 简化——独立气泡）
-            appendAssistantText(summary, modelUsed: nil, performance: nil)
+            outcome.reducer.onEvent(event: CloudTurnEventHtmlCard(html: ok.html, summary: summary))
         }
     }
 
@@ -697,13 +727,18 @@ final class ChatViewModel: ObservableObject {
         removeStreamingPlaceholder(placeholderId, keepIfHasContent: false)
         let state = outcome.reducer.state
         let includeTrailingText = outcome.failure == nil && state.serverError == nil
-        for final in state.persistedMessages(includeTrailingText: includeTrailingText) {
-            messages.append(final.toChatMessage(
-                id: UUID().uuidString,
-                timestamp: Int64(Date().timeIntervalSince1970 * 1000)))
-            touchThread(preview: final.preview)
-        }
         openUiStreamProgram = nil
+        if let context = turnDelivery.activeContext {
+            let projection = state.projectTurn(
+                context: context, includeTrailingText: includeTrailingText, hybridLocalSteps: nil)
+            Task { @MainActor in
+                if !projection.presentation.parts.isEmpty {
+                    _ = try? await turnDelivery.commit(projection)
+                    touchThread(preview: messages.last?.content ?? "")
+                }
+                await turnDelivery.clear()
+            }
+        }
         if let failure = outcome.failure, isCloudRoundInFlight(failure) {
             appendAgentError(String(localized: "cloud.round_in_flight"))
         } else if let failure = outcome.failure {
@@ -717,7 +752,6 @@ final class ChatViewModel: ObservableObject {
                 appendAgentError(serverError)
             }
         }
-        persist()
     }
 
     /// 占位气泡整条内容更新（云端无 token 流式，整条消息粒度更新——Android 同构）。
@@ -745,23 +779,21 @@ final class ChatViewModel: ObservableObject {
         } else {
             messages.remove(at: idx)
         }
-        persist()
+        if keepIfHasContent, !message.content.isEmpty {
+            appendAssistantText(message.content, modelUsed: nil, performance: nil)
+        }
     }
 
     private func appendAssistantText(_ text: String, modelUsed: String?, performance: LlmPerformance?) {
-        messages.append(ChatMessage.make(
-            type: .text, content: text, role: .assistant,
-            modelUsed: modelUsed, performance: performance,
-            parts: [MessagePartText(partId: "p0", markdown: text, state: .done)]))
-        touchThread(preview: text)
+        Task { @MainActor in
+            _ = try? await conversationStore.appendAgentText(
+                sessionId: currentSessionId, text: text, modelUsed: modelUsed)
+            touchThread(preview: text)
+        }
     }
 
     private func appendAgentError(_ text: String) {
-        messages.append(ChatMessage.make(
-            type: .text, content: text, role: .assistant,
-            parts: [MessagePartText(partId: "p0", markdown: text, state: .done)]))
-        touchThread(preview: text)
-        persist()
+        appendAssistantText(text, modelUsed: nil, performance: nil)
     }
 
     private func cloudErrorText(_ detail: String) -> String {
@@ -771,12 +803,16 @@ final class ChatViewModel: ObservableObject {
 
     /// OpenUI 卡交互态持久化：shared 纯函数同步更新 Parts 与 content 投影。
     func persistOpenUiViewState(messageId: String, viewState: String) {
-        guard let idx = messages.firstIndex(where: { $0.id == messageId }),
-              let part = messages[idx].parts.first(where: { $0 is MessagePartOpenUiCard })
-                as? MessagePartOpenUiCard
-        else { return }
-        messages[idx] = messages[idx].withOpenUiViewState(partId: part.partId, viewState: viewState)
-        persist()
+        updateArtifactMetadata(messageId: messageId, updates: ["viewState": viewState])
+    }
+
+    func updateArtifactMetadata(messageId: String, updates: [String: String]) {
+        guard let ref = messages.first(where: { $0.id == messageId })?.parts
+            .compactMap({ $0 as? MessagePartArtifactRef }).first else { return }
+        Task { @MainActor in
+            _ = try? await conversationStore.updateArtifactMetadata(
+                messageId: messageId, artifactId: ref.artifactId, updates: updates)
+        }
     }
 
     /// 会话失效判定（HTTP 404 / session_not_found；403 配额类不重试）。
@@ -843,6 +879,9 @@ final class ChatViewModel: ObservableObject {
             pacing?.onTextSnapshot(fullText: snapshot.text)
             // 文本恢复 → 工具状态行收口（对齐 Android ChatViewModel.kt:1793-1796）
             pendingToolName = nil
+        }
+        if let finished = event as? ChatStreamEventToolCallFinished {
+            turnDelivery.onToolResult(toolName: finished.toolName, resultText: finished.resultText)
         }
         let turnEvents = turnAdapter.onEvent(event: event)
         guard !turnEvents.isEmpty else { return }
@@ -917,6 +956,7 @@ final class ChatViewModel: ObservableObject {
         cloudTurnTask?.cancel()
         cloudTurnTask = nil
         bridge?.cancelCurrent()
+        Task { @MainActor in await turnDelivery.clear() }
         isProcessing = false
         openUiStreamProgram = nil
     }
@@ -925,13 +965,12 @@ final class ChatViewModel: ObservableObject {
     func switchSession(_ sessionId: String) {
         guard sessionId != currentSessionId else { return }
         cancelCloudTurn()
-        persist()
         // 切会话：旧会话 pending 卡组过期（dismiss 反馈落库）
         gachaController.discardPending(sessionId: currentSessionId)
         currentSessionId = sessionId
         ChatHistoryStore.shared.currentSessionId = sessionId
         bridge?.setSessionId(id: sessionId)
-        messages = ChatHistoryStore.shared.loadMessages(sessionId: sessionId)
+        loadPersistedHistory(sessionId: sessionId)
         restoreGachaSelections()
         gachaRerolling = []
     }
@@ -962,6 +1001,9 @@ final class ChatViewModel: ObservableObject {
         if sessionId == currentSessionId { cancelCloudTurn() }
         finishCloudSession(localSessionId: sessionId) // 会话卫生：尽力通知服务端 close（防 running 僵尸堆积）
         ChatHistoryStore.shared.deleteThread(sessionId: sessionId)
+        Task { @MainActor in
+            try? await IosAgentComposition.shared.artifactStore.deleteSession(sessionId: sessionId)
+        }
         bridge?.clearHistory(sessionId: sessionId) { }
         // 删会话：该会话 pending 卡组过期（dismiss 反馈落库）
         gachaController.discardPending(sessionId: sessionId)
@@ -970,7 +1012,7 @@ final class ChatViewModel: ObservableObject {
             currentSessionId = fallback
             ChatHistoryStore.shared.currentSessionId = fallback
             bridge?.setSessionId(id: fallback)
-            messages = ChatHistoryStore.shared.loadMessages(sessionId: fallback)
+            loadPersistedHistory(sessionId: fallback)
             restoreGachaSelections()
         }
         threads = ChatHistoryStore.shared.loadThreads()
@@ -990,6 +1032,9 @@ final class ChatViewModel: ObservableObject {
         gachaSelections = [:]
         gachaRerolling = []
         ChatHistoryStore.shared.clearMessages(sessionId: sessionId)
+        Task { @MainActor in
+            try? await IosAgentComposition.shared.artifactStore.deleteSession(sessionId: sessionId)
+        }
         touchThread(preview: "")
         bridge.clearCurrentHistory { }
     }
@@ -1030,52 +1075,25 @@ final class ChatViewModel: ObservableObject {
         }
         let existing = messages[idx]
         let performance = LocalTurnOpenUiProjection.performance(metrics: metrics) ?? existing.performance
-        let openUiParts = errorMessage == nil
-            ? LocalTurnOpenUiProjection.finalParts(
-                summary: finalText,
-                enabled: LocalTurnOpenUiProjection.enabled,
-                existingParts: turnReducer.parts)
-            : nil
-        if let openUiParts {
-            let card = openUiParts.compactMap { $0 as? MessagePartOpenUiCard }.first
-            messages[idx] = ChatMessage.make(
-                id: existing.id,
-                type: .openuiCard,
-                content: finalText,
-                role: existing.role,
-                modelUsed: existing.modelUsed,
-                timestamp: existing.timestamp,
-                performance: performance,
-                parts: openUiParts)
-            touchThread(preview: card?.fallbackSummary ?? finalText)
-        } else {
-            messages[idx] = existing.with(
-                content: finalText, isStreaming: false, showCursor: false, isThinking: false,
-                parts: persistedParts(fallbackText: finalText), performance: performance)
-            touchThread(preview: finalText)
-        }
-        // turn 收尾：非卡片工具进行中的合成状态 item 随之消失
+        let reasoning = turnReducer.parts.compactMap { $0 as? MessagePartReasoning }
+        let sources = turnReducer.parts.compactMap { $0 as? MessagePartSourceUrl }
+        let deliverables = currentTurnDeliverables
         pendingToolName = nil
         resetLocalOpenUiPreview()
-        persist()
-    }
-
-    /// 瞬态 parts → 持久轨（对齐 Android persistedParts 语义）：
-    /// - Text part 保留自身累积 markdown（content 轨 pacing 全文与 reducer 差分累计等价），
-    ///   partId 就地沿用（txt-N 稳定锚，不重排），state 收敛 done；
-    /// - 卡 part（OUTPUT_AVAILABLE）剔除——产物已/将由独立消息行承载，落库后 flattener
-    ///   等值跳过仅对流式期生效，持久轨保留必双显；
-    /// - INPUT_*/OUTPUT_ERROR 等瞬态态剔除（产物行或失败 item 不落库）；
-    /// - 空产物兜底单 Text p0（错误路径无 reducer 活动）。
-    private func persistedParts(fallbackText: String) -> [MessagePart] {
-        let texts = turnReducer.parts.compactMap { part -> MessagePart? in
-            guard let text = part as? MessagePartText, !text.markdown.isEmpty else { return nil }
-            return MessagePartText(partId: text.partId, markdown: text.markdown, state: .done)
+        Task { @MainActor in
+            do {
+                _ = try await turnDelivery.finish(
+                    text: finalText, deliverables: deliverables,
+                    reasoning: reasoning, sources: sources, performance: performance,
+                    allowGenUi: LocalTurnOpenUiProjection.enabled)
+            } catch {
+                _ = try? await conversationStore.appendAgentText(
+                    sessionId: currentSessionId, text: error.localizedDescription, modelUsed: nil)
+            }
+            removeStreamingPlaceholder(id, keepIfHasContent: false)
+            await turnDelivery.clear()
+            isProcessing = false
         }
-        if texts.isEmpty {
-            return [MessagePartText(partId: "p0", markdown: fallbackText, state: .done)]
-        }
-        return texts
     }
 
     // MARK: - UI Actions
@@ -1090,20 +1108,12 @@ final class ChatViewModel: ObservableObject {
         case "error":
             // 对齐 Android：错误以 ❌ 气泡可见（ChatViewModel.kt:1419），不由 LLM 总结掩盖
             let text = "❌ \(dto.message)"
-            messages.append(ChatMessage.make(
-                type: .text, content: text, role: .assistant,
-                parts: [MessagePartText(partId: "p0", markdown: text, state: .done)]))
-            touchThread(preview: text)
-            persist()
+            appendAssistantText(text, modelUsed: nil, performance: nil)
         case "success":
             if dto.message == "download_model" { break }
             // 对齐 Android describeCommandResult（ChatViewModel.kt:1409）：✅ 已执行 {command}
             let text = String(format: String(localized: "chat.command_executed"), dto.message)
-            messages.append(ChatMessage.make(
-                type: .text, content: text, role: .assistant,
-                parts: [MessagePartText(partId: "p0", markdown: text, state: .done)]))
-            touchThread(preview: text)
-            persist()
+            appendAssistantText(text, modelUsed: nil, performance: nil)
         case "ai_optimize":
             // AI 一键优化：capability 仅产 observation（AiOptimizeBridge 固定预设路径），
             // 抽卡由 UI 层触发（chat.yaml §17 trigger——gacha 不入 LLM 工具链）
@@ -1122,11 +1132,14 @@ final class ChatViewModel: ObservableObject {
         guard !gachaDrawInFlight else { return }
         gachaDrawInFlight = true
         let sessionId = currentSessionId
-        let messageId = UUID().uuidString
+        let messageId = turnDelivery.currentMessageId ?? "agent_\(UUID().uuidString)"
         let imageUri = dto.imageUri
         let fallbackUri = lastUserImageUri()
         Task { @MainActor in
             defer { gachaDrawInFlight = false }
+            if turnDelivery.activeContext == nil {
+                turnDelivery.begin(context: makeTurnContext(owner: .local, intent: .editImage), query: "optimize")
+            }
             let outcome = await gachaController.draw(
                 messageId: messageId,
                 imageUri: imageUri,
@@ -1139,29 +1152,16 @@ final class ChatViewModel: ObservableObject {
             }
             switch outcome {
             case .candidates(let payload, let explanation):
-                messages.append(ChatMessage.make(
-                    id: messageId, type: .optimizeCandidates, content: explanation,
-                    role: .assistant, optimizeCandidates: payload,
-                    parts: [MessagePartOptimizeCandidates(partId: "p0", group: payload)]))
-                // 选中态初值 = 推荐卡（KeepOriginal=-1 不预选）
+                _ = try? await turnDelivery.publishOptimize(messageId: messageId, group: payload)
                 gachaSelections[messageId] = Int(payload.recommendedIndex)
                 touchThread(preview: explanation)
-                persist()
             case .fallback(let imagePath, let explanation):
-                // 降级单发：含图（固定预设全尺寸渲染落盘）或纯文本解释
-                // 图消息走 IMAGE（agent）契约（FillWidth 240 完整显示，chat.yaml §5 image_content.agent_image）
                 if let imagePath {
-                    messages.append(ChatMessage.make(
-                        type: .image, content: explanation, role: .assistant,
-                        imageUri: imagePath,
-                        parts: [MessagePartImage(partId: "p0", ref: imagePath, saved: false)]))
+                    _ = try? await turnDelivery.publishMedia(uri: imagePath, saved: false)
                 } else {
-                    messages.append(ChatMessage.make(
-                        type: .text, content: explanation, role: .assistant,
-                        parts: [MessagePartText(partId: "p0", markdown: explanation, state: .done)]))
+                    appendAssistantText(explanation, modelUsed: nil, performance: nil)
                 }
                 touchThread(preview: explanation)
-                persist()
             }
         }
     }
@@ -1179,19 +1179,16 @@ final class ChatViewModel: ObservableObject {
     /// 换一组：以 usedFingerprints 为 exclude 重抽 → 覆写原消息候选（drawIndex+1）
     func rerollGacha(messageId: String) {
         guard !gachaRerolling.contains(messageId),
-              messages.contains(where: { $0.id == messageId && $0.type == .optimizeCandidates }) else { return }
+              messages.contains(where: { $0.id == messageId }) else { return }
         gachaRerolling.insert(messageId)
         Task { @MainActor in
             defer { gachaRerolling.remove(messageId) }
             switch await gachaController.reroll(messageId: messageId) {
             case .replaced(let payload, let explanation):
                 // 覆写原消息候选与伴随解释（await 后按 id 重找——列表可能已变动）
-                guard let idx = messages.firstIndex(where: { $0.id == messageId }) else { return }
-                messages[idx] = messages[idx].with(
-                    content: explanation, optimizeCandidates: payload,
-                    parts: [MessagePartOptimizeCandidates(partId: "p0", group: payload)])
+                _ = try? await turnDelivery.replaceOptimize(messageId: messageId, group: payload)
                 gachaSelections[messageId] = Int(payload.recommendedIndex)
-                persist()
+                touchThread(preview: explanation)
             case .unavailable:
                 // 引擎不可用/重抽全灭：pending 保持不动，卡条仍可确认既有卡
                 unavailableNotice = String(localized: "chat_gacha_reroll_unavailable")
@@ -1204,7 +1201,8 @@ final class ChatViewModel: ObservableObject {
     /// 失败 pending 已回填，卡条保持可重试 + toast）
     func confirmGacha(messageId: String) {
         guard let selection = gachaSelections[messageId], selection >= 0,
-              let msg = messages.first(where: { $0.id == messageId && $0.type == .optimizeCandidates }) else { return }
+              let msg = messages.first(where: { $0.id == messageId }),
+              let artifactRef = msg.parts.compactMap({ $0 as? MessagePartArtifactRef }).first else { return }
         let sessionId = currentSessionId
         let explanation = msg.content
         Task { @MainActor in
@@ -1214,24 +1212,16 @@ final class ChatViewModel: ObservableObject {
             }
             // 渲染期间切了会话：反馈已落库、图已写盘，仅放弃 UI 改写（不污染新会话）
             guard currentSessionId == sessionId else { return }
-            if let idx = messages.firstIndex(where: { $0.id == messageId }) {
-                // 原地改写：make 重建（type 转 image + 清 optimizeCandidates——with 不支持置 nil），
-                // 气泡正文保留场景解释句，图换为全尺寸渲染结果（保留 id/timestamp 稳定列表）
-                // （IMAGE（agent）契约：对齐 Android confirm 改写 type="agent_image"）
-                messages[idx] = ChatMessage.make(
-                    id: messageId, type: .image, content: explanation,
-                    role: .assistant, timestamp: msg.timestamp, imageUri: path,
-                    parts: [MessagePartImage(partId: "p0", ref: path, saved: false)])
-                gachaSelections.removeValue(forKey: messageId)
-                touchThread(preview: explanation)
-                persist()
-            } else {
-                messages.append(ChatMessage.make(
-                    type: .image, content: explanation, role: .assistant,
-                    imageUri: path,
-                    parts: [MessagePartImage(partId: "p0", ref: path, saved: false)]))
-                persist()
-            }
+            let context = makeTurnContext(owner: .local, origin: .task, intent: .editImage)
+            let draft = ArtifactDraft(
+                artifactId: artifactRef.artifactId, sessionId: sessionId, kind: .media,
+                slot: "media", revisionId: "r-\(UUID().uuidString)",
+                content: ArtifactContentReference(ref: path, mimeType: "image/*", hash: nil),
+                rendererHint: .nativeMedia, fallbackSummary: explanation, trustDomain: .firstParty,
+                originTurnId: context.turnId, taskId: nil, metadata: ["saved": "false"])
+            _ = try? await turnDelivery.replaceArtifact(messageId: messageId, draft: draft)
+            gachaSelections.removeValue(forKey: messageId)
+            touchThread(preview: explanation)
         }
     }
 
@@ -1243,13 +1233,20 @@ final class ChatViewModel: ObservableObject {
     /// 历史载入后恢复卡条选中态（初值=recommendedIndex）。pending 组为进程级内存态，
     /// 冷启后一律只读过期（ChatView interactive=false）；selections 仅驱动渲染。
     private func restoreGachaSelections() {
-        var restored: [String: Int] = [:]
-        for msg in messages where msg.type == .optimizeCandidates {
-            if let payload = msg.optimizeCandidates {
-                restored[msg.id] = Int(payload.recommendedIndex)
+        for message in messages {
+            for ref in message.parts.compactMap({ $0 as? MessagePartArtifactRef }) {
+                Task { @MainActor in
+                    let store = IosAgentComposition.shared.artifactStore
+                    guard let artifact = try? await store.artifact(artifactId: ref.artifactId),
+                          artifact.kind == .optimizeCandidates,
+                          let revision = try? await store.revision(
+                            artifactId: ref.artifactId, revisionId: ref.revisionId),
+                          let text = (revision.content as? ArtifactContentText)?.value,
+                          let group = ArtifactPayloadCodec.shared.optimizeCandidates(text: text) else { return }
+                    gachaSelections[message.id] = Int(group.recommendedIndex)
+                }
             }
         }
-        gachaSelections = restored
     }
 
     // MARK: - 会话标题与索引
@@ -1324,13 +1321,13 @@ final class ChatViewModel: ObservableObject {
         feedToolOutput(toolName: TurnPartsReducer.companion.TOOL_DRAW_CHART) { toolCallId in
             MessagePartChart(partId: toolCallId, svg: svg, state: .outputAvailable)
         }
-        // 双显禁止契约：content 承载 svg 本体（persisted payloads 集合来自消息行 content），
-        // summary 仅作 touchThread 预览
-        messages.append(ChatMessage.make(
-            type: .chart, content: svg, role: .assistant, chartSvg: svg,
-            parts: [MessagePartChart(partId: "p0", svg: svg, state: .outputAvailable)]))
-        touchThread(preview: summary)
-        persist()
+        Task { @MainActor in
+            if turnDelivery.activeContext == nil {
+                turnDelivery.begin(context: makeTurnContext(owner: .local, intent: .drawChart), query: "chart")
+            }
+            _ = try? await turnDelivery.publishChart(svg: svg)
+            touchThread(preview: summary)
+        }
     }
 
     /// 手动触发一张示例图，验证 ChartJsEngine(JSCore+chart_bootstrap.js) → ChartSvgCard 端到端。
@@ -1353,10 +1350,7 @@ final class ChatViewModel: ObservableObject {
             Task { @MainActor in
                 guard let self, let errorMessage, !errorMessage.isEmpty else { return }
                 let text = String(format: String(localized: "chat.chart_failed"), errorMessage)
-                self.messages.append(ChatMessage.make(
-                    type: .text, content: text, role: .assistant,
-                    parts: [MessagePartText(partId: "p0", markdown: text, state: .done)]))
-                self.persist()
+                self.appendAssistantText(text, modelUsed: nil, performance: nil)
             }
         }
     }
@@ -1385,13 +1379,14 @@ final class ChatViewModel: ObservableObject {
             MessagePartHtmlCard(
                 partId: toolCallId, html: html, meta: meta, state: .outputAvailable)
         }
-        messages.append(ChatMessage.make(
-            type: .htmlCard, content: html, role: .assistant,
-            htmlContent: html, htmlCardMeta: meta,
-            parts: [MessagePartHtmlCard(
-                partId: "p0", html: html, meta: meta, state: .outputAvailable)]))
-        touchThread(preview: summary ?? String(localized: "chat.html_card_generated"))
-        persist()
+        Task { @MainActor in
+            if turnDelivery.activeContext == nil {
+                turnDelivery.begin(
+                    context: makeTurnContext(owner: .local, intent: .renderRichHtml), query: "HTML")
+            }
+            _ = try? await turnDelivery.publishHtml(html: html, summary: summary, display: display)
+            touchThread(preview: summary ?? String(localized: "chat.html_card_generated"))
+        }
     }
 
     /// 工具失败回填（render_html sanitize 拒绝等）：镜像 feedToolOutput——流式占位 part
@@ -1413,24 +1408,9 @@ final class ChatViewModel: ObservableObject {
     func updateHtmlCardDisplay(
         messageId: String, displayMode: HtmlCardDisplayMode, measuredHeightPx: Int32?
     ) {
-        guard let idx = messages.firstIndex(where: { $0.id == messageId }),
-              let oldMeta = messages[idx].htmlCardMeta else { return }
-        // SKIE：HtmlCardMeta 构造器 Int? 参以 KotlinInt? 形态暴露（属性读取已重映射 Int32?）
-        let newMeta = HtmlCardMeta(
-            display: oldMeta.display, displayMode: displayMode,
-            measuredHeightPx: measuredHeightPx.map { KotlinInt(int: $0) },
-            summary: oldMeta.summary)
-        let newParts = messages[idx].parts.map { part -> MessagePart in
-            guard let card = part as? MessagePartHtmlCard else { return part }
-            return MessagePartHtmlCard(
-                partId: card.partId, html: card.html, meta: newMeta, state: card.state)
-        }
-        let old = messages[idx]
-        messages[idx] = ChatMessage.make(
-            id: old.id, type: old.type, content: old.content, role: old.role,
-            timestamp: old.timestamp, htmlContent: old.htmlContent,
-            htmlCardMeta: newMeta, parts: newParts)
-        persist()
+        var updates = ["displayMode": displayMode.name]
+        if let measuredHeightPx { updates["measuredHeightPx"] = String(measuredHeightPx) }
+        updateArtifactMetadata(messageId: messageId, updates: updates)
     }
 
     /// /html：短 HTML 卡 demo（表格 + 链接，INLINE 动态测高定案；spec §14 冒烟，不经 bridge）
@@ -1503,15 +1483,10 @@ final class ChatViewModel: ObservableObject {
                 guard let self else { return }
                 if let errorMessage, !errorMessage.isEmpty {
                     let text = String(format: String(localized: "chat.script_failed"), errorMessage)
-                    self.messages.append(ChatMessage.make(
-                        type: .text, content: text, role: .assistant,
-                        parts: [MessagePartText(partId: "p0", markdown: text, state: .done)]))
+                    self.appendAssistantText(text, modelUsed: nil, performance: nil)
                 } else {
-                    self.messages.append(ChatMessage.make(
-                        type: .text, content: result, role: .assistant,
-                        parts: [MessagePartText(partId: "p0", markdown: result, state: .done)]))
+                    self.appendAssistantText(result, modelUsed: nil, performance: nil)
                 }
-                self.persist()
             }
         }
     }
@@ -1522,14 +1497,16 @@ final class ChatViewModel: ObservableObject {
     /// 保存时已入库，与 Android「chat 内保存按钮」为有意分歧，见 plan 范围裁决）。
     private func appendEditResultMessage(imagePath: String) {
         let caption = String(localized: "Edit complete. Result saved to Photos.")
-        messages.append(ChatMessage.make(
-            type: .editResult, content: caption, role: .assistant,
-            imageUri: imagePath, imageSaved: true,
-            parts: [MessagePartEditResult(
-                partId: "p0", ref: imagePath, description: caption,
-                suggestions: [], saved: true)]))
-        touchThread(preview: caption)
-        persist()
+        Task { @MainActor in
+            if turnDelivery.activeContext == nil {
+                turnDelivery.begin(
+                    context: makeTurnContext(owner: .local, origin: .task, intent: .editImage),
+                    query: "edit")
+            }
+            _ = try? await turnDelivery.publishEditResult(
+                uri: imagePath, description: caption, suggestions: [], saved: true)
+            touchThread(preview: caption)
+        }
     }
 
     /// /editdemo：生成一张渐变图落盘并追加编辑结果消息（确定性验证渲染链，不经编辑器）。
@@ -1555,24 +1532,10 @@ final class ChatViewModel: ObservableObject {
             appendEditResultMessage(imagePath: url.path)
         } catch {
             let text = "demo 图片写入失败：\(error.localizedDescription)"
-            messages.append(ChatMessage.make(
-                type: .text, content: text, role: .assistant,
-                parts: [MessagePartText(partId: "p0", markdown: text, state: .done)]))
-            persist()
+            appendAssistantText(text, modelUsed: nil, performance: nil)
         }
     }
 
-    // MARK: - Persistence
-
-    private func persist() {
-        // 只持久化非流式消息，落当前会话文件
-        var persisted = messages.filter { !$0.isStreaming }
-        #if DEBUG
-        // -chatMdDemo torture 消息哨兵过滤（不落盘）
-        persisted.removeAll { $0.id == Self.tortureMessageId }
-        #endif
-        ChatHistoryStore.shared.saveMessages(sessionId: currentSessionId, messages: persisted)
-    }
 }
 
 #if DEBUG

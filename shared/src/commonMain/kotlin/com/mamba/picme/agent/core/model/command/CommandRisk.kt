@@ -25,7 +25,7 @@ package com.mamba.picme.agent.core.model.command
  *
  * **维护约定**：新增破坏型 method 时，必须同步登记两处——
  * ① 本表 [ofMethod] 的风险分级；② app 层 CapabilityDispatchHandler 的 method 白名单
- * （buildCommand 的 when 分支与 SUPPORTED_METHODS）。漏登本表会被默认 READ_ONLY 直通，
+ * （buildCommand 的 when 分支与 SUPPORTED_METHODS）。漏登本表会返回 null 并由调用边界拒绝，
  * 漏登白名单则 JS 调不通。
  */
 enum class CommandRisk {
@@ -36,17 +36,19 @@ enum class CommandRisk {
     companion object {
         /**
          * 按 method 名（见 [AgentCommand.getMethodName]）查风险等级。
-         * 未列出的 method 一律视为 [READ_ONLY]。
+         * 未列出的 method 返回 null，调用边界必须拒绝，不得默认为只读。
          */
-        fun ofMethod(method: String): CommandRisk = when (method) {
+        fun ofMethod(method: String): CommandRisk? = when (method) {
             "delete_media", "share_media",
-            // AI 清理执行 = 移入系统回收站（删除类）。只对已批准的方案续跑；不进 JS capability.dispatch 白名单
             "execute_cleanup_plan",
             -> DESTRUCTIVE
             "favorite_media", "select_media",
             "remember_person_relation", "forget_person_relation",
             "remember_fact", "forget_fact" -> REVERSIBLE_WRITE
-            else -> READ_ONLY
+            "prepare_cleanup_plan", "get_storage_story", "get_gallery_summary",
+            "search_media", "run_gallery_script", "recall_memory", "query_person_relation",
+            -> READ_ONLY
+            else -> null
         }
     }
 }

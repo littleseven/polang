@@ -19,7 +19,8 @@ enum class AgentEventType(val wire: String) {
     OBSERVATION("observation"),
     CONDENSATION("condensation"),
     FINISH("finish"),
-    HTML_CARD("html_card");
+    HTML_CARD("html_card"),
+    ARTIFACT("artifact");
 
     companion object {
         fun fromWire(wire: String): AgentEventType =
@@ -114,6 +115,12 @@ sealed class AgentEventPayload {
      * 形态入程序树），类保留供历史 agent_event 回放解码。
      */
     @Serializable
+    @SerialName("artifact")
+    data class Artifact(val draft: com.mamba.picme.domain.artifact.ArtifactDraft) : AgentEventPayload() {
+        override fun type() = AgentEventType.ARTIFACT
+    }
+
+    @Serializable
     @SerialName("html_card")
     data class HtmlCard(val html: String, val summary: String) : AgentEventPayload() {
         override fun type() = AgentEventType.HTML_CARD
@@ -133,6 +140,13 @@ object AgentEventPayloadCodec {
 
     fun decode(raw: String): AgentEventPayload =
         json.decodeFromString(AgentEventPayload.serializer(), raw)
+}
+
+internal fun AgentEventPayload.presentationText(): String? = when (this) {
+    is AgentEventPayload.Message -> content
+    is AgentEventPayload.Artifact ->
+        (draft.content as? com.mamba.picme.domain.artifact.ArtifactContent.Text)?.value
+    else -> null
 }
 
 /** 从事件流读回的完整事件记录。 */

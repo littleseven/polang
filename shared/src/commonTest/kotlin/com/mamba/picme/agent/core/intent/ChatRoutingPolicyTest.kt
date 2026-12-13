@@ -42,9 +42,9 @@ class ChatRoutingPolicyTest {
     fun `single-intent fallbacks carry contract subsets and intent reasons`() {
         val expected = mapOf(
             IntentId.VIEW_PHOTOS to setOf(
-                "search_media", "refine_media_search", "list_person_relations", "render_html",
+                "search_media", "refine_media_search", "list_person_relations",
             ),
-            IntentId.REFINE_RESULTS to setOf("refine_media_search", "search_media", "render_html"),
+            IntentId.REFINE_RESULTS to setOf("refine_media_search", "search_media"),
             IntentId.ANALYZE_STATS to setOf("run_gallery_script", "get_gallery_summary"),
             IntentId.DRAW_CHART to setOf("run_gallery_script", "draw_chart", "get_gallery_summary"),
             IntentId.EDIT_IMAGE to setOf("adjust_image", "edit_image", "ai_optimize"),

@@ -84,7 +84,7 @@ class KoogChatAgentOpenUiTurnNativeTest {
         assertTrue(skillIdx in 0 until contractIdx && languageIdx > contractIdx)
         assertTrue(prompt.contains("你是 PoLang 相册 AI 助手。"))
         assertFalse(prompt.contains("server_time"))
-        assertTrue(prompt.contains("模式覆盖（优先级高于上文"))
+        assertFalse(prompt.contains("模式覆盖（优先级高于上文"))
 
         val withoutContract = onAgent.composeSystemPrompt("快照", "摘要", null, skillSection, openUiContract = false)
         assertEquals(composeChatSystemPrompt("BASE", "快照", "摘要", skillSection), withoutContract)

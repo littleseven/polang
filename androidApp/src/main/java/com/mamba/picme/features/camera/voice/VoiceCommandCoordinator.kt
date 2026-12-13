@@ -1,5 +1,7 @@
 package com.mamba.picme.features.camera.voice
 
+import com.mamba.picme.agent.core.model.context.AgentContext
+import com.mamba.picme.agent.core.model.context.AgentScene
 import com.mamba.picme.agent.core.model.context.MediaType
 import com.mamba.picme.agent.core.platform.voice.AsrEngine
 import com.mamba.picme.agent.core.platform.voice.InputAudioDevice
@@ -8,11 +10,16 @@ import com.mamba.picme.beauty.api.BeautySettings
 import com.mamba.picme.beauty.api.FilterType
 import com.mamba.picme.beauty.api.StyleFilter
 import com.mamba.picme.core.common.Logger
+import com.mamba.picme.domain.agent.TurnInputDispatcher
 import com.mamba.picme.domain.model.AiAgentCommand
+import com.mamba.picme.domain.turn.InputEnvelope
+import com.mamba.picme.domain.turn.TurnOrigin
 import com.mamba.picme.domain.model.VoiceCommandMode
 import com.mamba.picme.domain.usecase.AiAgentUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.launch
@@ -48,7 +55,8 @@ class VoiceCommandCoordinator(
     private val onTranscript: ((String) -> Unit)? = null,
     private val onAgentResponse: ((Result<AiAgentCommand>) -> Unit)? = null,
     private val kwsEngine: KeywordSpotterEngine? = null,
-    context: android.content.Context? = null
+    context: android.content.Context? = null,
+    private val turnInputDispatcher: TurnInputDispatcher? = null,
 ) {
 
     private val tag = "VoiceCommand"
@@ -94,6 +102,8 @@ class VoiceCommandCoordinator(
 
     // 参考 VoiceChatPresenter: 使用 Channel 实现串行任务处理
     private val taskChannel = Channel<VoiceTask>(Channel.UNLIMITED)
+    @Volatile
+    private var currentTurnJob: Job? = null
 
     init {
         // 启动串行处理器，确保识别 → LLM → 命令执行按序进行
@@ -256,6 +266,12 @@ class VoiceCommandCoordinator(
      * 将识别文本加入串行处理队列
      * 参考 VoiceChatPresenter: 通过 Channel 保证按序处理
      */
+    fun submitTranscript(transcript: String) = enqueueTranscript(transcript)
+
+    fun cancelCurrentTurn() {
+        currentTurnJob?.cancel()
+    }
+
     private fun enqueueTranscript(transcript: String) {
         if (transcript.isBlank()) {
             Logger.d(tag, "Empty transcript, skipping")
@@ -288,10 +304,28 @@ class VoiceCommandCoordinator(
     private suspend fun processTranscriptInternal(transcript: String) {
         Logger.i(tag, "Processing transcript: $transcript")
 
+        currentTurnJob = coroutineContext[Job]
+        try {
         // 通知上层语音文本已识别，可用于添加到对话历史
         onTranscript?.invoke(transcript)
 
-        val result = aiAgentUseCase.processInput(transcript, currentCameraState.toAiAgentSnapshot())
+        val result = turnInputDispatcher?.dispatch(
+            InputEnvelope(
+                text = transcript,
+                origin = TurnOrigin.VOICE,
+                agentContext = AgentContext(
+                    scene = AgentScene.CAMERA,
+                    beautySettings = currentCameraState.beautySettings,
+                    filterType = currentCameraState.filterType,
+                    styleFilter = currentCameraState.styleFilter,
+                    zoomRatio = currentCameraState.zoomRatio,
+                    exposureCompensation = currentCameraState.exposureCompensation,
+                    captureMode = currentCameraState.captureMode,
+                    isRecording = currentCameraState.isRecording,
+                    memorySessionId = "camera",
+                ),
+            ),
+        ) ?: aiAgentUseCase.processInput(transcript, currentCameraState.toAiAgentSnapshot())
 
         // 通知上层 Agent 响应结果，可用于添加到对话历史
         onAgentResponse?.invoke(result)
@@ -309,8 +343,10 @@ class VoiceCommandCoordinator(
             Logger.e(tag, "Failed to process voice command", error)
         }
 
-        // ASR+LLM 处理完成后重启 KWS 持续监听
-        restartKwsIfNeeded()
+        } finally {
+            currentTurnJob = null
+            restartKwsIfNeeded()
+        }
     }
 
     /**

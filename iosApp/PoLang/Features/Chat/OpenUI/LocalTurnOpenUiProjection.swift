@@ -29,7 +29,8 @@ enum LocalTurnOpenUiProjection {
             decodeSpeed: metrics.latencyMs > 0
                 ? Float(completion) / Float(metrics.latencyMs) * 1000
                 : 0,
-            usedSandbox: false)
+            usedSandbox: false,
+            hybridLocalSteps: nil)
     }
 
     static func finalParts(

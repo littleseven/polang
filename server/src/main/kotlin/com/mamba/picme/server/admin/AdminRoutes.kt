@@ -15,6 +15,7 @@ import com.mamba.picme.server.agent.DeviceToolService
 import com.mamba.picme.server.agent.LoadSkillToolService
 import com.mamba.picme.server.agent.OpenUiTurnNative
 import com.mamba.picme.server.agent.OverlaySkillCenter
+import com.mamba.picme.server.agent.presentationText
 import com.mamba.picme.server.agent.ServerToolService
 import com.mamba.picme.server.agent.SkillCenter
 import com.mamba.picme.server.auth.AccountService
@@ -768,8 +769,8 @@ fun Route.adminRoute(
             val events = AdminQueries.agentSessionEvents(id, after = 0, limit = 200)
             // 0.9.37：组件树可视化——终态程序经 shared OpenUiSession 求值（Query 恒 Null 骨架）
             // 后整树渲染；跑轮中/无程序则不求值（视图回落旧 Html/Markdown 提取链）
-            val program = events.lastOrNull { it.payload is AgentEventPayload.Message && it.role != "user" }
-                ?.let { (it.payload as AgentEventPayload.Message).content }
+            val program = events.lastOrNull { it.payload?.presentationText() != null && it.role != "user" }
+                ?.payload?.presentationText()
             val preview = program?.let { OpenUiHtmlRenderer.preview(it) }
             call.respondText(AdminViews.skillDebugResultPage(session, events, preview), ContentType.Text.Html)
         }

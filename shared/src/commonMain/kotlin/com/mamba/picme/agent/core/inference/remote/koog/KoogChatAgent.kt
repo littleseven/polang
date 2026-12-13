@@ -167,7 +167,6 @@ class KoogChatAgent(
             OpenUiTurnNativeContract.buildSystemPrompt(
                 identityLine = OPENUI_IDENTITY_LINE,
                 toolNote = "",
-                toolModeOverride = OPENUI_TOOL_MODE_OVERRIDE,
             ) + "\n\n" + openUiReplyLanguageRuleSegment(config.replyLanguage)
         } else {
             ""
@@ -518,22 +517,6 @@ class KoogChatAgent(
         /** 端侧身份行（与 RemoteChatEngine.buildChatSystemPrompt 首句同源措辞；句式对齐契约身份行）。 */
         const val OPENUI_IDENTITY_LINE = "你是 PoLang 相册 AI 助手。"
 
-        /**
-         * 端侧模式覆盖段：基础规则段（ChatPromptRules
-         * 收敛规则）与工具描述里的「看照片 → render_html 出图集卡收尾」指引在
-         * turn-native 模式下与「响应即程序」直接冲突（模型会服从
-         * 收敛规则，搜索照片出 HTML 卡而非 PhotoGrid 程序）——本段在契约段内、
-         * DSL 规则前显式作废该指引。工具描述为双模共用、不写死路径，
-         * 收敛规则段是 flag-off 文本气泡路径的活指引不能改，故覆盖只能落在这里。
-         */
-        const val OPENUI_TOOL_MODE_OVERRIDE =
-            "\n模式覆盖（优先级高于上文一切提及 render_html 图集卡 / media:// 出卡的指引——\n" +
-                "工具描述、收敛规则、窄化规则、脚本规则同此）：看照片/图集不调 render_html——\n" +
-                "数据类工具（search_media / refine_media_search / get_gallery_summary /\n" +
-                "run_gallery_script）结果到手后，直接按下方数据禁令在终结程序里用结果尾部句柄\n" +
-                "绑定出 PhotoGrid，终结程序即交付物；render_html 仅在用户明确要求独立 HTML\n" +
-                "沙箱卡（内容不含相册媒体）时才调用；draw_chart 不在此列——用户明确要求画图时\n" +
-                "照旧按画图规则调用。\n"
     }
 }
 

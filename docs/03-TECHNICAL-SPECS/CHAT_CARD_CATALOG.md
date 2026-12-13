@@ -12,7 +12,7 @@
 **两级协议形态**：
 
 1. **入口协议**（LLM → App）：OpenAI 兼容 tool_calls，`name` + `arguments`（JSON 字符串，定义在 `shared/.../inference/remote/tool/ChatToolService.kt` `@Tool`）。
-2. **落库协议**（App → Room → 渲染）：`chat_messages` 表一行（`androidApp/.../data/local/ChatMessageEntity.kt`），卡片差异化负载全部收在 `content` + `metadata`（JSON 字符串）两列。
+2. **落库协议**（App → Room/ArtifactStore → 渲染）：ConversationStore 提交 `chat_messages` 有序 parts；正式作品只存 `data_artifact` 引用，内容/Revision 由 ArtifactStore 或 MCP 私有资源快照承载。`type/content/metadata` 只是 `partsJson` 的派生投影。
 
 > 📌 **读例约定**：下文所有 `metadata` / `tool_call.arguments` / `content` 内嵌 JSON 一律**展开为对象/数组示意**（带注释）；实际 Room 存储为其序列化字符串。
 
@@ -50,11 +50,28 @@
 | data_ | `data_cleanup_plan` | AI 清理方案摘要卡（2026-11-29；端侧生成，只存 planId；§4.12） | ❌ 剥离 |
 | source_ | `source_url` | web_search 引用（url/title/sourceId；§4.10） | ❌ 剥离 |
 | source_ | `source_document` | 文档引用（mediaType/title/filename） | ❌ 剥离 |
+| data_ | `data_artifact` | ArtifactRef（artifactId/revisionId/fallbackSummary/presentationHint?；作品本体在 ArtifactStore） | ❌ 剥离 |
 | tombstone（bare） | `tombstone` | 未知/退役 part 的可读占位（§0.4） | ❌ 剥离 |
 
 **预留（规约就位，不预建）**：content 类 `video`/`audio`/`file`（bare，同免前缀规则）。
 
-多 part 消息的 Room `type` 投影 = `primaryPartOf(parts)` 判型锚——**排除清单语义**：reasoning/source/tombstone 永不作投影源，取首个 content/tool/data 类 part 的鉴别值（data 类参与判型：gacha/GenUI 行的唯一 kind；纯 reasoning+source 消息 → `"text"`）；role 由独立列承载。运行时零 legacy 知识：`LegacyChatTypeMigration`/`MessagePartsConverter`/双端回放过滤已随 Room v28 聊天表重置（`chat_sessions`/`chat_messages` DROP 重建，升级链 DDL 保留）全数删除；v5 备份恢复粗映射只活在备份模块（§0.2 末表）；iOS 会话文件 envelope v6 门禁（version<6 整体忽略）。
+多 part 消息的 Room `type` 投影 = `primaryPartOf(parts)` 判型锚——**排除清单语义**：reasoning/source/tombstone 永不作投影源，ArtifactRef 优先作投影锚；无 Artifact 时取首个 content/tool/data 类 part 的鉴别值（data 类参与判型：gacha/GenUI 行的唯一 kind；纯 reasoning+source 消息 → `"text"`）；role 由独立列承载。运行时零 legacy 知识：`LegacyChatTypeMigration`/`MessagePartsConverter`/双端回放过滤已随 Room v28 聊天表重置（`chat_sessions`/`chat_messages` DROP 重建，升级链 DDL 保留）全数删除；v5 备份恢复粗映射只活在备份模块（§0.2 末表）；iOS 会话文件 envelope v6 门禁（version<6 整体忽略）。
+
+### 0.3a ArtifactRef 实例（2026-12-13）
+
+```jsonc
+// 一条 Turn 只有一个稳定 Agent 消息 ID：agent_<turnId>；parts 可有序混合 Text/ArtifactRef
+{
+  "type": "data_artifact",
+  "partId": "p1",
+  "artifactId": "photo-<turnId>",
+  "revisionId": "r1",
+  "fallbackSummary": "北京照片 · 103 张",
+  "presentationHint": "NATIVE_PHOTO_GRID"
+}
+```
+
+普通照片搜索固定单个 PHOTO_SET Artifact；显式 HTML/Chart/OpenUI/编辑/优化/清理/浏览器/MCP 各自映射 ArtifactKind。生产端只写 Draft，TurnArtifactBuffer 同槽替换；ArtifactStore 先提交不可变 Revision，ConversationStore 再写引用。旧卡示例仅用于迁移/备份输入，不是新生产路径。
 
 ### 0.4 前向兼容兜底（2026-11-08 终态，Tombstone part）
 
@@ -81,7 +98,7 @@
 | 僵尸类型 | ✅ 已根治（2026-09-28 分类法重构）：~~`command` / `plan_preview` 主聊天流无专属渲染分支（真正消费者在平行浮动面板体系，§6）~~——两值删除并入 `text` |
 | type 值域混杂 | ✅ 已根治（2026-11-08 值域终态）：~~13 值扁平混杂，content/tool/data 不分，role 靠 user_/agent_ 前缀~~——4+1 分类 13 值 + `role` 独立列（见 §0 type 全集；2026-11-29 起为 15 值：AI 清理闭环 M2 增补两张 data 卡） |
 
-**parts 重构（✅ 终态，2026-11-08 值域一步到位）**：按 ADR-016 对齐 OpenAI Responses / Vercel parts 协议——一条消息 = 有序 parts 数组（`partsJson` 权威列，kotlinx JSON 鉴别字段 `type` 15 值（2026-11-29 起；终态批次落地时 13 值）+ `PartCategory` 五分类载体 getter，不进线格式；`ignoreUnknownKeys` 前向兼容 + `encodeDefaults=false` 紧凑落库）。**parts-first 持久化（D1a）**：写路径统一 `insertPartsMessage`/`insertPartsMessages`/`replacePartsMessage` 直建 parts，`type`/`content`/`metadata` 标量列由 `projectChatRow` 派生投影；读侧 `decodeParts` 直读（损坏行降级原文 Text 兜底）。legacy 转正机器（`LegacyChatTypeMigration`/`MessagePartsConverter`/双端回放过滤）已全删，v5 备份恢复粗映射只活在备份模块（§0.2 末表）。流式三件套（`domain/chat/streaming/`：TurnStreamEvent / ChatStreamTurnAdapter / TurnPartsReducer + `TaskCardOverlay`）：占位契约（`ToolInputStart` 即插占位 part，`draw_chart`/`render_html`/`browser_open` 分别产 Chart/HtmlCard/BrowserLive 类型化占位）→ 产物原位填充；错误双轨（持久化错误轨 = TaskCard，Chart/HtmlCard/脚本错误瞬态不落库，详见 §4.3）；reasoning 三段式事件族 + 三分区排序立法（reducer 中 reasoning 恒前 / source 恒尾；本地 OpenUI 终稿持久化为 reasoning + source + OpenUiCard 特例）已接线（§4.10）。正文 `AgentMarkdown`（§3.2）；渲染源 parts + Turn 聚合（§1.3）。落库线格式实例：
+**parts 重构（✅ 终态，2026-11-08 值域一步到位）**：按 ADR-016 对齐 OpenAI Responses / Vercel parts 协议——一条消息 = 有序 parts 数组（`partsJson` 权威列，kotlinx JSON 鉴别字段 `type` 15 值（2026-11-29 起；终态批次落地时 13 值）+ `PartCategory` 五分类载体 getter，不进线格式；`ignoreUnknownKeys` 前向兼容 + `encodeDefaults=false` 紧凑落库）。**parts-first 持久化（D1a）**：生产写路径统一经 ConversationStore，Room 写函数只在 Store 内使用；备份批量与迁移器例外，`type`/`content`/`metadata` 标量列由 `projectChatRow` 派生投影；读侧 `decodeParts` 直读（损坏行降级原文 Text 兜底）。legacy 转正机器（`LegacyChatTypeMigration`/`MessagePartsConverter`/双端回放过滤）已全删，v5 备份恢复粗映射只活在备份模块（§0.2 末表）。流式三件套（`domain/chat/streaming/`：TurnStreamEvent / ChatStreamTurnAdapter / TurnPartsReducer + `TaskCardOverlay`）：占位契约（`ToolInputStart` 即插占位 part，`draw_chart`/`render_html`/`browser_open` 分别产 Chart/HtmlCard/BrowserLive 类型化占位）→ 产物原位填充；错误双轨（持久化错误轨 = TaskCard，Chart/HtmlCard/脚本错误瞬态不落库，详见 §4.3）；reasoning 三段式事件族 + 三分区排序立法（reducer 中 reasoning 恒前 / source 恒尾；本地 OpenUI 终稿持久化为 reasoning + source + OpenUiCard 特例）已接线（§4.10）。正文 `AgentMarkdown`（§3.2）；渲染源 parts + Turn 聚合（§1.3）。落库线格式实例：
 
 ```jsonc
 // partsJson 列（M1/M2 已落地；encodeDefaults=false → state="DONE"/saved=false 等缺省字段不写出）

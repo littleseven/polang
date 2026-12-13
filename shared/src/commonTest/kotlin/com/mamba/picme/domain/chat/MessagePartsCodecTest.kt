@@ -106,6 +106,15 @@ class MessagePartsCodecTest {
                 MessagePart.SourceUrl("p1", sourceId = "src-2", url = "https://example.com", title = null),
                 MessagePart.SourceDocument("p2", sourceId = "doc-1", mediaType = "application/pdf", title = "季度报告", filename = "report.pdf"),
             ),
+            listOf(
+                MessagePart.ArtifactRef(
+                    partId = "p0",
+                    artifactId = "artifact-1",
+                    revisionId = "revision-1",
+                    fallbackSummary = "103 张北京照片",
+                    presentationHint = "NATIVE_PHOTO_GRID",
+                ),
+            ),
             listOf(MessagePart.Tombstone("p0", originalType = "tool_future", summary = "摘要")),
         )
         for (parts in cases) {
@@ -147,6 +156,16 @@ class MessagePartsCodecTest {
         )
         assertEquals(cleanupParts, decode(encode(cleanupParts)))
         assertTrue(cleanupParts.all { it.category == PartCategory.DATA })
+    }
+
+    @Test
+    fun `artifact ref omits optional presentation hint and retains fallback summary`() {
+        val part = MessagePart.ArtifactRef("p0", "a1", "r1", "摘要")
+        val encoded = MessagePartsCodec.encode(listOf(part))
+        assertFalse(encoded.contains("presentationHint"))
+        assertEquals(listOf(part), decode(encoded))
+        assertTrue(encoded.contains("data_artifact"))
+        assertTrue(encoded.contains("fallbackSummary"))
     }
 
     @Test
@@ -222,9 +241,9 @@ class MessagePartsCodecTest {
     }
 
     @Test
-    fun `sealed descriptor locks the 16-value terminal taxonomy`() {
+    fun `sealed descriptor locks the 17-value terminal taxonomy`() {
         val sealed = MessagePart.serializer().descriptor.getElementDescriptor(1)
-        assertEquals(16, sealed.elementsCount)
+        assertEquals(17, sealed.elementsCount)
         val serialNames = (0 until sealed.elementsCount)
             .map { sealed.getElementDescriptor(it).serialName }
             .toSet()
@@ -232,7 +251,7 @@ class MessagePartsCodecTest {
             setOf(
                 "text", "image", "reasoning",
                 "tool_chart", "tool_html", "tool_task", "tool_image_edit", "tool_browser", "tool_interactive_app",
-                "data_optimize_candidates", "data_genui_program", "data_cleanup_report", "data_cleanup_plan",
+                "data_optimize_candidates", "data_genui_program", "data_cleanup_report", "data_cleanup_plan", "data_artifact",
                 "source_url", "source_document",
                 "tombstone",
             ),
@@ -275,6 +294,7 @@ class MessagePartsCodecTest {
             MessagePart.SourceDocument("p0", sourceId = "doc-1", mediaType = "application/pdf", title = "报告"),
             MessagePart.CleanupReport("p0", "plan-1", 10L, 2, 3, completedAt = 1L),
             MessagePart.CleanupPlan("p0", "plan-1"),
+            MessagePart.ArtifactRef("p0", "a1", "r1", "摘要"),
         )
         parts.forEach { part ->
             val json = MessagePartsCodec.encode(listOf(part))

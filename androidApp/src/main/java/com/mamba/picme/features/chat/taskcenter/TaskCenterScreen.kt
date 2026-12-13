@@ -44,6 +44,7 @@ import com.mamba.picme.R
 import com.mamba.picme.domain.chat.EngineerTaskState
 import com.mamba.picme.domain.chat.EngineerTaskStatus
 import com.mamba.picme.domain.usertask.UserTask
+import com.mamba.picme.domain.task.TaskAction
 import com.mamba.picme.domain.usertask.UserTaskAction
 import com.mamba.picme.domain.usertask.UserTaskMapping
 import com.mamba.picme.features.chat.ChatViewModel
@@ -147,7 +148,7 @@ fun TaskCenterScreen(
                     taskList = taskList,
                     isProcessing = isProcessing,
                     actionInFlight = actionInFlight,
-                    chatViewModel = chatViewModel,
+                    taskCenterViewModel = taskCenterViewModel,
                     onOpenTaskInChat = onOpenTaskInChat,
                 )
             }
@@ -161,7 +162,7 @@ private fun EngineerTaskTab(
     taskList: TaskCenterList?,
     isProcessing: Boolean,
     actionInFlight: Set<String>,
-    chatViewModel: ChatViewModel,
+    taskCenterViewModel: TaskCenterViewModel,
     onOpenTaskInChat: (sessionId: String, taskId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -186,20 +187,20 @@ private fun EngineerTaskTab(
                         actionsEnabled = !isProcessing && item.task.taskId !in actionInFlight,
                         onClick = { onOpenTaskInChat(item.sessionId, item.task.taskId) },
                         onContinue = {
-                            chatViewModel.continueEngineerTaskFromCenter(item.sessionId, item.task.taskId)
+                            taskCenterViewModel.performEngineerTaskAction(item.task.taskId, TaskAction.CONTINUE)
                             onOpenTaskInChat(item.sessionId, item.task.taskId)
                         },
                         onAbandon = {
-                            chatViewModel.abandonEngineerTaskFromCenter(item.sessionId, item.task.taskId)
+                            taskCenterViewModel.performEngineerTaskAction(item.task.taskId, TaskAction.ABANDON)
                         },
                         onDeliver = {
-                            chatViewModel.deliverEngineerTaskFromCenter(item.sessionId, item.task.taskId)
+                            taskCenterViewModel.performEngineerTaskAction(item.task.taskId, TaskAction.DELIVER)
                         },
                         onSkipDeliver = {
-                            chatViewModel.skipEngineerDeliverFromCenter(item.sessionId, item.task.taskId)
+                            taskCenterViewModel.performEngineerTaskAction(item.task.taskId, TaskAction.SKIP_DELIVER)
                         },
                         onRetry = {
-                            chatViewModel.retryEngineerTaskFromCenter(item.sessionId, item.task.taskId)
+                            taskCenterViewModel.performEngineerTaskAction(item.task.taskId, TaskAction.RETRY)
                             onOpenTaskInChat(item.sessionId, item.task.taskId)
                         },
                     )
@@ -216,7 +217,7 @@ private fun EngineerTaskTab(
                         actionsEnabled = !isProcessing && item.task.taskId !in actionInFlight,
                         onClick = { onOpenTaskInChat(item.sessionId, item.task.taskId) },
                         onRetry = {
-                            chatViewModel.retryEngineerTaskFromCenter(item.sessionId, item.task.taskId)
+                            taskCenterViewModel.performEngineerTaskAction(item.task.taskId, TaskAction.RETRY)
                             onOpenTaskInChat(item.sessionId, item.task.taskId)
                         },
                     )

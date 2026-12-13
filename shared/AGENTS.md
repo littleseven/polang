@@ -11,6 +11,8 @@
 
 **阅读对象**：项目开发者、AI Agent
 
+> **Artifact/Turn 契约（2026-12-13）**：`domain/artifact/` 保存 ArtifactDraft、不可变 Revision、PhotoSet 工厂、共享 PayloadCodec 与信任域策略；`domain/turn/` 保存 TurnContext、Mutex buffer、DeliveryPolicy 与 TurnProjector。`MessagePart.ArtifactRef` 线值 `data_artifact`，归 DATA、回灌剥离。Capability/QuickJS/MCP 不持聊天存储；生产写消息只能经 ConversationStore。`TurnPresentation` 可携 timestamp/metadata/modelUsed/performance，但内容 payload 不复制进 parts。旧卡读取仅限迁移/备份。
+
 ---
 
 ## 1. Target 与 source set 结构

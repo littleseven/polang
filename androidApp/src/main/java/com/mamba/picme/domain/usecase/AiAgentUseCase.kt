@@ -15,6 +15,7 @@ import com.mamba.picme.beauty.api.FilterType
 import com.mamba.picme.beauty.api.StyleFilter
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.domain.model.AiAgentCommand
+import com.mamba.picme.domain.turn.InputEnvelope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -126,6 +127,11 @@ class AiAgentUseCase(
         )
         Logger.i(tag, "[UseCase] processCameraInput returned: ${inferenceResult::class.simpleName}")
         return@withContext handleInferenceResult(inferenceResult)
+    }
+
+    suspend fun processInput(input: InputEnvelope): Result<AiAgentCommand> = withContext(Dispatchers.IO) {
+        require(input.agentContext.scene == AgentScene.CAMERA) { "Camera input requires CAMERA scene" }
+        handleInferenceResult(orchestrator.processCameraInput(input.text, input.agentContext))
     }
 
     /**
