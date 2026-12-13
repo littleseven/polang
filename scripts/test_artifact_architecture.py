@@ -41,6 +41,14 @@ class ArtifactArchitectureTest(unittest.TestCase):
                 self.assertTrue(violations)
                 self.assertIn(name, violations[0])
 
+    def test_ignores_linked_worktree_containers(self):
+        with tempfile.TemporaryDirectory() as root:
+            for container in (".worktrees", "worktrees"):
+                path = Path(root, container, "feature/shared/src/commonMain/Capability.kt")
+                path.parent.mkdir(parents=True)
+                path.write_text("dao.insertPartsMessage()\n", encoding="utf-8")
+            self.assertEqual([], MODULE.find_violations(Path(root)))
+
     def test_only_store_migration_and_backup_are_precise_exemptions(self):
         allowed = {
             "androidApp/src/main/java/com/mamba/picme/data/local/RoomConversationStore.kt":

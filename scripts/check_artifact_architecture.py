@@ -13,7 +13,10 @@ EXEMPT = {
 WRITE_TOKENS = ("insertPartsMessage", "replacePartsMessage")
 DAO_RESTRICTED_PARTS = ("/capability/", "/capabilities/", "/js/", "/mcp/", "/artifact/", "/artifacts/")
 STORE_RESTRICTED_PARTS = ("/artifacts/",)
-SKIP_PARTS = ("/.git/", "/build/", "/Pods/", "/src/test/", "/src/androidTest/", "/PoLangTests/")
+SKIP_PARTS = (
+    "/.git/", "/.worktrees/", "/worktrees/", "/build/", "/Pods/",
+    "/src/test/", "/src/androidTest/", "/PoLangTests/",
+)
 
 
 def find_violations(root: Path) -> list[str]:
