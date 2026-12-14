@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,7 @@ return { sum: sum, upper: up };"""
 @Composable
 fun JsBridgeDebugSection() {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as PoLangApplication
     val uiScope = rememberCoroutineScope()
     var script by remember { mutableStateOf(DEFAULT_DEMO_SCRIPT) }
@@ -133,7 +135,7 @@ fun JsBridgeDebugSection() {
         Button(
             onClick = {
                 output.clear()
-                output += "▶ ${context.getString(R.string.jsbridge_debug_running)}"
+                output += "▶ ${resources.getString(R.string.jsbridge_debug_running)}"
                 running = true
                 runJsBridgeDemo(
                     scope = app.applicationScope,

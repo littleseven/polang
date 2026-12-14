@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.PoLangApplication
@@ -85,6 +86,7 @@ class BackupRestoreActivity : ComponentActivity() {
 @Composable
 private fun BackupRestoreScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as PoLangApplication
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -98,7 +100,7 @@ private fun BackupRestoreScreen(onBack: () -> Unit) {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             isBusy = true
-            statusText = context.getString(R.string.backup_exporting)
+            statusText = resources.getString(R.string.backup_exporting)
             try {
                 withContext(Dispatchers.IO) {
                     val tempFile = File(context.externalCacheDir, "picme_backup_export_tmp.json")
@@ -110,11 +112,11 @@ private fun BackupRestoreScreen(onBack: () -> Unit) {
                     } ?: throw IOException("Cannot open SAF output stream")
                     result.file.delete()
                 }
-                snackbarHostState.showSnackbar(context.getString(R.string.backup_export_success))
+                snackbarHostState.showSnackbar(resources.getString(R.string.backup_export_success))
             } catch (e: Exception) {
                 Logger.e(TAG, "Export failed", e)
                 snackbarHostState.showSnackbar(
-                    context.getString(R.string.backup_export_failed, e.message ?: "unknown")
+                    resources.getString(R.string.backup_export_failed, e.message ?: "unknown")
                 )
             } finally {
                 isBusy = false
@@ -129,7 +131,7 @@ private fun BackupRestoreScreen(onBack: () -> Unit) {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             isBusy = true
-            statusText = context.getString(R.string.backup_importing)
+            statusText = resources.getString(R.string.backup_importing)
             try {
                 val result = withContext(Dispatchers.IO) {
                     val tempFile = File(context.externalCacheDir, "picme_backup_import_tmp.json")
@@ -142,7 +144,7 @@ private fun BackupRestoreScreen(onBack: () -> Unit) {
                         tempFile.delete()
                     }
                 }
-                val summary = context.getString(
+                val summary = resources.getString(
                     R.string.backup_result_summary,
                     result.matchedMediaCount,
                     result.restoredTagCount,
@@ -153,13 +155,13 @@ private fun BackupRestoreScreen(onBack: () -> Unit) {
                     result.restoredMediaFeedbackCount
                 )
                 snackbarHostState.showSnackbar(
-                    context.getString(R.string.backup_import_success, result.matchedMediaCount)
+                    resources.getString(R.string.backup_import_success, result.matchedMediaCount)
                 )
                 statusText = summary
             } catch (e: Exception) {
                 Logger.e(TAG, "Import failed", e)
                 snackbarHostState.showSnackbar(
-                    context.getString(R.string.backup_import_failed, e.message ?: "unknown")
+                    resources.getString(R.string.backup_import_failed, e.message ?: "unknown")
                 )
                 statusText = null
             } finally {

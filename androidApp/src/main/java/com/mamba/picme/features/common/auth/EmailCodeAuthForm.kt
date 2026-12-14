@@ -18,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
@@ -38,7 +38,7 @@ fun EmailCodeAuthForm(
     modifier: Modifier = Modifier,
     onOpenDataPrivacy: () -> Unit = {},
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     var emailInput by remember { mutableStateOf("") }
     var codeInput by remember { mutableStateOf("") }
     var codeSent by remember { mutableStateOf(false) }
@@ -92,7 +92,7 @@ fun EmailCodeAuthForm(
                 Button(
                     onClick = {
                         if (emailInput.isBlank()) {
-                            errorMsg = context.getString(R.string.auth_email_empty)
+                            errorMsg = resources.getString(R.string.auth_email_empty)
                             return@Button
                         }
                         loading = true
@@ -101,7 +101,7 @@ fun EmailCodeAuthForm(
                             loading = false
                             result.onSuccess { codeSent = true }
                                 .onFailure { e ->
-                                    errorMsg = context.getString(R.string.auth_send_failed, e.message ?: "")
+                                    errorMsg = resources.getString(R.string.auth_send_failed, e.message ?: "")
                                 }
                         }
                     },
@@ -113,7 +113,7 @@ fun EmailCodeAuthForm(
                 Button(
                     onClick = {
                         if (codeInput.isBlank()) {
-                            errorMsg = context.getString(R.string.auth_code_empty)
+                            errorMsg = resources.getString(R.string.auth_code_empty)
                             return@Button
                         }
                         loading = true
@@ -123,12 +123,12 @@ fun EmailCodeAuthForm(
                             result.onFailure { e ->
                                 errorMsg = if (e is PoLangAuthClient.PoLangAuthException) {
                                     when (e.errorType) {
-                                        "invalid_code" -> context.getString(R.string.auth_invalid_code)
-                                        "code_expired" -> context.getString(R.string.auth_code_expired)
-                                        else -> context.getString(R.string.auth_verify_failed, e.errorType)
+                                        "invalid_code" -> resources.getString(R.string.auth_invalid_code)
+                                        "code_expired" -> resources.getString(R.string.auth_code_expired)
+                                        else -> resources.getString(R.string.auth_verify_failed, e.errorType)
                                     }
                                 } else {
-                                    context.getString(R.string.auth_verify_failed, e.message ?: "")
+                                    resources.getString(R.string.auth_verify_failed, e.message ?: "")
                                 }
                             }
                         }

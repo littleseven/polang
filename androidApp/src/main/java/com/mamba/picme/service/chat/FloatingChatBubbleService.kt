@@ -18,6 +18,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -61,6 +62,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +73,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -475,7 +478,7 @@ class FloatingChatBubbleService : Service() {
          */
         fun start(context: Context) {
             val intent = Intent(context, FloatingChatBubbleService::class.java)
-            context.startForegroundService(intent)
+            ContextCompat.startForegroundService(context, intent)
         }
 
         /**
@@ -693,6 +696,8 @@ private fun FloatingChatMessageItem(message: ChatMessageUi) {
     val textColor = contentColorFor(bubbleColor)
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val currentResources by rememberUpdatedState(resources)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -714,7 +719,7 @@ private fun FloatingChatMessageItem(message: ChatMessageUi) {
                             clipboardManager.setText(AnnotatedString(message.content))
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.copy_success),
+                                currentResources.getString(R.string.copy_success),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }

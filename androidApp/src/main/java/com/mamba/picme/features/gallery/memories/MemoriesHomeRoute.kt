@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,6 +87,7 @@ fun MemoriesHomeRoute(
     onViewAllGroupPhotos: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     LaunchedEffect(Unit) { personViewModel.reconcileAndLoad() }
 
     val persons by personViewModel.persons.collectAsState()
@@ -115,11 +117,11 @@ fun MemoriesHomeRoute(
     LaunchedEffect(saveError) {
         when (saveError) {
             PersonSaveError.SELF_NOT_DECLARED -> {
-                snackbarHostState.showSnackbar(context.getString(R.string.person_relation_need_self))
+                snackbarHostState.showSnackbar(resources.getString(R.string.person_relation_need_self))
                 personViewModel.clearSaveError()
             }
             PersonSaveError.SUBJECT_NOT_FOUND -> {
-                snackbarHostState.showSnackbar(context.getString(R.string.person_save_subject_gone))
+                snackbarHostState.showSnackbar(resources.getString(R.string.person_save_subject_gone))
                 personViewModel.clearSaveError()
             }
             null -> Unit
@@ -130,7 +132,7 @@ fun MemoriesHomeRoute(
         val hidden = totalPersonCount - persons.size
         if (hidden > 0 && !showAll) {
             snackbarHostState.showSnackbar(
-                context.getString(R.string.people_filter_hidden_hint, hidden)
+                resources.getString(R.string.people_filter_hidden_hint, hidden)
             )
         }
     }

@@ -31,7 +31,7 @@ object GroupPhotoTexts {
         return if (member.isSelf) {
             context.getString(R.string.group_photo_self_name)
         } else {
-            context.getString(R.string.person_unnamed, member.personId)
+            context.getString(R.string.person_unnamed, member.personId.toString())
         }
     }
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -224,19 +225,18 @@ fun MediaItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val context = LocalContext.current
     val alignment = remember(asset.faceFocusY) { faceAwareVerticalAlignment(asset.faceFocusY) }
-    val mediaTypeLabel = remember(asset.type) {
+    val mediaTypeLabel = stringResource(
         when (asset.type) {
-            MediaType.VIDEO -> context.getString(R.string.media_type_video)
-            MediaType.DOCUMENT -> context.getString(R.string.media_type_document)
-            else -> context.getString(R.string.media_type_photo)
+            MediaType.VIDEO -> R.string.media_type_video
+            MediaType.DOCUMENT -> R.string.media_type_document
+            else -> R.string.media_type_photo
         }
-    }
+    )
     val contentDescription = mediaTypeLabel
     val selectionStateDescription = when {
-        isSelectionMode && isSelected -> context.getString(R.string.media_state_selected)
-        isSelectionMode -> context.getString(R.string.media_state_unselected)
+        isSelectionMode && isSelected -> stringResource(R.string.media_state_selected)
+        isSelectionMode -> stringResource(R.string.media_state_unselected)
         else -> null
     }
 
@@ -270,7 +270,7 @@ fun MediaItem(
         if (asset.type == MediaType.VIDEO) {
             Icon(
                 Icons.Rounded.PlayCircle,
-                contentDescription = context.getString(R.string.media_type_video),
+                contentDescription = mediaTypeLabel,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(32.dp),

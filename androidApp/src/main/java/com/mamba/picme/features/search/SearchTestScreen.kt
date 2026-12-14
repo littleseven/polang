@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +63,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import java.util.Locale
 import com.mamba.picme.R
 import com.mamba.picme.domain.model.StructuredFilter
 import com.mamba.picme.domain.search.DiagnosticMediaItem
@@ -476,7 +476,7 @@ private fun SemanticResultsSection(semanticResults: List<DiagnosticSemanticItem>
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = String.format(Locale.getDefault(), "%.3f", item.score),
+                        text = String.format(LocalLocale.current.platformLocale, "%.3f", item.score),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium
                     )
@@ -515,7 +515,7 @@ private fun ResultItem(item: DiagnosticMediaItem) {
             maxLines = 1
         )
         Text(
-            text = String.format(Locale.getDefault(), "%.3f", item.score),
+            text = String.format(LocalLocale.current.platformLocale, "%.3f", item.score),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary
         )

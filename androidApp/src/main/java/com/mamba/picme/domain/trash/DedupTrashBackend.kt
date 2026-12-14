@@ -1,5 +1,7 @@
 package com.mamba.picme.domain.trash
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import com.mamba.picme.domain.dedup.DedupTrashManager
 
 /**
@@ -12,7 +14,10 @@ class DedupTrashBackend(
     private val silentTrashEnabled: suspend () -> Boolean = { false },
 ) : TrashBackend {
     override val isSupported: Boolean get() = trashManager.isSupported
+    @RequiresApi(Build.VERSION_CODES.R)
     override fun buildTrashToken(uris: List<String>): Any = trashManager.buildTrashIntent(uris)
+
+    @RequiresApi(Build.VERSION_CODES.R)
     override fun buildRestoreToken(uris: List<String>): Any = trashManager.buildRestoreIntent(uris)
     override fun queryExisting(uris: List<String>): List<String> = trashManager.queryExisting(uris)
 

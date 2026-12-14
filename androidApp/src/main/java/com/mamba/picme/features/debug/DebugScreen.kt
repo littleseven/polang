@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -81,6 +82,7 @@ fun DebugScreen(
     mediaViewModel: MediaViewModel
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val view = LocalView.current
     val app = context.applicationContext as PoLangApplication
     val scope = app.applicationScope
@@ -142,14 +144,14 @@ fun DebugScreen(
             if (path != null) {
                 Toast.makeText(
                     context,
-                    context.getString(R.string.screenshot_saved, path),
+                    resources.getString(R.string.screenshot_saved, path),
                     Toast.LENGTH_LONG
                 ).show()
                 SampleDataGenerator.addLog("Screenshot saved: $path")
             } else {
                 Toast.makeText(
                     context,
-                    context.getString(R.string.screenshot_failed),
+                    resources.getString(R.string.screenshot_failed),
                     Toast.LENGTH_SHORT
                 ).show()
                 SampleDataGenerator.addLog("Screenshot failed")

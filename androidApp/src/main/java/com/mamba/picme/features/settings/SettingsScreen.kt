@@ -94,6 +94,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -1719,6 +1720,7 @@ private fun SettingsAccountHeroCard(
 @Composable
 private fun SettingsVersionFooter(onUnlock: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val counter = remember { DeveloperOptionsUnlockCounter() }
 
     Column(
@@ -1739,14 +1741,14 @@ private fun SettingsVersionFooter(onUnlock: () -> Unit) {
                 when (val result = counter.tap()) {
                     is UnlockTapResult.Countdown -> Toast.makeText(
                         context,
-                        context.getString(R.string.dev_options_unlock_countdown, result.remaining),
+                        resources.getString(R.string.dev_options_unlock_countdown, result.remaining),
                         Toast.LENGTH_SHORT
                     ).show()
                     UnlockTapResult.Unlocked -> {
                         onUnlock()
                         Toast.makeText(
                             context,
-                            context.getString(R.string.dev_options_unlocked_toast),
+                            resources.getString(R.string.dev_options_unlocked_toast),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -1775,6 +1777,7 @@ private fun StageConfigDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val modelTypes = if (stage == DetectionStage.ROI) {
         listOf(
             DetectionModelType.MEDIAPIPE to R.string.model_mediapipe,
@@ -1798,13 +1801,13 @@ private fun StageConfigDialog(
                 downloadModel(modelId, modelConfig)
                 Toast.makeText(
                     context,
-                    context.getString(R.string.settings_model_download_started, modelConfig.name),
+                    resources.getString(R.string.settings_model_download_started, modelConfig.name),
                     Toast.LENGTH_SHORT
                 ).show()
             } else {
                 Toast.makeText(
                     context,
-                    context.getString(R.string.settings_model_config_not_found),
+                    resources.getString(R.string.settings_model_config_not_found),
                     Toast.LENGTH_SHORT
                 ).show()
             }

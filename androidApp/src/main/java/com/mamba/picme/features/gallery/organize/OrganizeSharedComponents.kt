@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,11 +91,11 @@ internal fun OrganizeThumb(
     protectReasons: Set<ProtectReason>,
     onToggle: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val typeLabel = context.getString(
+    val resources = LocalResources.current
+    val typeLabel = resources.getString(
         if (item.isVideo) R.string.media_type_video else R.string.media_type_photo
     )
-    val selectionState = context.getString(
+    val selectionState = resources.getString(
         if (selected) R.string.media_state_selected else R.string.media_state_unselected
     )
     Box(

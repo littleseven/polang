@@ -122,7 +122,7 @@ internal fun getCommandDetail(context: Context, command: AiAgentCommand): String
     is AiAgentCommand.SwitchScene -> context.getString(R.string.camera_cmd_detail_scene, command.sceneName)
     is AiAgentCommand.SwitchRatio -> context.getString(R.string.camera_cmd_detail_ratio, command.ratio)
     is AiAgentCommand.AdjustExposure -> context.getString(R.string.camera_cmd_detail_exposure, command.exposure)
-    is AiAgentCommand.AdjustZoom -> context.getString(R.string.camera_cmd_detail_zoom, command.zoomRatio)
+    is AiAgentCommand.AdjustZoom -> context.getString(R.string.camera_cmd_detail_zoom, command.zoomRatio.toString())
     is AiAgentCommand.NavigateTo -> context.getString(R.string.camera_cmd_detail_destination, command.destination)
     is AiAgentCommand.Delay -> context.getString(R.string.camera_cmd_detail_delay, command.delayMs)
     else -> ""

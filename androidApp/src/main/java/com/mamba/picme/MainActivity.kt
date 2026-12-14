@@ -228,7 +228,7 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(
-                LocalConfiguration provides Configuration(context.resources.configuration).apply {
+                LocalConfiguration provides Configuration(LocalConfiguration.current).apply {
                     setLocale(getLocaleFromLanguage(appLanguage))
                 }
             ) {

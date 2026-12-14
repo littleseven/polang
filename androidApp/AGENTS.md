@@ -265,6 +265,8 @@ di/                       ← AppContainer 手动 DI（无 Hilt/Dagger）
 - **滑杆组件**：全 app 滑杆统一使用 `core/designsystem/components/AppSlider.kt`（HyperOS 风：胶囊轨道 + 白圆点描边 thumb），禁止直接裸用 M3 `Slider` 或自定义配色
 - **强制深色页面**：相机/证件照等强制深色背景的页面，内容区统一包 `core/designsystem/Theme.kt` 的 `PoLangForcedDarkTheme`，使 colorScheme 与深色视觉场景对齐（否则 onSurface 派生色在浅色主题下不可见）
 - **缩进**：Kotlin 4 空格；XML/JSON/MD 2 空格
+- **API 兼容**：前台服务启动统一使用 `ContextCompat.startForegroundService`；高版本 API 必须有显式运行时守卫或精确 `@RequiresApi` 契约，不靠提升 minSdk 或批量抑制 Lint 规避。
+- **Compose 资源与配置**：资源读取使用 `stringResource` / `LocalResources.current`，Locale 与 Configuration 使用 Compose 可观察状态；禁止在 Composable 中通过 `LocalContext.current.getString` / `resources.configuration` 读取可能过期的值。
 
 ### 4.2 I18N（强制）
 

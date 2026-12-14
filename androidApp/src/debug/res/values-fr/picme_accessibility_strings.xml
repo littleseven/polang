@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="picme_accessibility_service_label">Contrôle à distance IA de PoLang</string>
+    <string name="picme_accessibility_service_description">Reconnaît la structure de l’écran et automatise les actions pour les commandes distantes Feishu. Fonctionne uniquement lorsque vous l’activez.</string>
+</resources>
