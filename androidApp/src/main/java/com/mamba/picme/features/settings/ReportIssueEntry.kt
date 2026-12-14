@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.PoLangApplication
@@ -40,6 +41,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ReportIssueEntry() {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as PoLangApplication
     val repo = app.container.userPreferencesRepository
     val scope = rememberCoroutineScope()
@@ -56,7 +58,7 @@ internal fun ReportIssueEntry() {
             is IssueReportState.Success -> {
                 Toast.makeText(
                     context,
-                    context.getString(R.string.report_issue_success, s.issueId),
+                    resources.getString(R.string.report_issue_success, s.issueId),
                     Toast.LENGTH_SHORT,
                 ).show()
                 showDialog = false
@@ -65,7 +67,7 @@ internal fun ReportIssueEntry() {
             is IssueReportState.Error -> {
                 Toast.makeText(
                     context,
-                    context.getString(R.string.report_issue_error, s.message),
+                    resources.getString(R.string.report_issue_error, s.message),
                     Toast.LENGTH_LONG,
                 ).show()
                 state = IssueReportState.Idle
@@ -89,11 +91,11 @@ internal fun ReportIssueEntry() {
             onSubmit = { category, title, description ->
                 val token = serverToken
                 if (token.isBlank()) {
-                    state = IssueReportState.Error(context.getString(R.string.report_issue_guest_not_allowed))
+                    state = IssueReportState.Error(resources.getString(R.string.report_issue_guest_not_allowed))
                     return@ReportIssueDialog
                 }
                 if (title.isBlank()) {
-                    state = IssueReportState.Error(context.getString(R.string.chat_report_title_required))
+                    state = IssueReportState.Error(resources.getString(R.string.chat_report_title_required))
                     return@ReportIssueDialog
                 }
                 state = IssueReportState.Submitting
@@ -103,7 +105,7 @@ internal fun ReportIssueEntry() {
                         onSuccess = { IssueReportState.Success(it) },
                         onFailure = {
                             IssueReportState.Error(
-                                it.message ?: context.getString(R.string.chat_report_failed),
+                                it.message ?: resources.getString(R.string.chat_report_failed),
                             )
                         },
                     )

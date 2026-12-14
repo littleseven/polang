@@ -43,6 +43,7 @@ import com.mamba.picme.features.camera.GridType
 import com.mamba.picme.features.camera.ScenePreset
 import com.mamba.picme.beauty.api.FilterType
 import com.mamba.picme.beauty.api.displayNameRes
+import androidx.compose.ui.platform.LocalLocale
 import java.util.Locale
 
 @Composable
@@ -271,7 +272,7 @@ private fun SettingsInfoItems(
 private fun InfoGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            text = title.uppercase(Locale.getDefault()),
+            text = title.uppercase(LocalLocale.current.platformLocale),
             color = Color.White.copy(alpha = 0.4f),
             fontSize = 9.sp,
             fontWeight = FontWeight.Black,

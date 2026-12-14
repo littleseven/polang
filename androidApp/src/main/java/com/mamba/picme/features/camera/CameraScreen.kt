@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
@@ -454,6 +456,8 @@ fun CameraContent(
     isActivePage: Boolean = true
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val currentResources by rememberUpdatedState(resources)
     val runtimeContext = rememberCameraRuntimeContext(context)
     val imageProcessor = runtimeContext.imageProcessor
     val userPreferencesRepository = runtimeContext.userPreferencesRepository
@@ -820,9 +824,9 @@ fun CameraContent(
                     aiAgentMessages = newMessages
                 }.onFailure { error ->
                     aiAgentMessages = aiAgentMessages + AgentMessage.AgentText(
-                        content = context.getString(
+                        content = currentResources.getString(
                             R.string.camera_error_processing,
-                            error.message ?: context.getString(R.string.camera_error_unknown)
+                            error.message ?: currentResources.getString(R.string.camera_error_unknown)
                         )
                     )
                 }

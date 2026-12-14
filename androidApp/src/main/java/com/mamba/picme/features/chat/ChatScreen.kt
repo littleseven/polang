@@ -562,13 +562,15 @@ fun ChatScreen(
                     )
                 }
                 is MediaViewModel.DeleteAuthRequest.Api30 -> {
-                    val intent = MediaStore.createDeleteRequest(
-                        context.contentResolver,
-                        request.uris
-                    )
-                    deletePermissionLauncher?.launch(
-                        IntentSenderRequest.Builder(intent).build()
-                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val intent = MediaStore.createDeleteRequest(
+                            context.contentResolver,
+                            request.uris
+                        )
+                        deletePermissionLauncher?.launch(
+                            IntentSenderRequest.Builder(intent).build()
+                        )
+                    }
                 }
             }
             mediaViewModel.consumeDeleteAuthRequest()
@@ -586,13 +588,15 @@ fun ChatScreen(
                     )
                 }
                 is MediaViewModel.DeleteAuthRequest.Api30 -> {
-                    val intent = MediaStore.createDeleteRequest(
-                        context.contentResolver,
-                        request.uris
-                    )
-                    deletePermissionLauncher?.launch(
-                        IntentSenderRequest.Builder(intent).build()
-                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val intent = MediaStore.createDeleteRequest(
+                            context.contentResolver,
+                            request.uris
+                        )
+                        deletePermissionLauncher?.launch(
+                            IntentSenderRequest.Builder(intent).build()
+                        )
+                    }
                 }
             }
             viewModel.consumeDeleteAuthRequest()

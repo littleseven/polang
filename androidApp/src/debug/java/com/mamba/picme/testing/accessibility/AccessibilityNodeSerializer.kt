@@ -2,6 +2,7 @@ package com.mamba.picme.testing.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
+import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.mamba.picme.testing.accessibility.model.Bounds
@@ -81,7 +82,7 @@ class AccessibilityNodeSerializer(private val targetPackage: String? = null) {
             className = node.className?.toString(),
             text = node.text?.toString(),
             contentDescription = node.contentDescription?.toString(),
-            hint = node.hintText?.toString(),
+            hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) node.hintText?.toString() else null,
             bounds = Bounds(
                 left = bounds.left,
                 top = bounds.top,

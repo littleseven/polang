@@ -1,6 +1,7 @@
 package com.mamba.picme.features.gallery.components
 
 import android.content.Context
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -24,11 +25,11 @@ class TagScanToggleState(private val appContext: Context) {
 
     fun toggle() {
         if (TagGenerationService.isScanning.value) {
-            appContext.startForegroundService(TagGenerationService.intentPause(appContext))
+            ContextCompat.startForegroundService(appContext, TagGenerationService.intentPause(appContext))
             return
         }
         val start: () -> Unit = {
-            appContext.startForegroundService(TagGenerationService.intentScanIncremental(appContext))
+            ContextCompat.startForegroundService(appContext, TagGenerationService.intentScanIncremental(appContext))
         }
         // 先检查再提醒：只报未确认过的缺失项，全部确认过则静默直启（同 GalleryScreen.startScanWithGuard）
         val issues = runCatching { BackgroundScanGuard.unacknowledgedIssues(appContext) }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="picme_accessibility_service_label">PoLang AI 遠端控制</string>
+    <string name="picme_accessibility_service_description">為飛書遠端指令提供螢幕結構識別與自動化操作能力。僅在您主動開啟時執行。</string>
+</resources>

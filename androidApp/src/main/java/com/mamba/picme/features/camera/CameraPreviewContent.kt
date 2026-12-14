@@ -218,6 +218,7 @@ internal fun CameraPreviewContent(
         if (aiAgentUseCase != null && onAiAgentCommand != null) {
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             val context = androidx.compose.ui.platform.LocalContext.current
+            val resources = androidx.compose.ui.platform.LocalResources.current
             AiChatScreen(
                 visible = aiAgentChatVisible,
                 messages = aiAgentMessages,
@@ -250,9 +251,9 @@ internal fun CameraPreviewContent(
                         }.onFailure { error ->
                             onAiAgentMessagesChange(
                                 aiAgentMessages + AgentMessage.UserText(content = input) + AgentMessage.AgentText(
-                                    content = context.getString(
+                                    content = resources.getString(
                                         R.string.camera_error_processing,
-                                        error.message ?: context.getString(R.string.camera_error_unknown)
+                                        error.message ?: resources.getString(R.string.camera_error_unknown)
                                     )
                                 )
                             )

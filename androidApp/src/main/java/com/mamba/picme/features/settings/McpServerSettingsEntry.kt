@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.agent.core.mcp.McpServerConfig
@@ -49,6 +50,7 @@ object McpServerSettingsReducer {
 @Composable
 internal fun McpServerSettingsEntry() {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as PoLangApplication
     val registry = app.container.mcpServerRegistry
     val scope = rememberCoroutineScope()
@@ -87,7 +89,7 @@ internal fun McpServerSettingsEntry() {
                                 if (error is CancellationException) throw error
                                 state = McpServerSettingsReducer.failed(
                                     state,
-                                    context.getString(R.string.mcp_server_connect_failed),
+                                    resources.getString(R.string.mcp_server_connect_failed),
                                 )
                             }
                     }
@@ -113,7 +115,7 @@ internal fun McpServerSettingsEntry() {
                                 if (error is CancellationException) throw error
                                 state = McpServerSettingsReducer.failed(
                                     state,
-                                    context.getString(R.string.mcp_server_connect_failed),
+                                    resources.getString(R.string.mcp_server_connect_failed),
                                 )
                             }
                     }

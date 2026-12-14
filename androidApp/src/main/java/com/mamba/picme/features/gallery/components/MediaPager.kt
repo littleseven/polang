@@ -104,6 +104,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -181,6 +182,7 @@ fun MediaPager(
         var visionResult by remember { mutableStateOf<String?>(null) }
         var isVisionLoading by remember { mutableStateOf(false) }
         val context = LocalContext.current
+        val resources = LocalResources.current
         val haptic = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
         val currentAsset = assets.getOrNull(pagerState.currentPage)
@@ -452,7 +454,7 @@ fun MediaPager(
                     scope.launch(Dispatchers.IO) {
                         val result = runCatching { onDescribeImage(asset.uri.toUri()) }
                             .getOrNull()
-                        visionResult = result ?: context.getString(R.string.vision_failed)
+                        visionResult = result ?: resources.getString(R.string.vision_failed)
                         isVisionLoading = false
                     }
                 }
@@ -623,6 +625,7 @@ private fun OcrResultOverlay(
     val clipboardManager = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     AnimatedVisibility(
         visible = result != null,
@@ -740,7 +743,7 @@ private fun OcrResultOverlay(
                                         Log.d("Gallery", "OCR Copy text action")
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         clipboardManager.setText(AnnotatedString(ocrResult.text))
-                                        Toast.makeText(context, context.getString(R.string.ocr_copy_success), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, resources.getString(R.string.ocr_copy_success), Toast.LENGTH_SHORT).show()
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f),
@@ -816,6 +819,7 @@ private fun VisionResultOverlay(
 ) {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     AnimatedVisibility(
         visible = result != null || isLoading,
@@ -932,7 +936,7 @@ private fun VisionResultOverlay(
                             OutlinedButton(
                                 onClick = {
                                     clipboardManager.setText(AnnotatedString(result))
-                                    Toast.makeText(context, context.getString(R.string.ocr_copied), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.ocr_copied), Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f),
@@ -1233,6 +1237,7 @@ private fun PhotoInfoDialog(
     onReTag: suspend (Uri) -> String?
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     val scope = rememberCoroutineScope()
     var infoBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -1247,9 +1252,9 @@ private fun PhotoInfoDialog(
                 labels = asset.labels,
                 translator = tagTranslator,
                 lang = appLanguage,
-                scenePrefix = context.getString(R.string.tag_scene_prefix),
-                activityPrefix = context.getString(R.string.tag_activity_prefix),
-                summaryPrefix = context.getString(R.string.tag_summary_prefix)
+                scenePrefix = resources.getString(R.string.tag_scene_prefix),
+                activityPrefix = resources.getString(R.string.tag_activity_prefix),
+                summaryPrefix = resources.getString(R.string.tag_summary_prefix)
             )
         )
     }
@@ -1348,7 +1353,7 @@ private fun PhotoInfoDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         IconButton(
                             onClick = {
-                                Toast.makeText(context, context.getString(R.string.retag_in_progress), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, resources.getString(R.string.retag_in_progress), Toast.LENGTH_SHORT).show()
                                 scope.launch {
                                     val resultJson = onReTag(asset.uri.toUri())
                                     if (resultJson != null) {
@@ -1356,9 +1361,9 @@ private fun PhotoInfoDialog(
                                             labels = resultJson,
                                             translator = tagTranslator,
                                             lang = appLanguage,
-                                            scenePrefix = context.getString(R.string.tag_scene_prefix),
-                                            activityPrefix = context.getString(R.string.tag_activity_prefix),
-                                            summaryPrefix = context.getString(R.string.tag_summary_prefix)
+                                            scenePrefix = resources.getString(R.string.tag_scene_prefix),
+                                            activityPrefix = resources.getString(R.string.tag_activity_prefix),
+                                            summaryPrefix = resources.getString(R.string.tag_summary_prefix)
                                         )
                                     }
                                 }

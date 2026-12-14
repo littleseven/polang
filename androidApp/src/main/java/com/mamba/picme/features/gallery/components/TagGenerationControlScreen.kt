@@ -3,6 +3,7 @@
 package com.mamba.picme.features.gallery.components
 
 import androidx.annotation.StringRes
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -105,6 +107,7 @@ fun TagGenerationControlScreen(
     embedded: Boolean = false,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as PoLangApplication
     val db = remember { AppDatabase.getDatabase(context) }
     val coroutineScope = rememberCoroutineScope()
@@ -230,7 +233,7 @@ fun TagGenerationControlScreen(
                 if (full) TagGenerationService.intentScoreAestheticFull(context)
                 else TagGenerationService.intentScoreAesthetic(context)
         }
-        context.startForegroundService(intent)
+        ContextCompat.startForegroundService(context, intent)
     }
 
     @Composable
@@ -298,11 +301,11 @@ fun TagGenerationControlScreen(
     // 底部操作：v4 设计稿三态（idle 开始/稍后；running 暂停/停止；paused 继续/重新开始）
     fun restartScan() {
         coroutineScope.launch {
-            context.startForegroundService(TagGenerationService.intentCancel(context))
+            ContextCompat.startForegroundService(context, TagGenerationService.intentCancel(context))
             delay(800)
             refreshStats()
             startScanWithGuard {
-                context.startForegroundService(TagGenerationService.intentScanIncremental(context))
+                ContextCompat.startForegroundService(context, TagGenerationService.intentScanIncremental(context))
             }
         }
     }
@@ -374,7 +377,7 @@ fun TagGenerationControlScreen(
                     },
                     onSelfUnset = {
                         coroutineScope.launch {
-                            snackbarHostState.showSnackbar(context.getString(R.string.tag_result_self_unset))
+                            snackbarHostState.showSnackbar(resources.getString(R.string.tag_result_self_unset))
                         }
                     }
                 )
@@ -398,7 +401,7 @@ fun TagGenerationControlScreen(
                     InterruptedScanCard(
                         onResume = {
                             startScanWithGuard {
-                                context.startForegroundService(TagGenerationService.intentScanIncremental(context))
+                                ContextCompat.startForegroundService(context, TagGenerationService.intentScanIncremental(context))
                             }
                         }
                     )
@@ -478,14 +481,14 @@ fun TagGenerationControlScreen(
                 onStart = {
                     refreshStats()
                     startScanWithGuard {
-                        context.startForegroundService(TagGenerationService.intentScanIncremental(context))
+                        ContextCompat.startForegroundService(context, TagGenerationService.intentScanIncremental(context))
                     }
                 },
-                onPause = { context.startForegroundService(TagGenerationService.intentPause(context)) },
-                onResume = { context.startForegroundService(TagGenerationService.intentResume(context)) },
-                onStop = { context.startForegroundService(TagGenerationService.intentCancel(context)) },
+                onPause = { ContextCompat.startForegroundService(context, TagGenerationService.intentPause(context)) },
+                onResume = { ContextCompat.startForegroundService(context, TagGenerationService.intentResume(context)) },
+                onStop = { ContextCompat.startForegroundService(context, TagGenerationService.intentCancel(context)) },
                 onRestart = ::restartScan,
-                onRetryFailed = { context.startForegroundService(TagGenerationService.intentRetryFailed(context)) },
+                onRetryFailed = { ContextCompat.startForegroundService(context, TagGenerationService.intentRetryFailed(context)) },
                 onLater = onLater
             )
         }

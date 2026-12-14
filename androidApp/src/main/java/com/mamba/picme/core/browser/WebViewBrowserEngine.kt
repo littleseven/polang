@@ -19,6 +19,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.MainThread
+import androidx.annotation.WorkerThread
 import com.mamba.picme.domain.browser.BrowserActionResult
 import com.mamba.picme.domain.browser.BrowserFrameResult
 import com.mamba.picme.domain.browser.BrowserStatus
@@ -523,6 +524,7 @@ internal class WebViewBrowserEngine(
         return bitmap
     }
 
+    @WorkerThread
     private fun encodeJpeg(bitmap: Bitmap): String {
         val out = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, FRAME_QUALITY, out)

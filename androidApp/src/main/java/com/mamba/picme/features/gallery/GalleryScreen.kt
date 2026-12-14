@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -45,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.mamba.picme.core.common.Logger
 
 import com.mamba.picme.features.gallery.components.BackgroundScanGuardDialog
@@ -212,6 +214,7 @@ fun GalleryScreen(
     }
 
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.applicationContext as PoLangApplication
 
     // 从人物页带入 personId：与人物页外显张数共用同一口径（PersonDao.getPersonMediaIds：
@@ -277,11 +280,11 @@ fun GalleryScreen(
     suspend fun applyViewFilter(request: GalleryViewRequest) {
         val filter = request.filter
         val label = when (filter) {
-            GalleryViewFilter.TAGGED -> context.getString(R.string.gallery_view_tagged)
-            GalleryViewFilter.FACES -> context.getString(R.string.gallery_view_faces)
-            GalleryViewFilter.BEST -> context.getString(R.string.gallery_view_best)
-            GalleryViewFilter.GROUP -> context.getString(R.string.gallery_view_group)
-            GalleryViewFilter.SELF -> context.getString(R.string.gallery_view_self)
+            GalleryViewFilter.TAGGED -> resources.getString(R.string.gallery_view_tagged)
+            GalleryViewFilter.FACES -> resources.getString(R.string.gallery_view_faces)
+            GalleryViewFilter.BEST -> resources.getString(R.string.gallery_view_best)
+            GalleryViewFilter.GROUP -> resources.getString(R.string.gallery_view_group)
+            GalleryViewFilter.SELF -> resources.getString(R.string.gallery_view_self)
             // 城市名本身即搜索标签（与人物过滤 label=人名同范式）
             GalleryViewFilter.CITY -> request.city.orEmpty()
             // 组合名由发起方（合影卡标题同口径）经 label 传入，本层取不到 persons
@@ -367,9 +370,9 @@ fun GalleryScreen(
         // 立即占位防闪烁（同 personId 分支）：DB 查询完成前不渲染全量相册；
         // COMBO 用发起方给的组合名占位，避免加载期闪默认文案
         searchQuery = request.label ?: if (request.filter == GalleryViewFilter.REGION) {
-            context.getString(R.string.photo_map_title)
+            resources.getString(R.string.photo_map_title)
         } else {
-            context.getString(R.string.gallery_view_tagged)
+            resources.getString(R.string.gallery_view_tagged)
         }
         isSearchActive = true
         isPersonFilter = true
@@ -457,7 +460,7 @@ fun GalleryScreen(
             val persons = db.personDao().getAllPersons()
             personNameMap.clear()
             for (p in persons) {
-                val displayName = p.name ?: context.getString(R.string.person_unnamed, p.personId)
+                val displayName = p.name ?: resources.getString(R.string.person_unnamed, p.personId.toString())
                 personNameMap[p.personId.toString()] = displayName
             }
         } catch (_: Exception) {}
@@ -532,13 +535,15 @@ fun GalleryScreen(
                     )
                 }
                 is MediaViewModel.DeleteAuthRequest.Api30 -> {
-                    val intent = MediaStore.createDeleteRequest(
-                        context.contentResolver,
-                        request.uris
-                    )
-                    deletePermissionLauncher?.launch(
-                        IntentSenderRequest.Builder(intent).build()
-                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val intent = MediaStore.createDeleteRequest(
+                            context.contentResolver,
+                            request.uris
+                        )
+                        deletePermissionLauncher?.launch(
+                            IntentSenderRequest.Builder(intent).build()
+                        )
+                    }
                 }
             }
             viewModel.consumeDeleteAuthRequest()
@@ -611,7 +616,7 @@ fun GalleryScreen(
             if (isFirstLaunch || (isCharging && isNightTime)) {
                 val ready = settingsViewModel.areGalleryRequiredModelsDownloaded()
                 if (ready) {
-                    context.startForegroundService(TagGenerationService.intentScanIncremental(context))
+                    ContextCompat.startForegroundService(context, TagGenerationService.intentScanIncremental(context))
                 } else {
                     Logger.i(TAG, "Skipping auto scan: gallery required models not downloaded")
                     settingsViewModel.checkGalleryRequiredModelsOnCellular()
@@ -790,15 +795,15 @@ fun GalleryScreen(
                         },
                         onTagScanClick = {
                             startScanWithGuard {
-                                context.startForegroundService(TagGenerationService.intentScanIncremental(context))
+                                ContextCompat.startForegroundService(context, TagGenerationService.intentScanIncremental(context))
                             }
                         },
                         onToggleScan = {
                             if (TagGenerationService.isScanning.value) {
-                                context.startForegroundService(TagGenerationService.intentPause(context))
+                                ContextCompat.startForegroundService(context, TagGenerationService.intentPause(context))
                             } else {
                                 startScanWithGuard {
-                                    context.startForegroundService(TagGenerationService.intentScanIncremental(context))
+                                    ContextCompat.startForegroundService(context, TagGenerationService.intentScanIncremental(context))
                                 }
                             }
                         }
@@ -1114,13 +1119,13 @@ fun GalleryScreen(
                         if (result is PersonRepository.DeclareRelationResult.SelfNotDeclared) {
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.person_relation_need_self),
+                                resources.getString(R.string.person_relation_need_self),
                                 Toast.LENGTH_LONG
                             ).show()
                         } else if (result is PersonRepository.DeclareRelationResult.SubjectNotFound) {
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.person_save_subject_gone),
+                                resources.getString(R.string.person_save_subject_gone),
                                 Toast.LENGTH_LONG
                             ).show()
                         }

@@ -15,6 +15,7 @@ import android.os.BatteryManager
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.mamba.picme.MainActivity
 import com.mamba.picme.R
 import com.mamba.picme.data.local.AppDatabase
@@ -207,7 +208,8 @@ class TagGenerationService : Service() {
 
         /** 启动前台 Service（UI 进入 TAG 控制页时调用） */
         fun startForeground(context: Context) {
-            context.startForegroundService(
+            ContextCompat.startForegroundService(
+                context,
                 Intent(context, TagGenerationService::class.java)
             )
         }

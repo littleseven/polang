@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
+import androidx.annotation.RequiresApi
 
 class DedupTrashManager(private val context: Context) {
 
@@ -45,11 +46,13 @@ class DedupTrashManager(private val context: Context) {
         return trashed
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     fun buildTrashIntent(uris: List<String>): IntentSender =
         MediaStore.createTrashRequest(
             context.contentResolver, uris.map { uri -> Uri.parse(uri) }, true
         ).intentSender
 
+    @RequiresApi(Build.VERSION_CODES.R)
     fun buildRestoreIntent(uris: List<String>): IntentSender =
         MediaStore.createTrashRequest(
             context.contentResolver, uris.map { uri -> Uri.parse(uri) }, false
