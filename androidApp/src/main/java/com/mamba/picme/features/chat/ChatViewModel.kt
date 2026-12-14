@@ -521,14 +521,17 @@ class ChatViewModel(
     /**
      * 输入区「停止生成」：取消当前进行中的生成回合。主聊天（含图片理解/以图搜图）取消
      * [activeChatJob]（取消经协程级联中断底层 HTTP 流）；claude 工程师回合委托任务卡
-     * 既有停止语义（裁决 ABANDONED + 断 SSE）。无进行中回合时静默 no-op。
+     * 既有停止语义（裁决 ABANDONED + 断 SSE），无任务 ID 时兜底取消 [activeClaudeJob]。
+     * 点击后立即释放输入处理态；退出工程师模式复用本入口。
      */
     fun stopGeneration() {
         val claudeTaskId = activeEngineerTaskId
         when {
             activeChatJob != null -> activeChatJob?.cancel()
             claudeTaskId != null -> stopEngineerTask(claudeTaskId)
+            activeClaudeJob != null -> activeClaudeJob?.cancel()
         }
+        _isProcessing.value = false
     }
 
     /**
@@ -564,6 +567,7 @@ class ChatViewModel(
     }
 
     fun exitClaudeMode() {
+        stopGeneration()
         _claudeMode.value = false
     }
 
@@ -929,6 +933,7 @@ class ChatViewModel(
         resolveEngineerTask(_currentSessionId.value, taskId, EngineerTaskResolution.ABANDONED)
         if (activeEngineerTaskId == taskId) {
             activeClaudeJob?.cancel()
+            _isProcessing.value = false
         }
     }
 

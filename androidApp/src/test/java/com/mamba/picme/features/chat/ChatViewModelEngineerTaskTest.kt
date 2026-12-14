@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -312,6 +313,54 @@ class ChatViewModelEngineerTaskTest : ChatViewModelTestBase() {
         assertEquals(afterFirst, taskCards().size)
         assertEquals(EngineerTaskResolution.ABANDONED, vm.engineerTasks.value[taskId]?.resolution)
         assertEquals(EngineerTaskStatus.COMPLETED, vm.engineerTasks.value[taskId]?.status)
+    }
+
+    @Test
+    fun `stop running engineer task releases processing and permits mode exit`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { claudeChatClient.chat(any(), any(), any(), any()) } coAnswers {
+            arg<(ClaudeEvent) -> Unit>(3).invoke(ClaudeEvent.Session("aaaa1111bbbb"))
+            gate.await()
+            Result.success("ok")
+        }
+
+        val vm = newViewModel()
+        vm.enterClaudeMode()
+        vm.sendClaudeMessage("分析相册")
+        runCurrent()
+        val taskId = vm.engineerTasks.value.keys.single()
+        assertTrue(vm.isProcessing.value)
+
+        vm.stopGeneration()
+        assertTrue(!vm.isProcessing.value)
+        runCurrent()
+        vm.exitClaudeMode()
+
+        assertEquals(EngineerTaskResolution.ABANDONED, vm.engineerTasks.value[taskId]?.resolution)
+        assertTrue(!vm.isProcessing.value)
+        assertTrue(!vm.claudeMode.value)
+    }
+
+    @Test
+    fun `exiting engineer mode stops active work and releases input state`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { claudeChatClient.chat(any(), any(), any(), any()) } coAnswers {
+            arg<(ClaudeEvent) -> Unit>(3).invoke(ClaudeEvent.Session("aaaa1111bbbb"))
+            gate.await()
+            Result.success("ok")
+        }
+
+        val vm = newViewModel()
+        vm.enterClaudeMode()
+        vm.sendClaudeMessage("分析相册")
+        runCurrent()
+        val taskId = vm.engineerTasks.value.keys.single()
+
+        vm.exitClaudeMode()
+
+        assertTrue(!vm.claudeMode.value)
+        assertTrue(!vm.isProcessing.value)
+        assertEquals(EngineerTaskResolution.ABANDONED, vm.engineerTasks.value[taskId]?.resolution)
     }
 
     @Test
