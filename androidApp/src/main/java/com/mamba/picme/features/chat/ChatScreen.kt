@@ -3019,7 +3019,7 @@ private fun ChatTextInputMode(
                     icon = Icons.Rounded.SmartToy,
                     label = stringResource(R.string.claude_icon_desc),
                     onClick = onToggleClaude,
-                    enabled = !isProcessing,
+                    enabled = claudeMode || !isProcessing,
                     isActive = claudeMode
                 )
             }
