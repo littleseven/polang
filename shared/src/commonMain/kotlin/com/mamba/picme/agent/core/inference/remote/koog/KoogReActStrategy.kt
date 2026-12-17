@@ -2,9 +2,11 @@ package com.mamba.picme.agent.core.inference.remote.koog
 
 import ai.koog.agents.core.agent.entity.AIAgentGraphStrategy
 import ai.koog.agents.core.agent.session.AIAgentLLMWriteSession
+import ai.koog.agents.core.agent.entity.AIAgentNodeBase
 import ai.koog.agents.core.dsl.builder.node
 import ai.koog.agents.core.dsl.builder.strategy
 import ai.koog.agents.core.dsl.extension.ReceivedToolResults
+import ai.koog.agents.core.dsl.extension.ToolCalls
 import ai.koog.agents.core.dsl.extension.nodeExecuteTools
 import ai.koog.agents.core.dsl.extension.nodeLLMRequest
 import ai.koog.agents.core.dsl.extension.nodeLLMSendToolResults
@@ -53,6 +55,8 @@ data class PoLangReActStrategyConfig(
     val finalOutputCorrector: FinalOutputCorrector? = null,
     val onStreamingFallback: ((Throwable) -> Unit)? = null,
     val toolLoopGuard: ToolLoopGuard? = null,
+    /** 非空时，一轮 ≥2 个调用且全部命中该只读集才走 Koog 并行节点；其余仍顺序执行。 */
+    val parallelReadOnlyTools: Set<String> = emptySet(),
     /**
      * 工具结果旁路（HYBRID 端侧段用）：由 `buildAgent` 以 [ToolRegistry.withResultTap] 包进注册表（工具执行内部采集，
      * 早于步数硬顶——边上的 hook 在流式变体下赶不上）；对象身份稳定，handler 每轮由 agent 包装层替换。
@@ -105,6 +109,56 @@ private fun builtinOneShotStrategy(config: PoLangReActStrategyConfig): AIAgentGr
         val nodeExecuteTool by nodeExecuteTools()
         val nodeSendToolResult by nodeLLMSendToolResults()
 
+        fun wireToolResultEdges(node: AIAgentNodeBase<ToolCalls, ReceivedToolResults>) {
+            if (config.hybridHandoff) {
+                edge(
+                    node forwardTo nodeFinish
+                        onCondition { results ->
+                            config.toolResultTap?.emit(results)
+                            true
+                        }
+                        transformed { HANDOFF_SENTINEL },
+                )
+            }
+            if (loopGuard != null) {
+                edge(
+                    node forwardTo nodeFinish
+                        onCondition { results ->
+                            loopGuard.checkAndRecord(
+                                results.toolResults.map {
+                                    ToolLoopGuard.RoundSignal(
+                                        tool = it.tool,
+                                        output = it.output,
+                                        isError = it.resultKind !is ToolResultKind.Success,
+                                    )
+                                },
+                            )
+                        }
+                        transformed { ToolLoopGuard.TRIPPED_SENTINEL },
+                )
+            }
+            edge(node forwardTo nodeSendToolResult)
+        }
+        wireToolResultEdges(nodeExecuteTool)
+        if (config.parallelReadOnlyTools.isNotEmpty()) {
+            val nodeExecuteParallelTool by nodeExecuteTools("executeParallelTools", parallel = true)
+            edge(
+                nodeCallLLM forwardTo nodeExecuteParallelTool
+                    onToolCalls { true }
+                    onCondition { calls ->
+                        ParallelToolCallPolicy.canParallelize(calls, config.parallelReadOnlyTools)
+                    },
+            )
+            edge(
+                nodeSendToolResult forwardTo nodeExecuteParallelTool
+                    onToolCalls { true }
+                    onCondition { calls ->
+                        ParallelToolCallPolicy.canParallelize(calls, config.parallelReadOnlyTools)
+                    },
+            )
+            wireToolResultEdges(nodeExecuteParallelTool)
+        }
+
         edge(nodeStart forwardTo nodeCallLLM)
         edge(nodeCallLLM forwardTo nodeExecuteTool onToolCalls { true })
         edge(nodeCallLLM forwardTo nodeFinish onTextMessage { true })
@@ -113,34 +167,6 @@ private fun builtinOneShotStrategy(config: PoLangReActStrategyConfig): AIAgentGr
         // HYBRID 端侧段安全点边（spec §11.1）：首个工具结果出来后直接携哨兵落终点——显式安全点，
         // 不依赖步数硬顶（流式变体下硬顶在出边处理之前触发，边上的采集赶不上）；结果先经 tap 旁路，
         // 由 agent 包装层识别哨兵抛 AgentHandoffRequestException。声明在熔断边之前（先匹配者胜）。
-        if (config.hybridHandoff) {
-            edge(
-                nodeExecuteTool forwardTo nodeFinish
-                    onCondition { results ->
-                        config.toolResultTap?.emit(results)
-                        true
-                    }
-                    transformed { HANDOFF_SENTINEL },
-            )
-        }
-        if (loopGuard != null) {
-            edge(
-                nodeExecuteTool forwardTo nodeFinish
-                    onCondition { results ->
-                        loopGuard.checkAndRecord(
-                            results.toolResults.map {
-                                ToolLoopGuard.RoundSignal(
-                                    tool = it.tool,
-                                    output = it.output,
-                                    isError = it.resultKind !is ToolResultKind.Success,
-                                )
-                            },
-                        )
-                    }
-                    transformed { ToolLoopGuard.TRIPPED_SENTINEL },
-            )
-        }
-        edge(nodeExecuteTool forwardTo nodeSendToolResult)
         // 🔧 修复点：与内建版相反，先匹配 tool_calls 再兜底文本（见上方 KDoc）。
         edge(nodeSendToolResult forwardTo nodeExecuteTool onToolCalls { true })
         edge(nodeSendToolResult forwardTo nodeFinish onTextMessage { true })
@@ -180,6 +206,56 @@ private fun plainConfigurableStrategy(config: PoLangReActStrategyConfig): AIAgen
             }
         }
 
+        fun wireToolResultEdges(node: AIAgentNodeBase<ToolCalls, ReceivedToolResults>) {
+            if (config.hybridHandoff) {
+                edge(
+                    node forwardTo nodeFinish
+                        onCondition { results ->
+                            config.toolResultTap?.emit(results)
+                            true
+                        }
+                        transformed { HANDOFF_SENTINEL },
+                )
+            }
+            if (loopGuard != null) {
+                edge(
+                    node forwardTo nodeFinish
+                        onCondition { results ->
+                            loopGuard.checkAndRecord(
+                                results.toolResults.map {
+                                    ToolLoopGuard.RoundSignal(
+                                        tool = it.tool,
+                                        output = it.output,
+                                        isError = it.resultKind !is ToolResultKind.Success,
+                                    )
+                                },
+                            )
+                        }
+                        transformed { ToolLoopGuard.TRIPPED_SENTINEL },
+                )
+            }
+            edge(node forwardTo nodeSendToolResult)
+        }
+        wireToolResultEdges(nodeExecuteTool)
+        if (config.parallelReadOnlyTools.isNotEmpty()) {
+            val nodeExecuteParallelTool by nodeExecuteTools("executeParallelTools", parallel = true)
+            edge(
+                nodeCallLLM forwardTo nodeExecuteParallelTool
+                    onToolCalls { true }
+                    onCondition { calls ->
+                        ParallelToolCallPolicy.canParallelize(calls, config.parallelReadOnlyTools)
+                    },
+            )
+            edge(
+                nodeSendToolResult forwardTo nodeExecuteParallelTool
+                    onToolCalls { true }
+                    onCondition { calls ->
+                        ParallelToolCallPolicy.canParallelize(calls, config.parallelReadOnlyTools)
+                    },
+            )
+            wireToolResultEdges(nodeExecuteParallelTool)
+        }
+
         edge(nodeStart forwardTo nodeCallLLM)
         edge(nodeCallLLM forwardTo nodeExecuteTool onToolCalls { true })
         edge(nodeCallLLM forwardTo nodeFinish onTextMessage { true })
@@ -188,34 +264,6 @@ private fun plainConfigurableStrategy(config: PoLangReActStrategyConfig): AIAgen
         // HYBRID 端侧段安全点边（spec §11.1）：首个工具结果出来后直接携哨兵落终点——显式安全点，
         // 不依赖步数硬顶（流式变体下硬顶在出边处理之前触发，边上的采集赶不上）；结果先经 tap 旁路，
         // 由 agent 包装层识别哨兵抛 AgentHandoffRequestException。声明在熔断边之前（先匹配者胜）。
-        if (config.hybridHandoff) {
-            edge(
-                nodeExecuteTool forwardTo nodeFinish
-                    onCondition { results ->
-                        config.toolResultTap?.emit(results)
-                        true
-                    }
-                    transformed { HANDOFF_SENTINEL },
-            )
-        }
-        if (loopGuard != null) {
-            edge(
-                nodeExecuteTool forwardTo nodeFinish
-                    onCondition { results ->
-                        loopGuard.checkAndRecord(
-                            results.toolResults.map {
-                                ToolLoopGuard.RoundSignal(
-                                    tool = it.tool,
-                                    output = it.output,
-                                    isError = it.resultKind !is ToolResultKind.Success,
-                                )
-                            },
-                        )
-                    }
-                    transformed { ToolLoopGuard.TRIPPED_SENTINEL },
-            )
-        }
-        edge(nodeExecuteTool forwardTo nodeSendToolResult)
         // 与内建版相反：先匹配 tool_calls 再兜底文本
         edge(nodeSendToolResult forwardTo nodeExecuteTool onToolCalls { true })
         edge(nodeSendToolResult forwardTo nodeFinish onTextMessage { true })
@@ -260,6 +308,51 @@ private fun guardedStrategy(
             }
         }
 
+        fun wireToolResultEdges(node: AIAgentNodeBase<ToolCalls, ReceivedToolResults>) {
+            if (config.hybridHandoff) {
+                edge(
+                    node forwardTo nodeFinish
+                        onCondition { results ->
+                            config.toolResultTap?.emit(results)
+                            true
+                        }
+                        transformed { HANDOFF_SENTINEL },
+                )
+            }
+            if (loopGuard != null) {
+                edge(
+                    node forwardTo nodeFinish
+                        onCondition { results ->
+                            loopGuard.checkAndRecord(
+                                results.toolResults.map {
+                                    ToolLoopGuard.RoundSignal(
+                                        tool = it.tool,
+                                        output = it.output,
+                                        isError = it.resultKind !is ToolResultKind.Success,
+                                    )
+                                },
+                            )
+                        }
+                        transformed { ToolLoopGuard.TRIPPED_SENTINEL },
+                )
+            }
+            edge(node forwardTo nodeSendToolResult)
+        }
+        wireToolResultEdges(nodeExecuteTool)
+        if (config.parallelReadOnlyTools.isNotEmpty()) {
+            val nodeExecuteParallelTool by nodeExecuteTools("executeParallelTools", parallel = true)
+            listOf(nodeCallLLM, nodeSendToolResult, nodeCorrectInvalidProgram).forEach { source ->
+                edge(
+                    source forwardTo nodeExecuteParallelTool
+                        onToolCalls { true }
+                        onCondition { calls ->
+                            ParallelToolCallPolicy.canParallelize(calls, config.parallelReadOnlyTools)
+                        },
+                )
+            }
+            wireToolResultEdges(nodeExecuteParallelTool)
+        }
+
         edge(nodeStart forwardTo nodeCallLLM)
         edge(nodeCallLLM forwardTo nodeExecuteTool onToolCalls { true })
         edge(
@@ -273,34 +366,6 @@ private fun guardedStrategy(
         // HYBRID 端侧段安全点边（spec §11.1）：首个工具结果出来后直接携哨兵落终点——显式安全点，
         // 不依赖步数硬顶（流式变体下硬顶在出边处理之前触发，边上的采集赶不上）；结果先经 tap 旁路，
         // 由 agent 包装层识别哨兵抛 AgentHandoffRequestException。声明在熔断边之前（先匹配者胜）。
-        if (config.hybridHandoff) {
-            edge(
-                nodeExecuteTool forwardTo nodeFinish
-                    onCondition { results ->
-                        config.toolResultTap?.emit(results)
-                        true
-                    }
-                    transformed { HANDOFF_SENTINEL },
-            )
-        }
-        if (loopGuard != null) {
-            edge(
-                nodeExecuteTool forwardTo nodeFinish
-                    onCondition { results ->
-                        loopGuard.checkAndRecord(
-                            results.toolResults.map {
-                                ToolLoopGuard.RoundSignal(
-                                    tool = it.tool,
-                                    output = it.output,
-                                    isError = it.resultKind !is ToolResultKind.Success,
-                                )
-                            },
-                        )
-                    }
-                    transformed { ToolLoopGuard.TRIPPED_SENTINEL },
-            )
-        }
-        edge(nodeExecuteTool forwardTo nodeSendToolResult)
         // 与内建版相反：先匹配 tool_calls 再兜底文本
         edge(nodeSendToolResult forwardTo nodeExecuteTool onToolCalls { true })
         // 程序校验边在 finish 边之前声明（先匹配者胜）

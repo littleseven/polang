@@ -583,7 +583,12 @@ internal fun chatReActStrategyConfig(
     toolResultTap: ToolResultTap? = null,
     hybridHandoff: Boolean = false,
 ): PoLangReActStrategyConfig {
-    if (!openUiTurnNative) return PoLangReActStrategyConfig(toolLoopGuard = toolLoopGuard, toolResultTap = toolResultTap, hybridHandoff = hybridHandoff)
+    if (!openUiTurnNative) return PoLangReActStrategyConfig(
+        toolLoopGuard = toolLoopGuard,
+        parallelReadOnlyTools = ParallelToolCallPolicy.CHAT_READ_ONLY_TOOLS,
+        toolResultTap = toolResultTap,
+        hybridHandoff = hybridHandoff,
+    )
     val onStreamingFallback: (Throwable) -> Unit = { error ->
         Logger.w(
             STRATEGY_LOG_TAG,
@@ -595,6 +600,7 @@ internal fun chatReActStrategyConfig(
             streaming = true,
             onStreamingFallback = onStreamingFallback,
             toolLoopGuard = toolLoopGuard,
+            parallelReadOnlyTools = ParallelToolCallPolicy.CHAT_READ_ONLY_TOOLS,
             toolResultTap = toolResultTap,
             hybridHandoff = hybridHandoff,
         )
@@ -604,6 +610,7 @@ internal fun chatReActStrategyConfig(
         finalOutputCorrector = openUiGuard.asCorrector(),
         onStreamingFallback = onStreamingFallback,
         toolLoopGuard = toolLoopGuard,
+        parallelReadOnlyTools = ParallelToolCallPolicy.CHAT_READ_ONLY_TOOLS,
         toolResultTap = toolResultTap,
         hybridHandoff = hybridHandoff,
     )

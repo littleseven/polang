@@ -100,7 +100,10 @@ class KoogChatAgentOpenUiTurnNativeTest {
     fun `chatReActStrategyConfig selects streaming corrector and per-agent guard reset`() {
         val loopGuard = ToolLoopGuard()
         assertEquals(
-            PoLangReActStrategyConfig(toolLoopGuard = loopGuard),
+            PoLangReActStrategyConfig(
+                toolLoopGuard = loopGuard,
+                parallelReadOnlyTools = ParallelToolCallPolicy.CHAT_READ_ONLY_TOOLS,
+            ),
             chatReActStrategyConfig(openUiTurnNative = false, openUiGuard = OpenUiProgramGuard(), toolLoopGuard = loopGuard),
         )
 
@@ -125,5 +128,7 @@ class KoogChatAgentOpenUiTurnNativeTest {
         assertNull(noContract.finalOutputCorrector)
         assertNotNull(noContract.onStreamingFallback)
         assertSame(loopGuard, noContract.toolLoopGuard)
+        assertEquals(ParallelToolCallPolicy.CHAT_READ_ONLY_TOOLS, onConfig.parallelReadOnlyTools)
+        assertEquals(ParallelToolCallPolicy.CHAT_READ_ONLY_TOOLS, noContract.parallelReadOnlyTools)
     }
 }

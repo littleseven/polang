@@ -109,4 +109,49 @@ class PoLangReActStrategyTest {
         assertEquals(1, plainTargets.size)
         assertTrue(plainTargets[0] !== plain.nodeFinish)
     }
+
+    @Test
+    fun `parallel read-only config adds prioritized parallel route in all graph variants`() {
+        val allowed = ParallelToolCallPolicy.CHAT_READ_ONLY_TOOLS
+        val strategies = listOf(
+            poLangSingleRunStrategy(
+                PoLangReActStrategyConfig(
+                    parallelReadOnlyTools = allowed,
+                    toolLoopGuard = ToolLoopGuard(),
+                ),
+            ),
+            poLangSingleRunStrategy(
+                PoLangReActStrategyConfig(
+                    streaming = true,
+                    parallelReadOnlyTools = allowed,
+                    toolLoopGuard = ToolLoopGuard(),
+                ),
+            ),
+            poLangSingleRunStrategy(
+                PoLangReActStrategyConfig(
+                    streaming = true,
+                    finalOutputCorrector = stubCorrector(),
+                    parallelReadOnlyTools = allowed,
+                    toolLoopGuard = ToolLoopGuard(),
+                ),
+            ),
+        )
+
+        strategies.forEach { strategy ->
+            val callLLM = strategy.nodeStart.edges.single().toNode
+            val parallel = callLLM.edges[0].toNode
+            val sequential = callLLM.edges[1].toNode
+            assertEquals("executeParallelTools", parallel.name)
+            assertTrue(sequential !== parallel)
+            assertTrue(parallel.edges[0].toNode === strategy.nodeFinish, "并行节点也必须先挂熔断边")
+            assertTrue(parallel.edges[1].toNode !== strategy.nodeFinish, "熔断后仍需回灌工具结果")
+        }
+    }
+
+    @Test
+    fun `default config does not add a parallel route`() {
+        val strategy = poLangSingleRunStrategy()
+        val callLLM = strategy.nodeStart.edges.single().toNode
+        assertTrue(callLLM.edges.none { it.toNode.name == "executeParallelTools" })
+    }
 }
