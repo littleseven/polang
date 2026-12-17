@@ -106,8 +106,8 @@ android {
         applicationId = "com.mamba.picme"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10137
-        versionName = "1.0.137"
+        versionCode = 10138
+        versionName = "1.0.138"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

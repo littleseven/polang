@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.0.138] - 2026-12-18
+
+### ✨ Features
+- feat: parallelize eligible read-only chat tools
+- feat: gate parallel chat tools by read-only allowlist
+- feat: use Koog structured output for rolling summaries
+- feat: use Koog structured output for intent routing
+
+### ♻️ Refactors
+- refactor: validate intent router DTO explicitly
+
+### 📚 Documentation
+- docs: record parallel read-only chat tools
+- docs: plan parallel read-only chat tools
+- docs: record structured rolling summaries
+- docs: plan Koog structured rolling summaries
+- docs: record structured intent routing
+- docs: plan structured intent routing implementation
+- docs: design Koog structured intent routing
+
+### 🔧 Others
+- chore(release): update 1.0.138 release notes
+- chore(release): bump server 0.9.76
 ## [1.0.137] - 2026-12-17
 
 ### ✨ Features
