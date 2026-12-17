@@ -1,5 +1,110 @@
 # Changelog
 
+## [1.0.137] - 2026-12-17
+
+### ✨ Features
+- feat(chat): unify turn artifact delivery
+- feat(chat): add on-device photo map MCP App
+- feat(chat): open gallery region from photo map
+- feat(gallery): filter media by photo map region
+- feat(chat): register local photo map tool
+- feat(mcp): build private photo map artifacts
+- feat(mcp): add photo region clustering contract
+- feat(chat): support external MCP Apps
+- feat(chat): render sandboxed MCP app cards
+- feat(mcp): add app host protocol and CSP policy
+- feat(settings): add external MCP server management
+- feat(mcp): persist servers and app artifacts
+- feat(chat): add interactive app message part
+- feat(chat): inject dynamic MCP tools per turn
+- feat(mcp): map remote schemas into Koog tools
+- feat(mcp): add Android streamable HTTP transport
+- feat(mcp): add protocol client and app metadata
+- feat(openui): native group photo card v17
+- feat(openui): add native group photo card and grid states
+- feat: paginate PhotoGrid cards with local photo ids and composition local
+- feat: paginate PhotoGrid cards in place with full hit set
+- feat: unify id-to-uri resolution with synthetic fallback across html cards and share
+- feat: search_media faceCount slot for exact people count queries
+- feat: exact face count parsing, DAO query and chat backstop for 双人合照
+- feat: add all group photos list page and route
+- feat: add exact-combo gallery view filter
+- feat: wire group photo section into stories feed
+- feat: add group photo card and section UI
+- feat: expose group photo combos stream from PersonViewModel
+- feat: add group photo strings in five languages
+- feat: add group photo combo DAO queries
+- feat: add group photo combo grouping pure logic
+- feat(person): 支持聚类照片导出公共素材目录
+- feat(ios): 接入 BYOK 目录与双运行位置选模
+- feat(memories): 将回忆更名为故事
+- feat(android): 数据驱动 BYOK 与独立选模
+- feat(shared): 收口 BYOK 端点与双运行位置选模
+- feat(server): 下发独立 BYOK 模型目录
+- feat(shared): 定义 BYOK 目录与缓存契约
+- feat(memories): 过滤截图并优先人物景色精选
+- feat(ui): Ardot 2026-12-05 系列改版跟随——chat/相册/回忆三页
+- feat(shared): MCP 形状投影层第一档（McpToolShape）——catalog→tools/list、结果→content/isError、error:→JSON-RPC 码，零行为变化留门面接缝
+- feat(memories): 新增 PAST_HIGHLIGHTS 往期精选兜底类型，修复老图库只剩单卡的稀疏 feed
+
+### 🐛 Bug Fixes
+- fix(android): resolve debug lint errors
+- fix(chat): allow exiting stopped engineer tasks
+- fix(chat): sharpen photo map on high-density screens
+- fix(ci): skip linked worktrees in artifact guard
+- fix(chat): harden MCP Apps host
+- fix(agent): expose marked self name to chat
+- fix: review pass - probe semaphore, batch DAO share, preview uri unification, tests and docs
+- fix: share chooser from app context needs NEW_TASK flag
+- fix: review pass - IO+semaphore liveness probe, DAO-first resolve, encoder roundtrip, content uri preview assets
+- fix: resolve synthetic media ids to MediaStore uris when Room rows are gone
+- fix: review pass - iOS test intent init, semantic filter, keyword exclusion, faceCount>=1
+- fix: review pass - quoted separator, plural subtitle, card semantics, DAO tests, flow catch
+- fix(byok): 修复套餐显示并移除云端限制
+
+### ♻️ Refactors
+- refactor: extract combo card subcomposables and named constants
+
+### 🧪 Tests
+- test: prune redundant automated cases
+
+### 📚 Documentation
+- docs(chat): design photo map MCP App
+- docs(chat): allow isolated MCP Apps host
+- docs(chat): plan MCP Apps vertical slice
+- docs(chat): design MCP Apps host integration
+- docs: register synthetic id uri fallback and remaining seams
+- docs: sync exactFaceCount search dimension
+- docs: sync group photo combo feature docs
+- docs(byok): 编写远程模型目录实施计划
+- docs(byok): 增加国内 Token Plan 目录
+- docs(byok): 补充本地云端模型选择策略
+- docs(byok): 设计远程模型目录下发与 GLM Gemini 接入
+
+### 🔧 Others
+- chore(release): update 1.0.137 release notes
+- Merge branch 'fix/lint-debug-cleanup'
+- Merge branch 'fix/engineer-task-stop-state'
+- Merge branch 'main' into chore/prune-redundant-tests
+- Merge branch 'main' into chore/prune-redundant-tests
+- chore(release): bump App 1.0.135(10135)
+- Merge branch 'fix/agent-self-name'
+- chore(release): bump App 1.0.134(10134)
+- Merge remote-tracking branch 'origin/main'
+- chore(release): v1.0.132 合影聚类/人数检索/照片卡分页正式版
+- chore(release): v1.0.131 PhotoGrid 卡内分页
+- chore(release): v1.0.130 id→uri 解析统一与分享修复
+- chore(release): v1.0.129 OpenUI 照片卡媒体库重建韧性
+- chore(release): v1.0.128 chat 双人合照精确人数检索
+- chore(release): v1.0.127 合影组合聚类
+- chore: remove process docs after delivery (conclusions in FEATURES/group-photos.yaml/AGENTS)
+- Merge branch 'feat/person-cluster-export'
+- chore(release): v1.0.126 与 server 0.9.73
+- Merge branch 'feat/byok-remote-catalog-glm-gemini'
+- chore(release): v1.0.125 BYOK 目录与套餐选模
+- Merge branch 'chore/rename-memories-to-stories'
+- chore(tests): 清理无效自证测试用例
+- chore(release): v1.0.124 五语 release notes + release-automation AAB 补 Play 渠道属性（剥离 REQUEST_INSTALL_PACKAGES）
 ## [1.0.134] - 2026-12-11
 
 ### 🐛 Bug Fixes
