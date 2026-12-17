@@ -1,5 +1,3 @@
-- Iconos de la barra del chat renovados con un estilo de línea más limpio
-- Inicia sesión en varios dispositivos a la vez, con reingreso guiado si la sesión expira
-- Turnos de IA híbridos: la búsqueda en el dispositivo se enlaza con la nube para respuestas más rápidas y capaces
-- Navegación inferior con etiquetas de texto; Recuerdos y Personas ahora en una sola página
-- Correcciones de estabilidad en el chat y el escaneo
+- Mayor fiabilidad en el reconocimiento de intenciones y la memoria de conversación de la IA
+- Respuestas más rápidas en tareas independientes de solo lectura mediante procesamiento paralelo
+- Mejoras de estabilidad en el chat, el escaneo y la compatibilidad de modelos

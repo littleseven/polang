@@ -1,5 +1,3 @@
-- Refreshed chat toolbar icons with a cleaner line style
-- Sign in on multiple devices at once, with guided re-login when a session expires
-- Hybrid AI turns: on-device retrieval hands off to the cloud for faster, more capable answers
-- Bottom navigation now has labeled tabs; Memories and People are merged into one page
-- Stability fixes for chat and scanning
+- Improved AI intent recognition and conversation memory reliability
+- Faster responses for independent read-only AI tasks through parallel processing
+- Stability improvements for chat, scanning, and model interoperability
