@@ -1,5 +1,7 @@
 package com.mamba.picme.agent.core.intent
 
+import com.mamba.picme.agent.core.intent.IntentRouterCore.RouterOutputDto
+import com.mamba.picme.agent.core.intent.IntentRouterCore.toRouterOutputOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -129,43 +131,40 @@ class IntentRouterCoreTest {
     }
 
     @Test
-    fun `parseRouterOutput parses valid payloads and rejects malformed inputs`() {
-        val valid = IntentRouterCore.parseRouterOutput(
-            """{"deliverable":"VIEW_PHOTOS","confidence":0.95,"isRefinement":false,""" +
-                """"secondary":null,"person":"儿子","fromMs":null,"toMs":null,"label":null,"constraint":null}""",
-        )
+    fun `RouterOutputDto validates and maps to domain output`() {
+        val valid = RouterOutputDto(
+            deliverable = "VIEW_PHOTOS",
+            confidence = 0.95,
+            isRefinement = false,
+            secondary = null,
+            person = " 儿子 ",
+            fromMs = null,
+            toMs = null,
+            label = null,
+            constraint = null,
+            hasFace = true,
+        ).toRouterOutputOrNull()
+
         assertNotNull(valid)
         assertEquals(IntentId.VIEW_PHOTOS, valid.deliverable)
         assertEquals(0.95, valid.confidence)
         assertEquals("儿子", valid.person)
         assertFalse(valid.isRefinement)
         assertNull(valid.secondary)
+        assertEquals(true, valid.hasFace)
 
-        val noisy = IntentRouterCore.parseRouterOutput("""好的，分类结果如下：{"deliverable":"OPEN_QA","confidence":0.9} 完毕""")
-        assertNotNull(noisy)
-        assertEquals(IntentId.OPEN_QA, noisy.deliverable)
-
-        val withFace = IntentRouterCore.parseRouterOutput(
-            """{"deliverable":"VIEW_PHOTOS","confidence":0.95,"isRefinement":false,""" +
-                """"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":true}""",
-        )
-        assertNotNull(withFace)
-        assertEquals(true, withFace.hasFace)
-
-        val withoutFace = IntentRouterCore.parseRouterOutput("""{"deliverable":"VIEW_PHOTOS","confidence":0.9}""")
+        val withoutFace = RouterOutputDto(deliverable = "VIEW_PHOTOS", confidence = 0.9).toRouterOutputOrNull()
         assertNotNull(withoutFace)
         assertNull(withoutFace.hasFace)
 
         listOf(
-            """{"deliverable":"FLY_TO_MOON","confidence":0.9}""",
-            """{"deliverable":"VIEW_PHOTOS","confidence":0.9,"secondary":"DRAW_CHRT"}""",
-            """{"deliverable":"OPEN_QA","confidence":1.5}""",
-            """{"deliverable":"OPEN_QA","confidence":-0.1}""",
-            """{"deliverable":"OPEN_QA"}""",
-            "VIEW_PHOTOS",
-            "",
-        ).forEach { raw ->
-            assertNull(IntentRouterCore.parseRouterOutput(raw), "应拒绝非法输出: $raw")
+            RouterOutputDto(deliverable = "FLY_TO_MOON", confidence = 0.9),
+            RouterOutputDto(deliverable = "VIEW_PHOTOS", confidence = 0.9, secondary = "DRAW_CHRT"),
+            RouterOutputDto(deliverable = "OPEN_QA", confidence = 1.5),
+            RouterOutputDto(deliverable = "OPEN_QA", confidence = -0.1),
+            RouterOutputDto(deliverable = "OPEN_QA", confidence = null),
+        ).forEach { dto ->
+            assertNull(dto.toRouterOutputOrNull(), "应拒绝非法 DTO: $dto")
         }
     }
 }

@@ -3,12 +3,14 @@ package com.mamba.picme.agent.core.intent
 import com.mamba.picme.agent.core.inference.remote.log.LlmCallRecord
 import com.mamba.picme.agent.core.platform.logging.Logger
 import com.mamba.picme.agent.core.remote.config.RemoteModelFactory
+import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.prompt.dsl.prompt
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.MessagePart
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -208,25 +210,27 @@ object IntentRouterCore {
         val dto = runCatching {
             ROUTER_JSON.decodeFromString<RouterOutputDto>(raw.substring(start, end + 1))
         }.getOrNull() ?: return null
-        val deliverable = runCatching { IntentId.valueOf(dto.deliverable) }.getOrNull() ?: return null
-        // secondary 枚举非法同样判 schema 失败（触发重试/降级）——吞掉会把双产出物请求
-        // 静默降级为单产出物直执（"找照片并画图"只出卡片不出图），比回落 OPEN_QA 更糟。
-        val secondary = dto.secondary?.let { value ->
+        return dto.toRouterOutputOrNull()
+    }
+
+    internal fun RouterOutputDto.toRouterOutputOrNull(): RouterOutput? {
+        val intent = runCatching { IntentId.valueOf(deliverable) }.getOrNull() ?: return null
+        val secondaryIntent = secondary?.let { value ->
             runCatching { IntentId.valueOf(value) }.getOrNull() ?: return null
         }
-        val confidence = dto.confidence
-        if (confidence == null || confidence < 0.0 || confidence > 1.0) return null
+        val score = confidence
+        if (score == null || score !in 0.0..1.0) return null
         return RouterOutput(
-            deliverable = deliverable,
-            confidence = confidence,
-            isRefinement = dto.isRefinement ?: false,
-            secondary = secondary,
-            person = dto.person?.trim()?.ifBlank { null },
-            fromMs = dto.fromMs,
-            toMs = dto.toMs,
-            label = dto.label?.trim()?.ifBlank { null },
-            constraint = dto.constraint?.trim()?.ifBlank { null },
-            hasFace = dto.hasFace,
+            deliverable = intent,
+            confidence = score,
+            isRefinement = isRefinement ?: false,
+            secondary = secondaryIntent,
+            person = person?.trim()?.ifBlank { null },
+            fromMs = fromMs,
+            toMs = toMs,
+            label = label?.trim()?.ifBlank { null },
+            constraint = constraint?.trim()?.ifBlank { null },
+            hasFace = hasFace,
         )
     }
 
@@ -312,16 +316,27 @@ object IntentRouterCore {
 
     /** 路由器输出的 JSON DTO（宽容解析：字段全可空，缺省即缺省）。 */
     @Serializable
+    @SerialName("IntentRouterOutput")
     internal data class RouterOutputDto(
+        @property:LLMDescription("最终交付物意图，必须是系统提示词列出的 IntentId")
         val deliverable: String,
+        @property:LLMDescription("分类置信度，范围 0 到 1")
         val confidence: Double? = null,
+        @property:LLMDescription("是否在上一轮搜索结果上继续窄化")
         val isRefinement: Boolean? = null,
+        @property:LLMDescription("可选的次要交付物意图")
         val secondary: String? = null,
+        @property:LLMDescription("人物名或称谓原文，不做实体消歧")
         val person: String? = null,
+        @property:LLMDescription("时间范围起点，Unix 毫秒时间戳")
         val fromMs: Long? = null,
+        @property:LLMDescription("时间范围终点，Unix 毫秒时间戳")
         val toMs: Long? = null,
+        @property:LLMDescription("场景或标签词")
         val label: String? = null,
+        @property:LLMDescription("细化条件原文")
         val constraint: String? = null,
+        @property:LLMDescription("是否只要求包含人脸的照片")
         val hasFace: Boolean? = null,
     )
 }
