@@ -1,5 +1,4 @@
-- Refreshed chat toolbar icons with a cleaner line style
-- Sign in on multiple devices at once, with guided re-login when a session expires
-- Hybrid AI turns: on-device retrieval hands off to the cloud for faster, more capable answers
-- Bottom navigation now has labeled tabs; Memories and People are merged into one page
-- Stability fixes for chat and scanning
+• Group photo albums: photos grouped by the people in them (duos, trios, any combination)
+• Ask for "2 people photos" or "group photos of three" — exact people-count search in chat
+• Photo grid cards now page through all photos in-card; fixed sharing photos from chat
+• Photo cards stay browsable after library rebuilds
