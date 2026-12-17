@@ -5,14 +5,12 @@ import com.mamba.picme.agent.core.platform.logging.Logger
 import com.mamba.picme.agent.core.remote.config.RemoteModelFactory
 import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.prompt.dsl.prompt
-import ai.koog.prompt.message.Message
-import ai.koog.prompt.message.MessagePart
+import ai.koog.prompt.executor.model.executeStructured
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 /**
  * 意图路由器（Intent Router）。
@@ -200,19 +198,8 @@ object IntentRouterCore {
     }
 
     /**
-     * 解析路由器 LLM 输出（容错：截取首个 JSON 对象、忽略未知字段、枚举/类型失败返回 null）。
-     * null = schema 校验失败（调用方重试 1 次后降级）。
+     * DTO 语义校验：枚举/置信度非法返回 null，由调用方按 schema 失败重试或降级。
      */
-    fun parseRouterOutput(raw: String): RouterOutput? {
-        val start = raw.indexOf('{')
-        val end = raw.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
-        val dto = runCatching {
-            ROUTER_JSON.decodeFromString<RouterOutputDto>(raw.substring(start, end + 1))
-        }.getOrNull() ?: return null
-        return dto.toRouterOutputOrNull()
-    }
-
     internal fun RouterOutputDto.toRouterOutputOrNull(): RouterOutput? {
         val intent = runCatching { IntentId.valueOf(deliverable) }.getOrNull() ?: return null
         val secondaryIntent = secondary?.let { value ->
@@ -255,7 +242,6 @@ object IntentRouterCore {
 - isRefinement=true 仅当本轮明显在上一轮搜索结果上窄化（有指代/加条件）。
 - 槽位：person=人物名或称谓原词（如"儿子""大宝"，不做消歧）；fromMs/toMs=毫秒时间戳（按当前日期换算"上个月""去年"等）；label=场景/标签词；constraint=窄化条件原文；hasFace=只要含人脸/人像的照片时为 true（"有人脸""有人的""人像""自拍/合照"类诉求，仅看照片内容不提及时为 null）。没有则为 null。
 - confidence：0~1，不确定就低分（低分会自动回落完整助手，不要硬猜）。
-只输出一行 JSON：{"deliverable":"...","confidence":0.0,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}
 示例：
 用户"在地图上看看我的照片" → {"deliverable":"PHOTO_MAP","confidence":0.98,"isRefinement":false,"secondary":null,"person":null,"fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}
 用户"看下我儿子的照片" → {"deliverable":"VIEW_PHOTOS","confidence":0.95,"isRefinement":false,"secondary":null,"person":"儿子","fromMs":null,"toMs":null,"label":null,"constraint":null,"hasFace":null}
@@ -272,8 +258,6 @@ object IntentRouterCore {
         "当前日期：$today\n" +
             "对话状态：上一轮交付物=${state.lastArtifact?.name ?: "无"}；搜索基数=${if (state.hasSearchBase) "有" else "无"}\n" +
             "用户：$query"
-
-    private val ROUTER_JSON = Json { ignoreUnknownKeys = true }
 
     // 门控强信号：媒体名词 + 相册域词 + 应用域动作词（命中即放行）
     private val GALLERY_STRONG_SIGNALS = listOf(
@@ -404,7 +388,7 @@ class IntentRouter(
         }
         repeat(2) { attempt ->
             // 单次尝试 3s 硬超时；schema 重试不共享预算（最坏 2×3s 才降级）
-            val raw = runCatching {
+            val parsed = runCatching {
                 withTimeout(IntentRouterCore.ROUTER_TIMEOUT_MS) {
                     callRouterLlm(bundle, query, state, today, traceId)
                 }
@@ -428,7 +412,6 @@ class IntentRouter(
                     error.message,
                 ).also { result -> audit(result, traceId) }
             }
-            val parsed = IntentRouterCore.parseRouterOutput(raw)
             if (parsed != null) {
                 val latency = Clock.System.now().toEpochMilliseconds() - started
                 // 低置信同路降级
@@ -441,7 +424,7 @@ class IntentRouter(
                 return RoutingResult(parsed, RoutePath.LLM_ROUTER, latency)
                     .also { result -> audit(result, traceId) }
             }
-            Logger.w(tag, "router schema invalid (attempt $attempt): ${raw.take(120)}")
+            Logger.w(tag, "router schema invalid (attempt $attempt)")
         }
         // schema 重试仍败 → 降级（degradeReason 只记分类标签：模型原始输出可能夹带用户原话
         // 片段（constraint/person 槽位），routing_audit_log 不落用户输入内容——隐私红线）
@@ -452,34 +435,43 @@ class IntentRouter(
         ).also { result -> audit(result, traceId) }
     }
 
-    /** 路由器 LLM 单次调用（temperature=0，复用 chat 同源 executor/model，输出取 Text parts）。 */
+    /** 路由器 LLM 单次结构化调用（temperature=0，复用 chat 同源 executor/model）。 */
     private suspend fun callRouterLlm(
         bundle: RemoteModelFactory.KoogExecutorBundle,
         query: String,
         state: CompactChatState,
         today: String,
         traceId: String?,
-    ): String {
+    ): RouterOutput? {
         val params = bundle.baseParams.copy(temperature = 0.0, maxTokens = 256)
         val routerPrompt = prompt(id = "polang-intent-router", params = params) {
             system(IntentRouterCore.ROUTER_SYSTEM_PROMPT)
             user(IntentRouterCore.buildUserPayload(query, today, state))
         }
         val started = Clock.System.now().toEpochMilliseconds()
-        // Koog 1.3.0：execute 返回单个 Message.Assistant，文本在 parts（ResponsePart）里
-        val response = try {
-            bundle.executor.execute(routerPrompt, bundle.model, emptyList())
+        val result = try {
+            bundle.executor.executeStructured<IntentRouterCore.RouterOutputDto>(
+                prompt = routerPrompt,
+                model = bundle.model,
+            )
         } catch (e: Exception) {
             // 失败同样落 llm_call_log（降级率需与推理侧错误详情交叉）
             recordRouterCall(bundle, started, traceId, success = false, text = null, error = e.message)
             throw e
         }
-        val text = response.parts
-            .filterIsInstance<MessagePart.Text>()
-            .joinToString("") { part -> part.text }
-        // 推理层审计（llm_call_log）：路由器调用与 chat 主链路同表不同 source，traceId 串联
-        recordRouterCall(bundle, started, traceId, success = true, text = text, error = null)
-        return text
+        val response = result.getOrNull()
+        val error = result.exceptionOrNull()
+        recordRouterCall(
+            bundle = bundle,
+            started = started,
+            traceId = traceId,
+            success = error == null,
+            text = response?.message?.textContent(),
+            error = error?.message,
+        )
+        return response?.data?.let { dto ->
+            with(IntentRouterCore) { dto.toRouterOutputOrNull() }
+        }
     }
 
     private fun recordRouterCall(
