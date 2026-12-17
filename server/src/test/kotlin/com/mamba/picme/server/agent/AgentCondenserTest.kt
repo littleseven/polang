@@ -16,11 +16,11 @@ import org.junit.Test
  */
 class AgentCondenserTest {
 
-    private class FakeGen(var reply: String = DEFAULT_REPLY) : SummaryGenerator {
+    private class FakeGen(var reply: CompactionSlots = DEFAULT_REPLY) : SummaryGenerator {
         var fail = false
         val prompts = mutableListOf<String>()
 
-        override suspend fun generate(promptText: String): String {
+        override suspend fun generate(promptText: String): CompactionSlots {
             prompts += promptText
             if (fail) error("boom")
             return reply
@@ -71,7 +71,7 @@ class AgentCondenserTest {
 
     @Test
     fun `previous condensation is merged incrementally and only newer turns are candidates`() = runBlocking {
-        val gen = FakeGen(reply = """{"intent":"","decisions":["决定B"],"todos":[],"entities":[]}""")
+        val gen = FakeGen(reply = CompactionSlots(decisions = listOf("决定B")))
         val early = heavyTurns(5) // ids 2..11，已被上一版摘要覆盖
         val previous = SessionCompaction(
             version = 1,
@@ -111,6 +111,6 @@ class AgentCondenserTest {
     }
 
     private companion object {
-        const val DEFAULT_REPLY = """{"intent":"统计照片","decisions":[],"todos":[],"entities":[]}"""
+        val DEFAULT_REPLY = CompactionSlots(intent = "统计照片")
     }
 }

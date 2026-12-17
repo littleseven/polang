@@ -30,31 +30,6 @@ class SessionCompactionTest {
     )
 
     @Test
-    fun `parseSlots parses valid json fills defaults and falls back on malformed inputs`() {
-        val full = CompactionSlots.parseSlots(
-            """{"intent":"整理海边照片","decisions":["按日期分组"],"todos":["删除重复"],"entities":["media://abc123","2025-07"]}""",
-        )
-        assertEquals("整理海边照片", full.intent)
-        assertEquals(listOf("按日期分组"), full.decisions)
-        assertEquals(listOf("删除重复"), full.todos)
-        assertEquals(listOf("media://abc123", "2025-07"), full.entities)
-
-        val partial = CompactionSlots.parseSlots("""{"intent":"只说了意图"}""")
-        assertEquals("只说了意图", partial.intent)
-        assertTrue(partial.decisions.isEmpty() && partial.todos.isEmpty() && partial.entities.isEmpty())
-
-        listOf(
-            "这只是一段普通摘要文字，没有 JSON 结构。",
-            """{"intent":"x","decisions":"oops","todos":["t1"]}""",
-            "",
-        ).forEach { raw ->
-            val fallback = CompactionSlots.parseSlots(raw)
-            assertEquals(raw, fallback.intent)
-            assertTrue(fallback.decisions.isEmpty() && fallback.todos.isEmpty() && fallback.entities.isEmpty())
-        }
-    }
-
-    @Test
     fun `render formats non-empty slots and omits empty ones`() {
         assertEquals("", slots().render())
 

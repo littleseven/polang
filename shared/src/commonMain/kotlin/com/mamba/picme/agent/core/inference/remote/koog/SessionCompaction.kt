@@ -1,5 +1,6 @@
 package com.mamba.picme.agent.core.inference.remote.koog
 
+import ai.koog.agents.core.tools.annotations.LLMDescription
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -41,14 +42,18 @@ public data class SessionCompaction(
 }
 
 /**
- * 四槽位摘要（US-2.2）。LLM 输出经 [parseSlots] 解析——合法 JSON 按槽位填，解析失败整体回退
- * 自由文本进 [intent]（降级不阻断）。
+ * 四槽位摘要（US-2.2）。生产生成链路由 Koog Structured Output 直接解码为本类型；
+ * 非法输出不写入结构化记忆，由调用方跳过本轮压缩。
  */
 @Serializable
 public data class CompactionSlots(
+    @property:LLMDescription("用户在本段会话中的核心意图")
     public val intent: String = "",
+    @property:LLMDescription("用户或助手已经确认的决定")
     public val decisions: List<String> = emptyList(),
+    @property:LLMDescription("仍未完成的事项")
     public val todos: List<String> = emptyList(),
+    @property:LLMDescription("后续对话需要保留的人物、时间、媒体等关键实体")
     public val entities: List<String> = emptyList(),
 ) {
 
@@ -85,26 +90,4 @@ public data class CompactionSlots(
             entities.forEach { entity -> appendLine("- $entity") }
         }
     }.trimEnd()
-
-    public companion object {
-        private val json = Json {
-            ignoreUnknownKeys = true
-            coerceInputValues = true
-        }
-
-        /**
-         * 解析 LLM 摘要输出为槽位（US-2.2）：
-         * - 合法四槽位 JSON → 逐槽填充（缺槽补默认，类型错单槽回退默认）；
-         * - 任何解析失败 → 原文整体进 [CompactionSlots.intent]（自由文本降级）。
-         */
-        public fun parseSlots(raw: String): CompactionSlots {
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return CompactionSlots()
-            return runCatching {
-                json.decodeFromString(serializer(), trimmed)
-            }.getOrElse {
-                CompactionSlots(intent = trimmed)
-            }
-        }
-    }
 }

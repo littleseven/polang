@@ -1,7 +1,7 @@
 package com.mamba.picme.agent.core.inference.remote.koog
 
 import ai.koog.prompt.dsl.prompt
-import ai.koog.prompt.message.MessagePart
+import ai.koog.prompt.executor.model.executeStructured
 import com.mamba.picme.agent.core.inference.remote.log.LlmCallRecord
 import com.mamba.picme.agent.core.platform.logging.Logger
 import com.mamba.picme.agent.core.remote.config.RemoteModelFactory
@@ -10,8 +10,8 @@ import kotlin.time.Clock
 /**
  * 经 Koog executor 单发摘要请求的 [SummaryGenerator] 生产实现（S4 网关，纯文本 [PRIVACY] 合规）。
  *
- * 与 [com.mamba.picme.agent.core.intent.IntentRouter] 的单发模式同源：`executor.execute(prompt,
- * model, emptyList())` 返回 `Message.Assistant`，文本在 Text parts。temperature=0（摘要确定性）、
+ * 与 [com.mamba.picme.agent.core.intent.IntentRouter] 的单发模式同源：经 Koog
+ * `executeStructured` 直接产出 [CompactionSlots]。temperature=0（摘要确定性）、
  * maxTokens 限 512（四槽位 JSON 足够）。调用经 `llm_call_log` 录制（source 区分，traceId 串联）。
  */
 class SummaryGeneratorViaExecutor(
@@ -20,19 +20,24 @@ class SummaryGeneratorViaExecutor(
 
     private val tag = "SummaryGenerator"
 
-    override suspend fun generate(promptText: String): String {
+    override suspend fun generate(promptText: String): CompactionSlots {
         val params = bundle.baseParams.copy(temperature = 0.0, maxTokens = 512)
         val summaryPrompt = prompt(id = "polang-session-compaction", params = params) {
             user(promptText)
         }
         val started = Clock.System.now().toEpochMilliseconds()
         return try {
-            val response = bundle.executor.execute(summaryPrompt, bundle.model, emptyList())
-            val text = response.parts
-                .filterIsInstance<MessagePart.Text>()
-                .joinToString("") { part -> part.text }
-            record(started, success = true, text = text, error = null)
-            text
+            val result = bundle.executor.executeStructured<CompactionSlots>(
+                prompt = summaryPrompt,
+                model = bundle.model,
+            )
+            val response = result.getOrNull()
+            result.exceptionOrNull()?.let { error ->
+                throw IllegalStateException("Structured summary generation failed", error)
+            }
+            val slots = response?.data ?: error("Structured summary response missing")
+            record(started, success = true, text = response.message.textContent(), error = null)
+            slots
         } catch (exception: Exception) {
             record(started, success = false, text = null, error = exception.message)
             Logger.w(tag, "summary LLM call failed: ${exception.message}")

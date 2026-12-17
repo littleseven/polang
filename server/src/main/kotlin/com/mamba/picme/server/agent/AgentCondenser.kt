@@ -58,13 +58,12 @@ class AgentCondenser(
         val candidates = dialogue.take(protectFrom)
 
         val promptText = CompactionPrompt.build(previous, candidates.map(::toKoogMessage))
-        val raw = try {
+        val newSlots = try {
             generator.generate(promptText)
         } catch (exception: Exception) {
             logger.warn("rolling summary request failed, skip this round: {}", exception.message)
             return null
         }
-        val newSlots = CompactionSlots.parseSlots(raw)
         val merged = previous?.slots?.merge(newSlots) ?: newSlots
         val compaction = SessionCompaction(
             version = (previous?.version ?: 0) + 1,

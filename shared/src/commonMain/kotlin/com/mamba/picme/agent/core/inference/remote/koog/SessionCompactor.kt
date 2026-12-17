@@ -9,20 +9,20 @@ import kotlin.time.Clock
  */
 fun interface SummaryGenerator {
     /**
-     * 发一次摘要请求，返回模型原始输出（JSON 或自由文本——解析/回退归 [CompactionSlots.parseSlots]）。
+     * 发一次结构化摘要请求，返回四槽位领域对象。
      * 抛异常 = 调用方跳过本轮压缩（决策 9）。
      */
-    suspend fun generate(promptText: String): String
+    suspend fun generate(promptText: String): CompactionSlots
 }
 
 /**
  * 滚动压缩执行器。
  *
- * 触发判定 → 选候选 → 构造 prompt（含旧摘要增量合并）→ 经 [SummaryGenerator] 发请求 →
- * 解析/合并/版本递增 → 存 [ChatMemoryStore.saveSummary]。**不改写历史消息**——历史仍按 M1
+ * 触发判定 → 选候选 → 构造 prompt（含旧摘要增量合并）→ 经 [SummaryGenerator] 获取结构化槽位 →
+ * 合并/版本递增 → 存 [ChatMemoryStore.saveSummary]。**不改写历史消息**——历史仍按 M1
  * `assembleForPersistence` 预算组装；摘要只增量叠加（compaction 是叠加式摘要，非替换式删消息）。
  *
- * 失败模式：摘要请求失败/解析回退都**静默跳过本轮**，绝不因记忆系统阻断对话。
+ * 失败模式：摘要请求或结构化输出失败都**静默跳过本轮**，绝不因记忆系统阻断对话。
  */
 class SessionCompactor(
     private val store: ChatMemoryStore,
@@ -54,14 +54,13 @@ class SessionCompactor(
         }
 
         val promptText = CompactionPrompt.build(previous, candidates)
-        val raw = try {
+        val newSlots = try {
             generator.generate(promptText)
         } catch (exception: Exception) {
             Logger.w(tag, "summary request failed, skip this round: ${exception.message}")
             return
         }
 
-        val newSlots = CompactionSlots.parseSlots(raw)
         val merged = previous?.slots?.merge(newSlots) ?: newSlots
         val nextVersion = (previous?.version ?: 0) + 1
         val compaction = SessionCompaction(

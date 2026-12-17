@@ -15,12 +15,12 @@ import kotlinx.coroutines.test.runTest
 class SessionCompactorTest {
 
     private class FakeSummaryGenerator(
-        var output: String = "",
+        var output: CompactionSlots = CompactionSlots(),
         var fail: Boolean = false,
     ) : SummaryGenerator {
         val capturedPrompts = mutableListOf<String>()
 
-        override suspend fun generate(promptText: String): String {
+        override suspend fun generate(promptText: String): CompactionSlots {
             capturedPrompts.add(promptText)
             if (fail) throw RuntimeException("simulated LLM failure")
             return output
@@ -68,7 +68,7 @@ class SessionCompactorTest {
     fun `maybeCompact skips under budget and compacts over budget without mutating history`() = runTest {
         val store = FakeStore()
         store.history["short"] = listOf(user("短"), assistant("回复"))
-        val genShort = FakeSummaryGenerator(output = """{"intent":"x"}""")
+        val genShort = FakeSummaryGenerator(output = CompactionSlots(intent = "x"))
         compactor(store, genShort).maybeCompact("short")
         assertTrue(genShort.capturedPrompts.isEmpty())
         assertNull(store.loadSummary("short"))
@@ -76,7 +76,11 @@ class SessionCompactorTest {
         val history = longHistory()
         store.history["s1"] = history
         val genLong = FakeSummaryGenerator(
-            output = """{"intent":"整理相册","decisions":["按日期分组"],"todos":[],"entities":["media://a1"]}""",
+            output = CompactionSlots(
+                intent = "整理相册",
+                decisions = listOf("按日期分组"),
+                entities = listOf("media://a1"),
+            ),
         )
         compactor(store, genLong).maybeCompact("s1")
         val summary = store.loadSummary("s1")!!
@@ -98,7 +102,9 @@ class SessionCompactorTest {
             compactedUpToTurnId = 2,
             createdAt = 100L,
         )
-        val generator = FakeSummaryGenerator(output = """{"intent":"新意图","todos":["新待办"]}""")
+        val generator = FakeSummaryGenerator(
+            output = CompactionSlots(intent = "新意图", todos = listOf("新待办")),
+        )
         compactor(store, generator).maybeCompact("s1")
 
         val summary = store.loadSummary("s1")!!
@@ -110,12 +116,8 @@ class SessionCompactorTest {
     }
 
     @Test
-    fun `maybeCompact falls back to free text on non-json and skips silently on failure`() = runTest {
+    fun `maybeCompact skips silently on failure`() = runTest {
         val store = FakeStore()
-        store.history["free"] = longHistory()
-        compactor(store, FakeSummaryGenerator(output = "这是一段自由文本摘要。")).maybeCompact("free")
-        assertEquals("这是一段自由文本摘要。", store.loadSummary("free")?.slots?.intent)
-
         store.history["fail"] = longHistory()
         compactor(store, FakeSummaryGenerator(fail = true)).maybeCompact("fail")
         assertNull(store.loadSummary("fail"))
