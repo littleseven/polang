@@ -15,7 +15,7 @@ import kotlinx.serialization.Serializable
 /**
  * 意图路由器（Intent Router）。
  *
- * 职责边界：专用 LLM 闭集分类（~1k token prompt、temperature=0、JSON 强校验），
+ * 职责边界：专用 LLM 闭集分类（~1k token prompt、temperature=0、Koog Structured Output + DTO 强校验），
  * 输出**意图**而非工具；路由策略（意图→命令）归 [ChatRoutingPolicy] 确定性代码。
  *
  * 可靠性工程（评审决议）：
@@ -25,7 +25,7 @@ import kotlinx.serialization.Serializable
  *   短路 BROWSE_WEB，优先于门控——防「用浏览器打开 X」被硬分类成 VIEW_PHOTOS 误路由相册搜索。
  * - **pattern 捷径**（[IntentRouterCore.matchPatternShortcut]）：仅「看/找/看看/给我看…照片」
  *   最热句式零延迟短路；配负面样例（"看看照片里有没有糊的"是 ANALYZE 非 VIEW）防劫持。
- * - **1.5s 硬超时 + schema 失败重试 1 次 + 同路降级**：网络错/schema 仍败/超时/低置信
+ * - **3s 硬超时 + schema 失败重试 1 次 + 同路降级**：网络错/schema 仍败/超时/低置信
  *   一律落 OPEN_QA（现有完整 agent loop，优雅退化）。
  * - person 槽位只原样透传称谓/人物名，实体消歧在端侧（关系词表 + 搜索引擎人物解析）。
  *
@@ -91,7 +91,7 @@ fun interface RoutingAuditRecorder {
     fun record(record: RoutingAuditRecord)
 }
 
-/** 路由器的纯函数内核（门控/pattern/解析/prompt 组装），commonTest 直接覆盖。 */
+/** 路由器的纯函数内核（门控/pattern/DTO 语义校验/prompt 组装），commonTest 直接覆盖。 */
 object IntentRouterCore {
 
     /** 置信度降级阈值（初值 0.6，按误路由率调）。 */
@@ -298,7 +298,7 @@ object IntentRouterCore {
         "有没有", "多少", "几", "趋势", "统计", "分布", "盘点", "画", "糊", "清晰", "吗", "什么",
     )
 
-    /** 路由器输出的 JSON DTO（宽容解析：字段全可空，缺省即缺省）。 */
+    /** 路由器结构化线格式 DTO：可选字段缺省为 null，语义校验见 [toRouterOutputOrNull]。 */
     @Serializable
     @SerialName("IntentRouterOutput")
     internal data class RouterOutputDto(
@@ -346,7 +346,7 @@ class IntentRouter(
     }
 
     /**
-     * 路由判定：浏览器捷径 → 门控 → pattern 捷径 → LLM 闭集分类（1.5s 硬超时 + schema 重试 1 次）
+     * 路由判定：浏览器捷径 → 门控 → pattern 捷径 → LLM 闭集分类（3s 硬超时 + schema 重试 1 次）
      * → 失败分类同路降级 OPEN_QA。任何路径都会落审计记录。
      */
     suspend fun route(
@@ -394,7 +394,7 @@ class IntentRouter(
                 }
             }.getOrElse { error ->
                 // 外层取消（用户停止生成）不是路由失败：穿透，让停止即时生效；
-                // 仅路由自身 1.5s 超时（TimeoutCancellationException）走降级
+                // 仅路由自身 3s 超时（TimeoutCancellationException）走降级
                 if (error is kotlinx.coroutines.CancellationException &&
                     error !is kotlinx.coroutines.TimeoutCancellationException
                 ) {

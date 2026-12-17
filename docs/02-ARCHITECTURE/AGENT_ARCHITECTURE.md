@@ -154,7 +154,7 @@ chat 入口（`RemoteChatEngine.streamChat`）在 agent loop 之前挂 **IntentR
 
 1. **本地信号门控**（`IntentRouterCore.shouldRoute`）：相册域关键词命中才进路由，寒暄/开放问答直通 OPEN_QA，零额外延迟；只放行不拦截（误判代价 = 多走一次全量 agent，与旧行为同）。
 2. **pattern 捷径**：「看/找/搜…照片」最热句式零延迟短路；负面语素（有没有/多少/画/糊…）显式排除，防捷径劫持分析/计数/画图语义。
-3. **LLM 闭集分类**：专用小 prompt（~1k token、temperature=0、JSON 强校验）输出 `RouterOutput`（deliverable 意图 + confidence + isRefinement + 槽位），1.5s 硬超时 + schema 重试 1 次 + 低置信（<0.6）降级——一切失败同路回落完整 agent loop，**路由器永不拦截能力**。
+3. **LLM 闭集分类**：专用小 prompt（~1k token、temperature=0、Koog `executeStructured` + DTO 确定性校验）输出 `RouterOutput`（deliverable 意图 + confidence + isRefinement + 槽位），3s 硬超时 + schema 重试 1 次 + 低置信（<0.6）降级——一切失败同路回落完整 agent loop，**路由器永不拦截能力**。
 
 路由策略层 **ChatRoutingPolicy**（纯函数查表）：~~仅 VIEW_PHOTOS / REFINE_RESULTS 直执~~——**直执路径已随 2026-11-08 横滑图集卡退役整体删除**（直执的产出锚点 = 原生横滑卡，卡退役后直执失去意义；两意图重指 `RICH_HTML_CARD`+`render_html` 全 Agent 环，`DirectRouteReply`/RoutingGate 同步删除，ADR-015 已加修订注记）；现一切意图恒返完整 agent loop（FullAgentLoop，M3 工具子集随 `toolNames` 下传）。意图→工具/UI 的声明式契约表为 **ChatIntentContract**（allowed∩forbidden=∅ 由 commonTest 机器校验，VIEW_PHOTOS 显式禁 `run_gallery_script`——消除「脚本拿 ids 谎称已展示」事故链）。
 
