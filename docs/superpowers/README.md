@@ -86,7 +86,7 @@ docs/superpowers/
 
 ## 6. 索引（在途/活跃 SSOT 白名单 = 活文档可引用本目录文档的唯一许可集）
 
-- **specs（27 篇，均为在途/活跃 SSOT）**：
+- **specs（26 篇，均为在途/活跃 SSOT）**：
   - `2026-08-08-face-restoration-ondevice-design.md` — 人脸修复方向（未实施，待排期）
   - `2026-08-10-ios-follow-command-design.md` — /ios-follow 六阶段管线设计 SSOT（AGENTS §7 引用）
   - `2026-08-13-ios-chat-rich-features-design.md` — iOS Chat 富交互（批次③沙盒写操作在途）
@@ -114,8 +114,7 @@ docs/superpowers/
   - `2026-12-03-hybrid-turn-control-plane-design.md` — HYBRID 回合控制面（推理主体所有权移交底层能力：单 Owner 租约 + epoch fencing + 安全点检查点 + 出端闸；H2-core 已交付；§11 H3-min 端云接力回合已交付——`/handoffs/{id}/start` 云端段续跑 + Android `runHybridTurn`；H4 第一刀意图预判已交付；H1 可恢复推理段 / Cloud→Local 回交 / 租约持久化 / iOS 在途；受控重测结论见评估快照《2026-12-04-hybrid-local-cloud-ab-evaluation》）
   - `2026-12-12-chat-mcp-apps-design.md` — Chat 通用 MCP Apps Host（端侧 KMP 直连 + 独立交互 App part/沙箱/资源缓存；M1 Android WeatherSG 垂直闭环已交付，M2 完整 Apps 交互，M3 iOS 对等）
   - `2026-12-12-photo-map-mcp-design.md` — 整个相册照片地图（端侧第一方 MCP App + 本地聚类 + 相册区域筛选；M1 已交付，真机地图/区域筛选/全屏/快照/断网重载通过，照片/GPS/id 不出端）
-  - `2026-12-17-koog-structured-compaction-design.md` — 端云滚动摘要接入 Koog Structured Output（在途）
-- **plans（10 篇）**：`2026-12-17-koog-structured-compaction.md`（端云滚动摘要接入 Koog Structured Output，在途）；`2026-08-13-ios-chat-rich-features.md`（批次③在途，与同名 spec 配套）；`2026-12-02-in-app-browser.md`（手机端内置浏览器实施计划，与同名 spec 配套）；`2026-10-17-cloud-agent-tool-bridge.md`（云端 Agent M2 实施计划，与同名 spec 配套）；`2026-11-07-layered-agent-runtime-m1.md`（分层 runtime M1 实施计划，与同名 spec 配套，已交付）；`2026-11-07-layered-agent-runtime-m15-m2.md`（分层 runtime M1.5+M2 实施计划，与同名 spec 配套，已交付）；`2026-11-08-chat-value-domain-ideal.md`（值域终态 9-Task 实施计划，与同名 spec 配套，已交付）；`2026-11-24-local-turn-openui-unification.md`（本地回合 OpenUI 统一 12 任务实施计划，与同名 spec 配套，已交付）；`2026-12-12-chat-mcp-apps.md`（Chat MCP Apps M1 Android 垂直闭环 11 任务实施计划，与同名 spec 配套，已交付）；`2026-12-12-photo-map-mcp.md`（整个相册照片地图 6 任务实施计划，与同名 spec 配套，M1 已交付）
+- **plans（9 篇）**：`2026-08-13-ios-chat-rich-features.md`（批次③在途，与同名 spec 配套）；`2026-12-02-in-app-browser.md`（手机端内置浏览器实施计划，与同名 spec 配套）；`2026-10-17-cloud-agent-tool-bridge.md`（云端 Agent M2 实施计划，与同名 spec 配套）；`2026-11-07-layered-agent-runtime-m1.md`（分层 runtime M1 实施计划，与同名 spec 配套，已交付）；`2026-11-07-layered-agent-runtime-m15-m2.md`（分层 runtime M1.5+M2 实施计划，与同名 spec 配套，已交付）；`2026-11-08-chat-value-domain-ideal.md`（值域终态 9-Task 实施计划，与同名 spec 配套，已交付）；`2026-11-24-local-turn-openui-unification.md`（本地回合 OpenUI 统一 12 任务实施计划，与同名 spec 配套，已交付）；`2026-12-12-chat-mcp-apps.md`（Chat MCP Apps M1 Android 垂直闭环 11 任务实施计划，与同名 spec 配套，已交付）；`2026-12-12-photo-map-mcp.md`（整个相册照片地图 6 任务实施计划，与同名 spec 配套，M1 已交付）
 
 ---
 

@@ -23,7 +23,7 @@ private val logger = LoggerFactory.getLogger("picme-agent")
  *
  * - 候选轮送摘要器前先老化：assistant 的 OpenUI 程序只送 `// summary:` 行（单条程序 2~4k token → ≤80 字符）；
  * - 近 [protectedRecentTurns] 个用户轮永不入摘要（模型仍需原文引用刚展示过的卡）；
- * - 摘要请求失败 / 输出不可解析 → 返回 null 静默跳过，投影预算兜底，绝不阻断对话；
+ * - 摘要请求失败 / 结构化输出失败 → 返回 null 静默跳过，投影预算兜底，绝不阻断对话；
  * - 事件流不改写：只追加 Condensation，`upToEventId` 之前的消息由投影剔除。
  */
 class AgentCondenser(

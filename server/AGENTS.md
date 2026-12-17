@@ -96,7 +96,7 @@ server/
 │   │   ├── AgentEventRepository.kt   # 追加/回放/pending action 不变式查询
 │   │   ├── AgentProjection.kt    # 事件流 → LLM 视图投影（Condenser 最小实现，策略可替换；2026-12-02 M3 投影预算：近 3 用户轮原文、旧 assistant OpenUI 程序只留 `[已展示卡片] summary` 行、总量按 shared DEFAULT_BUDGET_TOKENS=8000 从旧到新丢；Condensation.summary 为编码 SessionCompaction 时渲染 slots，纯文本原样）
 │   │   ├── AgentCondenser.kt     # 滚动摘要生产者（2026-12-02，与端侧 SessionCompactor 同构）：未覆盖对话超预算且保护区外有候选 → 候选轮老化后经 shared CompactionPrompt 单发 LLM → CompactionSlots 增量合并 → 产出 Condensation(summary=编码 SessionCompaction, upToEventId)；失败返回 null 静默
-│   │   ├── SummaryGeneratorViaBuiltExecutor.kt # 摘要请求的 SummaryGenerator 生产实现（复用本轮 BuiltExecutor，temperature 0 / maxTokens 512，不写 llm_call_log）
+│   │   ├── SummaryGeneratorViaBuiltExecutor.kt # 摘要请求的 SummaryGenerator 生产实现（复用本轮 BuiltExecutor，Koog executeStructured 直接产出 CompactionSlots，temperature 0 / maxTokens 512，不写 llm_call_log）
 │   │   ├── AgentExecutorFactory.kt # Koog 执行器组装（2026-11-07 分层 runtime M1 起委托 shared `RemoteModelFactory.createKoogExecutor`——capabilities/钳制/thinking/maxTokens 端云同源；本类仅剩 CF_AIG 改写 cf-aig-authorization 与 AgentLlmTarget→RemoteModelConfig 映射）
 │   │   ├── AgentLlmTarget.kt     # 运行目标解析（网关渠道 modelMap 映射 / BYOK 透传）
 │   │   ├── ServerTools.kt        # 服务端工具（server_time；render_html H5 卡通道已退役 2026-11-06 GenUI 唯一化）+ pending 重放派器

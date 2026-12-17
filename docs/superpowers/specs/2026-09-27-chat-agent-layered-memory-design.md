@@ -8,7 +8,7 @@
 > **M1 实施记录（2026-09-27）**：`KoogMessageMemory` 新增 `estimateTokens`/`estimateMessageTokens`/`ageToolResults`/`trimToTokenBudget`/`assembleForPersistence`（19 个 JVM 单测）；双端 store save 统一改走 `assembleForPersistence`。预算默认 8000 token 常量——接真实模型窗口的配置化留到 M2 一并做。实证发现：项目 Koog 已升 1.3.0，`MessagePart.Tool.Result` 内容形态变为 `parts: List<ContentPart>`（读全文 `output`、老化改写 `copy(parts=…)`）、`Call` 参数字段为 `args`。
 >
 > **M2 实施记录（2026-09-27）**：滚动摘要（compaction）落地——
-> - **数据层**：`SessionCompaction`（version/slots/compactedUpToTurnId/createdAt，kotlinx-serializable）+ `CompactionSlots` 四槽位（intent/decisions/todos/entities），`parseSlots` 解析失败整体回退自由文本进 intent（决策 9）；`merge` 增量合并（标量新覆盖旧、列表追加去重保序）。
+> - **数据层**：`SessionCompaction`（version/slots/compactedUpToTurnId/createdAt，kotlinx-serializable）+ `CompactionSlots` 四槽位（intent/decisions/todos/entities）；生产摘要经 Koog `executeStructured` 直接解码为四槽位，结构化失败跳过本轮压缩（决策 9）；`merge` 增量合并（标量新覆盖旧、列表追加去重保序）。
 > - **候选选择**：`KoogMessageMemory.selectCompactionCandidates`——组装超预算才触发，从最旧块取、跳过近 `PROTECTED_RECENT_TURNS` 实轮保护区、最新块永不压、tool 块原子（复用 `groupIntoBlocks`）。
 > - **执行器**：`SessionCompactor`（`maybeCompact`）+ `SummaryGenerator` 函数接口；生产实现 `SummaryGeneratorViaExecutor` 经 Koog executor 单发（temperature=0/maxTokens=512，与 `IntentRouter.callRouterLlm` 同源），llm_call_log source=`chat-session-compaction`。**不改写历史消息**——compaction 是叠加式摘要，历史仍按 M1 预算组装。
 > - **存储**：`ChatMemoryStore` 加 `loadSummary/saveSummary/clearSummary`（摘要键 `koog_summary_` 独立于历史键 `koog_memory_`；`clear` 会话销毁才一并清）；双端 actual（Android DataStore / iOS NSUserDefaults）同步落地，失败降级 null/静默。
@@ -70,7 +70,7 @@
 ### M2：滚动摘要（compaction，已实施 2026-09-27）
 
 - **US-2.1 触发**：组装超预算且存在可压缩轮 → 最旧 M 轮送摘要请求（经 S4 网关，模型默认取 chat 模型廉价档）。✅ `SessionCompactor.maybeCompact` + `KoogMessageMemory.selectCompactionCandidates`
-- **US-2.2 槽位化摘要**：输出四槽位 JSON——`intent`（用户意图）/ `decisions`（已决定）/ `todos`（待办）/ `entities`（关键实体）；schema 校验，解析失败降级自由文本。✅ `CompactionSlots.parseSlots`
+- **US-2.2 槽位化摘要**：输出四槽位 JSON——`intent`（用户意图）/ `decisions`（已决定）/ `todos`（待办）/ `entities`（关键实体）；Koog `executeStructured` 负责 Schema 与 DTO 解码，结构化失败跳过本轮压缩。✅ `SummaryGeneratorViaExecutor` / server `SummaryGeneratorViaBuiltExecutor`
 - **US-2.3 摘要持久化**：`ChatMemoryStore` 新增 `sessionSummary`（带版本号），会话恢复时自动重放，无需重读全史。✅ `loadSummary/saveSummary/clearSummary` 双端 actual
 - **US-2.4 注入**：摘要作为 system 段拼在 `chatSystemPrompt` 之后，每轮新鲜组装、**不落盘**（与不变式①语义一致）。✅ `composeChatSystemPrompt` + agent 重建键含摘要 version
 - **US-2.5 增量合并**：新一次 compaction 输入 = 旧摘要 + 新被压轮 → 输出 v(n+1)。✅ `CompactionSlots.merge`
