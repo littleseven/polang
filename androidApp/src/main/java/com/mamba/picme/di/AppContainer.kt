@@ -162,6 +162,7 @@ import com.mamba.picme.features.gallery.organize.OrganizeSourceViewModel
 import com.mamba.picme.features.gallery.memories.MemoriesViewModel
 import com.mamba.picme.features.gallery.swipe.SwipeReviewViewModel
 import com.mamba.picme.data.preferences.DataStoreMemoryHiddenStore
+import com.mamba.picme.data.preferences.DataStoreCleanupRoutineRepository
 import com.mamba.picme.data.preferences.DataStoreSwipeKeepHistoryStore
 import com.mamba.picme.domain.memories.MemoryHiddenStore
 import com.mamba.picme.domain.swipe.SwipeKeepHistoryStore
@@ -206,6 +207,9 @@ import com.mamba.picme.domain.usertask.UserTaskStatus
 import androidx.lifecycle.ViewModel
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeCategory
+import com.mamba.picme.domain.routine.CleanupRoutineAnalysis
+import com.mamba.picme.domain.routine.CleanupRoutineCoordinator
+import com.mamba.picme.domain.routine.CleanupRoutineRepository
 import com.mamba.picme.domain.tag.FaceClusterEngine
 import com.mamba.picme.domain.tag.TagGenerationScheduler
 import com.mamba.picme.domain.tag.TagScanProgress
@@ -213,6 +217,8 @@ import com.mamba.picme.domain.tag.scan.TagScanSessionProgress
 import com.mamba.picme.data.indexing.MediaChangeEvent
 import com.mamba.picme.service.dedup.DedupScanService
 import com.mamba.picme.service.dedup.ServiceBackedDedupScanSession
+import com.mamba.picme.service.organize.AndroidCleanupRoutineAlarm
+import com.mamba.picme.service.organize.CleanupRoutineScheduler
 import com.mamba.picme.service.organize.PreAnalysisScheduler
 import com.mamba.picme.service.tag.TagGenerationService
 import java.util.Locale
@@ -572,6 +578,9 @@ interface AppContainer {
 
     /** 后台预分析调度器：hub「立即分析」手动入口接缝；与 Receiver/闲时闹钟链共享同实例。 */
     val preAnalysisScheduler: PreAnalysisScheduler
+    val cleanupRoutineRepository: CleanupRoutineRepository
+    val cleanupRoutineCoordinator: CleanupRoutineCoordinator
+    val cleanupRoutineScheduler: CleanupRoutineScheduler
 
     fun createMediaViewModelFactory(): ViewModelProvider.Factory
     fun createChatViewModelFactory(): ViewModelProvider.Factory
@@ -1516,6 +1525,27 @@ class AppContainerImpl(
             backfiller = app.mediaMetadataBackfiller,
             settingsRepository = userPreferencesRepository,
             scope = app.applicationScope,
+        )
+    }
+
+    override val cleanupRoutineRepository: CleanupRoutineRepository by lazy {
+        DataStoreCleanupRoutineRepository(context)
+    }
+
+    override val cleanupRoutineScheduler: CleanupRoutineScheduler by lazy {
+        CleanupRoutineScheduler(AndroidCleanupRoutineAlarm(context))
+    }
+
+    override val cleanupRoutineCoordinator: CleanupRoutineCoordinator by lazy {
+        CleanupRoutineCoordinator(
+            routineRepository = cleanupRoutineRepository,
+            organizeRepository = organizeRepository,
+            protectionSource = cleanupProtectionSource,
+            planRepository = cleanupPlanRepository,
+            analysis = CleanupRoutineAnalysis {
+                preAnalysisScheduler.runNow(PreAnalysisScheduler.TRIGGER_CLEANUP_ROUTINE)
+            },
+            reschedule = { schedule -> cleanupRoutineScheduler.reschedule(schedule) },
         )
     }
 
