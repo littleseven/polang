@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mamba.picme.PoLangApplication
 import com.mamba.picme.R
+import com.mamba.picme.domain.routine.nextCleanupRun
+import java.time.ZonedDateTime
 import com.mamba.picme.features.common.topbar.AppTopBar
 import com.mamba.picme.features.debug.pexels.PexelsApi
 import com.mamba.picme.features.debug.pexels.PexelsImageSaver
@@ -73,6 +75,7 @@ import com.mamba.picme.features.debug.pexels.PexelsKeyStore
 import com.mamba.picme.features.debug.pexels.PexelsSection
 import com.mamba.picme.features.debug.pexels.PexelsViewModel
 import com.mamba.picme.features.gallery.MediaViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,6 +142,15 @@ fun DebugScreen(
         onClearData = {
             scope.launch { SampleDataGenerator.clearTestData(context, app.repository, allMedia) }
         },
+        onRunCleanupRoutine = {
+            scope.launch {
+                val schedule = app.container.cleanupRoutineRepository.schedule.first()
+                val next = nextCleanupRun(schedule, ZonedDateTime.now())
+                val cycleId = next?.toInstant()?.toEpochMilli()?.toString()
+                    ?: System.currentTimeMillis().toString()
+                app.container.cleanupRoutineCoordinator.runDue(cycleId)
+            }
+        },
         onScreenshot = {
             val path = ScreenshotUtil.captureAndSave(view, context)
             if (path != null) {
@@ -176,6 +188,7 @@ private fun DebugContent(
     onPopulateSwimwear: () -> Unit,
     onPopulateSexy: () -> Unit,
     onClearData: () -> Unit,
+    onRunCleanupRoutine: () -> Unit,
     onScreenshot: () -> Unit
 ) {
     var filterText by remember { mutableStateOf("") }
@@ -231,6 +244,7 @@ private fun DebugContent(
                     onPopulateSwimwear = onPopulateSwimwear,
                     onPopulateSexy = onPopulateSexy,
                     onClearData = onClearData,
+                    onRunCleanupRoutine = onRunCleanupRoutine,
                     onScreenshot = onScreenshot
                 )
             } else {
@@ -255,6 +269,7 @@ private fun GenerateTabContent(
     onPopulateSwimwear: () -> Unit,
     onPopulateSexy: () -> Unit,
     onClearData: () -> Unit,
+    onRunCleanupRoutine: () -> Unit,
     onScreenshot: () -> Unit
 ) {
     Column(
@@ -304,6 +319,13 @@ private fun GenerateTabContent(
             Icon(Icons.Default.Save, null)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.screenshot))
+        }
+
+        Button(
+            onClick = onRunCleanupRoutine,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.debug_run_cleanup_routine))
         }
 
         HorizontalDivider(

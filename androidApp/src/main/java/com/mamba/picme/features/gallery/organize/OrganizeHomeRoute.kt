@@ -37,6 +37,7 @@ import com.mamba.picme.features.gallery.components.TagGenerationControlScreen
 import com.mamba.picme.features.gallery.dedup.DedupHomeRoute
 import com.mamba.picme.features.gallery.dedup.DedupUiState
 import com.mamba.picme.features.gallery.dedup.DedupViewModel
+import com.mamba.picme.features.gallery.routine.CleanupRoutineViewModel
 import com.mamba.picme.features.main.MAIN_PAGE_DEDUP
 import com.mamba.picme.features.main.MainFloatingBottomBar
 
@@ -93,6 +94,7 @@ fun OrganizeHomeRoute(
     onOpenPeople: () -> Unit = {},
     /** 底 bar 页切换出口（整理项=本页，高亮且点击空操作） */
     onSwitchMainPage: (Int) -> Unit,
+    routineViewModel: CleanupRoutineViewModel? = null,
 ) {
     // bar 可见性：Dedup 自带底部 CTA 的三态隐藏；hub（Config）与 SCAN tab 显示
     val dedupState by dedupViewModel.uiState.collectAsState()
@@ -138,6 +140,7 @@ fun OrganizeHomeRoute(
                         // hub 引导态类目卡（NEEDS_SCAN）/ 索引带「继续扫描」点击切到 SCAN tab
                         onOpenScan = { onSelectTab(OrganizeTab.SCAN) },
                         embedded = true,
+                        routineViewModel = routineViewModel,
                     )
                     OrganizeTab.SCAN -> TagGenerationControlScreen(
                         onNavigateToTagViewer = onNavigateToTagViewer,

@@ -67,7 +67,9 @@ import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeTile
 import com.mamba.picme.domain.organize.SignalCoverage
 import com.mamba.picme.domain.organize.StorageStory
+import com.mamba.picme.domain.routine.CleanupSchedule
 import com.mamba.picme.domain.swipe.SwipeMonth
+import com.mamba.picme.features.gallery.routine.CleanupRoutineEntry
 import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
 import com.mamba.picme.features.gallery.organize.organizeCategoryIcon
 import com.mamba.picme.features.gallery.organize.organizeCategoryLabelRes
@@ -118,6 +120,8 @@ fun DedupHubContent(
     onStartAiCleanup: () -> Unit = {},
     /** 方案出口（入口开启时）：null = 整份方案（「方案详情 ›」）；非 null = 点建议行进只含这一类的方案页。 */
     onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
+    routineSchedule: CleanupSchedule = CleanupSchedule(),
+    onOpenRoutine: () -> Unit = {},
 ) {
     val boardLoaded = board.categories.isNotEmpty()
     var sourcesExpanded by rememberSaveable { mutableStateOf(false) }
@@ -169,6 +173,7 @@ fun DedupHubContent(
                 onOpenPlan = onOpenPlan, aiCleanupOpening = aiCleanupOpening,
             )
         }
+        CleanupRoutineEntry(schedule = routineSchedule, onOpenRoutine = onOpenRoutine)
         IndexReadinessStrip(onOpenScan = onOpenScan)
         if (tiles.isNotEmpty()) {
             OrganizeHubSectionHeader(

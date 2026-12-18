@@ -20,6 +20,7 @@ import androidx.navigation.navOptions
 import com.mamba.picme.agent.core.runtime.state.SceneManager
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.features.chat.components.CleanupReminderActions
+import com.mamba.picme.features.gallery.routine.CleanupRoutineViewModel
 import com.mamba.picme.domain.usertask.UserTask
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
@@ -121,6 +122,7 @@ fun MainPagerHost(
     /** AI 清理方案卡的数据源（透传 ChatScreen）：planId → 方案实时流。 */
     cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) },
     cleanupReminderActions: CleanupReminderActions? = null,
+    routineViewModel: CleanupRoutineViewModel? = null,
 ) {
     var gallerySwipeEnabled by remember { mutableStateOf(true) }
     var chatSwipeEnabled by remember { mutableStateOf(true) }
@@ -239,7 +241,8 @@ fun MainPagerHost(
                 onRequestGalleryView = onRequestGalleryView,
                 // 扫描页「查看人物」→ 故事+人物页「人物」分段
                 onOpenPeople = onOpenPeople,
-                onSwitchMainPage = onBarSwitchPage
+                onSwitchMainPage = onBarSwitchPage,
+                routineViewModel = routineViewModel,
             )
 
             MAIN_PAGE_CHAT -> ChatScreen(

@@ -160,6 +160,7 @@ import com.mamba.picme.features.gallery.dedup.MediaStoreDedupMediaSource
 import com.mamba.picme.features.gallery.organize.OrganizeCategoryViewModel
 import com.mamba.picme.features.gallery.organize.OrganizeSourceViewModel
 import com.mamba.picme.features.gallery.memories.MemoriesViewModel
+import com.mamba.picme.features.gallery.routine.CleanupRoutineViewModelFactory
 import com.mamba.picme.features.gallery.swipe.SwipeReviewViewModel
 import com.mamba.picme.data.preferences.DataStoreMemoryHiddenStore
 import com.mamba.picme.data.preferences.DataStoreCleanupRoutineRepository
@@ -612,6 +613,7 @@ interface AppContainer {
 
     /** AI 清理方案详情页 ViewModel 工厂（按方案 id 参数化） */
     fun createCleanupPlanViewModelFactory(planId: String): ViewModelProvider.Factory
+    fun createCleanupRoutineViewModelFactory(): ViewModelProvider.Factory
 
     /** 云端 Agent 最小聊天页 ViewModel 工厂（调试入口实验页；每次进入新建 VM，消息仅内存态） */
     fun createCloudAgentChatViewModelFactory(): ViewModelProvider.Factory
@@ -1737,6 +1739,14 @@ class AppContainerImpl(
             coordinator = cleanupPlanCoordinator,
             userTaskRegistry = userTaskRegistry,
             refresher = cleanupDedupRefresher,
+        )
+    }
+
+    override fun createCleanupRoutineViewModelFactory(): ViewModelProvider.Factory {
+        return CleanupRoutineViewModelFactory(
+            repository = cleanupRoutineRepository,
+            reschedule = { schedule -> cleanupRoutineScheduler.reschedule(schedule) },
+            runDue = { cycleId -> cleanupRoutineCoordinator.runDue(cycleId) },
         )
     }
 

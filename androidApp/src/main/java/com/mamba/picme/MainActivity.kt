@@ -132,6 +132,7 @@ import com.mamba.picme.domain.cleanup.CleanupRestoreResult
 import com.mamba.picme.domain.routine.CleanupReminderActionState
 import com.mamba.picme.domain.routine.CleanupSchedule
 import com.mamba.picme.features.chat.components.CleanupReminderActions
+import com.mamba.picme.features.gallery.routine.CleanupRoutineViewModel
 import kotlinx.coroutines.launch
 import java.util.Locale
 import androidx.camera.core.ExperimentalGetImage
@@ -419,6 +420,9 @@ class MainActivity : ComponentActivity() {
                                 // 聊天侧栏「任务」Tab 数据源（2026-12-05 顶栏任务入口迁侧栏，chat.yaml §2.5）
                                 val userTasks by app.container.userTaskRegistry.tasks
                                     .collectAsStateWithLifecycle()
+                                val routineViewModel: CleanupRoutineViewModel = viewModel(
+                                    factory = app.container.createCleanupRoutineViewModelFactory()
+                                )
                                 val cleanupReminderActions = remember {
                                     CleanupReminderActions(
                                         state = { cycleId -> app.container.cleanupRoutineRepository.reminderState(cycleId) },
@@ -529,6 +533,7 @@ class MainActivity : ComponentActivity() {
                                         app.container.cleanupPlanCoordinator.observePlan(planId)
                                     },
                                     cleanupReminderActions = cleanupReminderActions,
+                                    routineViewModel = routineViewModel,
                                     // 战报卡「撤销」（2026-12-05）：经协调器走回收站恢复授权通道，结果 Toast 反馈
                                     onUndoCleanup = { planId ->
                                         scope.launch {

@@ -81,6 +81,9 @@ import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.CleanupSuggestions
 import com.mamba.picme.domain.organize.OrganizeCategory
+import com.mamba.picme.domain.routine.CleanupSchedule
+import com.mamba.picme.features.gallery.routine.CleanupRoutineSheet
+import com.mamba.picme.features.gallery.routine.CleanupRoutineViewModel
 
 private val KeepGreen = Color(0xFF4CAF50)
 
@@ -117,6 +120,7 @@ fun DedupHomeRoute(
     onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
     /** 嵌入整理+扫描合并页（OrganizeHomeRoute）时为 true：顶栏不再内置状态栏避让（外层胶囊条统一避让）。 */
     embedded: Boolean = false,
+    routineViewModel: CleanupRoutineViewModel? = null,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val pendingTrash by viewModel.pendingTrash.collectAsState()
@@ -129,6 +133,7 @@ fun DedupHomeRoute(
     var previewIndex by remember { mutableStateOf<Int?>(null) }
     // 去重配置弹层开关可保存：进程重建 / 配置变更后弹层原样恢复（仅在 Config 态渲染，见下方 config 判定）
     var showDedupSheet by rememberSaveable { mutableStateOf(false) }
+    var showRoutine by rememberSaveable { mutableStateOf(false) }
     // 扫描一开始（离开 Config 态）自动收起去重配置弹层：hub 已切到 Scanning 态
     LaunchedEffect(uiState is DedupUiState.Config) {
         if (uiState !is DedupUiState.Config) showDedupSheet = false
@@ -199,6 +204,7 @@ fun DedupHomeRoute(
                     // 全量 Room+MediaStore 合并聚合；五个切片同源于一次 items 发射，这里只收一条流
                     val hub by viewModel.organizeHub.collectAsState()
                     val preAnalysisRanAt by viewModel.preAnalysisRanAt.collectAsState()
+                    val routineSchedule = routineViewModel?.schedule?.collectAsState()?.value ?: CleanupSchedule()
                     DedupHubContent(
                         board = hub.board,
                         suggestions = hub.suggestions ?: CleanupSuggestions.EMPTY,
@@ -220,6 +226,8 @@ fun DedupHomeRoute(
                         aiCleanupOpening = aiCleanupOpening,
                         onStartAiCleanup = onStartAiCleanup,
                         onOpenPlan = onOpenPlan,
+                        routineSchedule = routineSchedule,
+                        onOpenRoutine = { showRoutine = true },
                     )
                 }
                 is DedupUiState.Scanning -> DedupScanningContent(
@@ -255,6 +263,9 @@ fun DedupHomeRoute(
             onOpenKeepRules = { showKeepRules = true },
             onDismiss = { showDedupSheet = false },
         )
+    }
+    if (showRoutine && routineViewModel != null) {
+        CleanupRoutineSheet(viewModel = routineViewModel, onDismiss = { showRoutine = false })
     }
     if (showKeepRules) {
         KeepRulesSheet(
