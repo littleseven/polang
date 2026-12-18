@@ -362,6 +362,7 @@ class SwipeReviewViewModelFactory(
     private val trashGuidanceGate: TrashGuidanceGate? = null,
     /** 按月回顾建队月份起点（本地时区）；null = 全量建队。 */
     private val monthStartMs: Long? = null,
+    private val source: AppSource? = null,
 ) : ViewModelProvider.Factory {
 
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -373,6 +374,7 @@ class SwipeReviewViewModelFactory(
                 keepHistoryStore = keepHistoryStore,
                 trashGuidanceGate = trashGuidanceGate,
                 monthStartMs = monthStartMs,
+                source = source,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
@@ -589,7 +591,7 @@ interface AppContainer {
     fun createOrganizeSourceViewModelFactory(source: AppSource): ViewModelProvider.Factory
 
     /** 手势快速整理（F2）ViewModel 工厂（monthStartMs 非 null = 按月回顾建队；-1L 为路由「无月份」哨兵，负值月份起点合法——东八区 1970-01 起点为负） */
-    fun createSwipeReviewViewModelFactory(monthStartMs: Long? = null): ViewModelProvider.Factory
+    fun createSwipeReviewViewModelFactory(monthStartMs: Long? = null, source: AppSource? = null): ViewModelProvider.Factory
 
     /** 故事 carousel（F3）ViewModel 工厂（无参数：数据源与隐藏集由容器注入） */
     fun createMemoriesViewModelFactory(): ViewModelProvider.Factory
@@ -1665,7 +1667,7 @@ class AppContainerImpl(
         )
     }
 
-    override fun createSwipeReviewViewModelFactory(monthStartMs: Long?): ViewModelProvider.Factory {
+    override fun createSwipeReviewViewModelFactory(monthStartMs: Long?, source: AppSource?): ViewModelProvider.Factory {
         return SwipeReviewViewModelFactory(
             organizeRepository = organizeRepository,
             trashManager = dedupTrashManager,
@@ -1673,6 +1675,7 @@ class AppContainerImpl(
             silentTrashEnabled = { userPreferencesRepository.mediaManageSilentTrashFlow.first() },
             trashGuidanceGate = silentTrashGuidance,
             monthStartMs = monthStartMs,
+            source = source,
         )
     }
 

@@ -3,6 +3,7 @@ package com.mamba.picme.features.gallery.swipe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mamba.picme.core.common.Logger
+import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.repository.OrganizeRepository
 import com.mamba.picme.domain.swipe.SwipeCandidate
 import com.mamba.picme.domain.swipe.SwipeKeepHistory
@@ -84,6 +85,8 @@ class SwipeReviewViewModel(
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     /** 按月回顾建队月份起点（本地时区）；null = 全量建队。UI 顶栏读月份标签用。 */
     val monthStartMs: Long? = null,
+    /** 来源滑动清理；null = 不按来源过滤。 */
+    val source: AppSource? = null,
 ) : ViewModel() {
 
     private val scope: CoroutineScope = coroutineScope ?: viewModelScope
@@ -178,6 +181,7 @@ class SwipeReviewViewModel(
                     organizeRepository.loadItems(),
                     now = now,
                     captureRange = monthRange,
+                    source = source,
                 )
                     .filterNot { candidate -> candidate.uri in suppressed }
             }

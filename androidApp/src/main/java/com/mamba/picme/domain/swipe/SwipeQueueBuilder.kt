@@ -1,7 +1,9 @@
 package com.mamba.picme.domain.swipe
 
+import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeCategorizer
 import com.mamba.picme.domain.organize.OrganizeCategory
+import com.mamba.picme.domain.organize.appSourceOf
 import com.mamba.picme.domain.organize.OrganizeConfidence
 import com.mamba.picme.domain.organize.OrganizeItem
 
@@ -31,11 +33,14 @@ object SwipeQueueBuilder {
         now: Long = System.currentTimeMillis(),
         /** 按月回顾：仅建该月 [start, end) 拍摄的队列；null = 全量。 */
         captureRange: Pair<Long, Long>? = null,
+        /** 来源滑动清理：仅建该 App 的照片队列；null = 不按来源过滤。 */
+        source: AppSource? = null,
     ): List<SwipeCandidate> {
         // 视频不做无效裁定（永不入队）；media_assets.uri 非唯一索引，重复行按 uri 去重
         // （只出一张卡，与类目详情页 VM 同防线；重复行保留最后一条快照）
         val photos = items.filter { item ->
             !item.isVideo &&
+                (source == null || appSourceOf(item.relativePath) == source) &&
                 (captureRange == null ||
                     (item.captureDate >= captureRange.first && item.captureDate < captureRange.second))
         }

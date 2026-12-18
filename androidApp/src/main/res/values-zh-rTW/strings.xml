@@ -521,6 +521,8 @@
     <string name="org_source_download">下載</string>
     <string name="org_source_screenshots">截圖</string>
     <string name="org_source_other">其他</string>
+    <string name="org_manual_cleanup_cta">手動清理</string>
+    <string name="org_source_swipe_cleanup">滑動清理</string>
     <string name="org_origin_camera">相機原片</string>
     <string name="org_origin_received">接收圖</string>
     <string name="org_origin_sent">Sent 副本</string>

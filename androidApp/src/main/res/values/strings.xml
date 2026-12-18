@@ -537,6 +537,8 @@
     <string name="org_source_download">Downloads</string>
     <string name="org_source_screenshots">Screenshots</string>
     <string name="org_source_other">Other</string>
+    <string name="org_manual_cleanup_cta">Clean up manually</string>
+    <string name="org_source_swipe_cleanup">Swipe to clean</string>
     <string name="org_origin_camera">Camera original</string>
     <string name="org_origin_received">Received</string>
     <string name="org_origin_sent">Sent copy</string>

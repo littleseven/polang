@@ -524,6 +524,8 @@
     <string name="org_source_download">Téléchargements</string>
     <string name="org_source_screenshots">Captures</string>
     <string name="org_source_other">Autres</string>
+    <string name="org_manual_cleanup_cta">Nettoyer manuellement</string>
+    <string name="org_source_swipe_cleanup">Nettoyer par balayage</string>
     <string name="org_origin_camera">Original de l\'appareil photo</string>
     <string name="org_origin_received">Reçues</string>
     <string name="org_origin_sent">Copie envoyée</string>

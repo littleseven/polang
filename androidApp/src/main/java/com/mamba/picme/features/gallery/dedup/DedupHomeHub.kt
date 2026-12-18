@@ -88,8 +88,8 @@ import kotlinx.coroutines.launch
  * Hero（可安全清理）→ 清理建议列表 → 索引就绪度状态带 → 自己整理瓷贴 → 空间去哪了 → 最近 → 隐私脚注。
  * Hero 数字与清理建议同源（CleanupSuggestions），逐行对账。看板未加载（stateIn 初值）时
  * Hero / 清理建议 / 瓷贴不渲染（防 0 假数据）；索引带与最近不依赖看板，恒渲染。
- * [quickTidyCover] = 「滑动整理」瓷贴封面的兜底（最新一张非截图照片；低质量类目有预览时优先取预览，
- * 见 [OrganizeHubProjections.organizeTilesOf]），与月份封面 [SwipeMonth.coverUri] 分开下发；
+ * [quickTidyCover] 为既有 hub 投影字段；滑动整理已提升为 Hero 并列按钮，不再生成对应瓷贴；
+ * 月份封面 [SwipeMonth.coverUri] 仍用于按月回顾瓷贴；
  * 「按月回顾」瓷贴封面取 [swipeMonths] 中第一个真正有封面的月份（整月只有截图的月份无封面）。
  */
 @Suppress("LongParameterList") // hub 出口回调集（同 DedupHomeRoute 先例），聚合收口代价高于参数拆包
@@ -162,6 +162,7 @@ fun DedupHubContent(
             OrganizeHubHero(
                 suggestions, showAiButton = aiCleanupEnabled && suggestions.totalBytes > 0L,
                 onStartAiCleanup = onStartAiCleanup, aiCleanupOpening = aiCleanupOpening,
+                onQuickTidy = onQuickTidy,
             )
             CleanupSuggestionsSection(
                 suggestions, onOpenTarget = openTarget, showPlanLink = aiCleanupEnabled,

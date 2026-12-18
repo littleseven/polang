@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -61,8 +62,7 @@ private val AI_BUTTON_PROGRESS_SIZE = 16.dp
 
 /**
  * Hero（整理首页）：可安全清理 + 大数字 + 信任副文 + 建议代表图拼贴；
- * 没有可清理内容 → 一行空结果文案；主按钮见 [OrganizeHubAiButton]（[showAiButton] = 入口开关 且 有可清理内容，
- * [aiCleanupOpening] 期间按钮转圈且忽略点击）。
+ * AI 与手动清理并列；AI 不可见时手动按钮独占通栏，[aiCleanupOpening] 期间 AI 按钮转圈且忽略点击。
  */
 @Composable
 internal fun OrganizeHubHero(
@@ -70,6 +70,7 @@ internal fun OrganizeHubHero(
     showAiButton: Boolean = false,
     onStartAiCleanup: () -> Unit = {},
     aiCleanupOpening: Boolean = false,
+    onQuickTidy: () -> Unit = {},
 ) {
     OrganizeHubCard(contentPadding = OrganizeHubTokens.cardPadding) {
         Row(
@@ -115,23 +116,38 @@ internal fun OrganizeHubHero(
                 CleanupCollage(coverUris = coverUris)
             }
         }
-        if (showAiButton) {
-            OrganizeHubAiButton(onStartAiCleanup = onStartAiCleanup, opening = aiCleanupOpening)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (showAiButton) {
+                OrganizeHubAiButton(
+                    onStartAiCleanup = onStartAiCleanup,
+                    opening = aiCleanupOpening,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            OutlinedButton(
+                onClick = onQuickTidy,
+                modifier = Modifier.weight(1f).height(44.dp),
+                shape = RoundedCornerShape(22.dp),
+            ) {
+                Text(stringResource(R.string.org_manual_cleanup_cta))
+            }
         }
     }
 }
 
 /**
- * Hero 主按钮「让 AI 整理」：通栏 44dp 圆角 22 primary；无可清理内容不渲染（由调用方决定）。
+ * AI 主按钮「让 AI 整理」：44dp 圆角 22 primary；无可清理内容不渲染（由调用方决定）。
  * [opening] = 正在打开方案（openPlan 读全量媒体行要 1–3 s）：文案换成 16dp 转圈，点击忽略，不让按钮看起来没反应。
  */
 @Composable
-private fun OrganizeHubAiButton(onStartAiCleanup: () -> Unit, opening: Boolean) {
+private fun OrganizeHubAiButton(onStartAiCleanup: () -> Unit, opening: Boolean, modifier: Modifier = Modifier) {
     Button(
         onClick = { if (!opening) onStartAiCleanup() },
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(top = 12.dp)
             .height(44.dp),
         shape = RoundedCornerShape(22.dp),
     ) {
