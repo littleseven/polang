@@ -34,7 +34,7 @@
 
 | 项 | 结论 |
 |---|---|
-| 飞书/Telegram 远程控制 RPA、悬浮聊天气泡、launch_app/open_system_settings、HyperOS 后台冻结检测 | iOS 无平台等价，不移植（凭证配置页保留） |
+| 飞书/Telegram 远程控制 RPA、launch_app/open_system_settings、HyperOS 后台冻结检测 | iOS 无平台等价，不移植（凭证配置页保留） |
 | 删除静默化 | iOS 删除必弹系统确认窗（Apple 强制，无静默通路）——与 Android「删除不再询问」差距为平台本质差异，已台账登记 |
 | 语音输入 | **无需求**：输入栏 VoiceButton 2026-09-20 已从设计资产移除（`b9dec58ba`）；设置页语音模型项为持久化占位（`SettingsScreen.swift:707`）。非任务，勿复刻 |
 | 相机新功能 | ❄️ 2026-08-16 冻结决策：代码保留不加新功能，仅维护回归基线 |

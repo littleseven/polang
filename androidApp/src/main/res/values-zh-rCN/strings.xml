@@ -901,17 +901,6 @@
     <string name="chat_models_download_progress">正在下载…</string>
 
 
-    <!-- 悬浮聊天入口 -->
-    <string name="floating_chat_title">AI 聊天</string>
-    <string name="floating_chat_summary">在任意界面显示可拖拽气泡，与 AI 助手对话。</string>
-    <string name="floating_chat_enabled">已开启</string>
-    <string name="floating_chat_disabled">未开启</string>
-    <string name="floating_chat_input_hint">向 AI 助手提问...</string>
-    <string name="floating_chat_stop">停止</string>
-    <string name="floating_chat_notification_channel">AI 聊天气泡</string>
-    <string name="floating_chat_notification_channel_desc">保持悬浮聊天气泡在后台运行</string>
-    <string name="floating_chat_notification_title">AI 聊天气泡运行中</string>
-    <string name="floating_chat_notification_content">点击打开 破浪相册 或停止气泡。</string>
     <string name="chat_send">发送</string>
     <string name="chat_stop_generation">停止生成</string>
 
@@ -1113,7 +1102,7 @@
     <string name="camera_and_beauty">相机与美颜</string>
     <string name="camera_and_beauty_desc">人脸检测、美颜引擎与相机行为。</string>
     <string name="system_and_permissions">系统与权限</string>
-    <string name="system_and_permissions_desc">悬浮窗聊天气泡、电池优化与权限设置。</string>
+    <string name="system_and_permissions_desc">电池优化与权限设置。</string>
     <string name="developer_options">开发者选项</string>
     <string name="developer_options_desc">调试浮层与高级诊断。</string>
     <string name="developer_debug_entries">调试工具入口</string>

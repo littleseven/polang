@@ -348,7 +348,7 @@
 
 ### 6.2 生命周期
 
-- 在 `MainActivity` 和 `FloatingChatBubbleService` 中创建并注册
+- 在 `MainActivity` 中创建并注册
 - 构造函数注入 `Context`
 
 ---

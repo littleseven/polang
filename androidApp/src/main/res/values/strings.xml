@@ -944,16 +944,6 @@
 
 
     <!-- Floating Chat Bubble -->
-    <string name="floating_chat_title">AI Chat</string>
-    <string name="floating_chat_summary">Show a draggable bubble to chat with AI from any screen.</string>
-    <string name="floating_chat_enabled">Enabled</string>
-    <string name="floating_chat_disabled">Disabled</string>
-    <string name="floating_chat_input_hint">Ask AI Agent...</string>
-    <string name="floating_chat_stop">Stop</string>
-    <string name="floating_chat_notification_channel">AI Chat Bubble</string>
-    <string name="floating_chat_notification_channel_desc">Keeps the floating chat bubble running in background</string>
-    <string name="floating_chat_notification_title">AI Chat Bubble is running</string>
-    <string name="floating_chat_notification_content">Tap to open PoLang or stop the bubble.</string>
     <string name="chat_send">Send</string>
     <string name="chat_stop_generation">Stop generating</string>
 
@@ -1126,7 +1116,7 @@
     <string name="camera_and_beauty">Camera &amp; Beauty</string>
     <string name="camera_and_beauty_desc">Face detection, beauty engine and camera behavior.</string>
     <string name="system_and_permissions">System &amp; Permissions</string>
-    <string name="system_and_permissions_desc">Floating chat, battery optimization and permissions.</string>
+    <string name="system_and_permissions_desc">Battery optimization and permissions.</string>
     <string name="developer_options">Developer Options</string>
     <string name="developer_options_desc">Debug overlays and advanced diagnostics.</string>
     <string name="developer_debug_entries">Debug Tool Entries</string>

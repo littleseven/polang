@@ -186,7 +186,7 @@
 
 > **账户头像跟随"我"标记（2026-08-18 新增）**：主菜单 Hero 卡头像（`SettingsAccountHeroCard`）与账号页头部头像（`SettingsServerAuth.AccountAvatar`）共用 `PersonRepository.observeSelfAvatar()` 数据源——人物页标记「这是我」后，头像实时切换为该人物封面人脸（`faceAwareVerticalAlignment` 裁剪防砍头）；未标记/无封面/封面媒体已删时回退默认 Person 图标。数据链路：`PersonDao.observeSelfPerson()`（Room Flow，is_self/封面变更自动重发）→ 封面 mediaId 解析 uri + faceFocusY。**头像右下角相机角标（2026-08-26 新增）**：点击经 `AvatarCaptureController.begin(Self, SETTINGS_PAGE)` + `navigate(Screen.Camera)` 进相机路由拍「我」的头像，落库后由 `AvatarCaptureFinisher` 复用 `PersonRepository.updateCover` 链路设封面，完成/取消 `popBackStack` 回本页（详见 `docs/superpowers/specs/2026-08-25-album-dedup-design.md` §11.2）。
 - `CAMERA` — 相机状态记忆与重置（重置入口 2026-08-16 自相机页迁入，带 AlertDialog 二次确认）
-- `SYSTEM` — 悬浮窗 AI 聊天气泡、电池优化与 MIUI 权限
+- `SYSTEM` — 电池优化与 MIUI 权限
 - `REMOTE_MODEL` — 远程模型配置、Agent 模式（用户侧一级入口）
 - `LOCAL_MODEL` — 本地模型配置（含人脸检测引擎收口）（用户侧一级入口）
 - `SANDBOX` — 沙盒与权限：设备访问（含语音入口开关）、JS 沙盒权限（用户侧一级入口）

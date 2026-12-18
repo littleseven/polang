@@ -919,16 +919,6 @@
     <string name="chat_models_download_later">Plus tard</string>
     <string name="chat_models_download_progress">Téléchargement…</string>
     <!-- Floating Chat Bubble -->
-    <string name="floating_chat_title">Chat IA</string>
-    <string name="floating_chat_summary">Afficher une bulle déplaçable pour discuter avec l\'IA depuis n\'importe quel écran.</string>
-    <string name="floating_chat_enabled">Activé</string>
-    <string name="floating_chat_disabled">Désactivé</string>
-    <string name="floating_chat_input_hint">Interrogez l\'agent IA...</string>
-    <string name="floating_chat_stop">Arrêter</string>
-    <string name="floating_chat_notification_channel">Bulle de chat IA</string>
-    <string name="floating_chat_notification_channel_desc">Maintient la bulle de chat flottante active en arrière-plan</string>
-    <string name="floating_chat_notification_title">La bulle de chat IA est active</string>
-    <string name="floating_chat_notification_content">Appuyez pour ouvrir PoLang ou arrêter la bulle.</string>
     <string name="chat_send">Envoyer</string>
     <string name="chat_stop_generation">Arrêter la génération</string>
     <!-- AI Remote Control Accessibility Service -->
@@ -1089,7 +1079,7 @@
     <string name="camera_and_beauty">Appareil photo et embellissement</string>
     <string name="camera_and_beauty_desc">Détection des visages, moteur d\'embellissement et comportement de l\'appareil photo.</string>
     <string name="system_and_permissions">Système et autorisations</string>
-    <string name="system_and_permissions_desc">Chat flottant, optimisation de la batterie et autorisations.</string>
+    <string name="system_and_permissions_desc">Optimisation de la batterie et autorisations.</string>
     <string name="developer_options">Options pour les développeurs</string>
     <string name="developer_options_desc">Superpositions de débogage et diagnostics avancés.</string>
     <string name="developer_debug_entries">Entrées des outils de débogage</string>

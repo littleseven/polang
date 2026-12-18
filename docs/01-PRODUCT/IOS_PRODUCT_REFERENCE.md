@@ -253,7 +253,6 @@ shared KMP 模块编译为 **SharedKit XCFramework**（`:shared:assembleSharedDe
 | 设置/账号/模型中心/BYOK | ✅ | 🔄 | iOS 备份恢复占位；语音模型持久化占位 |
 | 语音（ASR/TTS） | 🔄 实验能力（默认关闭） | 🚫 | iOS 无引擎；输入栏 VoiceButton 2026-09-20 从设计资产移除（`b9dec58ba`） |
 | 飞书/Telegram 远程控制 RPA | ✅ | 🚫 | iOS 无 AccessibilityService 等价 |
-| 悬浮聊天气泡 | ✅ | 🚫 | iOS 无系统悬浮窗等价 |
 | launch_app / open_system_settings | ✅ | 🚫 | iOS 沙盒限制 |
 | HyperOS 后台冻结检测 | ✅ | 🚫 | iOS 无厂商冻结问题 |
 | i18n | ✅ 五语 | ✅ 五语 | 775 键 × en/zh-Hans/zh-Hant/es/fr |

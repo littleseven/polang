@@ -919,16 +919,6 @@
     <string name="chat_models_download_later">Ahora no</string>
     <string name="chat_models_download_progress">Descargando…</string>
     <!-- Floating Chat Bubble -->
-    <string name="floating_chat_title">Chat con IA</string>
-    <string name="floating_chat_summary">Muestra una burbuja arrastrable para chatear con la IA desde cualquier pantalla.</string>
-    <string name="floating_chat_enabled">Activado</string>
-    <string name="floating_chat_disabled">Desactivado</string>
-    <string name="floating_chat_input_hint">Pregunta al agente de IA...</string>
-    <string name="floating_chat_stop">Detener</string>
-    <string name="floating_chat_notification_channel">Burbuja de chat con IA</string>
-    <string name="floating_chat_notification_channel_desc">Mantiene la burbuja de chat flotante en segundo plano</string>
-    <string name="floating_chat_notification_title">La burbuja de chat con IA está activa</string>
-    <string name="floating_chat_notification_content">Toca para abrir PoLang o detener la burbuja.</string>
     <string name="chat_send">Enviar</string>
     <string name="chat_stop_generation">Detener generación</string>
     <!-- AI Remote Control Accessibility Service -->
@@ -1089,7 +1079,7 @@
     <string name="camera_and_beauty">Cámara y belleza</string>
     <string name="camera_and_beauty_desc">Detección de rostros, motor de belleza y comportamiento de la cámara.</string>
     <string name="system_and_permissions">Sistema y permisos</string>
-    <string name="system_and_permissions_desc">Chat flotante, optimización de batería y permisos.</string>
+    <string name="system_and_permissions_desc">Optimización de batería y permisos.</string>
     <string name="developer_options">Opciones de desarrollador</string>
     <string name="developer_options_desc">Superposiciones de depuración y diagnósticos avanzados.</string>
     <string name="developer_debug_entries">Entradas de herramientas de depuración</string>

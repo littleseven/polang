@@ -162,7 +162,6 @@
     <ID>LongMethod:FaceClusterEngine.kt$FaceClusterEngine$suspend fun mergeSmallClusters( threshold: Float = ClusteringConfig.MERGE_SIMILARITY_THRESHOLD ): Int</ID>
     <ID>LongMethod:FilterPanel.kt$@Composable private fun FilterChip( item: FilterListItem, isSelected: Boolean, onClick: () -&gt; Unit, context: android.content.Context )</ID>
     <ID>LongMethod:FilterSelector.kt$@Composable private fun FilterItem( label: String, isSelected: Boolean, assetPath: String, itemWidth: Dp, onClick: () -&gt; Unit )</ID>
-    <ID>LongMethod:FloatingChatBubbleService.kt$@Composable private fun FloatingChatPanel( viewModel: ChatViewModel, onClose: () -&gt; Unit )</ID>
     <ID>LongMethod:GachaCandidateBar.kt$@Composable fun GachaCandidateBar( run: PhotoEditorViewModel.GachaRunUiState, onApply: () -&gt; Unit, onReroll: () -&gt; Unit, onPreview: (Int) -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
     <ID>LongMethod:GalleryScriptHandlers.kt$fun registerGalleryHandlers( runtime: JsRuntime, getGallerySummaryUseCase: GetGallerySummaryUseCase, queryGalleryMediaUseCase: QueryGalleryMediaUseCase, personDao: PersonDao, controlledVocab: ControlledVocab, scanProgressProvider: () -&gt; TagScanSessionProgress?, )</ID>
     <ID>LongMethod:GetGroupedMediaUseCase.kt$GetGroupedMediaUseCase$operator fun invoke(media: List&lt;MediaAsset&gt;, mode: GroupingMode): List&lt;GroupedMedia&gt;</ID>
@@ -443,9 +442,6 @@
     <ID>MagicNumber:FaceDataConverter.kt$FaceDataConverter$212</ID>
     <ID>MagicNumber:FacePasteBack.kt$FacePasteBack$0.5f</ID>
     <ID>MagicNumber:FacePasteBack.kt$FacePasteBack$9</ID>
-    <ID>MagicNumber:FloatingChatBubbleService.kt$FloatingChatBubbleService$0.65</ID>
-    <ID>MagicNumber:FloatingChatBubbleService.kt$FloatingChatBubbleService$0.85</ID>
-    <ID>MagicNumber:FloatingChatBubbleService.kt$FloatingChatBubbleService$120</ID>
     <ID>MagicNumber:GpuBeautyProcessor.kt$GpuBeautyProcessor$0.000001f</ID>
     <ID>MagicNumber:GpuBeautyProcessor.kt$GpuBeautyProcessor$0.0001f</ID>
     <ID>MagicNumber:GpuBeautyProcessor.kt$GpuBeautyProcessor$0.01f</ID>
@@ -855,7 +851,6 @@
     <ID>TooGenericExceptionCaught:EdiffiqaScorer.kt$EdiffiqaScorer$e: Exception</ID>
     <ID>TooGenericExceptionCaught:FaceClusterEngine.kt$FaceClusterEngine$e: Exception</ID>
     <ID>TooGenericExceptionCaught:FeishuChannelHandler.kt$FeishuChannelHandler$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:FloatingChatBubbleService.kt$FloatingChatBubbleService$e: Exception</ID>
     <ID>TooGenericExceptionCaught:GalleryCapability.kt$GalleryCapability$e: Exception</ID>
     <ID>TooGenericExceptionCaught:GlBeautyPreviewStrategy.kt$GlBeautyPreviewStrategy$error: Throwable</ID>
     <ID>TooGenericExceptionCaught:GlobalAgentPanel.kt$e: Exception</ID>
@@ -930,7 +925,6 @@
     <ID>TooManyFunctions:CameraThreadRegistry.kt$CameraThreadRegistry</ID>
     <ID>TooManyFunctions:ChatGallerySearch.kt$ChatGallerySearch</ID>
     <ID>TooManyFunctions:DedupViewModel.kt$DedupViewModel : ViewModel</ID>
-    <ID>TooManyFunctions:FloatingChatBubbleService.kt$FloatingChatBubbleService : Service</ID>
     <ID>TooManyFunctions:GalleryJs.kt$com.mamba.picme.features.chat.js.GalleryJs.kt</ID>
     <ID>TooManyFunctions:GpuBeautyProcessor.kt$GpuBeautyProcessor : BeautyProcessor</ID>
     <ID>TooManyFunctions:LlmModelDownloadManager.kt$LlmModelDownloadManager</ID>
@@ -983,11 +977,6 @@
     <ID>UnusedImports:ChatViewModel.kt$import com.mamba.picme.data.local.ChatMessageDao</ID>
     <ID>UnusedImports:ChatViewModel.kt$import com.mamba.picme.domain.repository.UserSettingsRepository</ID>
     <ID>UnusedImports:ChatViewModelClaudeSidTest.kt$import io.mockk.every</ID>
-    <ID>UnusedImports:FloatingChatBubbleService.kt$import androidx.compose.foundation.clickable</ID>
-    <ID>UnusedImports:FloatingChatBubbleService.kt$import androidx.compose.foundation.interaction.MutableInteractionSource</ID>
-    <ID>UnusedImports:FloatingChatBubbleService.kt$import androidx.compose.foundation.layout.height</ID>
-    <ID>UnusedImports:FloatingChatBubbleService.kt$import androidx.compose.ui.text.style.TextOverflow</ID>
-    <ID>UnusedImports:FloatingChatBubbleService.kt$import kotlinx.coroutines.launch</ID>
     <ID>UnusedImports:GalleryScreen.kt$import androidx.compose.foundation.layout.Arrangement</ID>
     <ID>UnusedImports:GalleryScreen.kt$import androidx.compose.foundation.layout.Column</ID>
     <ID>UnusedImports:GalleryScreen.kt$import androidx.compose.foundation.layout.Row</ID>
@@ -1091,7 +1080,6 @@
     <ID>UnusedPrivateMember:CameraOverlays.kt$private fun DrawScope.drawCorners( color: Color, strokeWidth: Float, bracketLen: Float )</ID>
     <ID>UnusedPrivateMember:CameraPreviewContent.kt$@Composable private fun mapProviderFailReason(reason: String): String</ID>
     <ID>UnusedPrivateMember:CameraScreen.kt$private fun BeautySettings.requiresFaceDetection(): Boolean</ID>
-    <ID>UnusedPrivateMember:FloatingChatBubbleService.kt$FloatingChatBubbleService$private fun updateBubblePosition(deltaX: Float, deltaY: Float)</ID>
     <ID>UnusedPrivateMember:LlmModelDownloadManager.kt$LlmModelDownloadManager$private suspend fun fetchFileInfos(sources: Map&lt;String, String&gt;): List&lt;ModelFileInfo&gt;</ID>
     <ID>UnusedPrivateMember:MemoryFactsScreen.kt$@Composable private fun PersonRelationRow( relation: RelationDisplayItem, onEdit: () -&gt; Unit, onDelete: () -&gt; Unit )</ID>
     <ID>UnusedPrivateMember:OpenUiContentRenderers.kt$@Composable private fun OpenUiContentImagePlaceholder(modifier: Modifier = Modifier)</ID>
@@ -1108,7 +1096,6 @@
     <ID>UnusedPrivateProperty:CameraPreviewContent.kt$val roiEngineLabel = uiState.roiStageConfig.engineType.name</ID>
     <ID>UnusedPrivateProperty:CameraScreen.kt$val captureExecutor = remember { Executor { CameraThreadRegistry.getCameraHandler().post(it) } }</ID>
     <ID>UnusedPrivateProperty:CameraScreen.kt$var isShutterFlashing by remember { mutableStateOf(false) }</ID>
-    <ID>UnusedPrivateProperty:FloatingChatBubbleService.kt$val scope = rememberCoroutineScope()</ID>
     <ID>UnusedPrivateProperty:GalleryScreen.kt$val currentMedia = selectedMediaIndex?.let { allFlatMedia.getOrNull(it) }</ID>
     <ID>UnusedPrivateProperty:GalleryScreen.kt$val selectedItems = selectedIds.mapNotNull { mediaById[it] }</ID>
     <ID>UnusedPrivateProperty:IdCardRecognizer.kt$IdCardRecognizer$private val context: Context</ID>
@@ -1148,7 +1135,6 @@
     <ID>UseIfInsteadOfWhen:CameraScreen.kt$when (aspectRatio) { AspectRatio.RATIO_FULL -&gt; PreviewView.ScaleType.FILL_CENTER else -&gt; PreviewView.ScaleType.FIT_CENTER }</ID>
     <ID>UseIfInsteadOfWhen:CameraUseCasesBinder.kt$when { useCaseGroup != null -&gt; { cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, useCaseGroup) } else -&gt; { when (captureMode) { MediaType.PHOTO, MediaType.DOCUMENT -&gt; { cameraProvider.bindToLifecycle( lifecycleOwner, cameraSelector, preview!!, imageCapture, imageAnalysis ) } MediaType.VIDEO -&gt; { cameraProvider.bindToLifecycle( lifecycleOwner, cameraSelector, preview!!, videoCapture, imageAnalysis ) } } } }</ID>
     <ID>UseIfInsteadOfWhen:FaceClusterEngine.kt$FaceClusterEngine$when { (counts[bestA] ?: 0) &lt;= smallSize &amp;&amp; (counts[bestB] ?: 0) &lt;= smallSize -&gt; min(threshold, smallThreshold) else -&gt; threshold }</ID>
-    <ID>UseIfInsteadOfWhen:FloatingChatBubbleService.kt$FloatingChatBubbleService$when (action) { ACTION_STOP -&gt; { stopSelf() return START_NOT_STICKY } else -&gt; { startForeground(NOTIFICATION_ID, buildNotification()) if (!isPanelExpanded) showBubble() } }</ID>
     <ID>UseIfInsteadOfWhen:HandleResolver.kt$HandleResolver$when (parsed.domain) { A2uiCardContract.DOMAIN_SCAN -&gt; { val entries = runCatching { json.decodeFromString&lt;List&lt;ScanPhotoEntry&gt;&gt;(payload) }.getOrElse { return A2uiResolution.Degraded("payload_malformed") } GalleryHistogramBuilder.buildMonthly(entries, timeZone).toPlainList() } else -&gt; return A2uiResolution.Degraded("domain_unknown") }</ID>
     <ID>UseIfInsteadOfWhen:LlmCallLogScreen.kt$when { anchor != null -&gt; LlmTurnDetailPager( anchor = anchor, vm = vm, onBack = { detailAnchor = null }, modifier = Modifier.fillMaxSize().padding(padding) ) else -&gt; { Column(modifier = Modifier.fillMaxSize().padding(padding)) { TabRow(selectedTabIndex = selectedTab.ordinal) { Tab( selected = selectedTab == LogTab.LLM, onClick = { selectedTab = LogTab.LLM }, text = { Text(stringResource(R.string.llm_call_log_tab_llm)) } ) Tab( selected = selectedTab == LogTab.TOOL, onClick = { selectedTab = LogTab.TOOL }, text = { Text(stringResource(R.string.llm_call_log_tab_tool)) } ) Tab( selected = selectedTab == LogTab.JS, onClick = { selectedTab = LogTab.JS }, text = { Text(stringResource(R.string.llm_call_log_tab_js)) } ) } val isEmpty = when (selectedTab) { LogTab.LLM -&gt; items.isEmpty() LogTab.TOOL -&gt; toolItems.isEmpty() LogTab.JS -&gt; jsRunItems.isEmpty() } if (isEmpty) { Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text( text = stringResource(R.string.llm_call_log_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant ) } } else { LazyColumn( modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp) ) { when (selectedTab) { LogTab.LLM -&gt; items(items, key = { it.id }) { row -&gt; LlmCallLogRow(row = row) { detailAnchor = TurnRecordItem.Llm(it) } } LogTab.TOOL -&gt; items(toolItems, key = { it.id }) { row -&gt; ToolCallLogRow(row = row) { detailAnchor = TurnRecordItem.Tool(it) } } LogTab.JS -&gt; items(jsRunItems, key = { it.id }) { row -&gt; JsRunLogRow(row = row) { detailAnchor = TurnRecordItem.Js(it) } } } } } } } }</ID>
     <ID>UseIfInsteadOfWhen:MainActivity.kt$MainActivity$when (destination) { NavigationCapability.Destination.GALLERY -&gt; switchMainPage(MAIN_PAGE_GALLERY) else -&gt; Unit }</ID>

@@ -1530,7 +1530,6 @@ v5 备份恢复粗映射（唯一残存 legacy 知识，只活在备份模块）
 | 体系 | 模型 | 说明 |
 |---|---|---|
 | 浮动 AI 面板（`features/common/chat/`） | sealed `AgentMessage`（UserText/AgentText/CommandExecution/PlanPreview/PlanProgress/PlanResult） | 相机/相册页内嵌面板，sealed 体系自带 Command/Plan 形态（平行模型非 Room type；原 Room `command`/`plan_preview` 已随 2026-09-28 分类法重构并入 `text`） |
-| 悬浮聊天气泡（`service/chat/FloatingChatBubbleService`） | 复用主 `ChatViewModel.displayMessages` | 仅 Text/markdownText 简化气泡，无富卡 |
 | 任务中心（`features/chat/taskcenter/`） | `UserTask` 域模型 + EngineerTask 分区 | `UserTaskCard` 原生列表项（PENDING/RUNNING/PAUSED/FAILED/终态 + supportedActions 按钮） |
 | iOS 对等（`iosApp/PoLang/Features/Chat/`） | Swift 原生 `ChatMessage`（未消费 shared 模型） | ChartSvgCard.swift/GachaCandidateStrip.swift 等对等实现，走 /ios-follow 对齐 |
 

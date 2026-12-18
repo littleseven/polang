@@ -902,16 +902,6 @@
 
 
     <!-- 懸浮聊天入口 -->
-    <string name="floating_chat_title">AI 聊天</string>
-    <string name="floating_chat_summary">在任意介面顯示可拖曳氣泡，與 AI 助手對話。</string>
-    <string name="floating_chat_enabled">已開啟</string>
-    <string name="floating_chat_disabled">未開啟</string>
-    <string name="floating_chat_input_hint">向 AI 助手提問...</string>
-    <string name="floating_chat_stop">停止</string>
-    <string name="floating_chat_notification_channel">AI 聊天氣泡</string>
-    <string name="floating_chat_notification_channel_desc">保持懸浮聊天氣泡在背景執行</string>
-    <string name="floating_chat_notification_title">AI 聊天氣泡執行中</string>
-    <string name="floating_chat_notification_content">點擊開啟 破浪相冊 或停止氣泡。</string>
     <string name="chat_send">發送</string>
     <string name="chat_stop_generation">停止生成</string>
 
@@ -1113,7 +1103,7 @@
     <string name="camera_and_beauty">相機與美顏</string>
     <string name="camera_and_beauty_desc">人臉檢測、美顏引擎與相機行為。</string>
     <string name="system_and_permissions">系統與權限</string>
-    <string name="system_and_permissions_desc">懸浮窗聊天泡泡、電池最佳化與權限設定。</string>
+    <string name="system_and_permissions_desc">電池最佳化與權限設定。</string>
     <string name="developer_options">開發者選項</string>
     <string name="developer_options_desc">調試浮層與進階診斷。</string>
     <string name="developer_debug_entries">除錯工具入口</string>

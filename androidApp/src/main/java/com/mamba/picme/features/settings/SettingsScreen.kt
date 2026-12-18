@@ -6,8 +6,6 @@ import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -141,7 +139,6 @@ import com.mamba.picme.features.common.chat.rememberAgentChatConfig
 import com.mamba.picme.features.common.topbar.AppTopBar
 import com.mamba.picme.features.common.topbar.AppTopBarNavBack
 import com.mamba.picme.features.settings.capability.SettingsCapability
-import com.mamba.picme.service.chat.FloatingChatBubbleService
 import com.mamba.picme.util.permission.BatteryOptimizationUtils
 import com.mamba.picme.util.permission.MiuiPermissionUtils
 import kotlinx.coroutines.delay
@@ -1009,60 +1006,6 @@ private fun SettingsContent(
             // ── 5. 系统与权限 ─────────────────────────────────────
             if (category == SettingsCategory.SYSTEM) {
                 val context = LocalContext.current
-                var isFloatingChatRunning by remember {
-                    mutableStateOf(FloatingChatBubbleService.isRunning(context))
-                }
-                var hasOverlayPermission by remember {
-                    mutableStateOf(FloatingChatBubbleService.canDrawOverlays(context))
-                }
-                val overlayPermissionLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.StartActivityForResult()
-                ) {
-                    hasOverlayPermission = FloatingChatBubbleService.canDrawOverlays(context)
-                    if (hasOverlayPermission && !isFloatingChatRunning) {
-                        FloatingChatBubbleService.start(context)
-                        isFloatingChatRunning = true
-                    }
-                }
-
-                LaunchedEffect(Unit) {
-                    while (true) {
-                        isFloatingChatRunning = FloatingChatBubbleService.isRunning(context)
-                        hasOverlayPermission = FloatingChatBubbleService.canDrawOverlays(context)
-                        delay(1000)
-                    }
-                }
-
-                SettingsSection(
-                    title = stringResource(R.string.floating_chat_title),
-                    description = stringResource(R.string.floating_chat_summary)
-                ) {
-                    SettingsClickableRow(
-                        title = stringResource(R.string.floating_chat_title),
-                        subtitle = stringResource(R.string.floating_chat_summary),
-                        valueText = stringResource(
-                            if (isFloatingChatRunning) R.string.floating_chat_enabled else R.string.floating_chat_disabled
-                        ),
-                        onClick = {
-                            when {
-                                !hasOverlayPermission -> {
-                                    overlayPermissionLauncher.launch(
-                                        FloatingChatBubbleService.openOverlayPermissionSettingsIntent(context)
-                                    )
-                                }
-                                isFloatingChatRunning -> {
-                                    FloatingChatBubbleService.stop(context)
-                                    isFloatingChatRunning = false
-                                }
-                                else -> {
-                                    FloatingChatBubbleService.start(context)
-                                    isFloatingChatRunning = true
-                                }
-                            }
-                        }
-                    )
-                }
-
                 var isIgnoringBatteryOptimizations by remember {
                     mutableStateOf(BatteryOptimizationUtils.isIgnoringBatteryOptimizations(context))
                 }
