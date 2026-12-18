@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.139] - 2026-12-18
+
+### 🐛 Bug Fixes
+- fix: remove unused specialUse floating chat service
+
+### 📚 Documentation
+- docs: record specialUse removal
+- docs: plan specialUse floating chat removal
+
+### 🔧 Others
+- chore(release): update 1.0.139 release notes
 ## [1.0.138] - 2026-12-18
 
 ### ✨ Features
