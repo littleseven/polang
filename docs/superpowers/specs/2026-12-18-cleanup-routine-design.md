@@ -45,7 +45,7 @@
 ### 3.1 目录模型
 
 ```kotlin
-enum class AppRegion { CHINA, GLOBAL, JAPAN, KOREA, VIETNAM, EASTERN_EUROPE }
+enum class AppRegion { SYSTEM, CHINA, GLOBAL, JAPAN, KOREA, VIETNAM, EASTERN_EUROPE }
 
 enum class AppOrigin {
     CAMERA, RECEIVED, SENT_COPY, SAVED, CREATED,
@@ -66,6 +66,11 @@ data class AppSourceRule(
     val packageNames: Set<String>,
     val folderAliases: Set<String>,
     val originRules: List<OriginRule>,
+)
+
+data class OriginRule(
+    val pathSegments: Set<String>,
+    val origin: AppOrigin,
 )
 ```
 
@@ -151,7 +156,7 @@ Hero 在现有 AI 按钮区域改为双按钮：
 
 `SwipeReview` 路由增加可选 `source` 参数；来源详情页提供「滑动清理本来源」。建队时以同一个 `AppSourceCatalog` 过滤该来源的照片，再复用原有队列排序和决策状态机。来源筛选只决定队列范围，不自动把任何照片标记 DELETE。
 
-空队列显示该来源已整理完；非法 source 路由参数按无来源的全量入口处理还是拒绝必须与现有 `monthStart` 防御一致，实施选择**拒绝并弹栈**，避免用户以为在清某个来源却实际操作全库。
+空队列显示该来源已整理完；非法 source 路由参数**拒绝并弹栈**，不得回退为全量队列，避免用户以为在清某个来源却实际操作全库。
 
 ---
 
@@ -207,7 +212,7 @@ data class CleanupSchedule(
 - **本次忽略**：只忽略本 `cycleId`，卡片持久显示紧凑的「已忽略本轮」态，下一周期按增量重新判断。
 - **关闭定期提醒**：关闭调度、取消闹钟，卡片显示已关闭；既有历史卡不删除。
 
-动作状态以 `cycleId` 存 DataStore，渲染器读取状态，不改写历史 part。发布走独立 `ChatCleanupReminderPublisher` + `TaskArtifactDelivery`；Chat 页面激活时由独立 host 触发 `deliverPending(sessionId)`，**不给冻结的 `ChatViewModel` 增加字段、依赖或方法**。
+动作状态以 `cycleId` 存 DataStore，渲染器读取状态，不改写历史 part。发布走独立 `ChatCleanupReminderPublisher` + `TaskArtifactDelivery`，artifact/task id 固定为 `cleanup_reminder:<cycleId>`，并以持久化的 `deliveredCycleId` 在发布前二次去重；Chat 页面激活时由独立 host 触发 `deliverPending(sessionId)`，**不给冻结的 `ChatViewModel` 增加字段、依赖或方法**。
 
 ---
 
