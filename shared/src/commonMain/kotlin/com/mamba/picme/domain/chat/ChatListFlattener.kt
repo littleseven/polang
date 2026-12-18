@@ -281,6 +281,7 @@ private fun contentTypeOf(message: ChatMessage, part: MessagePart): String = whe
     is MessagePart.CleanupReport -> ChatListItem.TYPE_CLEANUP_REPORT
     // AI 清理方案摘要卡（data_cleanup_plan）：与战报卡分桶（渲染不同），不落正文
     is MessagePart.CleanupPlan -> ChatListItem.TYPE_CLEANUP_PLAN
+    is MessagePart.CleanupReminder -> ChatListItem.TYPE_CLEANUP_REMINDER
     // Image/EditResult 按消息类型已整消息路由，到不了这里；防御性落 legacy 整消息
     is MessagePart.Image, is MessagePart.EditResult -> ChatListItem.TYPE_LEGACY_MESSAGE
     // 直播卡全状态自渲染（占位/运行/定格/错误都由卡片处理，不走通用 placeholder chip）
@@ -346,6 +347,7 @@ data class ChatListItem(
 
         /** AI 清理方案摘要卡（data_cleanup_plan）。 */
         const val TYPE_CLEANUP_PLAN = "cleanup_plan"
+        const val TYPE_CLEANUP_REMINDER = "cleanup_reminder"
 
         /** 卡片工具占位（INPUT_STREAMING/INPUT_AVAILABLE，占位契约）。 */
         const val TYPE_TOOL_PLACEHOLDER = "tool_placeholder"

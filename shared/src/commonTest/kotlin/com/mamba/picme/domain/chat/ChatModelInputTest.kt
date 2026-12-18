@@ -214,6 +214,13 @@ class ChatModelInputTest {
                 role = ModelInputRole.ASSISTANT,
                 parts = listOf(MessagePart.CleanupPlan("p0", "plan-1"), MessagePart.CleanupPlan("p1", "", CleanupPlanNotice.FAILED)),
             ),
+            ChatMessage(
+                id = "m-cleanup-reminder",
+                type = ChatMessageType.TEXT,
+                content = "",
+                role = ModelInputRole.ASSISTANT,
+                parts = listOf(MessagePart.CleanupReminder("p0", "2026-W51", 12, 1024L, analyzedAt = 2L)),
+            ),
         )
         for (msg in droppedMessages) {
             assertEquals(emptyList(), msg.toModelInput(), msg.id)

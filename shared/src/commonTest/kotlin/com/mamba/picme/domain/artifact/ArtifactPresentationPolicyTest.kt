@@ -29,6 +29,7 @@ class ArtifactPresentationPolicyTest {
             ArtifactKind.OPTIMIZE_CANDIDATES to RendererHint.OPTIMIZE_CANDIDATES,
             ArtifactKind.CLEANUP_PLAN to RendererHint.CLEANUP_PLAN,
             ArtifactKind.CLEANUP_REPORT to RendererHint.CLEANUP_REPORT,
+            ArtifactKind.CLEANUP_REMINDER to RendererHint.CLEANUP_REMINDER,
             ArtifactKind.BROWSER_SNAPSHOT to RendererHint.BROWSER_SNAPSHOT,
             ArtifactKind.MEDIA to RendererHint.NATIVE_MEDIA,
         )

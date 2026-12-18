@@ -14,6 +14,7 @@ object ArtifactPresentationPolicy {
             ArtifactKind.OPTIMIZE_CANDIDATES -> RendererHint.OPTIMIZE_CANDIDATES
             ArtifactKind.CLEANUP_PLAN -> RendererHint.CLEANUP_PLAN
             ArtifactKind.CLEANUP_REPORT -> RendererHint.CLEANUP_REPORT
+            ArtifactKind.CLEANUP_REMINDER -> RendererHint.CLEANUP_REMINDER
             ArtifactKind.BROWSER_SNAPSHOT -> RendererHint.BROWSER_SNAPSHOT
             ArtifactKind.MEDIA -> RendererHint.NATIVE_MEDIA
         }

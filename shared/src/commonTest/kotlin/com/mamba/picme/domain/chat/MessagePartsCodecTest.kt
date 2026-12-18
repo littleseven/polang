@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * [MessagePartsCodec] round-trip、前向兼容 Tombstone 兜底与 15 态分类线格式契约。
+ * [MessagePartsCodec] round-trip、前向兼容 Tombstone 兜底与 18 态分类线格式契约。
  */
 class MessagePartsCodecTest {
 
@@ -153,6 +153,14 @@ class MessagePartsCodecTest {
             MessagePart.CleanupReport(partId = "p1", planId = "plan-2", freedBytes = 0L, trashedCount = 0, selectedCount = 0, completedAt = 1L),
             MessagePart.CleanupPlan(partId = "p2", planId = "plan-1"),
             MessagePart.CleanupPlan(partId = "p3", planId = "", notice = CleanupPlanNotice.FAILED),
+            MessagePart.CleanupReminder(
+                partId = "p4",
+                cycleId = "2026-W51",
+                candidateCount = 12,
+                reclaimBytes = 1024L,
+                topSources = listOf("WECHAT", "WHATSAPP"),
+                analyzedAt = 123L,
+            ),
         )
         assertEquals(cleanupParts, decode(encode(cleanupParts)))
         assertTrue(cleanupParts.all { it.category == PartCategory.DATA })
@@ -241,9 +249,9 @@ class MessagePartsCodecTest {
     }
 
     @Test
-    fun `sealed descriptor locks the 17-value terminal taxonomy`() {
+    fun `sealed descriptor locks the 18-value terminal taxonomy`() {
         val sealed = MessagePart.serializer().descriptor.getElementDescriptor(1)
-        assertEquals(17, sealed.elementsCount)
+        assertEquals(18, sealed.elementsCount)
         val serialNames = (0 until sealed.elementsCount)
             .map { sealed.getElementDescriptor(it).serialName }
             .toSet()
@@ -251,7 +259,7 @@ class MessagePartsCodecTest {
             setOf(
                 "text", "image", "reasoning",
                 "tool_chart", "tool_html", "tool_task", "tool_image_edit", "tool_browser", "tool_interactive_app",
-                "data_optimize_candidates", "data_genui_program", "data_cleanup_report", "data_cleanup_plan", "data_artifact",
+                "data_optimize_candidates", "data_genui_program", "data_cleanup_report", "data_cleanup_plan", "data_cleanup_reminder", "data_artifact",
                 "source_url", "source_document",
                 "tombstone",
             ),

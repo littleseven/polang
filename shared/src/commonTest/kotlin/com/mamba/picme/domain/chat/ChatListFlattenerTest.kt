@@ -249,6 +249,7 @@ class ChatListFlattenerTest {
                     completedAt = 1L,
                 ),
                 MessagePart.CleanupPlan(partId = "p5", planId = "plan-1"),
+                MessagePart.CleanupReminder(partId = "p6", cycleId = "2026-W51", candidateCount = 12, reclaimBytes = 1024L, analyzedAt = 2L),
             ),
         )
         val items = flattenChatItems(listOf(message))
@@ -260,10 +261,11 @@ class ChatListFlattenerTest {
                 ChatListItem.TYPE_OPENUI_CARD,
                 ChatListItem.TYPE_CLEANUP_REPORT,
                 ChatListItem.TYPE_CLEANUP_PLAN,
+                ChatListItem.TYPE_CLEANUP_REMINDER,
             ),
             items.map { it.contentType },
         )
-        assertEquals(listOf("m1:p0", "m1:p1", "m1:p2", "m1:p3", "m1:p4", "m1:p5"), items.map { it.key })
+        assertEquals(listOf("m1:p0", "m1:p1", "m1:p2", "m1:p3", "m1:p4", "m1:p5", "m1:p6"), items.map { it.key })
         assertTrue(items.first().isTurnStart)
         assertTrue(items.last().isLastPartOfMessage)
     }

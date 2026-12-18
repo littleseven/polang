@@ -13,6 +13,7 @@ enum class ArtifactKind {
     OPTIMIZE_CANDIDATES,
     CLEANUP_PLAN,
     CLEANUP_REPORT,
+    CLEANUP_REMINDER,
     BROWSER_SNAPSHOT,
     MEDIA,
 }
@@ -28,6 +29,7 @@ enum class RendererHint {
     OPTIMIZE_CANDIDATES,
     CLEANUP_PLAN,
     CLEANUP_REPORT,
+    CLEANUP_REMINDER,
     BROWSER_SNAPSHOT,
 }
 
