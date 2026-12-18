@@ -1,3 +1,4 @@
 - Mayor fiabilidad en el reconocimiento de intenciones y la memoria de conversación de la IA
 - Respuestas más rápidas en tareas independientes de solo lectura mediante procesamiento paralelo
 - Mejoras de estabilidad en el chat, el escaneo y la compatibilidad de modelos
+- Eliminado el chat flotante opcional y los permisos que ya no son necesarios

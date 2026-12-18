@@ -1,3 +1,4 @@
 - Fiabilité améliorée de la reconnaissance d’intention et de la mémoire conversationnelle de l’IA
 - Réponses plus rapides aux tâches indépendantes en lecture seule grâce au traitement parallèle
 - Stabilité améliorée du chat, de l’analyse et de l’interopérabilité des modèles
+- Suppression du chat flottant optionnel et des autorisations devenues inutiles

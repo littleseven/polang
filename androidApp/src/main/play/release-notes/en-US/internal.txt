@@ -1,3 +1,4 @@
 - Improved AI intent recognition and conversation memory reliability
 - Faster responses for independent read-only AI tasks through parallel processing
 - Stability improvements for chat, scanning, and model interoperability
+- Removed the optional floating AI chat bubble and its unused permissions
