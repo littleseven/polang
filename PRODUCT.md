@@ -259,6 +259,7 @@ AgentOrchestrator (:shared commonMain)
 | **证件照制作** | ✅ | `IDPhotoComposer` + `IDPhotoSpecs` 多规格，`features/idphoto` |
 | **整理中心 v3** | ✅ | 六互斥清理类目 / 三级置信度 / 价值保护 / 滑动整理（`domain/organize/` + `features/gallery/organize/`）；首页 v3（2026-11-29）：可安全清理 Hero + 清理建议 + 索引就绪度 + 封面瓷贴 + 空间去哪了 + 最近 |
 | **AI 整理闭环（M2）** | ✅ 页面路径 + 对话路径（真机复核）；执行段与 D5 仅单测 | 2026-11-29：整理首页「让 AI 整理」/「方案详情 ›」/ 建议行单类方案 → 方案详情审批页（`features/gallery/cleanup/`）→ 批准 → `CLEANUP_EXECUTE` 任务分批移入回收站 → 战报卡回联聊天；对话路径三工具（`prepare_cleanup_plan` / `execute_cleanup_plan` / `get_storage_story`，`ChatCleanupCapability`）；批准凭据 `approvedAt` 是续跑的唯一依据；去重结果缺失 / 过旧时的后台分析 + 草稿原地更新（D5）**未在真机验证** |
+| **地区化精细与周期整理** | ✅ 已实现（单测通过），真机/遛狗验收中 | 20 个地区头部 App 目录 + Received/Sent/Saved 角色；90 天宽限；AI/手动双入口与来源滑动；每周/每月分析 + Chat 去重提醒（不自动删除） |
 | **回收站通用编排** | ✅ | `TrashSessionController` 统一回收站会话；「MANAGE_MEDIA 静默删除」开关（默认关闭） |
 | **故事页** | ✅ | `features/gallery/memories/`：feed 大卡 + 详情页精选/全部分段 + 分享集合（`ACTION_SEND_MULTIPLE`） |
 | **预览页上滑删除** | ✅ | `SwipeUpDeleteGesture`：移入系统回收站，API < 30 降级永久删除 |
@@ -362,7 +363,7 @@ PoLang 以技术探索与能力验证为核心目标，**聚焦 Gallery/Editor +
 | **智能消除** | 🔄 开发中 | P1 | 圈选物体自动消除，AI 填充 |
 | **智能抠图 / 背景去除** | ✅ 已落地 | P1 | U2Netp / ModNet / MediaPipe 三后端 + `MattingRouter`，纯背景/换背景 |
 | 智能分组 | ✅ 已落地 | P1 | 人脸聚类 + Florence-2 场景标签 |
-| **整理中心 v3** | ✅ 已落地 | P0 | 六互斥清理类目 / 三级置信度 / 价值保护 / 滑动整理（`domain/organize/`），主页面 Pager 页 3「整理」双 Tab（整理 + 扫描；2026-12-03 页序调整）；首页 v3（2026-11-29）：可安全清理 Hero + 清理建议 + 索引就绪度 + 封面瓷贴 + 空间去哪了 + 最近 |
+| **整理中心 v4** | ✅ 已实现（单测通过），真机/遛狗验收中 | P0 | 六互斥清理类目 + 20 个地区 App 来源角色；AI/手动双入口与来源滑动；每周/每月分析 + Chat 去重提醒（不自动删除），主页面 Pager 页 3「整理」双 Tab |
 | **智能搜索** | ✅ 已落地 | P1 | 自然语言搜索相册（"找出去年夏天的照片"，`ExplicitFirstSearchPipeline`）|
 | 专业调色面板 | 📋 规划中 | P1 | 曲线、HSL、分区调色 |
 | 批量编辑 | 📋 规划中 | P1 | 多图批量应用同一套参数 |

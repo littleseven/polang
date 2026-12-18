@@ -143,13 +143,24 @@ hub:
       note: "标签仍在；主数字 / 信任副文不渲染。拼贴与清理建议列表各自按 rows 决定——如 rows 里只有仅列出的大文件照片行：空结果文案 + 该行缩略图 + 一行建议"
     ai_cleanup_button:                 # OrganizeHubAiButton（AI 清理闭环 M2，2026-11-29 落地；原「M2 接线前不渲染」占位作废）
       show_when: "aiCleanupEnabled && suggestions.totalBytes > 0（aiCleanupEnabled = 开发者开关「整理首页 AI 整理入口」organize_ai_cleanup_enabled（默认开）且 trashManager.isSupported（API 30+）；关 = 回滚闸：本按钮与区块头「方案详情 ›」都不渲染、建议行回到旧去向）"
-      layout: "Hero 卡内 Row 之下：通栏 44dp 高、圆角 22 的胶囊主按钮，顶部间距 12；无可清理内容不渲染"
+      layout: "Hero 卡内 Row 之下：与手动清理并列的 44dp 高圆角 22 按钮，顶部间距 12；AI 隐藏时手动按钮独占通栏"
       text_key: org_ai_cleanup_cta     # "让 AI 整理"
       font: bodyLarge semibold
       color: "onPrimary（底 primary）"
       opening_state: "aiCleanupOpening = true（点击同步置位，拿到方案 / 出错 / 取消复位）时按钮内换 16dp CircularProgressIndicator（onPrimary 色）并忽略点击；「方案详情 ›」同样忽略"
       tap_action: "onStartAiCleanup → openCleanupPlan(null)：cleanupPlanCoordinator.openPlan(类目 null = 整份方案, 去重用户保留项, hub 保鲜期内的媒体清单快照 hubItemsSnapshot) → navigate(cleanup_plan/{planId}, launchSingleTop)；30 分钟内同范围已有草稿则复用"
       error: "openPlan 抛异常 → 记日志（CleanupPlan）+ Toast org_ai_cleanup_failed，不漏进协程作用域"
+    manual_cleanup_button:
+      show_when: "看板已加载且库中有照片（不依赖 AI 开关或可清理字节）"
+      layout: "与 AI 按钮同行等宽，OutlinedButton 44dp 圆角 22；AI 隐藏时独占通栏"
+      text_key: org_manual_cleanup_cta
+      tap_action: "onQuickTidy → swipe_review?monthStart=-1&source=（全量队列，沿用右滑保留/左滑跳过/上滑删除）"
+    routine_entry:
+      show_when: 看板已加载
+      layout: "清理建议之后、索引带之前的通栏 TextButton"
+      text: "OFF → cleanup_routine_off；WEEKLY/MONTHLY → cleanup_routine_next（本地日期时间）"
+      tap_action: "打开 CleanupRoutineSheet：每周（星期+时间）/每月（日期+时间），非法输入不保存；OFF 取消 AlarmManager 周期任务"
+      safety: "周期只做分析与 Chat 提醒，不自动删除、不发系统通知"
       plan_source: "媒体清单优先复用整理首页 hub 的快照（DedupViewModel.hubComputation：最近一次计算的清单与钟点；订阅活着就不看钟点，上游停了超过 2 分钟（HUB_SNAPSHOT_MAX_AGE_MS）按旧处理 → 自己读媒体库）；hub 订阅在最后一个订阅者离开后保留 60 s（HUB_STOP_TIMEOUT_MS），进方案页再回来不重算"
 
   # ---- 2. 清理建议（CleanupSuggestionsSection） ----
@@ -189,7 +200,7 @@ hub:
       EXACT_DUP: "同 MD5 精确组，每组扣一张 keeper（组内字节最大者）；count = 组数；bytes = potentialBytes；预选；用户明确保留过的非 keeper 成员（KEEP 抑制 30 天内 / 去重结果里手动改的保留项）不进预选"
       VISUAL_DUP: "pHash 簇（已归完全重复行的精确成员不再看；簇内已有精确成员时不再多扣 keeper）；截图 / 文档簇仅列出——其量只进 potentialBytes；count = 簇数；有可预选簇才预选；用户明确保留过的成员同样不进预选"
       STALE_SCREENSHOT: "≥365 天截图（仅照片、剔除截图保护档与保护信号——收藏 / 已命名·「我」人物聚类 / 稀缺人物 / 有人脸聚类且 5 年以上老照片 / KEEP 抑制 / 去重用户保留项、跳过已被重复行取走的项）；count = 张数；预选"
-      APP_NOISE: "LOW_VALUE 档 IM 来源照片，剔除收藏项与上述同一组保护信号；count = 张数；sources = 涉及来源；预选"
+      APP_NOISE: "按 App + AppOrigin 分节：Received ≥90 天且未查看/未保护才预选；Saved/Created/Unknown 仅列出；独立 Sent 不预选，重复组优先保留非 Sent 原件；近 90 天及仅列出项不计 Hero"
       LARGE_PHOTO: "LARGE_FILES 类目中的照片成员；bytes = 0、potentialBytes = 该类合计；恒仅列出"
     tap_action:                           # 清理建议行点击分流 DedupHubRouting.suggestionRowOpener（纯函数，路由表由 DedupHubRoutingTest 钉死）
       rule: "aiCleanupEnabled ? open_cleanup_plan(row.kind) : v3 逐类去向——用户 2026-11-29 真机决定：点哪行就进只含这一类的方案页，批准也只清理这一类（整份方案只从 Hero 主按钮 /「方案详情 ›」进）"
@@ -245,7 +256,6 @@ hub:
       title: { font: item_title_font, max_lines: 2, wrap: "长文案语言可两行（EN「Screenshots & recordings」），超出省略号；中文单行" }
       subtitle: { font: bodySmall, color: secondary_text, max_lines: 1 }
     tiles:                              # 顺序固定（OrganizeHubProjections.organizeTilesOf）
-      - quick_tidy: { title_key: org_quick_tidy, subtitle_key: org_tile_quick_tidy_sub, cover: "quickTidyCoverOf(board)：LOW_QUALITY_PHOTOS 首张预览 → LOW_QUALITY_PORTRAITS 首张预览；都没有则回退 newestPhotoUri(items)（最新一张非截图照片）；仍无 → surfaceVariant 占位", action: open_swipe_review }
       - month_review: { show_when: "swipeMonths 非空", title_key: swipe_month_entry, subtitle_key: org_tile_month_sub, cover: "SwipeMonth.coverUri：取 swipeMonths（新→旧）中第一个真正有封面的月份（= 该月最新一张非截图照片）——最新月份整月只有截图（coverUri 为 null）时跳过它取下一个有封面的月份，不占位；所有月份都无封面才 surfaceVariant 占位。show_when 不受封面是否有值影响（hasMonths = swipeMonths 非空）", action: open_month_picker }
       - category: "DUPLICATES / SCREEN_CONTENT / LARGE_FILES 各一格（TILE_CATEGORIES 声明序）；title = organizeCategoryLabelRes；READY：cover = previewUris[0]，subtitle = org_cat_meta(totalCount, totalBytes)"
         needs_scan: "灰底（surfaceVariant）+ 类目图标 28dp 封面，subtitle = org_needs_scan"

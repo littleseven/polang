@@ -1,7 +1,7 @@
 # Chat 卡片目录（数据 · UI 样式 · 渲染技术 SSOT）
 
 > **定位**：聊天消息流中一切卡片/气泡的登记目录——每张卡片给出**协议实例**（入口 tool_call JSON + Room 落库 JSON）、**UI 样式**（Ardot 设计稿帧 + refs 图）、**渲染技术**（渲染组件与机制）。
-> **日期**：2026-09-27 建立；2026-11-29 随主聊天协议复核修订（BrowserLive 占位、AG-UI v2 默认路径、OpenUI parts 顺序与测高接缝）；2026-11-29 AI 清理闭环 M2 登记 `data_cleanup_report` / `data_cleanup_plan` 两卡（§4.11 / §4.12，值域 13 → 15）；2026-12-12 登记外部 `tool_interactive_app`（值域 15 → 16）
+> **日期**：2026-09-27 建立；2026-11-29 随主聊天协议复核修订（BrowserLive 占位、AG-UI v2 默认路径、OpenUI parts 顺序与测高接缝）；2026-11-29 AI 清理闭环 M2 登记 `data_cleanup_report` / `data_cleanup_plan` 两卡（§4.11 / §4.12，值域 13 → 15）；2026-12-12 登记外部 `tool_interactive_app`；2026-12-18 登记周期整理提醒卡 `data_cleanup_reminder`（§4.13，值域 18）
 > **上游**：ADR-016（chat 消息内容模型与渲染架构，宪法级——已整合原 ADR-014）、`JS_ENGINE_TECH_SPEC.md` §7/§7.1（图表/HTML 卡实现 SSOT）、`2026-09-26-html-card-two-tier-design.md`（双形态 + 任务卡 HTML 化）
 > **维护规则**：① 新增卡片 = 同一原子提交内登记本目录（协议/UI/渲染三列齐）；② 卡片视觉改版 = 先改 Ardot 画布 → 快照 refs → 回写本目录 UI 列与状态标注；③ 本目录只做登记与索引，实现细节以各上游文档为准，禁止反向漂移；④ 协议演进（parts/回灌）须过 §0.3 OpenAI 兼容对照六条硬约束。
 
@@ -48,6 +48,7 @@
 | data_ | `data_genui_program` | GenUI 卡（OpenUI 程序；自 `data_ui_openui` 语义化改名） | ❌ 剥离 |
 | data_ | `data_cleanup_report` | AI 清理战报卡（2026-11-29；端侧生成，数字由引擎算；§4.11） | ❌ 剥离 |
 | data_ | `data_cleanup_plan` | AI 清理方案摘要卡（2026-11-29；端侧生成，只存 planId；§4.12） | ❌ 剥离 |
+| data_ | `data_cleanup_reminder` | 周期整理提醒卡（2026-12-18；只存周期与聚合摘要；§4.13） | ❌ 剥离 |
 | source_ | `source_url` | web_search 引用（url/title/sourceId；§4.10） | ❌ 剥离 |
 | source_ | `source_document` | 文档引用（mediaType/title/filename） | ❌ 剥离 |
 | data_ | `data_artifact` | ArtifactRef（artifactId/revisionId/fallbackSummary/presentationHint?；作品本体在 ArtifactStore） | ❌ 剥离 |
@@ -411,6 +412,7 @@ ADR-016 对齐的「主流协议」中，OpenAI 是传输层实际采用的家�
 | 引用 chips 行 | `source_url` / `source_document`（连续聚合单 item） | `SourceChipsRow`（Android）/ iOS `sourceChipsItem` | 原生 | —（跟随会话帧） | ✅（2026-11-08；web_search 结果 ≤5 条，§4.10） |
 | AI 清理方案摘要卡 | `data_cleanup_plan`（端侧直建，不经 LLM） | `CleanupPlanPartBlock`（按 planId 实时读方案） | 原生 | —（卡内视觉与整理首页同源：`surfaceContainer` 圆角 16） | ✅ Android（2026-11-29，AI 清理闭环 M2 对话路径；真机复核卡 + 文字回复）；iOS TODO（`ChatView.partBody` 走 default 空分支，§4.12） |
 | AI 清理战报卡 | `data_cleanup_report`（端侧直建，不经 LLM） | `CleanupReportPartBlock`（数字冻结在 part 里） | 原生 | —（同上） | ✅ Android（2026-11-29；仅单测——依赖方案执行完成，未在真机驱动）；iOS TODO（§4.11） |
+| 周期整理提醒卡 | `data_cleanup_reminder`（端侧直建，不经 LLM） | `CleanupReminderPartBlock`（周期摘要 + PENDING/OPENED/IGNORED/DISABLED 状态） | 原生 | —（圆角 16 + outlineVariant 描边） | ✅ Android 单测通过（2026-12-18；同周期幂等，动作跨重启）；iOS TODO（§4.13） |
 | Claude 步骤附加区 | `text`（+ role=agent）+ metadata `claude_agent_state` | `AgentMessageExtras` / `ClaudeAgentSteps` | 原生 | — | ✅ |
 | 流式卡片占位/工具状态/失败 item | （流式瞬态，不落 Room） | 占位骨架 / `ToolStatusChip` / 失败态（i18n `chat_card_generate_failed`） | 原生 | — | ✅（M4 拍平三分流，见 §1.3） |
 | 前向兼容兜底卡 | `tombstone`（bare；读时合成**永不写库**，例外 = 备份恢复退役卡行） | `TombstonePartCard`（Android `features/chat/components/`）/ iOS `tombstoneItem` | 原生 | —（兜底卡无固定帧） | ✅（2026-11-08 Unsupported 转正改名，见 §0.4） |
@@ -1500,6 +1502,30 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
 - **安全**：CSP 按资源 `_meta.ui.csp` 生成，未声明域默认拒绝；仅主 shell 的 WebMessage 可驱动原生白名单效果；不注册相册 media resolver，不允许通用原生桥、Cookie、持久 DOM Storage。现有 `HtmlCard` 零桥策略不变。
 - **回归**：`InteractiveAppPartTest`、`McpAppArtifactRepositoryTest`、`McpAppsProtocolTest`、`McpAppCspTest`、`McpAppSandboxGuardTest`；真机 WeatherSG 地图渲染/缩放/拖动/全屏/进程恢复已验收。
 
+### 4.13 周期整理提醒卡（data_cleanup_reminder，2026-12-18）
+
+每周/每月端侧分析达到增量阈值后，下次进入 Chat 时由 `ChatCleanupReminderPublisher` 发布，artifact/task id = `cleanup_reminder:<cycleId>`，`deliveredCycleId` 跨重启去重。卡片不经 LLM，不含 URI/路径/OCR；只冻结周期与聚合摘要，点击时实时生成方案。
+
+```jsonc
+// ArtifactContent.Text（application/x-cleanup-reminder）
+{
+  "type": "data_cleanup_reminder",
+  "partId": "p0",
+  "cycleId": "2026-W51",
+  "candidateCount": 12,
+  "reclaimBytes": 73400320,
+  "topSources": ["WECHAT", "WHATSAPP"],
+  "analyzedAt": 1790000000000
+}
+```
+
+- **动作**：查看本轮方案（OPENED，经既有 `openPlan` 进审批页）/ 本次忽略（IGNORED）/ 关闭定期提醒（DISABLED 并取消闹钟）；状态存 DataStore，历史卡不删除，PENDING 才显示按钮。
+- **渲染**：`CleanupReminderPartBlock`（surfaceContainer 圆角 16 + outlineVariant 描边）；Artifact 恢复经 `rememberCleanupReminderArtifact`，flattener 独立 `TYPE_CLEANUP_REMINDER` 桶。
+- **策略**：首次 ≥10 项或 ≥50MiB，后续同量新增；执行中、完成 7 天内、同周期重复唤醒不提醒，无系统通知。
+- **测试**：publisher 真实 Room 幂等/新周期/失效会话，shared 编解码与回灌剥离，卡片动作状态，周期调度与提醒策略。
+
+**iOS**：TODO——`ChatHistoryStoreCodec` 判型防御性落文本，正式渲染随后续 iOS 对等。
+
 ## 5. 规划中卡片
 
 ### 5.1 审批三要素卡（📋 spec 定稿待实施）
@@ -1511,7 +1537,7 @@ DESTRUCTIVE 批量删除的聚合确认卡：数量 + 珍贵信号（收藏/老�
 一条回复 = parts 文档，卡片 = 独立 block；Turn 聚合渲染；markdown AST 管线换代。卡片 UI/渲染形态**不变**（ADR-016 D2）。里程碑：M1（`MessagePart.kt` sealed + `MessagePartsCodec.kt` partsJson 线格式）、M2（`domain/chat/streaming/` 三件套 + `TaskCardOverlay` + Chart/HtmlCard `state` 字段 + `"<messageId>:<partId>"` 命名空间 id + `RoundStarted` 显式轮边界）、M3（`AgentMarkdown` AST 正文）、M4（渲染源切 parts：`ChatListFlattener` 拍平 + Turn 聚合 + §8 性能收口；验收 `M4_CHAT_FLATTEN_ACCEPTANCE.md`，**真机冒烟/重组实测/截图基线待补**）、**2026-11-08 值域终态批次**（spec `2026-11-08-chat-value-domain-ideal-design.md`：4+1 分类 13 值一步到位——reasoning/source 新分类 + `tombstone` 转正 + `data_genui_program` 改名；parts-first 持久化（D1a，`projectChatRow`/`primaryPartOf` 立法）；`ChatMessageType` 纯 kind 化（D2a，9 值）；Room v28 聊天表重置 + iOS envelope v6 + 备份 v6 粗映射，legacy 机器全删）、**2026-11-29 AI 清理闭环 M2 增补**（`data_cleanup_report` / `data_cleanup_plan` 两值，值域 13 → 15；§4.11 / §4.12）。线格式实例见 §0.1/§0.2，各卡 parts 协议见 §3/§4 各节，渲染矩阵见 §1.3 + chat.yaml §3.2。数据形态（已按实现校准）：
 
 ```kotlin
-// shared commonMain（15 子类型 = 4+1 分类；2026-11-08 终态 13 + 2026-11-29 两张 AI 清理卡）
+// shared commonMain（18 子类型 = 4+1 分类；2026-12-18 增周期整理提醒卡）
 sealed interface MessagePart { val partId: String }
 // content: Text(markdown, state: PartState) | Image(ref, saved)
 // reasoning: Reasoning(text, state: PartState)

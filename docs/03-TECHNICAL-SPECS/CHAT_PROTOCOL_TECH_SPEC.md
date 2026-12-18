@@ -318,6 +318,13 @@ iOS 由 AppContainer 把 LocalTurnOpenUiProjection.enabled 注入 provider；Cha
 - **端侧照片地图**：`PhotoMapKoogTool`（`mcp_polang__show_photo_map`）与外部 registry 工具共享原子快照。`MediaDao` 只读 id/latitude/longitude/captureDate 四列与未定位 COUNT，shared 按两位小数网格聚类，复用 `McpAppArtifactRepository` 发布 `ui://polang/photo-map/v1.html`。结果 GPS/id 仅在 `structuredContent` 私有快照；模型文本只含计数。`ui://polang` 区域链接必须同时满足第一方三元组（`serverId=polang`、`serverOrigin=local://polang`、精确照片地图资源 URI）和精确 `https://gallery.polang.invalid/regions/{id}`，经快照反查后构造 `GalleryViewFilter.REGION`；伪造/第三方保留域名链接直接拒绝，普通公网链接才走原生确认。外部服务不得分配保留的 `polang` ID。
 - **安全**：CSP 按资源 `_meta.ui.csp` 生成，未声明域名默认拒绝；仅主 shell WebMessage 可入原生，第三方 View 无相册媒体、通用原生桥、Cookie 或持久 DOM Storage。第一方 `tool_html` 零桥管线不变。
 
+## 2.13 周期整理提醒（2026-12-18）
+
+- 周期配置与提醒摘要仅存 DataStore（OFF/WEEKLY/MONTHLY + 时间 + `cycleId` + 聚合计数/字节/来源枚举），不存 URI/路径/OCR；AlarmManager 使用 `setAndAllowWhileIdle` 非精确闹钟，启动/开机/时间变化重排。
+- 每轮先增量元数据刷新，pHash 去重仅在充电、息屏、无 TAG/去重会话时运行；候选来自同一个 `CleanupCandidateGrouper`，不生成执行任务、不自动批准或删除。
+- 首次提醒阈值 = 预选 ≥10 项或 ≥50MiB；后续相对上次已展示摘要需同量新增；执行中、完成清理 7 天内、同周期重复唤醒均抑制。pending 只保留最新一条，Chat 激活时独立 `ChatCleanupReminderPublisher` 经 `TaskArtifactDelivery` 发布 `data_cleanup_reminder`，`deliveredCycleId` 跨重启去重。
+- 「查看本轮方案」经 `CleanupPlanCoordinator.openPlan` 读取最新清单并进入既有审批页；「本次忽略」只忽略本周期；「关闭定期提醒」取消闹钟。动作状态 PENDING/OPENED/IGNORED/DISABLED 持久化，历史卡不删除。
+
 ## 3. 历史与上下文
 
 本地历史采用主从制：Room 是有界长期轨 SSOT，Koog ChatMemory 是短期派生缓存；云端另有服务端事件溯源。
