@@ -180,6 +180,15 @@ class CleanupPlanExecutorTest {
 
         override suspend fun openPlans(): List<CleanupPlan> =
             plans.values.filter { plan -> !CleanupPlanOps.isTerminal(plan.status) }
+
+        override suspend fun latestCompletedAt(): Long? = plans.values
+            .filter { plan -> plan.status == CleanupPlanStatus.COMPLETED }
+            .mapNotNull { plan -> plan.completedAt }
+            .maxOrNull()
+
+        override suspend fun hasActiveExecution(): Boolean = plans.values.any { plan ->
+            plan.status == CleanupPlanStatus.EXECUTING
+        }
     }
 
     /** 保护信号源替身：snapshot / observe 都给同一份。 */

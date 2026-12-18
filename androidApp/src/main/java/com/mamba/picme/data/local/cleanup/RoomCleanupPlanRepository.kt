@@ -137,6 +137,15 @@ class RoomCleanupPlanRepository(
         dao.getOpen().mapNotNull { entity -> CleanupPlanCodec.decode(entity) }
     }
 
+
+    override suspend fun latestCompletedAt(): Long? = withContext(ioDispatcher) {
+        dao.latestCompletedAt()
+    }
+
+    override suspend fun hasActiveExecution(): Boolean = withContext(ioDispatcher) {
+        dao.hasActiveExecution()
+    }
+
     companion object {
         private const val TAG = "CleanupPlan"
 

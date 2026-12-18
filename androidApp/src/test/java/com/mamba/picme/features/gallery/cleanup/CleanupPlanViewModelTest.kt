@@ -713,6 +713,8 @@ class CleanupPlanViewModelTest {
         override suspend fun latestOpenPlan(): CleanupPlan? = inner.latestOpenPlan()
         override suspend fun openPlans(): List<CleanupPlan> = inner.openPlans()
         override suspend fun discardDraft(planId: String): Boolean = inner.discardDraft(planId)
+        override suspend fun latestCompletedAt(): Long? = inner.latestCompletedAt()
+        override suspend fun hasActiveExecution(): Boolean = inner.hasActiveExecution()
     }
 
     /** observePlan 只发首帧的仓库替身：模拟 Room 重发尚未到达的窗口；读写仍落在同一张内存表。 */
@@ -730,6 +732,8 @@ class CleanupPlanViewModelTest {
         override suspend fun latestOpenPlan(): CleanupPlan? = inner.latestOpenPlan()
         override suspend fun openPlans(): List<CleanupPlan> = inner.openPlans()
         override suspend fun discardDraft(planId: String): Boolean = inner.discardDraft(planId)
+        override suspend fun latestCompletedAt(): Long? = inner.latestCompletedAt()
+        override suspend fun hasActiveExecution(): Boolean = inner.hasActiveExecution()
     }
 
     companion object {

@@ -40,4 +40,10 @@ interface CleanupPlanRepository {
     suspend fun latestOpenPlan(): CleanupPlan?
     /** 全部未终态方案（DRAFT / APPROVED / EXECUTING），最近更新的在前；每个范围各留一份草稿，按范围在这里面找。 */
     suspend fun openPlans(): List<CleanupPlan>
+
+    /** 最近一次完成清理的时间；周期提醒用它做完成冷却，不读取或暴露媒体明细。 */
+    suspend fun latestCompletedAt(): Long?
+
+    /** 是否有正在执行的清理；执行中不生成新的周期提醒。 */
+    suspend fun hasActiveExecution(): Boolean
 }

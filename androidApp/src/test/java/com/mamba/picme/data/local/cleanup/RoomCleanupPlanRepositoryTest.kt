@@ -183,6 +183,21 @@ class RoomCleanupPlanRepositoryTest {
         assertFalse(repository.discardDraft("missing"))
     }
 
+    @Test
+    fun `latest completion and active execution drive reminder suppression`() = runTest {
+        val repository = repository()
+        assertNull(repository.latestCompletedAt())
+        assertFalse(repository.hasActiveExecution())
+
+        repository.save(plan("done", status = CleanupPlanStatus.COMPLETED))
+        now = 88L
+        repository.updateStatus("done", CleanupPlanStatus.COMPLETED)
+        assertEquals(88L, repository.latestCompletedAt())
+
+        repository.save(plan("running", status = CleanupPlanStatus.EXECUTING))
+        assertTrue(repository.hasActiveExecution())
+    }
+
     private fun TestScope.repository(): RoomCleanupPlanRepository =
         RoomCleanupPlanRepository(db.cleanupPlanDao(), StandardTestDispatcher(testScheduler), clock = { now })
 
