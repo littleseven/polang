@@ -1998,6 +1998,15 @@
     <string name="cleanup_plan_dedup_update">更新方案</string>
     <string name="cleanup_report_title">AI 清理完成</string>
     <string name="cleanup_report_open_plan">查看方案</string>
+    <string name="cleanup_reminder_title">定期整理</string>
+    <string name="cleanup_reminder_summary">本轮 %1$d 项 · 约 %2$s</string>
+    <string name="cleanup_reminder_sources">主要来源：%1$s</string>
+    <string name="cleanup_reminder_open">查看本轮方案</string>
+    <string name="cleanup_reminder_ignore">本次忽略</string>
+    <string name="cleanup_reminder_disable">关闭定期提醒</string>
+    <string name="cleanup_reminder_opened">已生成方案</string>
+    <string name="cleanup_reminder_ignored">已忽略本轮</string>
+    <string name="cleanup_reminder_disabled">已关闭定期提醒</string>
     <string name="cleanup_plan_card_row">%1$d · %2$s</string>
     <string name="cleanup_chat_prepare_failed">清理方案生成失败，请稍后重试</string>
     <string name="cleanup_chat_nothing_to_clean">没有找到可清理的内容，相册已经很干净了</string>

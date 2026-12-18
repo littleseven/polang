@@ -178,6 +178,7 @@ import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.cleanup.CleanupReportPublisher
 import com.mamba.picme.domain.cleanup.publishIfCompleted
 import com.mamba.picme.data.local.cleanup.ChatCleanupPlanCardPublisher
+import com.mamba.picme.data.local.cleanup.ChatCleanupReminderPublisher
 import com.mamba.picme.data.local.cleanup.ChatCleanupReportPublisher
 import com.mamba.picme.data.local.cleanup.DataCleanupProtectionSource
 import com.mamba.picme.data.local.cleanup.DataDedupSignalsSource
@@ -570,6 +571,7 @@ interface AppContainer {
     val cleanupReportPublisher: CleanupReportPublisher
     /** 对话路径「插卡」口：方案摘要卡 / 通知卡写进发起请求的会话。 */
     val cleanupPlanCardPublisher: CleanupPlanCardPublisher
+    val chatCleanupReminderPublisher: ChatCleanupReminderPublisher
     /**
      * 无快照冷启动：去重分析信号 + 生成草稿前的钩子（协调器持有）
      * + 分析完成后的草稿更新 / 回联观察者（`PoLangApplication` 启动）。与 [cleanupPlanCoordinator] 互相引用。
@@ -1463,6 +1465,14 @@ class AppContainerImpl(
         ChatCleanupPlanCardPublisher(
             delivery = taskArtifactDelivery,
             chatSessionDao = database.chatSessionDao(),
+        )
+    }
+
+    override val chatCleanupReminderPublisher: ChatCleanupReminderPublisher by lazy {
+        ChatCleanupReminderPublisher(
+            delivery = taskArtifactDelivery,
+            chatSessionDao = database.chatSessionDao(),
+            routineRepository = cleanupRoutineRepository,
         )
     }
 

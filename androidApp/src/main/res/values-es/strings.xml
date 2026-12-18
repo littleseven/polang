@@ -1962,6 +1962,15 @@
     <string name="cleanup_plan_dedup_update">Actualizar plan</string>
     <string name="cleanup_report_title">Limpieza con IA terminada</string>
     <string name="cleanup_report_open_plan">Ver el plan</string>
+    <string name="cleanup_reminder_title">Limpieza periódica</string>
+    <string name="cleanup_reminder_summary">%1$d elementos · aprox. %2$s</string>
+    <string name="cleanup_reminder_sources">Fuentes principales: %1$s</string>
+    <string name="cleanup_reminder_open">Revisar esta ronda</string>
+    <string name="cleanup_reminder_ignore">Ignorar esta ronda</string>
+    <string name="cleanup_reminder_disable">Desactivar recordatorios</string>
+    <string name="cleanup_reminder_opened">Plan creado</string>
+    <string name="cleanup_reminder_ignored">Ronda ignorada</string>
+    <string name="cleanup_reminder_disabled">Recordatorios desactivados</string>
     <string name="cleanup_plan_card_row">%1$d · %2$s</string>
     <string name="cleanup_chat_prepare_failed">No se pudo generar el plan de limpieza. Inténtalo de nuevo en un momento.</string>
     <string name="cleanup_chat_nothing_to_clean">No hay nada que limpiar: la galería ya está ordenada.</string>

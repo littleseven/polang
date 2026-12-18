@@ -19,6 +19,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.navOptions
 import com.mamba.picme.agent.core.runtime.state.SceneManager
 import com.mamba.picme.domain.cleanup.CleanupPlan
+import com.mamba.picme.features.chat.components.CleanupReminderActions
 import com.mamba.picme.domain.usertask.UserTask
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
@@ -119,6 +120,7 @@ fun MainPagerHost(
     onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
     /** AI 清理方案卡的数据源（透传 ChatScreen）：planId → 方案实时流。 */
     cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) },
+    cleanupReminderActions: CleanupReminderActions? = null,
 ) {
     var gallerySwipeEnabled by remember { mutableStateOf(true) }
     var chatSwipeEnabled by remember { mutableStateOf(true) }
@@ -303,7 +305,8 @@ fun MainPagerHost(
                     navController.navigate(Screen.CleanupPlan.createRoute(planId), navOptions { launchSingleTop = true })
                 },
                 onUndoCleanup = onUndoCleanup,
-                cleanupPlanFlow = cleanupPlanFlow
+                cleanupPlanFlow = cleanupPlanFlow,
+                cleanupReminderActions = cleanupReminderActions,
             )
 
             // 故事融合页（页 1，2026-12-05）：顶栏「故事」+ 故事 feed + 人物 section 轮播（无分段）；

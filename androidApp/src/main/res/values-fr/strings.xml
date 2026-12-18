@@ -1962,6 +1962,15 @@
     <string name="cleanup_plan_dedup_update">Mettre à jour le plan</string>
     <string name="cleanup_report_title">Tri par IA terminé</string>
     <string name="cleanup_report_open_plan">Voir le plan</string>
+    <string name="cleanup_reminder_title">Nettoyage périodique</string>
+    <string name="cleanup_reminder_summary">%1$d éléments · env. %2$s</string>
+    <string name="cleanup_reminder_sources">Sources principales : %1$s</string>
+    <string name="cleanup_reminder_open">Examiner cette série</string>
+    <string name="cleanup_reminder_ignore">Ignorer cette série</string>
+    <string name="cleanup_reminder_disable">Désactiver les rappels</string>
+    <string name="cleanup_reminder_opened">Plan créé</string>
+    <string name="cleanup_reminder_ignored">Série ignorée</string>
+    <string name="cleanup_reminder_disabled">Rappels désactivés</string>
     <string name="cleanup_plan_card_row">%1$d · %2$s</string>
     <string name="cleanup_chat_prepare_failed">Impossible de générer le plan de tri. Réessayez dans un instant.</string>
     <string name="cleanup_chat_nothing_to_clean">Rien à trier — la galerie est déjà rangée.</string>
