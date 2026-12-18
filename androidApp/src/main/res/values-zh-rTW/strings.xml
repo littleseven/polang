@@ -521,6 +521,15 @@
     <string name="org_source_download">下載</string>
     <string name="org_source_screenshots">截圖</string>
     <string name="org_source_other">其他</string>
+    <string name="org_origin_camera">相機原片</string>
+    <string name="org_origin_received">接收圖</string>
+    <string name="org_origin_sent">Sent 副本</string>
+    <string name="org_origin_saved">儲存圖</string>
+    <string name="org_origin_created">創作圖</string>
+    <string name="org_origin_sticker">貼圖與表情</string>
+    <string name="org_origin_download">下載圖</string>
+    <string name="org_origin_screenshot">截圖</string>
+    <string name="org_origin_unknown">待確認</string>
     <string name="org_sources_view_all">查看全部</string>
     <string name="org_sources_collapse">收起</string>
     <string name="org_sources_title">來源</string>

@@ -34,8 +34,7 @@ object AppSourceCatalog {
             region = AppRegion.CHINA,
             packageNames = setOf("com.tencent.mm"),
             folderAliases = setOf("WeChat", "MicroMsg", "WeiXin"),
-            receivedFolders = setOf("WeiXin"),
-            savedFolders = setOf("WeChat"),
+            receivedFolders = setOf("WeiXin", "WeChat"),
         ),
         AppSourceRule(
             id = "qq.media",

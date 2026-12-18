@@ -220,7 +220,7 @@ class CleanupSuggestionsTest {
         size: Long = 10L,
         path: String? = "DCIM/Camera",
         isVideo: Boolean = false,
-        captureDate: Long = NOW,
+        captureDate: Long = NOW - 400L * 24 * 3600 * 1000,
         isFavorite: Boolean = false,
         exactGroupKey: String? = null,
         similarGroupKey: String? = null,

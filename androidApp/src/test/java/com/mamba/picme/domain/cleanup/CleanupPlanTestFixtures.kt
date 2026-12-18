@@ -15,7 +15,7 @@ internal val DEFAULT_LIBRARY = setOf("a", "b", "c", "d", "e")
 internal val DUPLICATES = listOf(dup("a", size = 30), dup("b", size = 10))
 
 private const val DAY_MILLIS = 24L * 60 * 60 * 1000
-private const val AGE_DAYS = 30L
+private const val AGE_DAYS = 400L
 private const val BYTES_PER_INDEX = 10L
 private const val EXACT_GROUP_SIZE = 2
 private const val MEBIBYTE = 1024L * 1024L

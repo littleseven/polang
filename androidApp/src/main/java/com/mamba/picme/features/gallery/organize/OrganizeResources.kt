@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mamba.picme.R
+import com.mamba.picme.domain.organize.AppOrigin
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.domain.organize.ProtectReason
@@ -99,6 +100,18 @@ fun appSourceIcon(source: AppSource): ImageVector = when (source) {
     -> Icons.Rounded.Apps
     AppSource.DOWNLOAD -> Icons.Rounded.Download
     AppSource.SCREENSHOTS -> Icons.Outlined.ScreenshotMonitor
+}
+
+fun appOriginLabelRes(origin: AppOrigin): Int = when (origin) {
+    AppOrigin.CAMERA -> R.string.org_origin_camera
+    AppOrigin.RECEIVED -> R.string.org_origin_received
+    AppOrigin.SENT_COPY -> R.string.org_origin_sent
+    AppOrigin.SAVED -> R.string.org_origin_saved
+    AppOrigin.CREATED -> R.string.org_origin_created
+    AppOrigin.STICKER -> R.string.org_origin_sticker
+    AppOrigin.DOWNLOAD -> R.string.org_origin_download
+    AppOrigin.SCREENSHOT -> R.string.org_origin_screenshot
+    AppOrigin.UNKNOWN -> R.string.org_origin_unknown
 }
 
 /** 保护原因 → 文案映射（详情页保护区 label；五语同步）。 */

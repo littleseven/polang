@@ -136,6 +136,43 @@ class CleanupCandidateGrouperTest {
         }
     }
 
+    @Test
+    fun `app origins control preselection and duplicate keepers prefer non sent originals`() {
+        val groups = CleanupCandidateGrouper.group(
+            listOf(
+                item("old", path = "WhatsApp/Media/WhatsApp Images/old.jpg"),
+                item("recent", path = "WhatsApp/Media/WhatsApp Images/recent.jpg", captureDate = now - DAY_MILLIS),
+                item("saved", path = "Pictures/Instagram/saved.jpg"),
+                item("sent-only", path = "WhatsApp/Media/WhatsApp Images/Sent/only.jpg"),
+                item("sent-dup", size = 30, exact = "m-sent", path = "WhatsApp/Media/WhatsApp Images/Sent/dup.jpg"),
+                item("original", size = 10, exact = "m-sent", path = "DCIM/Camera/original.jpg"),
+            ),
+            now,
+        )
+        val noise = groups.filter { it.kind == CleanupSuggestionKind.APP_NOISE }
+        assertEquals(setOf("old"), noise.filter { it.origin == AppOrigin.RECEIVED }.flatMap { it.preselectedUris }.toSet())
+        assertEquals(setOf("recent"), noise.filter { it.origin == AppOrigin.RECEIVED }.flatMap { it.members.map { member -> member.uri } }.toSet() - setOf("old"))
+        assertTrue(noise.filter { it.origin == AppOrigin.SAVED }.all { it.preselectedUris.isEmpty() })
+        assertTrue(noise.filter { it.origin == AppOrigin.SENT_COPY }.all { it.preselectedUris.isEmpty() })
+
+        val duplicate = groups.single { it.kind == CleanupSuggestionKind.EXACT_DUP }
+        assertEquals("original", duplicate.keeperUri)
+        assertEquals(setOf("sent-dup"), duplicate.preselectedUris)
+    }
+
+    @Test
+    fun `sent only duplicate group still keeps one copy`() {
+        val group = CleanupCandidateGrouper.group(
+            listOf(
+                item("sent-a", exact = "sent", path = "WhatsApp/Media/WhatsApp Images/Sent/a.jpg"),
+                item("sent-b", exact = "sent", path = "WhatsApp/Media/WhatsApp Images/Sent/b.jpg"),
+            ),
+            now,
+        ).single()
+        assertEquals(1, group.preselectedUris.size)
+        assertTrue(group.keeperUri in setOf("sent-a", "sent-b"))
+    }
+
     @Suppress("LongParameterList")
     private fun item(
         name: String,
@@ -147,7 +184,7 @@ class CleanupCandidateGrouperTest {
         isFavorite: Boolean = false,
         personPhotoCount: Int? = null,
         pixelArea: Long? = null,
-        captureDate: Long = now - 30L * DAY_MILLIS,
+        captureDate: Long = now - 400L * DAY_MILLIS,
     ): OrganizeItem = OrganizeItem(
         uri = name, isVideo = false, captureDate = captureDate, sizeBytes = size,
         relativePath = path ?: if (contentType == DedupContentType.SCREENSHOT) "Pictures/Screenshots/$name.png" else "DCIM/Camera",

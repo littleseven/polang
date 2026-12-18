@@ -537,6 +537,15 @@
     <string name="org_source_download">Downloads</string>
     <string name="org_source_screenshots">Screenshots</string>
     <string name="org_source_other">Other</string>
+    <string name="org_origin_camera">Camera original</string>
+    <string name="org_origin_received">Received</string>
+    <string name="org_origin_sent">Sent copy</string>
+    <string name="org_origin_saved">Saved</string>
+    <string name="org_origin_created">Created</string>
+    <string name="org_origin_sticker">Stickers &amp; memes</string>
+    <string name="org_origin_download">Download</string>
+    <string name="org_origin_screenshot">Screenshot</string>
+    <string name="org_origin_unknown">Review needed</string>
     <string name="org_sources_view_all">View all</string>
     <string name="org_sources_collapse">Hide</string>
     <string name="org_sources_title">Sources</string>

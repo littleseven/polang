@@ -4,6 +4,7 @@ import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupCandidateGroup
 import com.mamba.picme.domain.organize.CleanupCandidateGrouper
 import com.mamba.picme.domain.organize.CleanupProtections
+import com.mamba.picme.domain.organize.AppOrigin
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeItem
 
@@ -31,6 +32,7 @@ data class CleanupPlanGroup(
     val members: List<CleanupPlanMember>,
     /** 默认勾选集；keeper 与受保护成员不在其中。 */
     val preselectedUris: Set<String>,
+    val origin: AppOrigin? = null,
 ) {
     /** 可被勾选的成员 = 全体 − keeper − mustKeep；实例算一次存住，UI 组合期反复读不重建集合。 */
     val selectableUris: Set<String> =
@@ -236,6 +238,7 @@ object CleanupPlanBuilder {
             )
         },
         preselectedUris = group.preselectedUris,
+        origin = group.origin,
     )
 
     private fun defaultSelection(groups: List<CleanupPlanGroup>): Set<String> = groups

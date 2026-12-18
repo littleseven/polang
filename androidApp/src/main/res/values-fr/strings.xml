@@ -524,6 +524,15 @@
     <string name="org_source_download">Téléchargements</string>
     <string name="org_source_screenshots">Captures</string>
     <string name="org_source_other">Autres</string>
+    <string name="org_origin_camera">Original de l\'appareil photo</string>
+    <string name="org_origin_received">Reçues</string>
+    <string name="org_origin_sent">Copie envoyée</string>
+    <string name="org_origin_saved">Enregistrées</string>
+    <string name="org_origin_created">Créées</string>
+    <string name="org_origin_sticker">Stickers et mèmes</string>
+    <string name="org_origin_download">Téléchargement</string>
+    <string name="org_origin_screenshot">Capture</string>
+    <string name="org_origin_unknown">À vérifier</string>
     <string name="org_sources_view_all">Tout voir</string>
     <string name="org_sources_collapse">Réduire</string>
     <string name="org_sources_title">Sources</string>

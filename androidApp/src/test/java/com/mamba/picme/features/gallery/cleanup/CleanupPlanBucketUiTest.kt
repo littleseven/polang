@@ -5,6 +5,7 @@ import com.mamba.picme.domain.cleanup.CleanupCategory
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanMember
+import com.mamba.picme.domain.organize.AppOrigin
 import com.mamba.picme.domain.organize.AppSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,6 +63,18 @@ class CleanupPlanBucketUiTest {
         val small = CleanupPlanBucketUi.bucketsOf(plan(cluster(1, 1), cluster(2, 1))).single()
         assertEquals(2, CleanupPlanBucketUi.visibleClusters(small, expandedBy = 0))
         assertFalse(CleanupPlanBucketUi.hasMoreClusters(small, expandedBy = 0))
+    }
+
+    @Test
+    fun `same app splits buckets by origin`() {
+        val received = CleanupPlanGroup(
+            CleanupCategory.APP_NOISE, AppSource.WECHAT, cluster(1, 1).members, emptySet(), AppOrigin.RECEIVED,
+        )
+        val saved = CleanupPlanGroup(
+            CleanupCategory.APP_NOISE, AppSource.WECHAT, cluster(2, 1).members, emptySet(), AppOrigin.SAVED,
+        )
+        val buckets = CleanupPlanBucketUi.bucketsOf(plan(received, saved))
+        assertEquals(listOf(AppOrigin.RECEIVED, AppOrigin.SAVED), buckets.map { it.origin })
     }
 
     private companion object {
