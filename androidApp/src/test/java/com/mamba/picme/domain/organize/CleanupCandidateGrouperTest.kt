@@ -151,7 +151,12 @@ class CleanupCandidateGrouperTest {
         )
         val noise = groups.filter { it.kind == CleanupSuggestionKind.APP_NOISE }
         assertEquals(setOf("old"), noise.filter { it.origin == AppOrigin.RECEIVED }.flatMap { it.preselectedUris }.toSet())
-        assertEquals(setOf("recent"), noise.filter { it.origin == AppOrigin.RECEIVED }.flatMap { it.members.map { member -> member.uri } }.toSet() - setOf("old"))
+        assertEquals(
+            setOf("recent"),
+            noise.filter { it.origin == AppOrigin.RECEIVED }
+                .flatMap { it.members.map { member -> member.uri } }
+                .toSet() - setOf("old"),
+        )
         assertTrue(noise.filter { it.origin == AppOrigin.SAVED }.all { it.preselectedUris.isEmpty() })
         assertTrue(noise.filter { it.origin == AppOrigin.SENT_COPY }.all { it.preselectedUris.isEmpty() })
 

@@ -97,15 +97,6 @@ internal class InMemoryCleanupPlanRepository(vararg initial: CleanupPlan) : Clea
         .filter { plan -> !CleanupPlanOps.isTerminal(plan.status) }
         .sortedByDescending { plan -> updatedAt.getValue(plan.id) }
 
-    override suspend fun latestCompletedAt(): Long? = plans.values
-        .filter { plan -> plan.status == CleanupPlanStatus.COMPLETED }
-        .mapNotNull { plan -> plan.completedAt }
-        .maxOrNull()
-
-    override suspend fun hasActiveExecution(): Boolean = plans.values.any { plan ->
-        plan.status == CleanupPlanStatus.EXECUTING
-    }
-
     /**
      * 同 DAO updateStatus 的 CASE：行变成 DRAFT、或从 DRAFT 变成别的状态，这一笔作废批准凭据；
      * 不经过草稿的流转（APPROVED → EXECUTING、EXECUTING → CANCELLED 中途停止、CANCELLED → EXECUTING 续跑）保留。

@@ -1,5 +1,8 @@
 package com.mamba.picme.features.debug
 
+import android.content.Context
+import android.content.res.Resources
+import android.view.View
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mamba.picme.PoLangApplication
 import com.mamba.picme.R
+import com.mamba.picme.agent.core.model.context.MediaAsset
 import com.mamba.picme.domain.routine.nextCleanupRun
 import java.time.ZonedDateTime
 import com.mamba.picme.features.common.topbar.AppTopBar
@@ -88,7 +92,6 @@ fun DebugScreen(
     val resources = LocalResources.current
     val view = LocalView.current
     val app = context.applicationContext as PoLangApplication
-    val scope = app.applicationScope
 
     val isGenerating by SampleDataGenerator.isGenerating.collectAsState()
     val isPaused by SampleDataGenerator.isPaused.collectAsState()
@@ -112,6 +115,14 @@ fun DebugScreen(
         )
     }
 
+    val actions = debugActions(
+        context = context,
+        resources = resources,
+        view = view,
+        app = app,
+        isPaused = isPaused,
+        allMedia = allMedia,
+    )
     DebugContent(
         isGenerating = isGenerating,
         isPaused = isPaused,
@@ -119,12 +130,53 @@ fun DebugScreen(
         logs = logs,
         pexelsViewModel = pexelsViewModel,
         onNavigateBack = onNavigateBack,
+        actions = actions,
+    )
+}
+
+private fun debugActions(
+    context: Context,
+    resources: Resources,
+    view: View,
+    app: PoLangApplication,
+    isPaused: Boolean,
+    allMedia: List<MediaAsset>,
+): DebugActions = debugSampleActions(context, app, isPaused).copy(
+    onClearData = {
+        app.applicationScope.launch {
+            SampleDataGenerator.clearTestData(context, app.repository, allMedia)
+        }
+    },
+    onRunCleanupRoutine = {
+        app.applicationScope.launch {
+            val schedule = app.container.cleanupRoutineRepository.schedule.first()
+            val next = nextCleanupRun(schedule, ZonedDateTime.now())
+            val cycleId = next?.toInstant()?.toEpochMilli()?.toString()
+                ?: System.currentTimeMillis().toString()
+            app.container.cleanupRoutineCoordinator.runDue(cycleId)
+        }
+    },
+    onScreenshot = {
+        val path = ScreenshotUtil.captureAndSave(view, context)
+        val message = if (path != null) {
+            resources.getString(R.string.screenshot_saved, path)
+        } else {
+            resources.getString(R.string.screenshot_failed)
+        }
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        SampleDataGenerator.addLog(if (path != null) "Screenshot saved: $path" else "Screenshot failed")
+    },
+)
+
+private fun debugSampleActions(
+    context: Context,
+    app: PoLangApplication,
+    isPaused: Boolean,
+): DebugActions {
+    val scope = app.applicationScope
+    return DebugActions(
         onPauseResume = {
-            if (isPaused) {
-                SampleDataGenerator.resume()
-            } else {
-                SampleDataGenerator.pause(context)
-            }
+            if (isPaused) SampleDataGenerator.resume() else SampleDataGenerator.pause(context)
         },
         onStop = { SampleDataGenerator.stop(context) },
         onPopulatePerson = {
@@ -139,36 +191,9 @@ fun DebugScreen(
         onPopulateSexy = {
             scope.launch { SampleDataGenerator.populateSexyTestData(context, app.repository) }
         },
-        onClearData = {
-            scope.launch { SampleDataGenerator.clearTestData(context, app.repository, allMedia) }
-        },
-        onRunCleanupRoutine = {
-            scope.launch {
-                val schedule = app.container.cleanupRoutineRepository.schedule.first()
-                val next = nextCleanupRun(schedule, ZonedDateTime.now())
-                val cycleId = next?.toInstant()?.toEpochMilli()?.toString()
-                    ?: System.currentTimeMillis().toString()
-                app.container.cleanupRoutineCoordinator.runDue(cycleId)
-            }
-        },
-        onScreenshot = {
-            val path = ScreenshotUtil.captureAndSave(view, context)
-            if (path != null) {
-                Toast.makeText(
-                    context,
-                    resources.getString(R.string.screenshot_saved, path),
-                    Toast.LENGTH_LONG
-                ).show()
-                SampleDataGenerator.addLog("Screenshot saved: $path")
-            } else {
-                Toast.makeText(
-                    context,
-                    resources.getString(R.string.screenshot_failed),
-                    Toast.LENGTH_SHORT
-                ).show()
-                SampleDataGenerator.addLog("Screenshot failed")
-            }
-        }
+        onClearData = {},
+        onRunCleanupRoutine = {},
+        onScreenshot = {},
     )
 }
 
@@ -181,15 +206,7 @@ private fun DebugContent(
     logs: List<String>,
     pexelsViewModel: PexelsViewModel,
     onNavigateBack: () -> Unit,
-    onPauseResume: () -> Unit,
-    onStop: () -> Unit,
-    onPopulatePerson: () -> Unit,
-    onPopulateLandscape: () -> Unit,
-    onPopulateSwimwear: () -> Unit,
-    onPopulateSexy: () -> Unit,
-    onClearData: () -> Unit,
-    onRunCleanupRoutine: () -> Unit,
-    onScreenshot: () -> Unit
+    actions: DebugActions,
 ) {
     var filterText by remember { mutableStateOf("") }
     val filteredLogs = remember(logs, filterText) {
@@ -237,15 +254,7 @@ private fun DebugContent(
                     filterText = filterText,
                     filteredLogs = filteredLogs,
                     onFilterTextChange = { filterText = it },
-                    onPauseResume = onPauseResume,
-                    onStop = onStop,
-                    onPopulatePerson = onPopulatePerson,
-                    onPopulateLandscape = onPopulateLandscape,
-                    onPopulateSwimwear = onPopulateSwimwear,
-                    onPopulateSexy = onPopulateSexy,
-                    onClearData = onClearData,
-                    onRunCleanupRoutine = onRunCleanupRoutine,
-                    onScreenshot = onScreenshot
+                    actions = actions,
                 )
             } else {
                 PexelsSection(viewModel = pexelsViewModel)
@@ -262,15 +271,7 @@ private fun GenerateTabContent(
     filterText: String,
     filteredLogs: List<String>,
     onFilterTextChange: (String) -> Unit,
-    onPauseResume: () -> Unit,
-    onStop: () -> Unit,
-    onPopulatePerson: () -> Unit,
-    onPopulateLandscape: () -> Unit,
-    onPopulateSwimwear: () -> Unit,
-    onPopulateSexy: () -> Unit,
-    onClearData: () -> Unit,
-    onRunCleanupRoutine: () -> Unit,
-    onScreenshot: () -> Unit
+    actions: DebugActions,
 ) {
     Column(
         modifier = Modifier
@@ -283,8 +284,8 @@ private fun GenerateTabContent(
             GenerationStatusCard(
                 progress = progress,
                 isPaused = isPaused,
-                onPauseResume = onPauseResume,
-                onStop = onStop
+                onPauseResume = actions.onPauseResume,
+                onStop = actions.onStop
             )
         }
 
@@ -295,11 +296,11 @@ private fun GenerateTabContent(
 
         DataGenerationButtons(
             isGenerating = isGenerating,
-            onPopulatePerson = onPopulatePerson,
-            onPopulateLandscape = onPopulateLandscape,
-            onPopulateSwimwear = onPopulateSwimwear,
-            onPopulateSexy = onPopulateSexy,
-            onClearData = onClearData
+            onPopulatePerson = actions.onPopulatePerson,
+            onPopulateLandscape = actions.onPopulateLandscape,
+            onPopulateSwimwear = actions.onPopulateSwimwear,
+            onPopulateSexy = actions.onPopulateSexy,
+            onClearData = actions.onClearData
         )
 
         HorizontalDivider(
@@ -313,7 +314,7 @@ private fun GenerateTabContent(
         )
 
         Button(
-            onClick = onScreenshot,
+            onClick = actions.onScreenshot,
             modifier = Modifier.fillMaxWidth()
         ) {
             Icon(Icons.Default.Save, null)
@@ -322,7 +323,7 @@ private fun GenerateTabContent(
         }
 
         Button(
-            onClick = onRunCleanupRoutine,
+            onClick = actions.onRunCleanupRoutine,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(R.string.debug_run_cleanup_routine))

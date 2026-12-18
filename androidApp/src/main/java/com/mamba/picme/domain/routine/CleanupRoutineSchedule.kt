@@ -4,13 +4,15 @@ import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZonedDateTime
 
+private const val DAYS_PER_WEEK = 7
+
 fun nextCleanupRun(schedule: CleanupSchedule, now: ZonedDateTime): ZonedDateTime? {
     if (schedule.cadence == CleanupCadence.OFF) return null
     val time = LocalTime.of(schedule.hour, schedule.minute)
     return when (schedule.cadence) {
         CleanupCadence.OFF -> null
         CleanupCadence.WEEKLY -> {
-            val daysAhead = (schedule.dayOfWeek - now.dayOfWeek.value).mod(7)
+            val daysAhead = (schedule.dayOfWeek - now.dayOfWeek.value).mod(DAYS_PER_WEEK)
             val first = now.toLocalDate().plusDays(daysAhead.toLong()).atTime(time).atZone(now.zone)
             if (first.isAfter(now)) first else first.plusWeeks(1)
         }

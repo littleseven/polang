@@ -199,7 +199,12 @@ class RoomCleanupPlanRepositoryTest {
     }
 
     private fun TestScope.repository(): RoomCleanupPlanRepository =
-        RoomCleanupPlanRepository(db.cleanupPlanDao(), StandardTestDispatcher(testScheduler), clock = { now })
+        RoomCleanupPlanRepository(
+            dao = db.cleanupPlanDao(),
+            routineDao = db.routineCleanupPlanDao(),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            clock = { now },
+        )
 
     private fun plan(id: String, status: CleanupPlanStatus = CleanupPlanStatus.DRAFT): CleanupPlan = CleanupPlan(
         id = id, createdAt = 1L,

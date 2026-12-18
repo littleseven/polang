@@ -209,7 +209,6 @@ fun DedupHomeRoute(
                         board = hub.board,
                         suggestions = hub.suggestions ?: CleanupSuggestions.EMPTY,
                         swipeMonths = hub.swipeMonths,
-                        quickTidyCover = hub.quickTidyCover,
                         storageStory = hub.story,
                         preAnalysisRanAt = preAnalysisRanAt,
                         onQuickTidy = onQuickTidy,

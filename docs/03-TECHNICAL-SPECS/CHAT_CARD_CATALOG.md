@@ -1519,7 +1519,7 @@ AI 清理闭环 M2 对话路径的交付卡：用户说「帮我清理相册」�
 }
 ```
 
-- **动作**：查看本轮方案（OPENED，经既有 `openPlan` 进审批页）/ 本次忽略（IGNORED）/ 关闭定期提醒（DISABLED 并取消闹钟）；状态存 DataStore，历史卡不删除，PENDING 才显示按钮。
+- **动作**：查看本轮方案（OPENED，经既有 `openPlan` 进审批页）/ 本次忽略（IGNORED）/ 关闭定期提醒（DISABLED 并取消闹钟）；最新 pending 只保留一条，但动作状态按 cycleId 独立存 DataStore，旧周期卡被新 pending 替换后仍保留操作结果，历史卡不删除，PENDING 才显示按钮。
 - **渲染**：`CleanupReminderPartBlock`（surfaceContainer 圆角 16 + outlineVariant 描边）；Artifact 恢复经 `rememberCleanupReminderArtifact`，flattener 独立 `TYPE_CLEANUP_REMINDER` 桶。
 - **策略**：首次 ≥10 项或 ≥50MiB，后续同量新增；执行中、完成 7 天内、同周期重复唤醒不提醒，无系统通知。
 - **测试**：publisher 真实 Room 幂等/新周期/失效会话，shared 编解码与回灌剥离，卡片动作状态，周期调度与提醒策略。

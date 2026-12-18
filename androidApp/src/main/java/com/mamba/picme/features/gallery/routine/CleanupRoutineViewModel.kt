@@ -45,11 +45,16 @@ class CleanupRoutineViewModel(
     }
 }
 
+private const val MAX_HOUR = 23
+private const val MAX_MINUTE = 59
+private const val MAX_DAY_OF_WEEK = 7
+private const val MAX_DAY_OF_MONTH = 31
+
 fun isValidCleanupSchedule(schedule: CleanupSchedule): Boolean =
-    schedule.hour in 0..23 &&
-        schedule.minute in 0..59 &&
-        schedule.dayOfWeek in 1..7 &&
-        schedule.dayOfMonth in 1..31
+    schedule.hour in 0..MAX_HOUR &&
+        schedule.minute in 0..MAX_MINUTE &&
+        schedule.dayOfWeek in 1..MAX_DAY_OF_WEEK &&
+        schedule.dayOfMonth in 1..MAX_DAY_OF_MONTH
 
 class CleanupRoutineViewModelFactory(
     private val repository: CleanupRoutineRepository,

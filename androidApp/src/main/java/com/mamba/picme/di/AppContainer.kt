@@ -175,6 +175,7 @@ import com.mamba.picme.domain.cleanup.CleanupPlanCardPublisher
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
 import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
 import com.mamba.picme.domain.cleanup.CleanupPlanRepository
+import com.mamba.picme.domain.cleanup.CleanupRoutinePlanStateSource
 import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.cleanup.CleanupReportPublisher
 import com.mamba.picme.domain.cleanup.publishIfCompleted
@@ -562,6 +563,7 @@ interface AppContainer {
 
     /** AI 清理方案：方案落库仓库（`cleanup_plan` 表）。 */
     val cleanupPlanRepository: CleanupPlanRepository
+    val cleanupRoutinePlanStateSource: CleanupRoutinePlanStateSource
     /** 静默回收用的后端（带用户开关）；执行器直接调它分批。 */
     val cleanupSilentBackend: TrashBackend
     /** 系统确认用的控制器：后端关闭静默，只走「系统弹窗」一条路；界面宿主在 MainActivity 根挂授权拉起。 */
@@ -1438,9 +1440,19 @@ class AppContainerImpl(
 
     // ---------- AI 清理方案 ----------
 
-    override val cleanupPlanRepository: CleanupPlanRepository by lazy {
-        RoomCleanupPlanRepository(database.cleanupPlanDao(), ioDispatcher = Dispatchers.IO)
+    private val roomCleanupPlanRepository: RoomCleanupPlanRepository by lazy {
+        RoomCleanupPlanRepository(
+            dao = database.cleanupPlanDao(),
+            routineDao = database.routineCleanupPlanDao(),
+            ioDispatcher = Dispatchers.IO,
+        )
     }
+
+    override val cleanupPlanRepository: CleanupPlanRepository
+        get() = roomCleanupPlanRepository
+
+    override val cleanupRoutinePlanStateSource: CleanupRoutinePlanStateSource
+        get() = roomCleanupPlanRepository
 
     override val cleanupSilentBackend: TrashBackend by lazy {
         DedupTrashBackend(dedupTrashManager, silentTrashEnabled = { userPreferencesRepository.mediaManageSilentTrashFlow.first() })
@@ -1553,7 +1565,7 @@ class AppContainerImpl(
             routineRepository = cleanupRoutineRepository,
             organizeRepository = organizeRepository,
             protectionSource = cleanupProtectionSource,
-            planRepository = cleanupPlanRepository,
+            planState = cleanupRoutinePlanStateSource,
             analysis = CleanupRoutineAnalysis {
                 preAnalysisScheduler.runNow(PreAnalysisScheduler.TRIGGER_CLEANUP_ROUTINE)
             },

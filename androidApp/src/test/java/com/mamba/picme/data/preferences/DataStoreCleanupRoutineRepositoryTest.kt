@@ -64,4 +64,28 @@ class DataStoreCleanupRoutineRepositoryTest {
         restored.markReminder(summary.cycleId, CleanupReminderActionState.IGNORED)
         assertEquals(CleanupReminderActionState.IGNORED, restored.reminderState(summary.cycleId).first())
     }
+
+    @Test
+    fun `historical action state survives pending replacement`() = runBlocking {
+        val repository = DataStoreCleanupRoutineRepository(context)
+        val first = CleanupRoutineSummary(
+            cycleId = "2026-W51",
+            candidateCount = 12,
+            reclaimBytes = 1024L,
+            newCandidateCount = 12,
+            deltaBytes = 1024L,
+            topSources = listOf(AppSource.WECHAT),
+            analyzedAt = 123L,
+        )
+        repository.savePending(first)
+        repository.markReminder(first.cycleId, CleanupReminderActionState.IGNORED)
+        repository.savePending(first.copy(cycleId = "2026-W52"))
+
+        assertEquals(CleanupReminderActionState.IGNORED, repository.reminderState(first.cycleId).first())
+        assertEquals(
+            CleanupReminderActionState.IGNORED,
+            DataStoreCleanupRoutineRepository(context).reminderState(first.cycleId).first(),
+        )
+        assertEquals(CleanupReminderActionState.PENDING, repository.reminderState("2026-W52").first())
+    }
 }

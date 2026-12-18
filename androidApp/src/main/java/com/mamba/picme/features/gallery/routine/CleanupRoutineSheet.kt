@@ -49,45 +49,10 @@ fun CleanupRoutineSheet(viewModel: CleanupRoutineViewModel, onDismiss: () -> Uni
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.cleanup_routine_title), style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = local.cadence == CleanupCadence.WEEKLY,
-                    onClick = { local = local.copy(cadence = CleanupCadence.WEEKLY) },
-                    label = { Text(stringResource(R.string.cleanup_routine_weekly)) },
-                )
-                FilterChip(
-                    selected = local.cadence == CleanupCadence.MONTHLY,
-                    onClick = { local = local.copy(cadence = CleanupCadence.MONTHLY) },
-                    label = { Text(stringResource(R.string.cleanup_routine_monthly)) },
-                )
-            }
-            when (local.cadence) {
-                CleanupCadence.WEEKLY -> RoutineNumberField(
-                    label = stringResource(R.string.cleanup_routine_day_of_week),
-                    value = local.dayOfWeek.toString(),
-                    onValueChange = { value -> local = local.copy(dayOfWeek = value.toIntOrNull() ?: 0) },
-                )
-                CleanupCadence.MONTHLY -> RoutineNumberField(
-                    label = stringResource(R.string.cleanup_routine_day_of_month),
-                    value = local.dayOfMonth.toString(),
-                    onValueChange = { value -> local = local.copy(dayOfMonth = value.toIntOrNull() ?: 0) },
-                )
-                CleanupCadence.OFF -> Unit
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RoutineNumberField(
-                    label = stringResource(R.string.cleanup_routine_hour),
-                    value = local.hour.toString(),
-                    onValueChange = { value -> local = local.copy(hour = value.toIntOrNull() ?: -1) },
-                    modifier = Modifier.weight(1f),
-                )
-                RoutineNumberField(
-                    label = stringResource(R.string.cleanup_routine_minute),
-                    value = local.minute.toString(),
-                    onValueChange = { value -> local = local.copy(minute = value.toIntOrNull() ?: -1) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            CleanupRoutineFields(
+                schedule = local,
+                onChange = { local = it },
+            )
             if (!isValidCleanupSchedule(local)) {
                 Text(
                     text = stringResource(R.string.cleanup_routine_invalid),
@@ -119,6 +84,49 @@ fun CleanupRoutineSheet(viewModel: CleanupRoutineViewModel, onDismiss: () -> Uni
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CleanupRoutineFields(schedule: CleanupSchedule, onChange: (CleanupSchedule) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = schedule.cadence == CleanupCadence.WEEKLY,
+            onClick = { onChange(schedule.copy(cadence = CleanupCadence.WEEKLY)) },
+            label = { Text(stringResource(R.string.cleanup_routine_weekly)) },
+        )
+        FilterChip(
+            selected = schedule.cadence == CleanupCadence.MONTHLY,
+            onClick = { onChange(schedule.copy(cadence = CleanupCadence.MONTHLY)) },
+            label = { Text(stringResource(R.string.cleanup_routine_monthly)) },
+        )
+    }
+    when (schedule.cadence) {
+        CleanupCadence.WEEKLY -> RoutineNumberField(
+            label = stringResource(R.string.cleanup_routine_day_of_week),
+            value = schedule.dayOfWeek.toString(),
+            onValueChange = { value -> onChange(schedule.copy(dayOfWeek = value.toIntOrNull() ?: 0)) },
+        )
+        CleanupCadence.MONTHLY -> RoutineNumberField(
+            label = stringResource(R.string.cleanup_routine_day_of_month),
+            value = schedule.dayOfMonth.toString(),
+            onValueChange = { value -> onChange(schedule.copy(dayOfMonth = value.toIntOrNull() ?: 0)) },
+        )
+        CleanupCadence.OFF -> Unit
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        RoutineNumberField(
+            label = stringResource(R.string.cleanup_routine_hour),
+            value = schedule.hour.toString(),
+            onValueChange = { value -> onChange(schedule.copy(hour = value.toIntOrNull() ?: -1)) },
+            modifier = Modifier.weight(1f),
+        )
+        RoutineNumberField(
+            label = stringResource(R.string.cleanup_routine_minute),
+            value = schedule.minute.toString(),
+            onValueChange = { value -> onChange(schedule.copy(minute = value.toIntOrNull() ?: -1)) },
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

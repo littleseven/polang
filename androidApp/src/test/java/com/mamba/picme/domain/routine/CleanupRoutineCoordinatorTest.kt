@@ -1,9 +1,7 @@
 package com.mamba.picme.domain.routine
 
-import com.mamba.picme.domain.cleanup.CleanupPlanRepository
+import com.mamba.picme.domain.cleanup.CleanupRoutinePlanStateSource
 import com.mamba.picme.domain.cleanup.CleanupProtectionSource
-import com.mamba.picme.domain.cleanup.InMemoryCleanupPlanRepository
-import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeItem
 import com.mamba.picme.domain.repository.BackfillBatchResult
 import com.mamba.picme.domain.repository.OrganizeRepository
@@ -47,8 +45,7 @@ class CleanupRoutineCoordinatorTest {
         items: List<OrganizeItem>,
         failAnalysis: Boolean = false,
     ): CleanupRoutineCoordinator {
-        val plans = InMemoryCleanupPlanRepository()
-        val planRepository = object : CleanupPlanRepository by plans {
+        val planState = object : CleanupRoutinePlanStateSource {
             override suspend fun latestCompletedAt(): Long? = null
             override suspend fun hasActiveExecution(): Boolean = false
         }
@@ -56,7 +53,7 @@ class CleanupRoutineCoordinatorTest {
             routineRepository = routine,
             organizeRepository = FakeOrganizeRepository(items),
             protectionSource = CleanupProtectionSource.NONE,
-            planRepository = planRepository,
+            planState = planState,
             analysis = CleanupRoutineAnalysis {
                 if (failAnalysis) error("analysis failed")
             },

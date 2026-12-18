@@ -5,7 +5,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.routine.CleanupCadence
@@ -45,6 +44,7 @@ class DataStoreCleanupRoutineRepository(private val context: Context) : CleanupR
             schedule = readSchedule(preferences),
             pending = pending,
             lastShownSummary = preferences[LAST_SHOWN_SUMMARY]?.let(::decodeSummary),
+            reminderStates = readReminderStates(preferences),
         )
     }
 
@@ -62,12 +62,18 @@ class DataStoreCleanupRoutineRepository(private val context: Context) : CleanupR
         store.edit { preferences ->
             preferences[PENDING_SUMMARY] = encodeSummary(summary)
             preferences[PENDING_STATE] = CleanupReminderActionState.PENDING.name
+            preferences[REMINDER_STATES] = encodeReminderStates(
+                readReminderStates(preferences) + (summary.cycleId to CleanupReminderActionState.PENDING),
+            )
             preferences.remove(DELIVERED_CYCLE)
         }
     }
 
     override suspend fun markReminder(cycleId: String, state: CleanupReminderActionState) {
         store.edit { preferences ->
+            preferences[REMINDER_STATES] = encodeReminderStates(
+                readReminderStates(preferences) + (cycleId to state),
+            )
             if (preferences[PENDING_SUMMARY]?.let(::decodeSummary)?.cycleId == cycleId) {
                 preferences[PENDING_STATE] = state.name
             }
@@ -87,6 +93,8 @@ class DataStoreCleanupRoutineRepository(private val context: Context) : CleanupR
     override fun reminderState(cycleId: String): Flow<CleanupReminderActionState?> = store.data
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
         .map { preferences ->
+            val states = readReminderStates(preferences)
+            states[cycleId]?.let { return@map it }
             val pending = preferences[PENDING_SUMMARY]?.let(::decodeSummary) ?: return@map null
             if (pending.cycleId != cycleId) return@map null
             preferences[PENDING_STATE].toReminderState()
@@ -107,6 +115,19 @@ class DataStoreCleanupRoutineRepository(private val context: Context) : CleanupR
     private fun String?.toReminderState(): CleanupReminderActionState =
         runCatching { CleanupReminderActionState.valueOf(this ?: CleanupReminderActionState.PENDING.name) }
             .getOrDefault(CleanupReminderActionState.PENDING)
+
+    private fun readReminderStates(preferences: Preferences): Map<String, CleanupReminderActionState> =
+        preferences[REMINDER_STATES]?.let { json ->
+            runCatching {
+                val root = JSONObject(json)
+                buildMap {
+                    root.keys().forEach { cycleId -> put(cycleId, root.getString(cycleId).toReminderState()) }
+                }
+            }.getOrDefault(emptyMap())
+        }.orEmpty()
+
+    private fun encodeReminderStates(states: Map<String, CleanupReminderActionState>): String =
+        JSONObject().apply { states.forEach { (cycleId, state) -> put(cycleId, state.name) } }.toString()
 
     private fun encodeSummary(summary: CleanupRoutineSummary): String = JSONObject()
         .put("cycleId", summary.cycleId)
@@ -142,6 +163,7 @@ class DataStoreCleanupRoutineRepository(private val context: Context) : CleanupR
         val SCHEDULE_DAY_OF_MONTH = intPreferencesKey("cleanup_routine_day_of_month")
         val PENDING_SUMMARY = stringPreferencesKey("cleanup_routine_pending_summary")
         val PENDING_STATE = stringPreferencesKey("cleanup_routine_pending_state")
+        val REMINDER_STATES = stringPreferencesKey("cleanup_routine_reminder_states")
         val DELIVERED_CYCLE = stringPreferencesKey("cleanup_routine_delivered_cycle")
         val LAST_SHOWN_SUMMARY = stringPreferencesKey("cleanup_routine_last_shown_summary")
     }

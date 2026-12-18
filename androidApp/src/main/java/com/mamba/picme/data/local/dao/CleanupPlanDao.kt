@@ -79,11 +79,4 @@ interface CleanupPlanDao {
             "WHERE id = :id AND status = 'DRAFT'"
     )
     suspend fun approve(id: String, now: Long): Int
-
-    @Query("SELECT MAX(completedAt) FROM cleanup_plan WHERE status = 'COMPLETED'")
-    suspend fun latestCompletedAt(): Long?
-
-    @Query("SELECT EXISTS(SELECT 1 FROM cleanup_plan WHERE status = 'EXECUTING' LIMIT 1)")
-    suspend fun hasActiveExecution(): Boolean
-
 }

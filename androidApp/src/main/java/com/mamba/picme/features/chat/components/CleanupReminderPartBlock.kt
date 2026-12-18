@@ -27,15 +27,6 @@ import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.routine.CleanupReminderActionState
 import com.mamba.picme.features.gallery.dedup.formatBytes
 import com.mamba.picme.features.gallery.organize.appSourceLabelRes
-import kotlinx.coroutines.flow.Flow
-
-data class CleanupReminderActions(
-    val state: (String) -> Flow<CleanupReminderActionState?>,
-    val onOpen: (String) -> Unit,
-    val onIgnore: (String) -> Unit,
-    val onDisable: (String) -> Unit,
-    val onDeliver: (String) -> Unit,
-)
 
 internal fun cleanupReminderShowsActions(state: CleanupReminderActionState?): Boolean =
     state == null || state == CleanupReminderActionState.PENDING

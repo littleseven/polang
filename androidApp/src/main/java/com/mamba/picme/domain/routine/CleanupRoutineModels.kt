@@ -34,4 +34,5 @@ data class CleanupRoutineSnapshot(
     val schedule: CleanupSchedule = CleanupSchedule(),
     val pending: CleanupReminderRecord? = null,
     val lastShownSummary: CleanupRoutineSummary? = null,
+    val reminderStates: Map<String, CleanupReminderActionState> = emptyMap(),
 )

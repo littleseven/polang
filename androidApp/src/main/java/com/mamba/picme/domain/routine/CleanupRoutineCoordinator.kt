@@ -1,7 +1,7 @@
 package com.mamba.picme.domain.routine
 
 import com.mamba.picme.core.common.Logger
-import com.mamba.picme.domain.cleanup.CleanupPlanRepository
+import com.mamba.picme.domain.cleanup.CleanupRoutinePlanStateSource
 import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupCandidateGroup
@@ -18,7 +18,7 @@ class CleanupRoutineCoordinator(
     private val routineRepository: CleanupRoutineRepository,
     private val organizeRepository: OrganizeRepository,
     private val protectionSource: CleanupProtectionSource,
-    private val planRepository: CleanupPlanRepository,
+    private val planState: CleanupRoutinePlanStateSource,
     private val analysis: CleanupRoutineAnalysis,
     private val now: () -> Long = { System.currentTimeMillis() },
     private val reschedule: suspend (CleanupSchedule) -> Unit = {},
@@ -49,8 +49,8 @@ class CleanupRoutineCoordinator(
             val shouldRemind = shouldCreateReminder(
                 current = summary,
                 previous = previous,
-                lastCompletedAt = planRepository.latestCompletedAt(),
-                executing = planRepository.hasActiveExecution(),
+                lastCompletedAt = planState.latestCompletedAt(),
+                executing = planState.hasActiveExecution(),
                 now = analyzedAt,
             )
             if (shouldRemind && snapshot.pending?.summary?.cycleId != cycleId) {

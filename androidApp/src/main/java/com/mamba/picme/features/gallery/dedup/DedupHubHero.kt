@@ -132,7 +132,11 @@ internal fun OrganizeHubHero(
                 modifier = Modifier.weight(1f).height(44.dp),
                 shape = RoundedCornerShape(22.dp),
             ) {
-                Text(stringResource(R.string.org_manual_cleanup_cta))
+                Text(
+                    text = stringResource(R.string.org_manual_cleanup_cta),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

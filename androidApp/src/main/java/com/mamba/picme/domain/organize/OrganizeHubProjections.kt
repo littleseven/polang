@@ -122,7 +122,6 @@ object OrganizeHubProjections {
      */
     fun organizeTilesOf(
         board: OrganizeBoard,
-        quickTidyCover: String?,
         monthReviewCover: String?,
         hasMonths: Boolean,
     ): List<OrganizeTile> {

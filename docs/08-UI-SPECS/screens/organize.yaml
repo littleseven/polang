@@ -154,6 +154,7 @@ hub:
       show_when: "看板已加载且库中有照片（不依赖 AI 开关或可清理字节）"
       layout: "与 AI 按钮同行等宽，OutlinedButton 44dp 圆角 22；AI 隐藏时独占通栏"
       text_key: org_manual_cleanup_cta
+      text_layout: "单行居中，max_lines=1 + ellipsis；不得因长文案在 44dp 按钮内换行裁切"
       tap_action: "onQuickTidy → swipe_review?monthStart=-1&source=（全量队列，沿用右滑保留/左滑跳过/上滑删除）"
     routine_entry:
       show_when: 看板已加载

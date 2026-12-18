@@ -2,9 +2,11 @@ package com.mamba.picme.data.local.cleanup
 
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.data.local.dao.CleanupPlanDao
+import com.mamba.picme.data.local.dao.RoutineCleanupPlanDao
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanOps
 import com.mamba.picme.domain.cleanup.CleanupPlanRepository
+import com.mamba.picme.domain.cleanup.CleanupRoutinePlanStateSource
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -23,9 +25,10 @@ import kotlinx.coroutines.withContext
  */
 class RoomCleanupPlanRepository(
     private val dao: CleanupPlanDao,
+    private val routineDao: RoutineCleanupPlanDao,
     private val ioDispatcher: CoroutineDispatcher,
     private val clock: () -> Long = { System.currentTimeMillis() },
-) : CleanupPlanRepository {
+) : CleanupPlanRepository, CleanupRoutinePlanStateSource {
 
     override fun observePlan(planId: String): Flow<CleanupPlan?> = dao.observeById(planId)
         .map { entity -> entity?.let(CleanupPlanCodec::decode) }
@@ -139,11 +142,11 @@ class RoomCleanupPlanRepository(
 
 
     override suspend fun latestCompletedAt(): Long? = withContext(ioDispatcher) {
-        dao.latestCompletedAt()
+        routineDao.latestCompletedAt()
     }
 
     override suspend fun hasActiveExecution(): Boolean = withContext(ioDispatcher) {
-        dao.hasActiveExecution()
+        routineDao.hasActiveExecution()
     }
 
     companion object {

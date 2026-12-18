@@ -9,14 +9,12 @@ import com.mamba.picme.domain.routine.CleanupRoutineSummary
 import com.mamba.picme.domain.routine.CleanupSchedule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.ZoneId
 import java.time.ZonedDateTime
 
 class CleanupRoutineViewModelTest {
