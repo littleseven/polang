@@ -73,7 +73,7 @@ struct OrganizeStorageStory: Equatable {
                 screenshotBytes += size
                 if !item.isVideo { screenshotPhotoBytes += size }
             }
-            let source = OrganizeAppSource.of(relativePath: item.relativePath)
+            let source = OrganizeAppSource.of(item: item).source
             let current = bySource[source] ?? (0, 0)
             bySource[source] = (current.count + 1, current.bytes + size)
         }

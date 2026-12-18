@@ -6,6 +6,7 @@ struct PoLangApp: App {
     @StateObject private var settings = AppSettings.shared
 
     init() {
+        CleanupRoutineCoordinator.registerBackgroundTasks()
         // -serverAuthToken <token>：测试注入登录态（DEBUG-only；邮箱验证码流程无法全自动，
         // token 由测试方经启动参数传入、不入库——账号 test@polang.net，
         // 本地 token 文件见 iosApp/.test-account-token，取用方式见 ChatSkillUITests 注释）

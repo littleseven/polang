@@ -26,6 +26,9 @@ struct OrganizeItem {
     /// Android 为 MediaStore RELATIVE_PATH；iOS PHAsset 无路径概念，预留 nil——
     /// 截图/录屏判定改走 isScreenshot/isScreenRecording（mediaSubtypes，见下）。
     let relativePath: String?
+    /// iOS 来源信号：相簿名与原始文件名，非文件系统路径。
+    let sourceAlbum: String?
+    let originalFilename: String?
     let ocrText: String?
     let pixelArea: Int64?
     let labels: String?
@@ -61,6 +64,8 @@ struct OrganizeItem {
         captureDate: Int64 = 0,
         sizeBytes: Int64 = 0,
         relativePath: String? = nil,
+        sourceAlbum: String? = nil,
+        originalFilename: String? = nil,
         ocrText: String? = nil,
         pixelArea: Int64? = nil,
         labels: String? = nil,
@@ -84,6 +89,8 @@ struct OrganizeItem {
         self.captureDate = captureDate
         self.sizeBytes = sizeBytes
         self.relativePath = relativePath
+        self.sourceAlbum = sourceAlbum
+        self.originalFilename = originalFilename
         self.ocrText = ocrText
         self.pixelArea = pixelArea
         self.labels = labels

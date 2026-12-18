@@ -22,12 +22,14 @@ enum SwipeQueueBuilder {
     ///   nil = 全量建队（spec §5 admission.month_filter）。
     static func build(_ items: [OrganizeItem],
                       now: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+                      source: OrganizeAppSource? = nil,
                       captureRange: Range<Int64>? = nil) -> [SwipeCandidate] {
         // 视频不做无效裁定（永不入队）；media_assets.uri 非唯一索引，重复行按 uri 去重
         // （只出一张卡，与类目详情页 VM 同防线；重复行保留最后一条快照，
         //  顺序位置取首次出现——对齐 Kotlin LinkedHashMap associateBy 语义）
         let photos = items.filter { item in
             !item.isVideo && (captureRange?.contains(item.captureDate) ?? true)
+                && (source == nil || OrganizeAppSource.of(item: item).source == source)
         }
         var uriOrder: [String] = []
         var photosByUri: [String: OrganizeItem] = [:]

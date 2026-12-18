@@ -168,6 +168,10 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    func reloadCurrentSession() {
+        loadPersistedHistory(sessionId: currentSessionId)
+    }
+
     private func loadPersistedHistory(sessionId: String) {
         messages = []
         Task { @MainActor in

@@ -88,15 +88,18 @@ final class SwipeReviewViewModel: ObservableObject {
     private let keepStore: SwipeKeepHistoryStore
     /// 按月回顾建队月份起点（spec §5 admission.month_filter：仅建该月 [start, end) 拍摄的队列）；-1 = 全量。
     private let monthStart: Int64
+    private let source: OrganizeAppSource?
 
     init(repository: OrganizeRepository = .shared,
          trash: IosTrashService = IosTrashService(),
          keepStore: SwipeKeepHistoryStore = SwipeKeepHistoryStore(),
-         monthStart: Int64 = -1) {
+         monthStart: Int64 = -1,
+         source: OrganizeAppSource? = nil) {
         self.repository = repository
         self.trash = trash
         self.keepStore = keepStore
         self.monthStart = monthStart
+        self.source = source
     }
 
     /// 按月回顾时非 Reviewing 态标题显示月份标签（swipe_month_title 模板 + 应用语言环境月名）。
@@ -161,7 +164,8 @@ final class SwipeReviewViewModel: ObservableObject {
             ? { let r = SwipeMonths.rangeContaining(startMs: monthStart); return r.startMs ..< r.endMs }()
             : nil
         let next = await Task.detached(priority: .utility) {
-            SwipeQueueBuilder.build(items, now: now, captureRange: range).filter { !suppressed.contains($0.uri) }
+            SwipeQueueBuilder.build(items, now: now, source: self.source, captureRange: range)
+                .filter { !suppressed.contains($0.uri) }
         }.value
         queue = next
         index = 0
@@ -278,11 +282,13 @@ struct SwipeReviewScreen: View {
     var onBack: (() -> Void)? = nil
     /// 按月回顾建队月份起点（spec §5 路由 swipe_review?monthStart=…）；-1 = 全量建队。
     var monthStart: Int64 = -1
+    var source: OrganizeAppSource? = nil
 
-    init(monthStart: Int64 = -1, onBack: (() -> Void)? = nil) {
+    init(monthStart: Int64 = -1, source: OrganizeAppSource? = nil, onBack: (() -> Void)? = nil) {
         self.monthStart = monthStart
+        self.source = source
         self.onBack = onBack
-        _vm = StateObject(wrappedValue: SwipeReviewViewModel(monthStart: monthStart))
+        _vm = StateObject(wrappedValue: SwipeReviewViewModel(monthStart: monthStart, source: source))
     }
 
     var body: some View {

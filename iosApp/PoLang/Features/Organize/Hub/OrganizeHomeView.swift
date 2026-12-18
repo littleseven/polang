@@ -27,6 +27,12 @@ struct OrganizeHomeView: View {
     /// 「滑动整理」二级页（→ T6 SwipeReviewScreen，spec §5）；monthStart = -1 全量建队。
     @State private var showSwipeReview = false
     @State private var swipeMonthStart: Int64 = -1
+    @State private var swipeSource: OrganizeAppSource?
+    @State private var showRoutine = false
+    @State private var showCleanupPlan = false
+    @State private var showSource = false
+    @State private var sourceRoute: OrganizeAppSource?
+    @StateObject private var routine = CleanupRoutineCoordinator.shared
     /// 全部类目页（spec §2b）。
     @State private var showAllCategories = false
     /// 全部类目页内点类目卡 → 先收起本页再开类目详情（同视图并发 present/dismiss 两个 cover 行为未定义）。
@@ -56,12 +62,19 @@ struct OrganizeHomeView: View {
                     },
                     onOpenSwipeReview: { monthStart in
                         swipeMonthStart = monthStart
+                        swipeSource = nil
                         showSwipeReview = true
                     },
                     onOpenMonthPicker: { showMonthPicker = true },
                     // 引导格 / 索引带点击仅切 Tab，不预选扫描项（spec §8 裁剪项 spec_6_1_preselect_scan_item）
                     onOpenScan: { switchSegment(.scan) },
                     onOpenAllCategories: { showAllCategories = true },
+                    onStartAiCleanup: { showCleanupPlan = true },
+                    onOpenRoutine: { showRoutine = true },
+                    onOpenSource: { source in
+                        sourceRoute = source
+                        showSource = true
+                    },
                     onOpenTaskCenter: onOpenTaskCenter)
             case .scan:
                 // TagScanScreen v4.1 内嵌（embedded：胶囊即唯一页头，不渲染返回箭头；
@@ -81,7 +94,7 @@ struct OrganizeHomeView: View {
             }
         }
         .fullScreenCover(isPresented: $showSwipeReview, onDismiss: refreshBoard) {
-            SwipeReviewScreen(monthStart: swipeMonthStart)
+            SwipeReviewScreen(monthStart: swipeMonthStart, source: swipeSource)
         }
         .fullScreenCover(isPresented: $showAllCategories, onDismiss: {
             refreshBoard()
@@ -104,12 +117,32 @@ struct OrganizeHomeView: View {
                     switchSegment(.scan)
                 })
         }
+        .fullScreenCover(isPresented: $showSource) {
+            if let sourceRoute {
+                OrganizeSourceScreen(
+                    source: sourceRoute,
+                    onBack: { showSource = false },
+                    onOpenSwipe: {
+                        swipeMonthStart = -1
+                        swipeSource = sourceRoute
+                        showSource = false
+                        DispatchQueue.main.async { showSwipeReview = true }
+                    })
+            }
+        }
+        .fullScreenCover(isPresented: $showCleanupPlan, onDismiss: refreshBoard) {
+            CleanupPlanApprovalView()
+        }
+        .sheet(isPresented: $showRoutine) {
+            CleanupRoutineSheet(coordinator: routine)
+        }
         .sheet(isPresented: $showMonthPicker) {
             OrganizeMonthPickerSheet(
                 months: hubVm.swipeMonths,
                 onSelect: { month in
                     showMonthPicker = false
                     swipeMonthStart = month.startMs
+                    swipeSource = nil
                     showSwipeReview = true
                 },
                 onCancel: { showMonthPicker = false })

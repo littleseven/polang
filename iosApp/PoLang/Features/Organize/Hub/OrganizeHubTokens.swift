@@ -43,6 +43,10 @@ enum OrganizeHubTokens {
     static let collageOffsets = [CGPoint(x: 0, y: 0), CGPoint(x: 20, y: 5), CGPoint(x: 40, y: 10)]
     static let collageLimit = 3
 
+    // ── Hero 动作 ──
+    static let actionButtonHeight: CGFloat = 44
+    static let actionButtonCorner: CGFloat = 22
+
     // ── 清理建议行 ──
     static let suggestionThumbSize = CGSize(width: 56, height: 44)
     static let suggestionThumbCorner: CGFloat = AppRadius.small   // 8
