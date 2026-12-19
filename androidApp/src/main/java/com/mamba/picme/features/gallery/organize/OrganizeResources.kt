@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mamba.picme.R
+import com.mamba.picme.domain.organize.AppOrigin
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.domain.organize.ProtectReason
@@ -48,10 +49,24 @@ fun appSourceLabelRes(source: AppSource): Int = when (source) {
     AppSource.CAMERA -> R.string.org_source_camera
     AppSource.WECHAT -> R.string.org_source_wechat
     AppSource.QQ -> R.string.org_source_qq
+    AppSource.DOUYIN -> R.string.org_source_douyin
+    AppSource.XIAOHONGSHU -> R.string.org_source_xiaohongshu
+    AppSource.KUAISHOU -> R.string.org_source_kuaishou
+    AppSource.WEIBO -> R.string.org_source_weibo
     AppSource.WHATSAPP -> R.string.org_source_whatsapp
     AppSource.TELEGRAM -> R.string.org_source_telegram
     AppSource.INSTAGRAM -> R.string.org_source_instagram
     AppSource.MESSENGER -> R.string.org_source_messenger
+    AppSource.FACEBOOK -> R.string.org_source_facebook
+    AppSource.TIKTOK -> R.string.org_source_tiktok
+    AppSource.SNAPCHAT -> R.string.org_source_snapchat
+    AppSource.X -> R.string.org_source_x
+    AppSource.PINTEREST -> R.string.org_source_pinterest
+    AppSource.SIGNAL -> R.string.org_source_signal
+    AppSource.LINE -> R.string.org_source_line
+    AppSource.KAKAO_TALK -> R.string.org_source_kakao_talk
+    AppSource.ZALO -> R.string.org_source_zalo
+    AppSource.VIBER -> R.string.org_source_viber
     AppSource.DOWNLOAD -> R.string.org_source_download
     AppSource.SCREENSHOTS -> R.string.org_source_screenshots
     AppSource.OTHER -> R.string.org_source_other
@@ -66,10 +81,37 @@ fun appSourceIcon(source: AppSource): ImageVector = when (source) {
     AppSource.TELEGRAM,
     AppSource.INSTAGRAM,
     AppSource.MESSENGER,
+    AppSource.SIGNAL,
+    AppSource.LINE,
+    AppSource.KAKAO_TALK,
+    AppSource.ZALO,
+    AppSource.VIBER,
     -> Icons.Rounded.Forum
+    AppSource.DOUYIN,
+    AppSource.XIAOHONGSHU,
+    AppSource.KUAISHOU,
+    AppSource.WEIBO,
+    AppSource.FACEBOOK,
+    AppSource.TIKTOK,
+    AppSource.SNAPCHAT,
+    AppSource.X,
+    AppSource.PINTEREST,
+    AppSource.OTHER,
+    -> Icons.Rounded.Apps
     AppSource.DOWNLOAD -> Icons.Rounded.Download
     AppSource.SCREENSHOTS -> Icons.Outlined.ScreenshotMonitor
-    AppSource.OTHER -> Icons.Rounded.Apps
+}
+
+fun appOriginLabelRes(origin: AppOrigin): Int = when (origin) {
+    AppOrigin.CAMERA -> R.string.org_origin_camera
+    AppOrigin.RECEIVED -> R.string.org_origin_received
+    AppOrigin.SENT_COPY -> R.string.org_origin_sent
+    AppOrigin.SAVED -> R.string.org_origin_saved
+    AppOrigin.CREATED -> R.string.org_origin_created
+    AppOrigin.STICKER -> R.string.org_origin_sticker
+    AppOrigin.DOWNLOAD -> R.string.org_origin_download
+    AppOrigin.SCREENSHOT -> R.string.org_origin_screenshot
+    AppOrigin.UNKNOWN -> R.string.org_origin_unknown
 }
 
 /** 保护原因 → 文案映射（详情页保护区 label；五语同步）。 */

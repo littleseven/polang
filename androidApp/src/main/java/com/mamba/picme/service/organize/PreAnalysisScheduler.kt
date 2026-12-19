@@ -100,6 +100,13 @@ class PreAnalysisScheduler(
                 "tagActive=${inputs.tagScanActive} dedupActive=${inputs.dedupScanActive} " +
                 "lastDedup=${inputs.lastDedupScanCompletedAt} lastRanAt=$lastPreAnalysisRanAt -> $decision",
         )
+        if (trigger == TRIGGER_CLEANUP_ROUTINE && decision == PreAnalysisDecision.SKIP) {
+            if (!inputs.tagScanActive) {
+                runMetadataBackfill(trigger)
+                settingsRepository.updateOrganizePreAnalysisRanAt(now)
+            }
+            return@withContext
+        }
         when (decision) {
             PreAnalysisDecision.SKIP -> return@withContext
             PreAnalysisDecision.RUN_METADATA_ONLY -> runMetadataBackfill(trigger)
@@ -273,5 +280,6 @@ class PreAnalysisScheduler(
          * 与 [TRIGGER_MANUAL] 同样豁免充电 / 亮屏守卫，只保留 TAG 扫描互斥与去重会话互斥。
          */
         const val TRIGGER_CLEANUP_PLAN = "cleanup_plan"
+        const val TRIGGER_CLEANUP_ROUTINE = "cleanup_routine"
     }
 }

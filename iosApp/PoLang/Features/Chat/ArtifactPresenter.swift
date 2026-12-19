@@ -22,6 +22,7 @@ struct ArtifactPresenter: View {
     var onGachaConfirm: () -> Void = {}
     var onGachaCardTap: (String?) -> Void = { _ in }
     var onMcpMetadataChange: (String, String, [String: String]) -> Void = { _, _, _ in }
+    var onOpenCleanupReminder: (MessagePartCleanupReminder) -> Void = { _ in }
 
     @StateObject private var model = ArtifactPresenterModel()
 
@@ -101,6 +102,12 @@ struct ArtifactPresenter: View {
             ArtifactSummaryCard(summary: snapshot.cleanupPlan?.notice?.name ?? snapshot.artifact.fallbackSummary)
         case .cleanupReport:
             ArtifactSummaryCard(summary: snapshot.cleanupReport?.resultSummary ?? snapshot.artifact.fallbackSummary)
+        case .cleanupReminder:
+            if let part = snapshot.cleanupReminder {
+                CleanupReminderPartBlock(part: part) { onOpenCleanupReminder(part) }
+            } else {
+                ArtifactSummaryCard(summary: snapshot.cleanupReminderSummary)
+            }
         case .browserSnapshot:
             if let browser = snapshot.browserPart {
                 BrowserSnapshotArtifactCard(part: browser)
@@ -184,6 +191,17 @@ final class ArtifactPresenterModel: ObservableObject {
         var reference: String? { (revision.content as? ArtifactContentReference)?.ref }
         var optimizeGroup: OptimizeCandidateGroup? { text.flatMap { ArtifactPayloadCodec.shared.optimizeCandidates(text: $0) } }
         var cleanupReport: MessagePartCleanupReport? { text.flatMap { ArtifactPayloadCodec.shared.cleanupReport(text: $0) } }
+        var cleanupReminderSummary: String { revision.metadata["summary"] ?? artifact.fallbackSummary }
+        var cleanupReminder: MessagePartCleanupReminder? {
+            guard let cycleId = revision.metadata["cycleId"],
+                  let count = revision.metadata["candidateCount"].flatMap(Int32.init),
+                  let bytes = revision.metadata["reclaimBytes"].flatMap(Int64.init),
+                  let analyzedAt = revision.metadata["analyzedAt"].flatMap(Int64.init) else { return nil }
+            let sources = revision.metadata["topSources"]?.split(separator: ",").map(String.init) ?? []
+            return MessagePartCleanupReminder(
+                partId: revision.metadata["partId"] ?? revision.revisionId, cycleId: cycleId, candidateCount: count,
+                reclaimBytes: bytes, topSources: sources, analyzedAt: analyzedAt)
+        }
         var browserPart: MessagePartBrowserLive? { text.flatMap { ArtifactPayloadCodec.shared.browserSnapshot(text: $0) } }
         var interactiveApp: MessagePartInteractiveApp? {
             ArtifactPayloadCodec.shared.interactiveApp(

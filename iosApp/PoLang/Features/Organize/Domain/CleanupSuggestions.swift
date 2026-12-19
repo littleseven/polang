@@ -156,17 +156,19 @@ struct CleanupSuggestions: Equatable {
         let staleBytes = stale.reduce(Int64(0)) { $0 + $1.sizeBytes }
         taken.formUnion(stale.map(\.uri))
 
-        // ── APP_NOISE：IM 来源照片，剔除收藏项；count = 张数；sources = 涉及来源 ──
+        // ── APP_NOISE：按 AppOrigin 分角色；Received 过宽限期才预选，其余仅列出 ──
         let noise = photos.filter { item in
             guard !taken.contains(item.uri), !item.isFavorite, !item.isScreenshot else { return false }
-            return OrganizeAppSource.of(relativePath: item.relativePath).isChatApp
+            return OrganizeAppSource.of(item: item).source.isChatApp
         }
+        let preselectedNoise = noise.filter { CleanupSourcePolicy.shouldPreselect($0, now: now) }
         var noiseSources: [OrganizeAppSource] = []
         for item in noise {
-            let source = OrganizeAppSource.of(relativePath: item.relativePath)
+            let source = OrganizeAppSource.of(item: item).source
             if !noiseSources.contains(source) { noiseSources.append(source) }
         }
-        let noiseBytes = noise.reduce(Int64(0)) { $0 + $1.sizeBytes }
+        let noiseBytes = preselectedNoise.reduce(Int64(0)) { $0 + $1.sizeBytes }
+        let noisePotentialBytes = noise.reduce(Int64(0)) { $0 + $1.sizeBytes }
         taken.formUnion(noise.map(\.uri))
 
         // ── LARGE_PHOTO：LARGE_FILES 类目照片成员（classifiedByUri 已滤视频）；恒仅列出：bytes = 0 ──
@@ -192,8 +194,8 @@ struct CleanupSuggestions: Equatable {
         }
         if !noise.isEmpty {
             rows.append(CleanupSuggestion(
-                kind: .appNoise, count: noise.count, bytes: noiseBytes, potentialBytes: noiseBytes,
-                preselected: true, coverUri: noise.map(\.uri).min(), sources: noiseSources))
+                kind: .appNoise, count: noise.count, bytes: noiseBytes, potentialBytes: noisePotentialBytes,
+                preselected: noiseBytes > 0, coverUri: noise.map(\.uri).min(), sources: noiseSources))
         }
         if !large.isEmpty {
             rows.append(CleanupSuggestion(
@@ -207,6 +209,9 @@ struct CleanupSuggestions: Equatable {
     /// 簇内 keeper = 字节最大者（同值按 uri 字典序取大求稳定，与详情页 keeper 口径同向）。
     private static func keeperOf(_ members: [OrganizeItem]) -> OrganizeItem? {
         members.max { lhs, rhs in
+            let lhsSent = OrganizeAppSource.of(item: lhs).origin == .sentCopy
+            let rhsSent = OrganizeAppSource.of(item: rhs).origin == .sentCopy
+            if lhsSent != rhsSent { return lhsSent }
             if lhs.sizeBytes != rhs.sizeBytes { return lhs.sizeBytes < rhs.sizeBytes }
             return lhs.uri < rhs.uri
         }

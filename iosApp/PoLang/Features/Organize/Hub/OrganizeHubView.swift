@@ -26,11 +26,15 @@ struct OrganizeHubView: View {
     let onOpenScan: () -> Void
     /// 「更多类目」瓷贴 / 区块头「全部类目 ›」→ 全部类目页（§2b）。
     let onOpenAllCategories: () -> Void
+    let onStartAiCleanup: () -> Void
+    let onOpenRoutine: () -> Void
+    let onOpenSource: (OrganizeAppSource) -> Void
     /// 「任务中心 ›」/ 最近行 → 任务中心。
     let onOpenTaskCenter: () -> Void
 
     /// 来源列表展开态（与清理建议 APP_NOISE 行共用；清理建议行会把展开态置真）。
     @State private var sourcesExpanded = false
+    @StateObject private var routine = CleanupRoutineCoordinator.shared
     @Environment(\.colorScheme) private var cs
 
     init(vm: OrganizeHubViewModel,
@@ -39,6 +43,9 @@ struct OrganizeHubView: View {
          onOpenMonthPicker: @escaping () -> Void,
          onOpenScan: @escaping () -> Void,
          onOpenAllCategories: @escaping () -> Void,
+         onStartAiCleanup: @escaping () -> Void,
+         onOpenRoutine: @escaping () -> Void,
+         onOpenSource: @escaping (OrganizeAppSource) -> Void,
          onOpenTaskCenter: @escaping () -> Void) {
         self.vm = vm
         self.onOpenCategory = onOpenCategory
@@ -46,6 +53,9 @@ struct OrganizeHubView: View {
         self.onOpenMonthPicker = onOpenMonthPicker
         self.onOpenScan = onOpenScan
         self.onOpenAllCategories = onOpenAllCategories
+        self.onStartAiCleanup = onStartAiCleanup
+        self.onOpenRoutine = onOpenRoutine
+        self.onOpenSource = onOpenSource
         self.onOpenTaskCenter = onOpenTaskCenter
     }
 
@@ -63,6 +73,7 @@ struct OrganizeHubView: View {
                                 handleSuggestionTap(target, proxy: proxy)
                             }
                         }
+                        routineEntry
                         indexStrip
                         tilesSection(board)
                         if let story = vm.story {
@@ -87,7 +98,49 @@ struct OrganizeHubView: View {
     // MARK: 1. Hero（可安全清理：CleanupSuggestions.totalBytes + 信任副文 + 缩略图拼贴）
 
     private var heroSection: some View {
-        OrganizeHubHeroSection(suggestions: vm.suggestions)
+        VStack(spacing: 0) {
+            OrganizeHubHeroSection(suggestions: vm.suggestions)
+                .padding(.bottom, OrganizeHubTokens.headerGap)
+            HStack(spacing: Spacing.md) {
+                if vm.suggestions.totalBytes > 0 {
+                    Button(action: onStartAiCleanup) {
+                        Text(L("org_ai_cleanup_cta"))
+                            .font(AppTypography.labelLarge.font)
+                            .foregroundColor(appScheme(cs).onPrimary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: OrganizeHubTokens.actionButtonHeight)
+                            .background(appScheme(cs).primary)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("organize_hub_ai_cleanup")
+                }
+                Button { onOpenSwipeReview(-1) } label: {
+                    Text(L("org_manual_cleanup_cta"))
+                        .font(AppTypography.labelLarge.font)
+                        .foregroundColor(appScheme(cs).primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: OrganizeHubTokens.actionButtonHeight)
+                        .overlay(Capsule().stroke(appScheme(cs).primary, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("organize_hub_manual_cleanup")
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var routineEntry: some View {
+        Button(action: onOpenRoutine) {
+            Text(CleanupRoutinePresentation.entryLabel(schedule: routine.store.schedule, next: routine.store.nextRunAt))
+                .font(OrganizeHubFont.caption)
+                .foregroundColor(appScheme(cs).primary)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("organize_hub_cleanup_routine")
     }
 
     // MARK: 2. 清理建议
@@ -148,10 +201,7 @@ struct OrganizeHubView: View {
         OrganizeStorageSection(
             story: story,
             sourcesExpanded: $sourcesExpanded,
-            onOpenSource: { _ in
-                // 来源详情页（spec §3b source_grid）iOS 尚未实现（§8 capability_matrix TODO）；
-                // iOS 当前无来源信号（relativePath 恒 nil）→ 命名来源行不会出现，此回调暂无调用方。
-            })
+            onOpenSource: { source in onOpenSource(source) })
     }
 
     // MARK: 6. 最近
@@ -688,8 +738,11 @@ extension OrganizeAppSource {
     var iconSystemName: String {
         switch self {
         case .camera: return "camera"
-        case .wechat, .qq, .whatsapp, .telegram, .messenger: return "message"
-        case .instagram: return "camera.on.rectangle"
+        case .wechat, .qq, .whatsapp, .telegram, .messenger, .line, .kakaoTalk, .zalo, .viber, .signal:
+            return "message"
+        case .instagram, .snapchat: return "camera.on.rectangle"
+        case .douyin, .kuaishou, .tiktok: return "play.rectangle"
+        case .xiaohongshu, .weibo, .facebook, .x, .pinterest: return "rectangle.grid.1x2"
         case .download: return "arrow.down.circle"
         case .screenshots: return "camera.viewfinder"
         case .other: return "folder"

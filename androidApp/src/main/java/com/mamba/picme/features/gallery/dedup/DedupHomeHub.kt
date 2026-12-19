@@ -67,7 +67,9 @@ import com.mamba.picme.domain.organize.OrganizeHubProjections
 import com.mamba.picme.domain.organize.OrganizeTile
 import com.mamba.picme.domain.organize.SignalCoverage
 import com.mamba.picme.domain.organize.StorageStory
+import com.mamba.picme.domain.routine.CleanupSchedule
 import com.mamba.picme.domain.swipe.SwipeMonth
+import com.mamba.picme.features.gallery.routine.CleanupRoutineEntry
 import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
 import com.mamba.picme.features.gallery.organize.organizeCategoryIcon
 import com.mamba.picme.features.gallery.organize.organizeCategoryLabelRes
@@ -88,8 +90,7 @@ import kotlinx.coroutines.launch
  * Hero（可安全清理）→ 清理建议列表 → 索引就绪度状态带 → 自己整理瓷贴 → 空间去哪了 → 最近 → 隐私脚注。
  * Hero 数字与清理建议同源（CleanupSuggestions），逐行对账。看板未加载（stateIn 初值）时
  * Hero / 清理建议 / 瓷贴不渲染（防 0 假数据）；索引带与最近不依赖看板，恒渲染。
- * [quickTidyCover] = 「滑动整理」瓷贴封面的兜底（最新一张非截图照片；低质量类目有预览时优先取预览，
- * 见 [OrganizeHubProjections.organizeTilesOf]），与月份封面 [SwipeMonth.coverUri] 分开下发；
+ * 滑动整理已提升为 Hero 并列按钮，不再生成对应瓷贴；月份封面 [SwipeMonth.coverUri] 仍用于按月回顾瓷贴；
  * 「按月回顾」瓷贴封面取 [swipeMonths] 中第一个真正有封面的月份（整月只有截图的月份无封面）。
  */
 @Suppress("LongParameterList") // hub 出口回调集（同 DedupHomeRoute 先例），聚合收口代价高于参数拆包
@@ -98,7 +99,6 @@ fun DedupHubContent(
     board: OrganizeBoard,
     suggestions: CleanupSuggestions,
     swipeMonths: List<SwipeMonth>,
-    quickTidyCover: String?,
     storageStory: StorageStory?,
     preAnalysisRanAt: Long,
     onQuickTidy: () -> Unit,
@@ -118,6 +118,8 @@ fun DedupHubContent(
     onStartAiCleanup: () -> Unit = {},
     /** 方案出口（入口开启时）：null = 整份方案（「方案详情 ›」）；非 null = 点建议行进只含这一类的方案页。 */
     onOpenPlan: (CleanupSuggestionKind?) -> Unit = { _ -> },
+    routineSchedule: CleanupSchedule = CleanupSchedule(),
+    onOpenRoutine: () -> Unit = {},
 ) {
     val boardLoaded = board.categories.isNotEmpty()
     var sourcesExpanded by rememberSaveable { mutableStateOf(false) }
@@ -126,7 +128,7 @@ fun DedupHubContent(
     // 来源列表块的滚动请求：清理建议「聊天转存」行先写展开态，列表块要到下一帧重组才组合，
     // bringIntoView 内部等它挂上 requester 再滚（见 SourcesListScroll），不会滚到未挂载的 requester
     val sourcesScroll = remember { SourcesListScroll() }
-    val tiles = rememberOrganizeTiles(board, boardLoaded, quickTidyCover, swipeMonths)
+    val tiles = rememberOrganizeTiles(board, boardLoaded, swipeMonths)
     // 两个 opener 以出口回调为 remember 键：回调实例不变则 opener 实例不变（强跳过下调用方的
     // lambda 实例稳定），父级重组不再换实例，瓷贴网格 / 建议列表不跟着重组。路由表见 DedupHubRouting.kt
     val openTarget = remember(onOpenDedupSheet, onOpenCategory) {
@@ -162,12 +164,14 @@ fun DedupHubContent(
             OrganizeHubHero(
                 suggestions, showAiButton = aiCleanupEnabled && suggestions.totalBytes > 0L,
                 onStartAiCleanup = onStartAiCleanup, aiCleanupOpening = aiCleanupOpening,
+                onQuickTidy = onQuickTidy,
             )
             CleanupSuggestionsSection(
                 suggestions, onOpenTarget = openTarget, showPlanLink = aiCleanupEnabled,
                 onOpenPlan = onOpenPlan, aiCleanupOpening = aiCleanupOpening,
             )
         }
+        CleanupRoutineEntry(schedule = routineSchedule, onOpenRoutine = onOpenRoutine)
         IndexReadinessStrip(onOpenScan = onOpenScan)
         if (tiles.isNotEmpty()) {
             OrganizeHubSectionHeader(
@@ -209,13 +213,11 @@ fun DedupHubContent(
 private fun rememberOrganizeTiles(
     board: OrganizeBoard,
     boardLoaded: Boolean,
-    quickTidyCover: String?,
     swipeMonths: List<SwipeMonth>,
-): List<OrganizeTile> = remember(board, quickTidyCover, swipeMonths) {
+): List<OrganizeTile> = remember(board, swipeMonths) {
     if (!boardLoaded) return@remember emptyList()
     OrganizeHubProjections.organizeTilesOf(
         board = board,
-        quickTidyCover = quickTidyCover,
         monthReviewCover = swipeMonths.firstOrNull { month -> month.coverUri != null }?.coverUri,
         hasMonths = swipeMonths.isNotEmpty(),
     )

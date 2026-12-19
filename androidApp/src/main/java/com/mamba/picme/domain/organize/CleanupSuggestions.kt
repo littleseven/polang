@@ -26,7 +26,7 @@ data class CleanupSuggestion(
     val bytes: Long,
     /** 行展示用数值：该行全部成员的潜在可释放量（含仅列出的簇 / 张）。 */
     val potentialBytes: Long,
-    /** 是否计入 Hero 总量（LARGE_PHOTO 恒 false；VISUAL_DUP 无可预选簇时为 false）。 */
+    /** 是否计入 Hero 总量（LARGE_PHOTO 恒 false；VISUAL_DUP / APP_NOISE 无可预选成员时为 false）。 */
     val preselected: Boolean,
     val coverUri: String?,
     val target: CleanupSuggestionTarget,
@@ -93,7 +93,9 @@ data class CleanupSuggestions(
                 potentialBytes = groups.sumOf { group -> group.potentialBytes },
                 preselected = when (kind) {
                     CleanupSuggestionKind.LARGE_PHOTO -> false
-                    CleanupSuggestionKind.VISUAL_DUP -> bytes > 0L
+                    CleanupSuggestionKind.VISUAL_DUP,
+                    CleanupSuggestionKind.APP_NOISE,
+                    -> bytes > 0L
                     else -> true
                 },
                 coverUri = members.minByOrNull { member -> member.uri }?.uri,

@@ -123,6 +123,8 @@ struct MainTabView: View {
                 IosAgentComposition.shared.onCameraRouteChanged(active: true)
             }
             bindNavigationBridge()
+            CleanupRoutineCoordinator.shared.onAppForeground()
+            CleanupRoutineCoordinator.shared.setChatActive(router.currentPage == 2)
             #if DEBUG
             // UI 测试钩子：-clearPendingDeletes 启动清空待删标记（须在恢复执行之前）
             if ProcessInfo.processInfo.arguments.contains("-clearPendingDeletes") {
@@ -134,6 +136,7 @@ struct MainTabView: View {
         }
         .onChange(of: router.currentPage) { page in
             IosAgentComposition.shared.onMainPageChanged(page: Int64(page))
+            CleanupRoutineCoordinator.shared.setChatActive(page == 2)
         }
         // 头像拍摄：pending 登记 → 弹相机 cover（任意来源页均可，含 PersonInfoView cover 之上）
         .onReceive(AvatarCaptureController.shared.$pending) { pending in
@@ -162,10 +165,16 @@ struct MainTabView: View {
             if phase == .active && lastScenePhase == .background {
                 PendingDeleteExecutor.shared.onAppForeground()
             }
+            if phase == .active {
+                CleanupRoutineCoordinator.shared.onAppForeground()
+            }
             lastScenePhase = phase
         }
         // 设置页入口请求切主页面（Gallery Cleanup → 整理页 1，对齐 Android 切 Pager 页 1；
         // 设置页是 fullScreenCover 无法直触本 router，经 NotificationCenter 解耦）
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            CleanupRoutineCoordinator.shared.onAppForeground()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .settingsRequestMainPage)) { note in
             router.showSettings = false
             switchPage((note.object as? NSNumber)?.intValue ?? 1)

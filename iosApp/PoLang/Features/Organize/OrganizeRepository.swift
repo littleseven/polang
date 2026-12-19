@@ -90,6 +90,8 @@ final class OrganizeRepository: @unchecked Sendable {
                     sizeBytes: meta.sizeBytes,
                     // iOS PHAsset 无路径概念（OrganizeItem.relativePath 字段注记；截图判定走 mediaSubtypes）
                     relativePath: nil,
+                    sourceAlbum: meta.sourceAlbum,
+                    originalFilename: meta.originalFilename,
                     ocrText: row?.ocrText,
                     pixelArea: meta.pixelArea,
                     labels: row?.labels,

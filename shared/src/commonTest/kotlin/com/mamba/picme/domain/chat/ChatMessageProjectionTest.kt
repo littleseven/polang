@@ -187,6 +187,11 @@ class ChatMessageProjectionTest {
             ChatRowProjection(CleanupPlanPartType, "", null),
             projectChatRow(listOf(MessagePart.CleanupPlan("p0", "plan-1")), ModelInputRole.ASSISTANT),
         )
+        assertEquals("data_cleanup_reminder", CleanupReminderPartType)
+        assertEquals(
+            ChatRowProjection(CleanupReminderPartType, "", null),
+            projectChatRow(listOf(MessagePart.CleanupReminder("p0", "2026-W51", 12, 1024L, analyzedAt = 2L)), ModelInputRole.ASSISTANT),
+        )
 
         val openui = MessagePart.OpenUiCard("p0", program = "Page{}", fallbackSummary = "摘要", viewState = "selected=a")
         assertEquals(

@@ -371,6 +371,9 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         // 后台预分析调度：每日 03:00 闲时闹钟启动即重排；
         // 插电/闹钟 fire 经 PreAnalysisReceiver 入 runNow（条件守卫 + 链条执行 + ranAt 记录）。
         preAnalysisScheduler.scheduleDailyAlarm()
+        applicationScope.launch {
+            container.cleanupRoutineScheduler.reschedule(container.cleanupRoutineRepository.schedule.first())
+        }
 
         // AI 清理 D5（无快照冷启动）：去重分析完成后更新 30 分钟内生成过的草稿，
         // 并向当前聊天会话回联一张「分析完成，方案已更新」卡；没有当前会话就不回联。

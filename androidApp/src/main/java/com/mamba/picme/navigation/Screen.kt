@@ -1,6 +1,7 @@
 package com.mamba.picme.navigation
 
 import android.net.Uri
+import com.mamba.picme.domain.organize.AppSource
 
 sealed class Screen(val route: String) {
     /** 主页面容器：内部以 HorizontalPager 承载 相册/相册整理/聊天/人物 4 页 */
@@ -50,9 +51,10 @@ sealed class Screen(val route: String) {
         fun createRoute(planId: String): String = "cleanup_plan/$planId"
     }
 
-    /** 手势快速整理（F2）：全屏滑动决策页；monthStart≠-1 为「按月回顾」建队月份起点（本地时区，负值合法——东八区 1970-01 起点为负），-1 = 全量 */
-    data object SwipeReview : Screen("swipe_review?monthStart={monthStart}") {
-        fun createRoute(monthStart: Long = -1L): String = "swipe_review?monthStart=$monthStart"
+    /** 手势快速整理（F2）：monthStart≠-1 为按月回顾；source 非空为单来源队列。 */
+    data object SwipeReview : Screen("swipe_review?monthStart={monthStart}&source={source}") {
+        fun createRoute(monthStart: Long = -1L, source: AppSource? = null): String =
+            "swipe_review?monthStart=$monthStart&source=${source?.name.orEmpty()}"
     }
 
     /** 故事详情（F3）：封面大图 + 精选网格 + 分享；路由段为 Memory.id（Uri.encode，Navigation 自动解码一次） */

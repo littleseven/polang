@@ -7,6 +7,7 @@ import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanMember
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
+import com.mamba.picme.domain.organize.AppOrigin
 import com.mamba.picme.domain.organize.AppSource
 import org.json.JSONArray
 import org.json.JSONObject
@@ -78,6 +79,7 @@ object CleanupPlanCodec {
     private fun encodeGroup(group: CleanupPlanGroup): JSONObject = JSONObject()
         .put("category", group.category.name)
         .put("sourceApp", group.sourceApp?.name)
+        .put("origin", group.origin?.name)
         .put("preselectedUris", JSONArray(group.preselectedUris.toList()))
         .put(
             "members",
@@ -110,6 +112,8 @@ object CleanupPlanCodec {
                 ?.let { name -> AppSource.valueOf(name) },
             members = members,
             preselectedUris = toStringSet(json.getJSONArray("preselectedUris")),
+            origin = json.optString("origin", "").takeIf { name -> name.isNotEmpty() }
+                ?.let { name -> AppOrigin.entries.firstOrNull { origin -> origin.name == name } },
         )
     }
 

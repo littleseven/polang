@@ -45,21 +45,20 @@ class OrganizeHubProjectionsTest {
         val duplicates = card(OrganizeCategory.DUPLICATES)
         assertEquals(
             listOf(
-                OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "newest"),
                 OrganizeTile.Action(OrganizeTileAction.MONTH_REVIEW, "cover"),
                 OrganizeTile.Category(duplicates),
                 OrganizeTile.Category(screen),
                 OrganizeTile.Category(large),
                 OrganizeTile.More,
             ),
-            OrganizeHubProjections.organizeTilesOf(boardOf(large, documents, screen, duplicates), "newest", "cover", hasMonths = true),
+            OrganizeHubProjections.organizeTilesOf(boardOf(large, documents, screen, duplicates), "cover", hasMonths = true),
         )
 
         val zeroReady = card(OrganizeCategory.DUPLICATES, totalCount = 0, coverage = SignalCoverage.READY)
         val needsScan = card(OrganizeCategory.SCREEN_CONTENT, totalCount = 0, coverage = SignalCoverage.NEEDS_SCAN)
         assertEquals(
-            listOf(OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, null), OrganizeTile.Category(needsScan), OrganizeTile.More),
-            OrganizeHubProjections.organizeTilesOf(boardOf(zeroReady, needsScan), null, null, hasMonths = false),
+            listOf(OrganizeTile.Category(needsScan), OrganizeTile.More),
+            OrganizeHubProjections.organizeTilesOf(boardOf(zeroReady, needsScan), null, hasMonths = false),
         )
 
         assertEquals(6, OrganizeCategory.entries.size)
@@ -87,7 +86,7 @@ class OrganizeHubProjectionsTest {
     }
 
     @Test
-    fun `quickTidyCoverOf and quick tidy tile prefer blur then portrait preview and fall back to newest photo`() {
+    fun `quickTidyCoverOf prefers blur but quick tidy tile is promoted out of the grid`() {
         val blur = card(OrganizeCategory.LOW_QUALITY_PHOTOS, previewUris = listOf("blur-1", "blur-2"))
         val portraits = card(OrganizeCategory.LOW_QUALITY_PORTRAITS, previewUris = listOf("portrait-1"))
         val duplicates = card(OrganizeCategory.DUPLICATES, previewUris = listOf("dup-1"))
@@ -97,18 +96,8 @@ class OrganizeHubProjectionsTest {
         assertNull(OrganizeHubProjections.quickTidyCoverOf(boardOf(duplicates)))
         assertNull(OrganizeHubProjections.quickTidyCoverOf(emptyBoard()))
 
-        assertEquals(
-            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "blur-1"),
-            OrganizeHubProjections.organizeTilesOf(boardOf(blur), "newest", null, hasMonths = false).first(),
-        )
-        assertEquals(
-            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, "newest"),
-            OrganizeHubProjections.organizeTilesOf(emptyBoard(), "newest", null, hasMonths = false).first(),
-        )
-        assertEquals(
-            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, null),
-            OrganizeHubProjections.organizeTilesOf(emptyBoard(), null, null, hasMonths = false).first(),
-        )
+        val tiles = OrganizeHubProjections.organizeTilesOf(boardOf(blur), null, hasMonths = false)
+        assertEquals(false, tiles.filterIsInstance<OrganizeTile.Action>().any { it.kind == OrganizeTileAction.QUICK_TIDY })
     }
 
     private fun item(name: String, captureDate: Long, isVideo: Boolean = false, relativePath: String? = null) = OrganizeItem(

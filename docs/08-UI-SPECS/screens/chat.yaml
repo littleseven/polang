@@ -207,7 +207,7 @@ parts_rendering:
   granularity:
     rule: "每个 MessagePart = LazyColumn 独立 item（一条回复的多 part 拍平为连续 items）"
     key: '"${messageId}:${partId}"'  # 块级稳定 key（流式三段式与回收锚点；分轨命名空间：瞬态 txt-N/call-N、持久 p0/p1，见 spec §3 注记）
-    content_type: "按 part 鉴别 type（text/reasoning/source_chips/chart/html_card/interactive_app/task_card/image/edit_result/optimize_candidates/openui_card/browser_live/tombstone/cleanup_report/cleanup_plan + user_message/legacy_message/tool_placeholder/tool_error/tool_status；artifact 为 data_artifact 独立桶，经 ArtifactPresenterRegistry / ArtifactPresenter 按信任域和 kind 分发；interactive_app 为外部 MCP App 独立桶；source_chips 为连续 source parts 聚合单 item；cleanup_report / cleanup_plan = 2026-11-29 AI 清理闭环 M2 两卡，各自独立复用桶）——LazyColumn 复用桶，禁无 contentType（性能红线 ADR-016 §4）"
+    content_type: "按 part 鉴别 type（text/reasoning/source_chips/chart/html_card/interactive_app/task_card/image/edit_result/optimize_candidates/openui_card/browser_live/tombstone/cleanup_report/cleanup_plan/cleanup_reminder + user_message/legacy_message/tool_placeholder/tool_error/tool_status；artifact 为 data_artifact 独立桶，经 ArtifactPresenterRegistry / ArtifactPresenter 按信任域和 kind 分发；interactive_app 为外部 MCP App 独立桶；source_chips 为连续 source parts 聚合单 item；cleanup_report / cleanup_plan = 2026-11-29 AI 清理闭环 M2 两卡，各自独立复用桶）——LazyColumn 复用桶，禁无 contentType（性能红线 ADR-016 §4）"
     anti_pattern: "禁止「一条回复一个巨型 item 内部 Column 排段」（回收粒度/重组隔离/测高防抖全面劣化）"
     user_note: "USER 消息（含图文 user_image_text = Image+Text 两 part）整颗单 item 渲染（2026-09-27 M4 定稿：§5 上图下文同气泡不拆 part）；claude 气泡/COMMAND/PLAN_PREVIEW/图片类消息同为整消息 legacy 渲染"
     streaming_note: "流式消息卡 part 三分流：已填充（OUTPUT_AVAILABLE）跳过（产物已落库独立消息行渲染，禁双显）；未完成渲染占位状态行；OUTPUT_ERROR 渲染失败状态行（瞬态不落库）；开放文本块以 paced 内容+光标渲染（打字机节拍保留）"
@@ -255,6 +255,16 @@ parts_rendering:
     cleanup_plan:                       # ✅ 2026-11-29 AI 清理闭环 M2（方案摘要卡，data_cleanup_plan；契约 CHAT_CARD_CATALOG §4.12）
       component: "CleanupPlanPartBlock（按 planId 实时读方案：ChatScreen.cleanupPlanFlow → cleanupPlanCoordinator.observePlan；卡底同 cleanup_report 容器）"
       change: "端侧直建（prepare_cleanup_plan 后插进发起请求的会话，排在助手回复上方）；part 只存 planId，数字随方案页勾选 / 状态实时变。态：Loading（18dp 转圈）/ Notice（FAILED / NOTHING_TO_CLEAN 纯文字）/ Missing / Ready·草稿（「预计释放」+ 28sp Bold 大数字 + 「已勾选 N 项…」+ 类目行「N · 字节」+ 受保护 / 大文件说明 + 通栏「查看方案」）/ Ready·执行中 / Ready·完成 / Ready·已结束（作废的草稿无入口）/ Ready·已更新（ANALYSIS_DONE：标题下一行「重复照片分析完成，方案已更新」）；iOS 未跟随"
+    cleanup_reminder:
+      component: "CleanupReminderPartBlock + rememberCleanupReminderArtifact；Chat 激活时独立 ChatCleanupReminderPublisher 发布，不改 ChatViewModel"
+      change: "2026-12-18 周期提醒卡（data_cleanup_reminder）；双端原生卡与按 cycleId 独立动作状态"
+      geometry: "容器 surfaceContainer r16 + 1dp outlineVariant 描边、padding 12；标题 15sp SemiBold，摘要 12sp（top 6），Top 来源 11sp（top 4，以「 / 」连接，未知枚举忽略）"
+      pending_actions: "null 初值按 PENDING：全宽 h40 r10 主按钮「查看本轮方案」（top 8）+ SpaceBetween 双 TextButton「本次忽略 / 关闭定期提醒」"
+      terminal_states: "OPENED / IGNORED / DISABLED 显示 12sp 状态行（top 8），不再显示动作按钮；历史卡不删除"
+      state_store: "动作状态按 cycleId 独立持久化，最新 pending 替换不影响旧卡；忽略与关闭跨重启保持。onOpen 先记 OPENED 再 openPlan 最新清单；onDisable 记 DISABLED + 置 OFF + 取消调度"
+      delivery: "Chat 激活且当前 sessionId 有效时发布；taskId=cleanup_reminder:<cycleId>，deliveredCycleId 二次去重；会话已删保留 pending 不重建；同 cycleId 幂等，无增量不新增"
+      policy: "首次预选 ≥10 项或 ≥50MiB，后续同量净增；执行中及完成清理 7 天内不提醒；不调用 LLM、不发系统通知"
+      platform: "iOS 以 BGProcessingTask + 前台/Chat 到期补跑，提醒卡不渲染 analyzedAt（与 Android 定稿一致）；查看时进入最小方案审批页，批准前零媒体写"
   design_conflicts:                     # 2026-12-05 Ardot 改稿冲突登记（本批裁决：不实现，待用户定夺）
     cleanup_confirm_inline_approve: "Ardot chat/cleanup_confirm 438:397 画有聊天内 3×3 勾选网格 + 「Move to trash」直接批准按钮——与 AI 清理闭环 M2（2026-11-29）架构决策「批准只在方案页（唯一批准闸门）」冲突；本批不实现聊天内直接批准，方案摘要卡维持「查看方案」入口不变"
     media_results_residue: "Ardot chat/conversation 111:383 仍画有 120×150 横滑图集卡 + 👍👎🔄 + 日期角标——该功能 2026-11-08 已正式退役（§9 墓碑），判定设计残留，不复活"
@@ -970,9 +980,10 @@ platform_differences:
       - { feature: "日期分隔 chip + IM via 来源行", android: "supported(2026-12-05：ChatListFlattener TYPE_DATE_CHIP 合成 item + via 行渲染，§3.3)", ios: "TODO 渲染分支（flattener 同源，契约自动获得）" }
       - { feature: "侧栏对话/任务双 Tab + 任务轻量列表", android: "supported(2026-12-05 §2.5：TabSwitcher + 新建对话主按钮 + UserTaskRegistry 任务行)", ios: "TODO 新建" }
       - { feature: "清理战报卡新视觉 + 撤销恢复", android: "supported(2026-12-05：CleanupReportPartBlock 重设计 + CleanupPlanCoordinator.restoreExecuted → TrashSessionController.requestRestore)", ios: "TODO（清理整线未跟随，见 IOS_TASK_STATUS.md #19）" }
+      - { feature: "周期整理提醒卡", android: "supported(2026-12-18：同 cycleId 幂等、历史动作独立持久化、首次/增量阈值与 7 天冷却)", ios: "本批跟随：BGProcessingTask + 前台/Chat 补跑，四态卡与最小方案审批；实际后台唤醒时机不保证" }
   privacy_disclosure:
     android: "Manifest 权限 + Play Data Safety；chat 推理 STRICT（图不上传）"
-    ios: "purpose string + PrivacyInfo.xcprivacy；附件用 PHPicker(AddOnly)；VLM 端侧"
+    ios: "purpose string + PrivacyInfo.xcprivacy；附件用 PHPicker(AddOnly)；VLM 端侧；周期整理仅存配置与聚合摘要，不读取或上传媒体字节"
   implementation_paths:             # 2026-09-28 M5 iOS 跟随登记：同一 shared 契约，双端实现载体差异
     markdown_rendering:
       android: "mikepenz multiplatform-markdown-renderer 0.41.0（AST→Compose）+ 白名单内联 HTML annotator；TABLE/CODE 段自研组件承接；网络图片 NetworkImageTransformer（LocalImageTransformer + Coil，https 门控/限高 320dp，2026-11-02）"

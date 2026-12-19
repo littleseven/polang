@@ -42,6 +42,7 @@ import com.mamba.picme.domain.cleanup.CleanupCategory
 import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanMember
+import com.mamba.picme.domain.organize.AppOrigin
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.features.gallery.dedup.OrganizeCoverImage
 import com.mamba.picme.features.gallery.dedup.OrganizeHubCard
@@ -49,6 +50,7 @@ import com.mamba.picme.features.gallery.dedup.cleanupCategoryLabelRes
 import com.mamba.picme.features.gallery.dedup.formatBytes
 import com.mamba.picme.features.gallery.dedup.organizeItemTitleStyle
 import com.mamba.picme.features.gallery.organize.OrganizeHubTokens
+import com.mamba.picme.features.gallery.organize.appOriginLabelRes
 import com.mamba.picme.features.gallery.organize.appSourceLabelRes
 import com.mamba.picme.features.gallery.organize.organizeSecondaryText
 
@@ -125,12 +127,13 @@ internal object CleanupPlanGroupUi {
 }
 
 /**
- * 页面上的一节：同类目 × 同来源的全部分组。重复照片一个重复簇一组，大相册光一类就有上百组——
+ * 页面上的一节：同类目 × 同来源 × 同目录角色的全部分组。重复照片一个重复簇一组，大相册光一类就有上百组——
  * 平铺成上百张同名卡既长又没法整类排除，所以按节归拢：节头三态勾选管整节，节内再逐簇看。
  */
 internal data class CleanupPlanBucket(val groups: List<CleanupPlanGroup>) {
     val category: CleanupCategory get() = groups.first().category
     val sourceApp: AppSource? get() = groups.first().sourceApp
+    val origin: AppOrigin? get() = groups.first().origin
 }
 
 /** 分节列表的纯逻辑：分节、节级三态、分组行的分页展开、张数与字节汇总。 */
@@ -140,9 +143,9 @@ internal object CleanupPlanBucketUi {
     const val INITIAL_CLUSTERS = 6
     const val CLUSTER_STEP = 20
 
-    /** 按方案里的出现顺序分节（同类目同来源的组归到一起，保持构建器的排序）。 */
+    /** 按方案里的出现顺序分节（同类目、同来源、同目录角色的组归到一起，保持构建器的排序）。 */
     fun bucketsOf(plan: CleanupPlan): List<CleanupPlanBucket> = plan.groups
-        .groupBy { group -> group.category to group.sourceApp }
+        .groupBy { group -> Triple(group.category, group.sourceApp, group.origin) }
         .values
         .map { groups -> CleanupPlanBucket(groups) }
 
@@ -189,11 +192,13 @@ internal object CleanupPlanBucketUi {
 internal fun cleanupBucketTitle(bucket: CleanupPlanBucket): String {
     val label = stringResource(cleanupCategoryLabelRes(bucket.category))
     val source = bucket.sourceApp ?: return label
-    return "$label · ${stringResource(appSourceLabelRes(source))}"
+    val sourceLabel = stringResource(appSourceLabelRes(source))
+    val origin = bucket.origin ?: return "$label · $sourceLabel"
+    return "$label · $sourceLabel · ${stringResource(appOriginLabelRes(origin))}"
 }
 
 /**
- * 一个节（同类目 × 同来源）。只有一组时 = 节头 + 缩略图流；多组（重复照片每个重复簇一组）= 节头 + 分组行
+ * 一个节（同类目 × 同来源 × 同目录角色）。只有一组时 = 节头 + 缩略图流；多组（重复照片每个重复簇一组）= 节头 + 分组行
  * （首屏 6 行，「展开全部」每次多 20 行）；非草稿态只读。节头的三态勾选作用于节内全部可勾选成员。
  */
 @Composable

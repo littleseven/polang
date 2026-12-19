@@ -1,5 +1,6 @@
 package com.mamba.picme.domain.swipe
 
+import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -75,5 +76,19 @@ class SwipeQueueBuilderTest {
             captureRange = 500L to 5_000L,
         )
         assertEquals(listOf("in"), ranged.map { it.uri })
+    }
+
+    @Test
+    fun `source filter includes only requested app photos`() {
+        val queue = SwipeQueueBuilder.build(
+            items = listOf(
+                item("wechat", relativePath = "Pictures/WeChat"),
+                item("whatsapp", relativePath = "WhatsApp/Media/WhatsApp Images"),
+                item("video", relativePath = "Pictures/WeChat", isVideo = true),
+            ),
+            now = now,
+            source = AppSource.WECHAT,
+        )
+        assertEquals(listOf("wechat"), queue.map { it.uri })
     }
 }

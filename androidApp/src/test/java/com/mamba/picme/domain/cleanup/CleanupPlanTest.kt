@@ -204,7 +204,7 @@ class CleanupPlanTest {
         isFavorite: Boolean = false,
         personPhotoCount: Int? = null,
     ): OrganizeItem = OrganizeItem(
-        uri = name, isVideo = false, captureDate = now - 30L * DAY_MILLIS, sizeBytes = size,
+        uri = name, isVideo = false, captureDate = now - 400L * DAY_MILLIS, sizeBytes = size,
         relativePath = path, ocrText = null, pixelArea = pixelArea, labels = null,
         hasFace = false, aestheticScore = null, faceQualityScore = null,
         isFavorite = isFavorite, personPhotoCount = personPhotoCount,

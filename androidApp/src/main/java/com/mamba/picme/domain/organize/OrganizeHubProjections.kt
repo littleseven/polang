@@ -115,20 +115,17 @@ object OrganizeHubProjections {
         }
 
     /**
-     * 瓷贴清单：滑动整理 → 按月回顾（[hasMonths] 为真才有）→ 固定三类目 → 更多类目。
+     * 瓷贴清单：按月回顾（[hasMonths] 为真才有）→ 固定三类目 → 更多类目。
+     * 滑动整理已提升为 Hero 并列按钮，不在网格重复出现。
      * 类目零命中且信号 READY 不出格；NEEDS_SCAN 保留（引导去扫描）。
-     * 滑动整理封面 = [quickTidyCoverOf]（低质量类目预览），没有则回退 [quickTidyCover]（[newestPhotoUri]）；
      * [monthReviewCover] = 最近可回顾月份的封面 uri。
      */
     fun organizeTilesOf(
         board: OrganizeBoard,
-        quickTidyCover: String?,
         monthReviewCover: String?,
         hasMonths: Boolean,
     ): List<OrganizeTile> {
-        val tiles = mutableListOf<OrganizeTile>(
-            OrganizeTile.Action(OrganizeTileAction.QUICK_TIDY, quickTidyCoverOf(board) ?: quickTidyCover),
-        )
+        val tiles = mutableListOf<OrganizeTile>()
         if (hasMonths) {
             tiles += OrganizeTile.Action(OrganizeTileAction.MONTH_REVIEW, monthReviewCover)
         }

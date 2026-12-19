@@ -143,13 +143,34 @@ hub:
       note: "标签仍在；主数字 / 信任副文不渲染。拼贴与清理建议列表各自按 rows 决定——如 rows 里只有仅列出的大文件照片行：空结果文案 + 该行缩略图 + 一行建议"
     ai_cleanup_button:                 # OrganizeHubAiButton（AI 清理闭环 M2，2026-11-29 落地；原「M2 接线前不渲染」占位作废）
       show_when: "aiCleanupEnabled && suggestions.totalBytes > 0（aiCleanupEnabled = 开发者开关「整理首页 AI 整理入口」organize_ai_cleanup_enabled（默认开）且 trashManager.isSupported（API 30+）；关 = 回滚闸：本按钮与区块头「方案详情 ›」都不渲染、建议行回到旧去向）"
-      layout: "Hero 卡内 Row 之下：通栏 44dp 高、圆角 22 的胶囊主按钮，顶部间距 12；无可清理内容不渲染"
+      layout: "Hero 卡内 Row 之下：与手动清理并列的 44dp 高圆角 22 按钮，顶部间距 12；AI 隐藏时手动按钮独占通栏"
       text_key: org_ai_cleanup_cta     # "让 AI 整理"
       font: bodyLarge semibold
       color: "onPrimary（底 primary）"
       opening_state: "aiCleanupOpening = true（点击同步置位，拿到方案 / 出错 / 取消复位）时按钮内换 16dp CircularProgressIndicator（onPrimary 色）并忽略点击；「方案详情 ›」同样忽略"
       tap_action: "onStartAiCleanup → openCleanupPlan(null)：cleanupPlanCoordinator.openPlan(类目 null = 整份方案, 去重用户保留项, hub 保鲜期内的媒体清单快照 hubItemsSnapshot) → navigate(cleanup_plan/{planId}, launchSingleTop)；30 分钟内同范围已有草稿则复用"
       error: "openPlan 抛异常 → 记日志（CleanupPlan）+ Toast org_ai_cleanup_failed，不漏进协程作用域"
+    manual_cleanup_button:
+      show_when: "看板已加载且库中有照片（不依赖 AI 开关或可清理字节）"
+      layout: "与 AI 按钮同行等宽，OutlinedButton 44dp 圆角 22；AI 隐藏时独占通栏"
+      text_key: org_manual_cleanup_cta
+      text_layout: "单行居中，max_lines=1 + ellipsis；不得因长文案在 44dp 按钮内换行裁切"
+      tap_action: "onQuickTidy → swipe_review?monthStart=-1&source=（全量队列，沿用右滑保留/左滑跳过/上滑删除）"
+    routine_entry:
+      show_when: 看板已加载
+      layout: "清理建议之后、索引带之前的通栏 TextButton"
+      text: "OFF → cleanup_routine_off；WEEKLY/MONTHLY → cleanup_routine_next（本地日期时间）"
+      tap_action: "打开 CleanupRoutineSheet：每周（星期+时间）/每月（日期+时间），非法输入不保存；OFF 取消 AlarmManager 周期任务"
+      safety: "周期只做分析与 Chat 提醒，不自动删除、不发系统通知"
+      time_format: "系统 locale 的 DateFormat.MEDIUM 日期 + SHORT 时间；入口始终位于建议区与索引带之间"
+    routine_sheet:
+      container: "ModalBottomSheet + navigationBarsPadding，标题 cleanup_routine_title；系统 Back/下滑/外部点击仅关闭，不写配置"
+      cadence: "WEEKLY / MONTHLY 两个 FilterChip，水平间距 8；未选择等价 OFF，不自动开启"
+      weekly_fields: "星期整数 1–7（周一=1，周日=7，默认 7）+ 小时 0–23（默认 20）+ 分钟 0–59（默认 0）"
+      monthly_fields: "日期整数 1–31（默认 1）+ 同一时间输入；不足日期钳到该月最后一天，跨年与 DST 按系统时区计算"
+      input: "数字输入框仅收数字；非法范围显示 cleanup_routine_invalid 且禁用保存，不关闭 sheet、不写存储"
+      actions: "全宽保存 cleanup_routine_save（合法才启用）→ updateSchedule + reschedule；仅已配置非 OFF 时显示全宽关闭 cleanup_routine_disable（重置 OFF 并取消调度）"
+      schedule: "当日时间已过顺延下一周/月；周/月计算在本地时区执行。iOS 以 BGTaskScheduler 尽力而为 + 启动/前台/时区变化重排 + 进 Chat 到期补跑，不发系统通知"
       plan_source: "媒体清单优先复用整理首页 hub 的快照（DedupViewModel.hubComputation：最近一次计算的清单与钟点；订阅活着就不看钟点，上游停了超过 2 分钟（HUB_SNAPSHOT_MAX_AGE_MS）按旧处理 → 自己读媒体库）；hub 订阅在最后一个订阅者离开后保留 60 s（HUB_STOP_TIMEOUT_MS），进方案页再回来不重算"
 
   # ---- 2. 清理建议（CleanupSuggestionsSection） ----
@@ -189,7 +210,7 @@ hub:
       EXACT_DUP: "同 MD5 精确组，每组扣一张 keeper（组内字节最大者）；count = 组数；bytes = potentialBytes；预选；用户明确保留过的非 keeper 成员（KEEP 抑制 30 天内 / 去重结果里手动改的保留项）不进预选"
       VISUAL_DUP: "pHash 簇（已归完全重复行的精确成员不再看；簇内已有精确成员时不再多扣 keeper）；截图 / 文档簇仅列出——其量只进 potentialBytes；count = 簇数；有可预选簇才预选；用户明确保留过的成员同样不进预选"
       STALE_SCREENSHOT: "≥365 天截图（仅照片、剔除截图保护档与保护信号——收藏 / 已命名·「我」人物聚类 / 稀缺人物 / 有人脸聚类且 5 年以上老照片 / KEEP 抑制 / 去重用户保留项、跳过已被重复行取走的项）；count = 张数；预选"
-      APP_NOISE: "LOW_VALUE 档 IM 来源照片，剔除收藏项与上述同一组保护信号；count = 张数；sources = 涉及来源；预选"
+      APP_NOISE: "按 App + AppOrigin 分节：Received ≥90 天且未查看/未保护才预选；Saved/Created/Unknown 仅列出；独立 Sent 不预选，重复组优先保留非 Sent 原件；近 90 天及仅列出项不计 Hero"
       LARGE_PHOTO: "LARGE_FILES 类目中的照片成员；bytes = 0、potentialBytes = 该类合计；恒仅列出"
     tap_action:                           # 清理建议行点击分流 DedupHubRouting.suggestionRowOpener（纯函数，路由表由 DedupHubRoutingTest 钉死）
       rule: "aiCleanupEnabled ? open_cleanup_plan(row.kind) : v3 逐类去向——用户 2026-11-29 真机决定：点哪行就进只含这一类的方案页，批准也只清理这一类（整份方案只从 Hero 主按钮 /「方案详情 ›」进）"
@@ -245,7 +266,6 @@ hub:
       title: { font: item_title_font, max_lines: 2, wrap: "长文案语言可两行（EN「Screenshots & recordings」），超出省略号；中文单行" }
       subtitle: { font: bodySmall, color: secondary_text, max_lines: 1 }
     tiles:                              # 顺序固定（OrganizeHubProjections.organizeTilesOf）
-      - quick_tidy: { title_key: org_quick_tidy, subtitle_key: org_tile_quick_tidy_sub, cover: "quickTidyCoverOf(board)：LOW_QUALITY_PHOTOS 首张预览 → LOW_QUALITY_PORTRAITS 首张预览；都没有则回退 newestPhotoUri(items)（最新一张非截图照片）；仍无 → surfaceVariant 占位", action: open_swipe_review }
       - month_review: { show_when: "swipeMonths 非空", title_key: swipe_month_entry, subtitle_key: org_tile_month_sub, cover: "SwipeMonth.coverUri：取 swipeMonths（新→旧）中第一个真正有封面的月份（= 该月最新一张非截图照片）——最新月份整月只有截图（coverUri 为 null）时跳过它取下一个有封面的月份，不占位；所有月份都无封面才 surfaceVariant 占位。show_when 不受封面是否有值影响（hasMonths = swipeMonths 非空）", action: open_month_picker }
       - category: "DUPLICATES / SCREEN_CONTENT / LARGE_FILES 各一格（TILE_CATEGORIES 声明序）；title = organizeCategoryLabelRes；READY：cover = previewUris[0]，subtitle = org_cat_meta(totalCount, totalBytes)"
         needs_scan: "灰底（surfaceVariant）+ 类目图标 28dp 封面，subtitle = org_needs_scan"
@@ -527,7 +547,7 @@ cleanup_plan_page:
     header:
       layout: "row：TriStateCheckbox + 文字列 weight 1（标题 / 副文）+ 右侧已勾选字节，间距 8"
       checkbox: { scope: "整节可勾选成员（keeper / mustKeep 不计分母）", on_click: "半选 / 全选 → 全不选；未选 → 全选；非草稿态禁用", state: "Off / Indeterminate / On" }
-      title: "类目名（cleanupCategoryLabelRes，item_title_font，max_lines 1）；App 转存节 = 「类目名 · 来源名」（appSourceLabelRes）"
+      title: "类目名（cleanupCategoryLabelRes，item_title_font，max_lines 1）；App 转存节 = 「类目名 · 来源名 · 角色名」（appSourceLabelRes + appOriginLabelRes；旧草稿 origin=null 回落「类目名 · 来源名」）"
       subtitle:
         single_group: { text_key: cleanup_plan_group_sub }   # "N 张 · 可释放 X"（N = 可勾选张数）
         multi_group: { text_key: cleanup_plan_bucket_sub }   # "N 组 · M 张 · 可释放 X"
@@ -729,14 +749,18 @@ category_grid:
 # 路由：organize_source/{source}（NavHost 二级页，路由段为 domain AppSource 枚举名；非法段弹栈不崩溃）
 # 入口：hub「空间去哪了」卡来源 Top3 行 / 「查看全部来源」展开的来源列表行（§2 storage.source_rows / source_list_expanded）
 source_grid:
-  data_scope: "appSourceOf(relativePath) == source 的全库快照（OrganizeRepository.loadItems 一次性），按 uri 去重；未入任何类目的媒体也在列——浏览视角非清理管线出口"
+  data_scope: "AppSourceCatalog 同源解析的全库快照（OrganizeRepository.loadItems 一次性）：截图段优先 → 20 个头部 App 包名/专属目录完整段匹配 → DCIM → DOWNLOAD → OTHER；按 uri 去重，未入任何类目的媒体也在列。iOS 无 RELATIVE_PATH，按相簿名 + 原始文件名映射，无法可靠判定时落 OTHER/UNKNOWN 且不预选"
   value_guard: "CategoryArbiter 定类后走 ValueGuard（低质两类 + 截图敏感档 SENSITIVE_SCREENSHOT：screenshotImportanceOf 命中金融/医疗/政务；未分类媒体无保护信号）——红线不因浏览视角放松：命中保护项排保护区不可选"
   states: [loading, ready_grid, empty, cleaned]   # 与 category_grid 同构；empty 复用 org_empty_category
   top_bar:
     type: top_app_bar
     title: "org_source_detail_title（参数 = org_source_<appsource 小写> 来源名）"   # "WeChat media / 微信 媒体"
     navigation_icon: { icon: arrow_back, cd_key: back }
-    actions: none                       # 无「AI 预选」开关——selected 默认空集，全靠用户手选（AI 预选保守化裁定）
+    actions:
+      - source_swipe_cleanup:
+          type: text_button
+          text_key: org_source_swipe_cleanup
+          behavior: "进入 swipe_review?monthStart=-1&source=<AppSource.name>（launchSingleTop）；loading/empty/cleaned 状态不伪造队列，空来源由 swipe_empty 承接"
   subtitle_row:
     padding: { horizontal: 16, vertical: 4 }
     left:
@@ -812,8 +836,10 @@ cleaned:
 # ============================================================================
 # 5. swipe_review 屏口径（手势快速整理 F2，SwipeReviewScreen）
 # ============================================================================
-# 路由：swipe_review?monthStart={monthStart}（NavHost 二级页，monthStart 默认 -1 = 全量建队；非 -1 含负值 = hub「按月回顾」建队月份起点）；入口 = hub「滑动整理」瓷贴（org_quick_tidy）+ 「按月回顾」瓷贴经月份选择对话框（§2 tools.tiles / month_picker）。
-# 本屏 UI 细节沿用现状（v1 已定稿），本节固化与类目体系的【口径契约】。
+# 路由：swipe_review?monthStart={monthStart}&source={source}（monthStart 默认 -1 = 全量建队；source 默认空 = 不按来源）。
+# 入口 = Hero「手动清理」+ 来源详情「滑动清理」+「按月回顾」；原滑动瓷贴已移除。
+# 合法 source 与 captureRange 为 AND 过滤；非法非空 source 立即 popBackStack，禁止回退全量；空队列复用 swipe_empty。
+# 非 Reviewing 态标题只按 monthStart 显示月份，来源模式不额外显示来源名（以 Android 定稿为准）。
 swipe_review:
   queue_source: "SwipeQueueBuilder 消费与类目页同一管线产出（OrganizeCategorizer.classifyAll）——口径同源，同一张图两处判定一致（spec AC-R2-7）"
   admission:
@@ -822,6 +848,7 @@ swipe_review:
     non_waste_categories: "DUPLICATES/DOCUMENTS/LARGE_FILES 类目的照片也落 RECENT 兜底（F2 只收截图与低质两类废片）"
     dedup_by_uri: "重复 uri 只出一张卡（保留最后一条快照，与类目详情页同防线）"
     month_filter: "monthStart≠-1 时仅建该月 [start, end) 拍摄的队列（captureRange，本地时区；SwipeMonths.rangeContaining）；-1 = 全量"
+    source_filter: "source 非空时经同一 AppSourceCatalog 只保留该 App 的照片，再按既有桶排序和 KEEP 抑制建队；筛选本身不自动标 DELETE"
     sort_within_bucket: captureDate_desc
   bucket_order:                                  # 声明序即出队顺序
     buckets:
@@ -867,6 +894,19 @@ i18n_keys:
         user_task_status_failed, user_task_status_cancelled]
   # org_ai_cleanup_cta / org_plan_details / org_ai_cleanup_failed / user_task_title_cleanup_execute：AI 清理闭环 M2（2026-11-29）新增；
   # dev_organize_ai_cleanup_title / dev_organize_ai_cleanup_summary 属设置页开发者选项（回滚闸），不在本表。
+  regional_cleanup: [org_manual_cleanup_cta, org_source_swipe_cleanup,
+        org_source_douyin, org_source_xiaohongshu, org_source_kuaishou, org_source_weibo,
+        org_source_facebook, org_source_tiktok, org_source_snapchat, org_source_x,
+        org_source_pinterest, org_source_signal, org_source_line, org_source_kakao_talk, org_source_zalo, org_source_viber,
+        org_origin_camera, org_origin_received, org_origin_sent, org_origin_saved, org_origin_created,
+        org_origin_sticker, org_origin_download, org_origin_screenshot, org_origin_unknown,
+        cleanup_routine_title, cleanup_routine_weekly, cleanup_routine_monthly,
+        cleanup_routine_day_of_week, cleanup_routine_day_of_month, cleanup_routine_hour, cleanup_routine_minute,
+        cleanup_routine_invalid, cleanup_routine_save, cleanup_routine_disable, cleanup_routine_off, cleanup_routine_next,
+        cleanup_reminder_title, cleanup_reminder_summary, cleanup_reminder_sources,
+        cleanup_reminder_open, cleanup_reminder_ignore, cleanup_reminder_disable,
+        cleanup_reminder_opened, cleanup_reminder_ignored, cleanup_reminder_disabled]
+  # 以上新增键全部 EN/zh-CN/zh-TW/ES/FR 同步；品牌名各语言保持原名。已移除的 org_quick_tidy/org_tile_quick_tidy_sub 不再引用。
   cleanup_plan_page: [cleanup_plan_title, cleanup_plan_reclaim_label, cleanup_plan_summary,
                       cleanup_plan_protected_note, cleanup_plan_keeper, cleanup_plan_listed_hint,
                       cleanup_plan_expand, cleanup_plan_expand_groups, cleanup_plan_group_sub, cleanup_plan_bucket_sub,
@@ -936,7 +976,7 @@ platform_differences:
   capability_matrix:
     - { feature: "六类目互斥管线",  android: supported, ios: "supported（DUPLICATES 数据面例外见 known_residuals.ios_duplicates_card_downgrade）" }
     - { feature: "hub v2 + 详情页 + cleaned", android: supported, ios: "supported（v3 重排见下行独立条目）" }
-    - { feature: "来源详情页 + hub 来源列表（Task 7.5，2026-11-22）", android: "supported（organize_source/{source} 路由 + hub 内展开来源列表；AI 预选保守化：来源页 selected 默认空集）", ios: "TODO" }
+    - { feature: "来源详情页 + hub 来源列表（Task 7.5，2026-11-22）", android: "supported（organize_source/{source} 路由 + hub 内展开来源列表；AI 预选保守化：来源页 selected 默认空集）", ios: "supported（相簿名 + 原始文件名识别；来源详情页与单来源滑动队列）" }
     - { feature: "swipe_review",   android: supported, ios: "supported（SwipeReviewScreen + 按月建队；平台删除确认差异见下行）" }
     - { feature: "按月回顾入口（v3：「按月回顾」瓷贴 + 月份选择器 + 按月建队）", android: "supported（2026-11-19，SwipeMonths 本地月份分桶 + captureRange 建队过滤；2026-11-29 v3 起入口由 OutlinedButton 改为瓷贴，弹窗与建队零改动）", ios: "supported（SwiftUI sheet 承载月份选择；captureRange 建队同口径）" }
     - { feature: "清理战报分享卡（Done 态 PNG + FileProvider 分享）", android: "supported（2026-11-19，CleanupReportCard Canvas 1080×1350；deleted>0 才显示）", ios: "TODO" }
@@ -944,7 +984,7 @@ platform_differences:
     - { feature: "删除通路", android: "TrashSessionController（createTrashRequest / MANAGE_MEDIA 静默直写 IS_TRASHED）", ios: "PHAssetChangeRequest.deleteAssets（最近删除 30 天；系统强制确认框，无静默等价——台账裁剪项）" }
     - { feature: "信号存储（blur/exposure/lastViewedAt/dedup_hash）", android: "Room v22/v23 信号列", ios: "TODO（iOS 移植时需定存储方案，登记技术债：纯 Kotlin 管线下沉 shared commonMain 候选）" }
     - { feature: "整理首页 v3（Hero / 清理建议 / 索引带 / 瓷贴 / 空间卡 / 最近）+ 全部类目页", android: supported, ios: "supported（CleanupSuggestions / StorageStory / 首页投影同口径；去重、来源与保护档的剩余数据面见 known_residuals）" }
-    - { feature: "AI 清理闭环 M2（2026-11-29）：hub 主按钮「让 AI 整理」+「方案详情 ›」+ 建议行单类方案 + cleanup_plan_page + CLEANUP_EXECUTE 任务 + 聊天方案卡 / 战报卡", android: "supported（页面路径 + 对话路径 + D5；执行段仅单测，未在真机驱动）", ios: "TODO（iOS 未实现：整理首页无 AI 入口；两张新卡在 ChatView.partBody 走 default 分支不显示；CLEANUP_EXECUTE 任务卡显示沿用旧 kind 二分；见 docs/01-PRODUCT/IOS_TASK_STATUS.md）" }
+    - { feature: "AI 清理闭环 M2（2026-11-29）：hub 主按钮「让 AI 整理」+「方案详情 ›」+ 建议行单类方案 + cleanup_plan_page + CLEANUP_EXECUTE 任务 + 聊天方案卡 / 战报卡", android: "supported（页面路径 + 对话路径 + D5；执行段仅单测，未在真机驱动）", ios: "partial（本批实现双按钮、30 分钟草稿、Origin 分节与系统确认的最小方案页；完整 M2 的单类方案、任务中心、去重刷新与聊天方案/战报卡仍见 IOS_TASK_STATUS.md）" }
 known_residuals:                                 # 已登记的口径差/裁剪项（非 bug，勿「修复」对齐）
   - id: ios_screen_recording_undetectable
     desc: "iOS 公开 SDK（≤18.5）无 PHAssetMediaSubtype.videoScreenRecording 亦无录屏智能相册公开 subtype——SCREEN_CONTENT 类目在 iOS 仅覆盖截图（photoScreenshot），录屏不命中；Android 靠路径关键词覆盖录屏。明示裁剪，待 Apple 开放判定 API"
@@ -953,7 +993,7 @@ known_residuals:                                 # 已登记的口径差/裁剪�
   - id: ios_cleaned_undo_cut
     desc: "iOS 无 API 从「最近删除」程序化恢复——cleaned 屏 Undo 按钮与回收站预览卡整段裁剪不显示；swipe Done 态「整批恢复」同理裁剪。待用户裁决是否改「打开系统相册最近删除」引导"
   - id: ios_app_source_signals_unavailable
-    desc: "iOS 公开 PHAsset 不提供 Android relativePath / 来源包名，OrganizeItem.relativePath 当前恒 nil；APP_NOISE、来源 Top3 与展开列表无数据时不渲染，绝不伪造来源。来源详情页仍按 capability_matrix TODO 跟踪"
+    desc: "iOS 公开 PHAsset 不提供 Android relativePath / 来源包名，OrganizeItem.relativePath 恒 nil；使用普通相簿名 + 原始文件名识别，无法可靠识别时落 OTHER/UNKNOWN，绝不伪造来源或 Sent"
   - id: ios_sensitive_screenshot_pending
     desc: "Task 7.6 的 SENSITIVE_SCREENSHOT 保护档尚未移植到 iOS；STALE_SCREENSHOT 只按现有截图/日期/重复占用信号计算，后续随保护档管线补齐"
   - id: ios_preanalysis_scheduler_unavailable
@@ -972,3 +1012,9 @@ known_residuals:                                 # 已登记的口径差/裁剪�
     desc: "BLUR_VARIANCE_LOW=100.0（256px 降采样口径）为初始值：256px 降采样压缩高频，真机实拍分布待采集定标（BlurAnalyzerTest 样本校准待办）"
   - id: deleteByUri_not_wired
     desc: "dedup_hash 的 deleteByUri 有意不接线：媒体删除后哈希行残留由「聚类输入按库内 uri 收敛」兜底（幽灵行不参与成组）；回收站 30 天可恢复 + 过滤后无危害"
+
+  regional_cleanup:
+    media_signals: "Android 使用 RELATIVE_PATH 精确目录角色；iOS 使用 PHAssetCollection.localizedTitle + PHAssetResource.originalFilename。无法可靠识别时落 OTHER/UNKNOWN，Saved/Unknown 不预选，不猜测 Sent"
+    background_schedule: "Android AlarmManager 非精确唤醒；iOS BGProcessingTask 尽力而为 + 启动/前台/时区变化重排 + 进 Chat 到期补跑，不能保证准点，不发系统通知"
+    privacy: "周期仅处理本地元数据与聚合计数，不上传媒体、URI、相簿名、文件名或 OCR；DataStore/UserDefaults 仅存配置、摘要、cycleId、动作状态和去重指纹"
+    minimal_plan: "提醒「查看本轮方案」在 iOS 打开最小 CleanupPlanApprovalView：30 分钟同范围草稿复用、Origin 分节、默认勾选、系统删除确认；不扩展 LLM 清理工具或任务中心"

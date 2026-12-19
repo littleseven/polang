@@ -173,6 +173,7 @@ import com.mamba.picme.features.chat.artifacts.rememberEditArtifact
 import com.mamba.picme.features.chat.artifacts.rememberBrowserArtifact
 import com.mamba.picme.features.chat.artifacts.rememberCleanupPlanArtifact
 import com.mamba.picme.features.chat.artifacts.rememberCleanupReportArtifact
+import com.mamba.picme.features.chat.artifacts.rememberCleanupReminderArtifact
 import com.mamba.picme.features.chat.artifacts.rememberInteractiveAppArtifact
 import com.mamba.picme.features.chat.artifacts.rememberMediaArtifact
 import com.mamba.picme.features.chat.artifacts.rememberOptimizeArtifact
@@ -227,6 +228,8 @@ import com.mamba.picme.features.chat.components.CleanupPlanPartBlock
 import com.mamba.picme.features.chat.components.ChatDateChip
 import com.mamba.picme.features.chat.components.ChatViaRow
 import com.mamba.picme.features.chat.components.CleanupReportPartBlock
+import com.mamba.picme.features.chat.components.CleanupReminderActions
+import com.mamba.picme.features.chat.components.CleanupReminderPartBlock
 import com.mamba.picme.features.chat.components.ReasoningPartBlock
 import com.mamba.picme.features.chat.components.SourceChipsRow
 import com.mamba.picme.features.chat.components.TombstonePartCard
@@ -310,7 +313,8 @@ fun ChatScreen(
     /** AI 清理战报卡「撤销」出口（2026-12-05）：参数 = CleanupPlan.id；宿主起协程调 CleanupPlanCoordinator.restoreExecuted 并提示结果 */
     onUndoCleanup: (String) -> Unit = {},
     /** AI 清理方案卡的数据源：planId → 方案实时流（null = 方案不存在）。默认空流仅供预览 / 测试。 */
-    cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) }
+    cleanupPlanFlow: (String) -> Flow<CleanupPlan?> = { flowOf(null) },
+    cleanupReminderActions: CleanupReminderActions? = null,
 ) {
     val context = LocalContext.current
     val messages by viewModel.displayMessages.collectAsStateWithLifecycle()
@@ -320,6 +324,11 @@ fun ChatScreen(
     val threads by viewModel.filteredThreads.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val currentSessionId by viewModel.currentSessionId.collectAsStateWithLifecycle()
+    LaunchedEffect(isActivePage, currentSessionId, cleanupReminderActions) {
+        if (isActivePage && currentSessionId.isNotBlank()) {
+            cleanupReminderActions?.onDeliver(currentSessionId)
+        }
+    }
     val isGuestMode by viewModel.isGuestMode.collectAsStateWithLifecycle()
     val showRegistration by viewModel.showRegistrationSheet.collectAsStateWithLifecycle()
     val showGuestBanner by viewModel.showGuestBanner.collectAsStateWithLifecycle()
@@ -1103,6 +1112,12 @@ fun ChatScreen(
                                                 )
                                             }
                                         }
+                                        "CLEANUP_REMINDER" -> {
+                                            val reminder = rememberCleanupReminderArtifact(ref, artifactStore)
+                                            if (reminder != null && cleanupReminderActions != null) {
+                                                CleanupReminderPartBlock(reminder, cleanupReminderActions)
+                                            }
+                                        }
                                         "BROWSER_SNAPSHOT" -> {
                                             val browser = rememberBrowserArtifact(ref, artifactStore)
                                             if (browser != null) {
@@ -1328,6 +1343,12 @@ fun ChatScreen(
                                         planFlow = cleanupPlanFlow,
                                         onOpenPlan = onOpenCleanupPlan,
                                     )
+                                }
+                                ChatListItem.TYPE_CLEANUP_REMINDER -> {
+                                    val part = item.part as? MessagePart.CleanupReminder ?: return@itemsIndexed
+                                    if (cleanupReminderActions != null) {
+                                        CleanupReminderPartBlock(part, cleanupReminderActions)
+                                    }
                                 }
                                 else -> {
                                     // TYPE_USER_MESSAGE / TYPE_LEGACY_MESSAGE：整消息渲染（§5 用户气泡

@@ -15,7 +15,7 @@ data class CleanupMember(
 }
 
 /**
- * 清理建议行的成员级分组：一个重复组 / 视觉簇，或非重复类目下同来源（App 转存）/ 整类的一批成员。
+ * 清理建议行的成员级分组：一个重复组 / 视觉簇，或非重复类目下同来源与目录角色（App 转存）/ 整类的一批成员。
  * 首页的清理建议行与 AI 清理方案都由它派生——同一次分组，Hero 数字与方案账逐行对得上。
  */
 data class CleanupCandidateGroup(
@@ -34,6 +34,7 @@ data class CleanupCandidateGroup(
      * 过期截图 / App 转存两类的受保护成员在分组时整张剔除、不进成员，此集合自然为空。
      */
     val mustKeepUris: Set<String> = emptySet(),
+    val origin: AppOrigin? = null,
 ) {
     /** 是否建议删除：大文件照片只列出。 */
     val suggested: Boolean get() = kind != CleanupSuggestionKind.LARGE_PHOTO
@@ -57,6 +58,9 @@ object CleanupCandidateGrouper {
         DedupContentType.DOCUMENT,
     )
     private val SIZE_THEN_URI = compareBy<OrganizeItem> { item -> item.sizeBytes }.thenBy { item -> item.uri }
+    private val KEEPER_ORDER = compareBy<OrganizeItem> { item ->
+        if (resolvedSourceOf(item).origin == AppOrigin.SENT_COPY) 0 else 1
+    }.then(SIZE_THEN_URI)
 
     /**
      * 「只收照片」「同一媒体只算一次」在入口单点成立（视频在此过滤，同 uri 保留首次出现）；
@@ -99,7 +103,7 @@ object CleanupCandidateGrouper {
         protections: CleanupProtections,
     ): CleanupCandidateGroup {
         consumed += items.map { item -> item.uri }
-        val keeper = items.maxWith(SIZE_THEN_URI)
+        val keeper = items.maxWith(KEEPER_ORDER)
         val mustKeep = mustKeepUrisOf(items, keeper.uri, protections)
         val preselected = items
             .filter { item -> item.uri != keeper.uri && item.uri !in mustKeep }
@@ -133,7 +137,7 @@ object CleanupCandidateGrouper {
             .toSet()
         return clusters.entries.map { (clusterKey, cluster) ->
             consumed += cluster.map { item -> item.uri }
-            val keeper = if (clusterKey in clustersWithExactMember) null else cluster.maxWith(SIZE_THEN_URI)
+            val keeper = if (clusterKey in clustersWithExactMember) null else cluster.maxWith(KEEPER_ORDER)
             val mustKeep = mustKeepUrisOf(cluster, keeper?.uri, protections)
             val listedOnly = cluster.all { item -> item.dedupContentType() in LISTED_ONLY_CONTENT_TYPES }
             val preselected = if (listedOnly) {
@@ -184,27 +188,35 @@ object CleanupCandidateGrouper {
         consumed = consumed,
     )
 
-    /** App 转存：低价值 IM 来源的照片，剔除受保护成员，按来源一次分桶后依枚举声明序出组（不逐来源重扫）。 */
+    /** App 转存按来源与目录角色分桶；Saved、Unknown 与无原图 Sent 仅列出，接收图经过宽限期后才预选。 */
     private fun appNoiseGroups(
         photos: List<OrganizeItem>,
         now: Long,
         protections: CleanupProtections,
         consumed: MutableSet<String>,
     ): List<CleanupCandidateGroup> {
-        val bySource = photos
+        val bySourceAndOrigin = photos
             .filter { item ->
                 item.uri !in consumed &&
-                    appSourceOf(item.relativePath).defaultTier == SourceTier.LOW_VALUE &&
+                    shouldListAppMedia(resolvedSourceOf(item)) &&
                     !protections.isProtected(item, CleanupSuggestionKind.APP_NOISE, now)
             }
-            .groupBy { item -> appSourceOf(item.relativePath) }
-        return AppSource.entries
-            .filter { source -> source.defaultTier == SourceTier.LOW_VALUE }
-            .mapNotNull { source ->
+            .groupBy { item ->
+                val resolved = resolvedSourceOf(item)
+                resolved.source to resolved.origin
+            }
+        return bySourceAndOrigin.entries
+            .sortedWith(compareBy({ it.key.first.ordinal }, { it.key.second.ordinal }))
+            .mapNotNull { (key, members) ->
+                val (source, origin) = key
                 plainGroup(
                     kind = CleanupSuggestionKind.APP_NOISE,
-                    members = bySource[source].orEmpty(),
+                    members = members,
                     source = source,
+                    origin = origin,
+                    preselectedUris = members
+                        .filter { item -> shouldPreselectAppMedia(resolvedSourceOf(item), now, item.lastViewedAt) }
+                        .mapTo(mutableSetOf()) { item -> item.uri },
                     protections = protections,
                     consumed = consumed,
                 )
@@ -225,7 +237,7 @@ object CleanupCandidateGrouper {
     )
 
     /**
-     * 非重复类目的组：成员全占位；除大文件（只列出不预选）外全进默认勾选。
+     * 非重复类目的组：成员全占位；调用方可传精确预选集，缺省时仅过期截图等非大文件类目全选。
      * 用户明确保留（[CleanupProtections.mustKeep]）的成员打上 `mustKeepUris`：过期截图 / App 转存在入口已把它们整张剔除，
      * 实际只有大文件组会带非空集合——留着不删、但方案页锁住不可勾选。
      */
@@ -233,12 +245,14 @@ object CleanupCandidateGrouper {
         kind: CleanupSuggestionKind,
         members: List<OrganizeItem>,
         source: AppSource?,
+        origin: AppOrigin? = null,
+        preselectedUris: Set<String>? = null,
         protections: CleanupProtections,
         consumed: MutableSet<String>,
     ): CleanupCandidateGroup? {
         if (members.isEmpty()) return null
         consumed += members.map { item -> item.uri }
-        val preselected = if (kind == CleanupSuggestionKind.LARGE_PHOTO) {
+        val preselected = preselectedUris ?: if (kind == CleanupSuggestionKind.LARGE_PHOTO) {
             emptySet()
         } else {
             members.mapTo(mutableSetOf()) { item -> item.uri }
@@ -250,6 +264,7 @@ object CleanupCandidateGrouper {
             keeperUri = null,
             preselectedUris = preselected,
             mustKeepUris = members.filter { item -> protections.mustKeep(item) }.mapTo(mutableSetOf()) { item -> item.uri },
+            origin = origin,
         )
     }
 }

@@ -144,7 +144,7 @@ class DedupViewModelHubProtectionTest {
     private fun weChatPhoto(uri: String, sizeBytes: Long, personPhotoCount: Int? = null) = OrganizeItem(
         uri = uri,
         isVideo = false,
-        captureDate = NOW,
+        captureDate = NOW - 400L * 24 * 3600 * 1000,
         sizeBytes = sizeBytes,
         relativePath = "Pictures/WeChat/$uri.jpg",
         ocrText = null,

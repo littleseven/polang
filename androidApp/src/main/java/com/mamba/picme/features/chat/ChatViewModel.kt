@@ -4209,6 +4209,7 @@ class ChatViewModel(
                 // AI 清理方案摘要卡（data part；ChatMessageType 不加值）：整消息判型落文本，
                 // 实际渲染走拍平 item（TYPE_CLEANUP_PLAN 原生方案卡）
                 is MessagePart.CleanupPlan -> ChatMessageType.TEXT
+                is MessagePart.CleanupReminder -> ChatMessageType.TEXT
                 null -> ChatMessageType.TEXT
             },
             role = role,

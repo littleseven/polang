@@ -129,6 +129,10 @@ import com.mamba.picme.domain.agent.capability.NavigationCapability
 import com.mamba.picme.domain.agent.capability.SystemCapability
 import kotlinx.coroutines.CancellationException
 import com.mamba.picme.domain.cleanup.CleanupRestoreResult
+import com.mamba.picme.domain.routine.CleanupReminderActionState
+import com.mamba.picme.domain.routine.CleanupSchedule
+import com.mamba.picme.features.chat.components.CleanupReminderActions
+import com.mamba.picme.features.gallery.routine.CleanupRoutineViewModel
 import kotlinx.coroutines.launch
 import java.util.Locale
 import androidx.camera.core.ExperimentalGetImage
@@ -416,6 +420,44 @@ class MainActivity : ComponentActivity() {
                                 // 聊天侧栏「任务」Tab 数据源（2026-12-05 顶栏任务入口迁侧栏，chat.yaml §2.5）
                                 val userTasks by app.container.userTaskRegistry.tasks
                                     .collectAsStateWithLifecycle()
+                                val routineViewModel: CleanupRoutineViewModel = viewModel(
+                                    factory = app.container.createCleanupRoutineViewModelFactory()
+                                )
+                                val cleanupReminderActions = remember {
+                                    CleanupReminderActions(
+                                        state = { cycleId -> app.container.cleanupRoutineRepository.reminderState(cycleId) },
+                                        onOpen = { cycleId ->
+                                            scope.launch {
+                                                app.container.cleanupRoutineRepository.markReminder(
+                                                    cycleId,
+                                                    CleanupReminderActionState.OPENED,
+                                                )
+                                                openCleanupPlan(null)
+                                            }
+                                        },
+                                        onIgnore = { cycleId ->
+                                            scope.launch {
+                                                app.container.cleanupRoutineRepository.markReminder(
+                                                    cycleId,
+                                                    CleanupReminderActionState.IGNORED,
+                                                )
+                                            }
+                                        },
+                                        onDisable = { cycleId ->
+                                            scope.launch {
+                                                app.container.cleanupRoutineRepository.markReminder(
+                                                    cycleId,
+                                                    CleanupReminderActionState.DISABLED,
+                                                )
+                                                app.container.cleanupRoutineRepository.updateSchedule(CleanupSchedule())
+                                                app.container.cleanupRoutineScheduler.reschedule(CleanupSchedule())
+                                            }
+                                        },
+                                        onDeliver = { sessionId ->
+                                            scope.launch { app.container.chatCleanupReminderPublisher.deliverPending(sessionId) }
+                                        },
+                                    )
+                                }
                                 MainPagerHost(
                                     pagerState = pagerState,
                                     chatViewModel = chatViewModel,
@@ -490,6 +532,8 @@ class MainActivity : ComponentActivity() {
                                     cleanupPlanFlow = { planId ->
                                         app.container.cleanupPlanCoordinator.observePlan(planId)
                                     },
+                                    cleanupReminderActions = cleanupReminderActions,
+                                    routineViewModel = routineViewModel,
                                     // 战报卡「撤销」（2026-12-05）：经协调器走回收站恢复授权通道，结果 Toast 反馈
                                     onUndoCleanup = { planId ->
                                         scope.launch {
@@ -619,7 +663,12 @@ class MainActivity : ComponentActivity() {
                                     )
                                     OrganizeSourceScreen(
                                         viewModel = viewModel,
-                                        onNavigateBack = { navController.popBackStack() }
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onSwipeSource = { source ->
+                                            navController.navigate(Screen.SwipeReview.createRoute(source = source)) {
+                                                launchSingleTop = true
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -659,20 +708,32 @@ class MainActivity : ComponentActivity() {
                                     navArgument("monthStart") {
                                         type = NavType.LongType
                                         defaultValue = -1L
-                                    }
+                                    },
+                                    navArgument("source") {
+                                        type = NavType.StringType
+                                        defaultValue = ""
+                                    },
                                 )
                             ) { backStackEntry ->
                                 val monthStart = backStackEntry.arguments?.getLong("monthStart") ?: -1L
-                                val viewModel: SwipeReviewViewModel = viewModel(
-                                    factory = app.container.createSwipeReviewViewModelFactory(
-                                        // -1L 为唯一「无月份」哨兵（>0 判定会误杀东八区 1970-01 的负起点）
-                                        monthStartMs = monthStart.takeIf { ms -> ms != -1L }
+                                val sourceName = backStackEntry.arguments?.getString("source").orEmpty()
+                                val source = sourceName.takeIf { it.isNotEmpty() }
+                                    ?.let { name -> runCatching { AppSource.valueOf(name) }.getOrNull() }
+                                if (sourceName.isNotEmpty() && source == null) {
+                                    LaunchedEffect(Unit) { navController.popBackStack() }
+                                } else {
+                                    val viewModel: SwipeReviewViewModel = viewModel(
+                                        factory = app.container.createSwipeReviewViewModelFactory(
+                                            // -1L 为唯一「无月份」哨兵（>0 判定会误杀东八区 1970-01 的负起点）
+                                            monthStartMs = monthStart.takeIf { ms -> ms != -1L },
+                                            source = source,
+                                        )
                                     )
-                                )
-                                SwipeReviewScreen(
-                                    viewModel = viewModel,
-                                    onNavigateBack = { navController.popBackStack() }
-                                )
+                                    SwipeReviewScreen(
+                                        viewModel = viewModel,
+                                        onNavigateBack = { navController.popBackStack() }
+                                    )
+                                }
                             }
                             memoryDetailRoute(
                                 memoriesViewModel = memoriesViewModel,

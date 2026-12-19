@@ -30,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
+import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.features.gallery.dedup.formatBytes
 
 /**
@@ -54,6 +56,7 @@ import com.mamba.picme.features.gallery.dedup.formatBytes
 fun OrganizeSourceScreen(
     viewModel: OrganizeSourceViewModel,
     onNavigateBack: () -> Unit,
+    onSwipeSource: (AppSource) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val pendingRequest by viewModel.trashController.pendingRequest.collectAsState()
@@ -118,6 +121,11 @@ fun OrganizeSourceScreen(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.back),
                         )
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { onSwipeSource(viewModel.source) }) {
+                        Text(stringResource(R.string.org_source_swipe_cleanup))
                     }
                 },
             )

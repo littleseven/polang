@@ -33,8 +33,7 @@ enum class PartCategory {
  * Compose 稳定性注解属 M4 性能清单的 androidApp 侧收口。
  *
  * 序列化：kotlinx JSON（[MessagePartsCodec]），`type` 鉴别字段值遵循「4+1 分类 13 值」
- * 终态 + Agent 清理增补的 `data_cleanup_report` /
- * `data_cleanup_plan`（15 值）：
+ * 当前 18 值（含 MCP InteractiveApp 与清理方案 / 战报 / 周期提醒）：
  * content（text/image）+ reasoning +
  * tool_（tool_chart/tool_html/tool_task/tool_image_edit/tool_browser）+ data_
  * （data_optimize_candidates/data_genui_program/data_cleanup_report/data_cleanup_plan）+ source_（source_url/source_document）
@@ -227,6 +226,20 @@ sealed interface MessagePart {
         override val partId: String,
         val planId: String,
         val notice: CleanupPlanNotice? = null,
+    ) : MessagePart {
+        override val category: PartCategory get() = PartCategory.DATA
+    }
+
+    /** 周期整理提醒：只携带聚合摘要与周期 id；点击时实时生成方案，不回灌 LLM。 */
+    @Serializable
+    @SerialName("data_cleanup_reminder")
+    data class CleanupReminder(
+        override val partId: String,
+        val cycleId: String,
+        val candidateCount: Int,
+        val reclaimBytes: Long,
+        val topSources: List<String> = emptyList(),
+        val analyzedAt: Long,
     ) : MessagePart {
         override val category: PartCategory get() = PartCategory.DATA
     }

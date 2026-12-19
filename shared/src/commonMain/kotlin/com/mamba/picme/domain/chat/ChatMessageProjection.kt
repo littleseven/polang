@@ -88,6 +88,7 @@ fun projectChatRow(parts: List<MessagePart>, role: ModelInputRole): ChatRowProje
         is MessagePart.CleanupReport -> ChatRowProjection(CleanupReportPartType, "", null)
         // AI 清理方案摘要卡：同战报卡口径——planId / notice 全在 partsJson
         is MessagePart.CleanupPlan -> ChatRowProjection(CleanupPlanPartType, "", null)
+        is MessagePart.CleanupReminder -> ChatRowProjection(CleanupReminderPartType, "", null)
         // reasoning/source/tombstone 已被 primaryPartOf（判型锚单点立法）过滤排除，分支
         // 不可达；保留满足 sealed 穷尽性
         is MessagePart.Reasoning,
@@ -207,3 +208,4 @@ const val CleanupReportPartType = "data_cleanup_report"
 
 /** AI 清理方案摘要卡行的投影 type（= `MessagePart.CleanupPlan` 的 @SerialName）。 */
 const val CleanupPlanPartType = "data_cleanup_plan"
+const val CleanupReminderPartType = "data_cleanup_reminder"

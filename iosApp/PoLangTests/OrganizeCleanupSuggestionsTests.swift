@@ -143,7 +143,7 @@ final class OrganizeCleanupSuggestionsTests: XCTestCase {
         let s = suggestions([
             F.item("wx1", sizeBytes: 10, relativePath: "Pictures/WeChat/wx1.jpg"),
             F.item("wx2", sizeBytes: 20, relativePath: "Pictures/WeChat/wx2.jpg", isFavorite: true),
-            F.item("wa1", sizeBytes: 30, relativePath: "Pictures/WhatsApp/Media/IMG1.jpg"),
+            F.item("wa1", sizeBytes: 30, relativePath: "Pictures/WhatsApp/Media/WhatsApp Images/IMG1.jpg"),
             F.item("cam", sizeBytes: 40, relativePath: "DCIM/Camera/IMG2.jpg"),
         ])
         let r = row(s, .appNoise)!

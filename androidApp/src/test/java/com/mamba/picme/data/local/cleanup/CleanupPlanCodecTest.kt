@@ -5,6 +5,7 @@ import com.mamba.picme.domain.cleanup.CleanupPlan
 import com.mamba.picme.domain.cleanup.CleanupPlanGroup
 import com.mamba.picme.domain.cleanup.CleanupPlanMember
 import com.mamba.picme.domain.cleanup.CleanupPlanStatus
+import com.mamba.picme.domain.organize.AppOrigin
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import org.json.JSONObject
@@ -31,6 +32,7 @@ class CleanupPlanCodecTest {
                         CleanupPlanMember("content://x/a", 10L, 5L, keeper = false),
                     ),
                     preselectedUris = setOf("content://x/a"),
+                    origin = AppOrigin.RECEIVED,
                 ),
             ),
             selectedUris = setOf("content://x/a"),
@@ -68,6 +70,7 @@ class CleanupPlanCodecTest {
         assertEquals(2, decoded?.protectedCount)
         assertNull(decoded?.scopeCategory)
         assertEquals(false, decoded?.groups?.single()?.members?.single()?.mustKeep)
+        assertNull(decoded?.groups?.single()?.origin)
     }
 
     @Test

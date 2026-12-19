@@ -134,6 +134,8 @@ import SharedKit
         /// 亦无录屏智能相册公开 subtype——恒 false，SCREEN_CONTENT 视频子类不覆盖录屏
         ///（organize.yaml §8 platform_differences 已登记裁剪）。
         let isScreenRecording: Bool
+        let sourceAlbum: String?
+        let originalFilename: String?
     }
 
     /// 全库（image+video）整理 meta 枚举，key = localIdentifier。
@@ -148,10 +150,24 @@ import SharedKit
         let result = PHAsset.fetchAssets(with: opts)
         var out: [String: OrganizeAssetMeta] = [:]
         out.reserveCapacity(result.count)
+        var albumsByAsset: [String: String] = [:]
+        let collections = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
+        collections.enumerateObjects { collection, _, _ in
+            guard let title = collection.localizedTitle, !title.isEmpty else { return }
+            PHAsset.fetchAssets(in: collection, options: nil).enumerateObjects { asset, _, _ in
+                if let existing = albumsByAsset[asset.localIdentifier] {
+                    if !existing.split(separator: "/").contains(Substring(title)) {
+                        albumsByAsset[asset.localIdentifier] = existing + "/" + title
+                    }
+                } else {
+                    albumsByAsset[asset.localIdentifier] = title
+                }
+            }
+        }
         result.enumerateObjects { asset, _, _ in
+            let resource = PHAssetResource.assetResources(for: asset).first
             // 主资源（与 fetchAllMedia 的 fileName 同源 .first）；配对资源不求和，防双计。
-            let size = (PHAssetResource.assetResources(for: asset).first?
-                .value(forKey: "fileSize") as? NSNumber)?.int64Value ?? 0
+            let size = (resource?.value(forKey: "fileSize") as? NSNumber)?.int64Value ?? 0
             let width = asset.pixelWidth
             let height = asset.pixelHeight
             out[asset.localIdentifier] = OrganizeAssetMeta(
@@ -163,7 +179,9 @@ import SharedKit
                 isFavorite: asset.isFavorite,
                 isScreenshot: asset.mediaType == .image
                     && asset.mediaSubtypes.contains(.photoScreenshot),
-                isScreenRecording: false
+                isScreenRecording: false,
+                sourceAlbum: albumsByAsset[asset.localIdentifier],
+                originalFilename: resource?.originalFilename
             )
         }
         return out

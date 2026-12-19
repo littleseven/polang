@@ -149,6 +149,7 @@ private fun MessagePart.toModelInput(role: ModelInputRole, messageId: String): L
     is MessagePart.ArtifactRef,
     is MessagePart.CleanupReport,
     is MessagePart.CleanupPlan,
+    is MessagePart.CleanupReminder,
     is MessagePart.Tombstone,
     -> emptyList()
 }

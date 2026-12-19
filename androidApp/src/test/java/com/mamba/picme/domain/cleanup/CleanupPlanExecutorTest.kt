@@ -180,6 +180,7 @@ class CleanupPlanExecutorTest {
 
         override suspend fun openPlans(): List<CleanupPlan> =
             plans.values.filter { plan -> !CleanupPlanOps.isTerminal(plan.status) }
+
     }
 
     /** 保护信号源替身：snapshot / observe 都给同一份。 */

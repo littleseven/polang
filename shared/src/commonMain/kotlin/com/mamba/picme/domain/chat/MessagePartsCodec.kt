@@ -13,7 +13,7 @@ import kotlinx.serialization.json.jsonArray
  * [MessagePart] 列表的 kotlinx JSON 编解码（Room `partsJson` 列的线格式，ADR-016 D1）。
  *
  * 对齐 Vercel「UIMessage JSON 整包落库」实践：鉴别字段 `type`，值域 = **「4+1 分类
- * 15 值」**：text/image（content）+ reasoning +
+ * 18 值」**：text/image（content）+ reasoning +
  * tool_chart/tool_html/tool_task/tool_image_edit/tool_browser（tool）+
  * data_optimize_candidates/data_genui_program/data_cleanup_report/data_cleanup_plan（data）+ source_url/source_document
  * （source）+ tombstone 兜底值。已出清的 legacy 鉴别值（A2UI `data_ui`、横滑卡

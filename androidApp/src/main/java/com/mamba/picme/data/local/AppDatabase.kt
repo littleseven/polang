@@ -8,6 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.mamba.picme.data.local.dao.ChatImageCacheDao
 import com.mamba.picme.data.local.dao.CleanupPlanDao
+import com.mamba.picme.data.local.dao.RoutineCleanupPlanDao
 import com.mamba.picme.data.local.dao.LocationDao
 import com.mamba.picme.data.local.dao.MediaFeedbackDao
 import com.mamba.picme.data.local.dao.MemoryFactDao
@@ -91,6 +92,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun userTaskDao(): UserTaskDao
     abstract fun localHandleDao(): LocalHandleDao
     abstract fun cleanupPlanDao(): CleanupPlanDao
+    abstract fun routineCleanupPlanDao(): RoutineCleanupPlanDao
     abstract fun artifactDao(): ArtifactDao
 
     companion object {

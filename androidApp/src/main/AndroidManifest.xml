@@ -23,6 +23,7 @@
     <!-- onTimeout 兜底:AlarmManager 精确闹钟唤醒扫描续跑(API 31+) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- REQUEST_INSTALL_PACKAGES 不在主清单声明：release/debug overlay 加回（直装渠道默认保留），
          Play 渠道构建（-Ppolang.play.channel=true）release overlay 指向空 manifest → merge 产物天生不带。
@@ -107,6 +108,19 @@
             <intent-filter>
                 <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
                 <action android:name="com.mamba.picme.organize.PRE_ANALYSIS_ALARM" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 周期整理：非精确闹钟唤醒轻量分析；开机/时间变化后重排，删除仍须用户批准 -->
+        <receiver
+            android:name=".service.organize.CleanupRoutineReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.mamba.picme.organize.CLEANUP_ROUTINE_ALARM" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>

@@ -160,8 +160,10 @@ import com.mamba.picme.features.gallery.dedup.MediaStoreDedupMediaSource
 import com.mamba.picme.features.gallery.organize.OrganizeCategoryViewModel
 import com.mamba.picme.features.gallery.organize.OrganizeSourceViewModel
 import com.mamba.picme.features.gallery.memories.MemoriesViewModel
+import com.mamba.picme.features.gallery.routine.CleanupRoutineViewModelFactory
 import com.mamba.picme.features.gallery.swipe.SwipeReviewViewModel
 import com.mamba.picme.data.preferences.DataStoreMemoryHiddenStore
+import com.mamba.picme.data.preferences.DataStoreCleanupRoutineRepository
 import com.mamba.picme.data.preferences.DataStoreSwipeKeepHistoryStore
 import com.mamba.picme.domain.memories.MemoryHiddenStore
 import com.mamba.picme.domain.swipe.SwipeKeepHistoryStore
@@ -173,10 +175,12 @@ import com.mamba.picme.domain.cleanup.CleanupPlanCardPublisher
 import com.mamba.picme.domain.cleanup.CleanupPlanCoordinator
 import com.mamba.picme.domain.cleanup.CleanupPlanExecutor
 import com.mamba.picme.domain.cleanup.CleanupPlanRepository
+import com.mamba.picme.domain.cleanup.CleanupRoutinePlanStateSource
 import com.mamba.picme.domain.cleanup.CleanupProtectionSource
 import com.mamba.picme.domain.cleanup.CleanupReportPublisher
 import com.mamba.picme.domain.cleanup.publishIfCompleted
 import com.mamba.picme.data.local.cleanup.ChatCleanupPlanCardPublisher
+import com.mamba.picme.data.local.cleanup.ChatCleanupReminderPublisher
 import com.mamba.picme.data.local.cleanup.ChatCleanupReportPublisher
 import com.mamba.picme.data.local.cleanup.DataCleanupProtectionSource
 import com.mamba.picme.data.local.cleanup.DataDedupSignalsSource
@@ -206,6 +210,9 @@ import com.mamba.picme.domain.usertask.UserTaskStatus
 import androidx.lifecycle.ViewModel
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.OrganizeCategory
+import com.mamba.picme.domain.routine.CleanupRoutineAnalysis
+import com.mamba.picme.domain.routine.CleanupRoutineCoordinator
+import com.mamba.picme.domain.routine.CleanupRoutineRepository
 import com.mamba.picme.domain.tag.FaceClusterEngine
 import com.mamba.picme.domain.tag.TagGenerationScheduler
 import com.mamba.picme.domain.tag.TagScanProgress
@@ -213,6 +220,8 @@ import com.mamba.picme.domain.tag.scan.TagScanSessionProgress
 import com.mamba.picme.data.indexing.MediaChangeEvent
 import com.mamba.picme.service.dedup.DedupScanService
 import com.mamba.picme.service.dedup.ServiceBackedDedupScanSession
+import com.mamba.picme.service.organize.AndroidCleanupRoutineAlarm
+import com.mamba.picme.service.organize.CleanupRoutineScheduler
 import com.mamba.picme.service.organize.PreAnalysisScheduler
 import com.mamba.picme.service.tag.TagGenerationService
 import java.util.Locale
@@ -362,6 +371,7 @@ class SwipeReviewViewModelFactory(
     private val trashGuidanceGate: TrashGuidanceGate? = null,
     /** 按月回顾建队月份起点（本地时区）；null = 全量建队。 */
     private val monthStartMs: Long? = null,
+    private val source: AppSource? = null,
 ) : ViewModelProvider.Factory {
 
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -373,6 +383,7 @@ class SwipeReviewViewModelFactory(
                 keepHistoryStore = keepHistoryStore,
                 trashGuidanceGate = trashGuidanceGate,
                 monthStartMs = monthStartMs,
+                source = source,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
@@ -552,6 +563,7 @@ interface AppContainer {
 
     /** AI 清理方案：方案落库仓库（`cleanup_plan` 表）。 */
     val cleanupPlanRepository: CleanupPlanRepository
+    val cleanupRoutinePlanStateSource: CleanupRoutinePlanStateSource
     /** 静默回收用的后端（带用户开关）；执行器直接调它分批。 */
     val cleanupSilentBackend: TrashBackend
     /** 系统确认用的控制器：后端关闭静默，只走「系统弹窗」一条路；界面宿主在 MainActivity 根挂授权拉起。 */
@@ -562,6 +574,7 @@ interface AppContainer {
     val cleanupReportPublisher: CleanupReportPublisher
     /** 对话路径「插卡」口：方案摘要卡 / 通知卡写进发起请求的会话。 */
     val cleanupPlanCardPublisher: CleanupPlanCardPublisher
+    val chatCleanupReminderPublisher: ChatCleanupReminderPublisher
     /**
      * 无快照冷启动：去重分析信号 + 生成草稿前的钩子（协调器持有）
      * + 分析完成后的草稿更新 / 回联观察者（`PoLangApplication` 启动）。与 [cleanupPlanCoordinator] 互相引用。
@@ -570,6 +583,9 @@ interface AppContainer {
 
     /** 后台预分析调度器：hub「立即分析」手动入口接缝；与 Receiver/闲时闹钟链共享同实例。 */
     val preAnalysisScheduler: PreAnalysisScheduler
+    val cleanupRoutineRepository: CleanupRoutineRepository
+    val cleanupRoutineCoordinator: CleanupRoutineCoordinator
+    val cleanupRoutineScheduler: CleanupRoutineScheduler
 
     fun createMediaViewModelFactory(): ViewModelProvider.Factory
     fun createChatViewModelFactory(): ViewModelProvider.Factory
@@ -589,7 +605,7 @@ interface AppContainer {
     fun createOrganizeSourceViewModelFactory(source: AppSource): ViewModelProvider.Factory
 
     /** 手势快速整理（F2）ViewModel 工厂（monthStartMs 非 null = 按月回顾建队；-1L 为路由「无月份」哨兵，负值月份起点合法——东八区 1970-01 起点为负） */
-    fun createSwipeReviewViewModelFactory(monthStartMs: Long? = null): ViewModelProvider.Factory
+    fun createSwipeReviewViewModelFactory(monthStartMs: Long? = null, source: AppSource? = null): ViewModelProvider.Factory
 
     /** 故事 carousel（F3）ViewModel 工厂（无参数：数据源与隐藏集由容器注入） */
     fun createMemoriesViewModelFactory(): ViewModelProvider.Factory
@@ -599,6 +615,7 @@ interface AppContainer {
 
     /** AI 清理方案详情页 ViewModel 工厂（按方案 id 参数化） */
     fun createCleanupPlanViewModelFactory(planId: String): ViewModelProvider.Factory
+    fun createCleanupRoutineViewModelFactory(): ViewModelProvider.Factory
 
     /** 云端 Agent 最小聊天页 ViewModel 工厂（调试入口实验页；每次进入新建 VM，消息仅内存态） */
     fun createCloudAgentChatViewModelFactory(): ViewModelProvider.Factory
@@ -1423,9 +1440,19 @@ class AppContainerImpl(
 
     // ---------- AI 清理方案 ----------
 
-    override val cleanupPlanRepository: CleanupPlanRepository by lazy {
-        RoomCleanupPlanRepository(database.cleanupPlanDao(), ioDispatcher = Dispatchers.IO)
+    private val roomCleanupPlanRepository: RoomCleanupPlanRepository by lazy {
+        RoomCleanupPlanRepository(
+            dao = database.cleanupPlanDao(),
+            routineDao = database.routineCleanupPlanDao(),
+            ioDispatcher = Dispatchers.IO,
+        )
     }
+
+    override val cleanupPlanRepository: CleanupPlanRepository
+        get() = roomCleanupPlanRepository
+
+    override val cleanupRoutinePlanStateSource: CleanupRoutinePlanStateSource
+        get() = roomCleanupPlanRepository
 
     override val cleanupSilentBackend: TrashBackend by lazy {
         DedupTrashBackend(dedupTrashManager, silentTrashEnabled = { userPreferencesRepository.mediaManageSilentTrashFlow.first() })
@@ -1452,6 +1479,14 @@ class AppContainerImpl(
         ChatCleanupPlanCardPublisher(
             delivery = taskArtifactDelivery,
             chatSessionDao = database.chatSessionDao(),
+        )
+    }
+
+    override val chatCleanupReminderPublisher: ChatCleanupReminderPublisher by lazy {
+        ChatCleanupReminderPublisher(
+            delivery = taskArtifactDelivery,
+            chatSessionDao = database.chatSessionDao(),
+            routineRepository = cleanupRoutineRepository,
         )
     }
 
@@ -1514,6 +1549,27 @@ class AppContainerImpl(
             backfiller = app.mediaMetadataBackfiller,
             settingsRepository = userPreferencesRepository,
             scope = app.applicationScope,
+        )
+    }
+
+    override val cleanupRoutineRepository: CleanupRoutineRepository by lazy {
+        DataStoreCleanupRoutineRepository(context)
+    }
+
+    override val cleanupRoutineScheduler: CleanupRoutineScheduler by lazy {
+        CleanupRoutineScheduler(AndroidCleanupRoutineAlarm(context))
+    }
+
+    override val cleanupRoutineCoordinator: CleanupRoutineCoordinator by lazy {
+        CleanupRoutineCoordinator(
+            routineRepository = cleanupRoutineRepository,
+            organizeRepository = organizeRepository,
+            protectionSource = cleanupProtectionSource,
+            planState = cleanupRoutinePlanStateSource,
+            analysis = CleanupRoutineAnalysis {
+                preAnalysisScheduler.runNow(PreAnalysisScheduler.TRIGGER_CLEANUP_ROUTINE)
+            },
+            reschedule = { schedule -> cleanupRoutineScheduler.reschedule(schedule) },
         )
     }
 
@@ -1665,7 +1721,7 @@ class AppContainerImpl(
         )
     }
 
-    override fun createSwipeReviewViewModelFactory(monthStartMs: Long?): ViewModelProvider.Factory {
+    override fun createSwipeReviewViewModelFactory(monthStartMs: Long?, source: AppSource?): ViewModelProvider.Factory {
         return SwipeReviewViewModelFactory(
             organizeRepository = organizeRepository,
             trashManager = dedupTrashManager,
@@ -1673,6 +1729,7 @@ class AppContainerImpl(
             silentTrashEnabled = { userPreferencesRepository.mediaManageSilentTrashFlow.first() },
             trashGuidanceGate = silentTrashGuidance,
             monthStartMs = monthStartMs,
+            source = source,
         )
     }
 
@@ -1694,6 +1751,14 @@ class AppContainerImpl(
             coordinator = cleanupPlanCoordinator,
             userTaskRegistry = userTaskRegistry,
             refresher = cleanupDedupRefresher,
+        )
+    }
+
+    override fun createCleanupRoutineViewModelFactory(): ViewModelProvider.Factory {
+        return CleanupRoutineViewModelFactory(
+            repository = cleanupRoutineRepository,
+            reschedule = { schedule -> cleanupRoutineScheduler.reschedule(schedule) },
+            runDue = { cycleId -> cleanupRoutineCoordinator.runDue(cycleId) },
         )
     }
 

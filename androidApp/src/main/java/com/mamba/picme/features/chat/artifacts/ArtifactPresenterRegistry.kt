@@ -15,6 +15,7 @@ import com.mamba.picme.domain.artifact.RendererHint
 import com.mamba.picme.domain.chat.HtmlCardDisplayMode
 import com.mamba.picme.domain.chat.HtmlCardMeta
 import com.mamba.picme.domain.chat.MessagePart
+import com.mamba.picme.domain.chat.MessagePartsCodec
 import com.mamba.picme.domain.chat.OptimizeCandidateGroup
 import com.mamba.picme.features.chat.ChartSvgCard
 import com.mamba.picme.features.chat.HtmlCard
@@ -116,6 +117,17 @@ fun rememberCleanupReportArtifact(
 ): MessagePart.CleanupReport? = produceState<MessagePart.CleanupReport?>(null, ref.artifactId, ref.revisionId) {
     val content = store.revision(ref.artifactId, ref.revisionId)?.content as? ArtifactContent.Text
     value = content?.let { ArtifactPayloadCodec.cleanupReport(it.value) }
+}.value
+
+@Composable
+fun rememberCleanupReminderArtifact(
+    ref: MessagePart.ArtifactRef,
+    store: ArtifactStore,
+): MessagePart.CleanupReminder? = produceState<MessagePart.CleanupReminder?>(null, ref.artifactId, ref.revisionId) {
+    val content = store.revision(ref.artifactId, ref.revisionId)?.content as? ArtifactContent.Text
+    value = content?.let {
+        MessagePartsCodec.decode("[${it.value}]")?.filterIsInstance<MessagePart.CleanupReminder>()?.singleOrNull()
+    }
 }.value
 
 @Composable

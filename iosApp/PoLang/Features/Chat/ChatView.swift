@@ -15,6 +15,8 @@ struct ChatView: View {
     var onOpenTaskCenter: (() -> Void)? = nil
 
     @StateObject private var viewModel = ChatViewModel()
+    @State private var showCleanupPlan = false
+    @StateObject private var cleanupRoutine = CleanupRoutineCoordinator.shared
     @State private var mediaPreview: ChatMediaPreviewTarget?
     @State private var showMediaPreviewUnavailable = false
     @EnvironmentObject private var container: AppContainer
@@ -117,6 +119,16 @@ struct ChatView: View {
                 viewModel.configure(bridge: bridge)
             }
             viewModel.onEditImage = { lid in self.onEditImage?(lid) }
+            cleanupRoutine.setChatActive(true)
+        }
+        .onDisappear { cleanupRoutine.setChatActive(false) }
+        .onReceive(NotificationCenter.default.publisher(for: .cleanupReminderDidChange)) { note in
+            if (note.object as? String) == viewModel.currentSessionId {
+                viewModel.reloadCurrentSession()
+            }
+        }
+        .fullScreenCover(isPresented: $showCleanupPlan) {
+            CleanupPlanApprovalView()
         }
         // 任务中心角标（SKIE StateFlow 直订阅；KotlinInt 边界 .int32Value 落地）
         .task {
@@ -355,6 +367,10 @@ struct ChatView: View {
                             },
                             onMcpMetadataChange: { messageId, updates in
                                 viewModel.updateArtifactMetadata(messageId: messageId, updates: updates)
+                            },
+                            onOpenCleanupReminder: { part in
+                                cleanupRoutine.markOpened(cycleId: part.cycleId)
+                                showCleanupPlan = true
                             }
                         )
                         .id(item.key)
@@ -838,6 +854,7 @@ private struct ChatListItemView: View {
     /// OpenUI 卡内回话入口（@ToAssistant 以用户消息发进会话）
     var onOpenUiToAssistant: (String) -> Void = { _ in }
     var onMcpMetadataChange: (String, [String: String]) -> Void = { _, _ in }
+    var onOpenCleanupReminder: (MessagePartCleanupReminder) -> Void = { _ in }
 
     var body: some View {
         if item.part == nil {
@@ -861,6 +878,10 @@ private struct ChatListItemView: View {
         case t.TYPE_TOMBSTONE: tombstoneItem
         case t.TYPE_OPENUI_CARD: openUiCardItem
         case t.TYPE_ARTIFACT: artifactItem
+        case t.TYPE_CLEANUP_REMINDER:
+            if let part = item.part as? MessagePartCleanupReminder {
+                CleanupReminderPartBlock(part: part) { onOpenCleanupReminder(part) }
+            }
         // TYPE_BROWSER_LIVE：iOS 直播卡未落地（browser-vnc M1 Android-only，明确不在本批），
         // 维持空渲染 + PARITY 台账独立跟踪
         default: EmptyView()
@@ -892,7 +913,8 @@ private struct ChatListItemView: View {
                     onGachaCardTap: onGachaCardTap,
                     onMcpMetadataChange: { messageId, _, updates in
                         onMcpMetadataChange(messageId, updates)
-                    })
+                    },
+                    onOpenCleanupReminder: onOpenCleanupReminder)
                 if item.isLastPartOfMessage, let perf = item.message.performance {
                     OpenUiPerformanceRow(performance: perf)
                 }
