@@ -49,6 +49,8 @@ class ModelDownloadForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val app = application as PoLangApplication
+        manager = app.container.llmModelDownloadManager
         createNotificationChannelIfNeeded()
         val notification = buildEmptyNotification()
         try {
@@ -63,8 +65,6 @@ class ModelDownloadForegroundService : Service() {
             stopSelf()
             return
         }
-        val app = application as PoLangApplication
-        manager = app.container.llmModelDownloadManager
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
