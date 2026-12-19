@@ -38,7 +38,6 @@ class NavigationCapability(
     /**
      * 主页面（相册等 HorizontalPager 内页面）切换器。
      * 主页面不是 NavController destination，必须由外层通过 Pager 切换。
-     * 相机走 NavHost 全屏路由（Screen.Camera），不走此切换器。
      */
     private val mainPageSwitcher: ((Destination) -> Unit)? = null
 ) : BaseCapability() {
@@ -71,7 +70,7 @@ class NavigationCapability(
     )
 
     override fun getCommandDescription(command: String): String = when (command) {
-        "navigate_to" -> "导航到指定页面，参数: destination (chat|camera|gallery|settings|debug|model_center)"
+        "navigate_to" -> "导航到指定页面，参数: destination (chat|gallery|settings|debug|model_center)"
         "go_back" -> "返回上一页，无参数"
         else -> "未知命令"
     }
@@ -105,7 +104,7 @@ class NavigationCapability(
                         AgentAction.Error(
                             commandId = command.commandId,
                             errorCode = AgentErrorCode.INVALID_PARAMS,
-                            message = "未知页面: ${command.destination}，可用页面: camera, gallery, settings, debug, model_center"
+                            message = "未知页面: ${command.destination}，可用页面: gallery, settings, debug, model_center"
                         )
                     )
                 }
@@ -160,7 +159,6 @@ class NavigationCapability(
      */
     private fun navigateTo(nav: NavController, destination: Destination) {
         // 主页面（相册/相册整理/聊天/人物）已收敛进 HorizontalPager，优先走 Pager 切换；
-        // 相机为 NavHost 全屏路由（Screen.Camera），走下方普通路由导航
         if (destination == Destination.GALLERY) {
             val switcher = mainPageSwitcher
             if (switcher != null) {
@@ -170,7 +168,6 @@ class NavigationCapability(
             }
         }
         val route = when (destination) {
-            Destination.CAMERA -> "camera"
             Destination.GALLERY -> "gallery"
             Destination.SETTINGS -> "settings"
             Destination.DEBUG -> "debug"
@@ -197,7 +194,6 @@ class NavigationCapability(
 
     private fun parseDestination(destination: String): Destination? {
         return when (destination.lowercase()) {
-            "camera", "相机", "拍照", "拍摄" -> Destination.CAMERA
             "gallery", "相册", "照片", "图库" -> Destination.GALLERY
             "settings", "设置", "配置" -> Destination.SETTINGS
             "debug", "调试" -> Destination.DEBUG
@@ -212,7 +208,6 @@ class NavigationCapability(
      * 导航目标
      */
     enum class Destination {
-        CAMERA,             // 相机页
         GALLERY,            // 相册页
         SETTINGS,           // 设置页
         DEBUG,              // 调试页

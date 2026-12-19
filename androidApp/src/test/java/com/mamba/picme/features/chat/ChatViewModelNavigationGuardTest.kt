@@ -60,8 +60,8 @@ class ChatViewModelNavigationGuardTest : ChatViewModelTestBase() {
         vm.sendMessage("我想看看相册")
         advanceUntilIdle()
 
-        mockStreamCommands(listOf(AgentCommand.NavigateTo(destination = "camera")))
-        vm.sendMessage("去相机")
+        mockStreamCommands(listOf(AgentCommand.NavigateTo(destination = "settings")))
+        vm.sendMessage("打开设置")
         advanceUntilIdle()
 
         mockStreamCommands(listOf(AgentCommand.GoBack()))

@@ -37,7 +37,7 @@
 **结构**:
 - `crop: CropRecipe` — 裁剪比例 `AspectRatio`、旋转角度、水平翻转
 - `adjustments: AdjustmentRecipe` — 亮度、曝光、对比度、饱和度、色温、色调
-- `beauty: BeautySettings` — 复用相机模块美颜参数
+- `beauty: BeautySettings` — 复用 `beauty-api` 美颜参数；编辑面板位于 `features/editor/components/`（自相机模块迁入）
 - `colorFilter: FilterType` / `styleFilter: StyleFilter` — 色调/风格滤镜
 - `markup: List<MarkupAction>` — 涂鸦/马赛克/文字（归一化坐标模型，见 2.3.1）
 - `version: Int` — 配方版本，便于后续迁移

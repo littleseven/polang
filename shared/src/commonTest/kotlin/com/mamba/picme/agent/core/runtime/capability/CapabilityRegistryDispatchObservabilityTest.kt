@@ -165,7 +165,7 @@ class CapabilityRegistryDispatchObservabilityTest {
         val capability = fakeCapability("fake_page", scenes = listOf(SceneManager.Scene.CHAT))
         registry.register(capability)
 
-        // 页面退出 → 注销 → 命令不可达（2026-07-29 单轨收敛：CameraCapability 生命周期）
+        // 页面退出 → 注销 → 命令不可达
         registry.unregister(capability)
         registry.dispatch(AgentCommand.FlipCamera(), AgentContext(scene = AgentScene.CHAT), null)
 

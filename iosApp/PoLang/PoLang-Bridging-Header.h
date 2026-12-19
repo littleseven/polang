@@ -7,8 +7,8 @@
 #ifndef PoLang_Bridging_Header_h
 #define PoLang_Bridging_Header_h
 
-#import "Features/Camera/Beauty/MNN/MnnFaceDetectorBridge.h"
-#import "Features/Camera/Beauty/MNN/MnnFaceEmbedderBridge.h"
+#import "Platform/Face/MNN/MnnFaceDetectorBridge.h"
+#import "Platform/Face/MNN/MnnFaceEmbedderBridge.h"
 #import "Platform/Tag/ORTBoolTensorHelper.h"
 
 #endif /* PoLang_Bridging_Header_h */

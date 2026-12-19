@@ -27,10 +27,10 @@ import com.mamba.picme.domain.trash.TrashSessionController
 import com.mamba.picme.domain.usecase.GenerateSummaryOnDemandUseCase
 import com.mamba.picme.domain.usecase.GetGroupedMediaUseCase
 import com.mamba.picme.domain.usecase.OcrProcessor
-import com.mamba.picme.features.camera.toDevicePreference
-import com.mamba.picme.features.camera.toInferenceBackendType
-import com.mamba.picme.features.camera.toLandmarkDetectorType
-import com.mamba.picme.features.camera.toRoiDetectorType
+import com.mamba.picme.domain.model.toDevicePreference
+import com.mamba.picme.domain.model.toInferenceBackendType
+import com.mamba.picme.domain.model.toLandmarkDetectorType
+import com.mamba.picme.domain.model.toRoiDetectorType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

@@ -16,7 +16,6 @@ class ToolSpecificationTest {
 
     private val toolServices = listOf(
         ChatToolService::class.java,
-        CameraToolService::class.java,
         RemoteControlToolService::class.java,
     )
 

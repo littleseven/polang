@@ -42,7 +42,7 @@
 **技术规范**:
 - **实时预览引擎切换**：通过 `rememberGlBeautyPreviewProvider(context, beautyStrategy)` Composable 创建/释放，DI 层不参与
 - **拍照后处理器**：`PhotoProcessorImpl`（GPU 离屏渲染，复用多 Pass Shader 管线）作为静态 Bitmap 处理器，生产可用；GPU 路径失败时回退到 `GpuBeautyProcessor`（Canvas + ColorMatrix）
-- **容灾降级**：大美丽初始化失败时记录异常并降级为无美颜预览（CameraX `PreviewView` 直出）
+- **容灾降级**：静态图 GPU 处理失败时记录异常并回退 CPU `GpuBeautyProcessor`；实时相机预览降级由独立 Polang Camera 项目维护
 - **运行时状态**：使用 `BeautyEngineRuntimeState` 单例记录初始化异常原因，支持 UI 层查询并提示用户
 
 **代码示例**:

@@ -227,7 +227,7 @@ person_detail:
     spacing: 20
     sections:
 
-      # ── A. 头部：圆形头像 + 相机角标（2026-08-22 Ardot 设计稿定稿）──
+      # ── A. 头部：圆形头像；点击从现有人物照片选择封面，不再提供拍摄入口 ──
       - id: header
         align: center_horizontal
         padding_top: 16
@@ -239,16 +239,6 @@ person_detail:
               has_cover: { component: AsyncImage, scale: crop, alignment: faceAware(faceFocusY) }
               no_cover: { background: surfaceVariant, center_icon: { material: face(48dp), sf: "face.smiling", tint: onSurfaceVariant } }
             click: "showCoverPicker=true"
-            badge:
-              size: 32                             # 右下相机角标
-              align: bottom_end
-              shape: circle
-              ring: "2dp colorScheme.background 描边"
-              bg: "colorScheme.primary"
-              icon: { material: photo_camera(16dp), sf: "camera.fill", tint: "colorScheme.onPrimary" }
-              # 2026-08-26 起角标不再打开封面选择 Sheet：登记 AvatarCaptureController.begin(Person(personId), PEOPLE_PAGE)
-              # 后 navigate(Screen.Camera) 进相机路由拍封面，落库后自动设为该人物封面（dedup 设计规范 §11.2）
-              click: "avatar_capture(target=Person(personId), origin=PEOPLE_PAGE) → navigate(Screen.Camera)"
 
       # ── B. 姓名（常开编辑态，保存时提交）──
       - id: name_field

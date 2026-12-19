@@ -58,8 +58,6 @@ const val MAIN_PAGE_COUNT = 4
  *
  * - 拖动跟手：横滑实时跟随手指，松手物理吸附；相册页左滑即达故事+人物合并页（页 1）
  * - 页面常驻：beyondViewportPageCount = 3，4 页全部常驻组合，相册滚动/搜索状态滑走不丢
- * - 相机不在 Pager：相机走 NavHost 全屏路由（Screen.Camera），
- *   仅头像拍摄与 Agent 指令进入，相机会话按路由生命周期门控
  * - 横滑使能：相册（详情/多选）与聊天（全屏预览）通过回调上报，局部禁用外层滑动
  * - 故事融合页（页 1，2026-12-05）：顶栏「故事」+ 故事 feed + 人物 section（`MemoriesHomeRoute`），
  *   无分段；外部入口（设置页「人物」/ 扫描页「查看人物」/ OpenUI）直接切页
@@ -189,10 +187,6 @@ fun MainPagerHost(
                 navController = navController,
                 viewModel = mediaViewModel,
                 settingsViewModel = settingsViewModel,
-                // 相机已是 NavHost 路由：头像拍摄登记 pending 后全屏进入
-                onNavigateToCamera = {
-                    navController.navigate(Screen.Camera.route, navOptions { launchSingleTop = true })
-                },
                 onNavigateToSettings = {
                     navController.navigate(Screen.Settings.route, navOptions { launchSingleTop = true })
                 },
@@ -319,9 +313,6 @@ fun MainPagerHost(
                 personViewModel = personViewModel,
                 onNavigateToMemoryDetail = onNavigateToMemoryDetail,
                 onNavigateToGallery = { personId -> onRequestGallerySearch("", personId) },
-                onNavigateToCamera = {
-                    navController.navigate(Screen.Camera.route, navOptions { launchSingleTop = true })
-                },
                 onSwitchMainPage = onBarSwitchPage,
                 // 顶栏设置 action → 设置页
                 onOpenSettings = { openSettings() },

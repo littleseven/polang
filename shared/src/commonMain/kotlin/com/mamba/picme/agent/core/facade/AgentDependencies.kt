@@ -18,10 +18,9 @@ import com.mamba.picme.agent.core.skill.SkillRepository
  * 平台类型（Context / WindowManager / DataStore / Koog reflect）。
  *
  * 工具集说明（reflect.ToolSet / asToolsByClass 是 Koog JVM-only API，commonMain 不可引用）：
- * - [chatToolDescriptors] / [cameraToolDescriptors]：组合根经 `asToolsByClass()` 反射展开后
- *   取 `tool.descriptor` 传入，供 [com.mamba.picme.agent.core.inference.remote.tool.ToolInventory]
- *   确定性生成 system prompt「可用工具」段（与 agent 实际持有的 registry 同源，零漂移）。
- * - [chatToolRegistry] / [cameraToolRegistry]：agent 实际持有的工具注册表，同源展开。
+ * - [chatToolDescriptors]：组合根经 `asToolsByClass()` 反射展开后取 `tool.descriptor` 传入，
+ *   供 ToolInventory 确定性生成 system prompt「可用工具」段。
+ * - [chatToolRegistry]：agent 实际持有的工具注册表，与描述清单同源展开。
  * - [remoteImToolRegistryProvider]：飞书 RPA 工具集（Android 侧 `RemoteControlToolService`，
  *   依赖 WindowManager）按需构建——飞书 agent 懒创建时才取 WindowManager，避免启动期触碰。
  */
@@ -51,12 +50,6 @@ data class AgentDependencies(
      * 反射展开仍在 JVM 组合根完成（asToolsByClass），iOS 经 ChatToolManifest 手工清单注入。
      */
     val chatTools: List<ToolBase<*, *>>? = null,
-
-    /** 相机场域工具描述元数据（CameraToolService 反射展开），system prompt 清单段用。 */
-    val cameraToolDescriptors: List<ToolDescriptor>,
-
-    /** 相机场域工具注册表（与 [cameraToolDescriptors] 同源展开）。 */
-    val cameraToolRegistry: ToolRegistry,
 
     /** 飞书 RPA 工具注册表按需构建（RemoteControlToolService 依赖 WindowManager，懒创建时取用）。 */
     val remoteImToolRegistryProvider: () -> ToolRegistry,

@@ -8,7 +8,6 @@ import ai.koog.agents.core.tools.reflect.asToolsByClass
 import com.mamba.picme.agent.core.facade.AgentDependencies
 import com.mamba.picme.agent.core.facade.AgentOrchestrator
 import com.mamba.picme.agent.core.inference.local.llm.LocalLlmEngine
-import com.mamba.picme.agent.core.inference.remote.tool.CameraToolService
 import com.mamba.picme.agent.core.inference.remote.tool.ChatToolService
 import com.mamba.picme.agent.core.mcp.McpServerRegistry
 import com.mamba.picme.agent.core.inference.remote.tool.RemoteControlToolService
@@ -76,7 +75,6 @@ object AndroidAgentComposition {
         // chat/相机工具集反射展开（与旧 reflect.ToolSet 扫描同一函数）：descriptor 清单与
         // registry 同源派生，保证 system prompt「可用工具」段与 agent 实际持有工具零漂移。
         val chatTools = ChatToolService.getInstance().asToolsByClass()
-        val cameraTools = CameraToolService.getInstance().asToolsByClass()
         val localMcpTools = listOfNotNull(photoMapTool)
 
         AgentOrchestrator.initialize(
@@ -89,8 +87,6 @@ object AndroidAgentComposition {
                 chatToolRegistry = ToolRegistry { tools(chatTools) },
                 // M3 意图级工具裁剪：同源工具对象清单注入引擎（子集 registry/prompt 自它过滤派生）
                 chatTools = chatTools,
-                cameraToolDescriptors = cameraTools.map { it.descriptor },
-                cameraToolRegistry = ToolRegistry { tools(cameraTools) },
                 // 飞书 RPA 工具集按需构建：飞书 agent 懒创建时才取 WindowManager；
                 // RemoteControlToolService 实现 reflect.ToolSet（JVM-only），本模块直构。
                 remoteImToolRegistryProvider = {

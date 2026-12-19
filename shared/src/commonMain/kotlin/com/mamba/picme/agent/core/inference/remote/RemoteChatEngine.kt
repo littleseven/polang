@@ -44,7 +44,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * chat 远程 ReAct 链路：owns chat-agent 生命周期
  *（[getChatAgent] + chat system prompt + 缓存）与 chat 推理（[streamChat]/streamChatReAct/[processChatReAct]）。
  * 共享配置（userRemoteConfig / deviceId / memoryContextProvider / chatMemoryStore）经 [AgentConfigurator] 只读访问，
- * 与相机链路（CameraToolService / AgentOrchestrator.processCameraInput）严格隔离、无交叉。
+ * 与远程 IM 链路严格隔离、无交叉。
  *
  * **Koog 驱动**：chat 链路由 [KoogChatAgent] 驱动（Koog AIAgent + ChatMemory
  * feature）。[processChatReAct] 直接 suspend 调 [KoogChatAgent.runChat]；多轮记忆由 Koog ChatMemory feature +

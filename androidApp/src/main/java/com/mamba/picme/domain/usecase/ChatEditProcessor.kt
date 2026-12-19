@@ -11,10 +11,10 @@ import com.mamba.picme.core.common.Logger
 import com.mamba.picme.core.image.BitmapSampling
 import com.mamba.picme.domain.repository.ChatImageStore
 import com.mamba.picme.domain.repository.UserSettingsRepository
-import com.mamba.picme.features.camera.toDevicePreference
-import com.mamba.picme.features.camera.toInferenceBackendType
-import com.mamba.picme.features.camera.toLandmarkDetectorType
-import com.mamba.picme.features.camera.toRoiDetectorType
+import com.mamba.picme.domain.model.toDevicePreference
+import com.mamba.picme.domain.model.toInferenceBackendType
+import com.mamba.picme.domain.model.toLandmarkDetectorType
+import com.mamba.picme.domain.model.toRoiDetectorType
 import com.mamba.picme.features.editor.EditRecipe
 import com.mamba.picme.features.editor.FaceDataConverter
 import com.mamba.picme.features.editor.RecipeApplier

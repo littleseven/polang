@@ -25,7 +25,7 @@ import kotlinx.coroutines.CoroutineScope
  *
  * **架构原则**：
  * - 本类是唯一注册表：应用级 Capability 在 Application.onCreate() 注册一次、永不注销；
- *   页面级 Capability（CameraCapability）随页面进入 [register]、退出 [unregister]
+ *   页面级 Capability 随页面进入 [register]、退出 [unregister]
  * - 注册与可用性分离：能否找到 = 注册表（静态）；能否执行 = activeScenes() + isAvailable()
  * - 支持跨页面指令排队执行
  *
@@ -103,7 +103,7 @@ class CapabilityRegistry private constructor(
     }
 
     /**
-     * 注销 Capability（仅页面级 Capability 使用，如 CameraCapability 随 CameraScreen 销毁注销）
+     * 注销 Capability（页面级实现随宿主页面销毁注销）
      *
      * 实例感知：仅当注册表当前持有的就是该实例时才移除，防止旧实例的 onDispose
      * 竞态把已替换的新实例一并摘除。

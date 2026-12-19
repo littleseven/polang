@@ -576,9 +576,9 @@ class ChatToolService private constructor() : TraceIdAware {
     // ── 导航 / 系统 ───────────────────────────────────────────────
 
     @Tool(customName = "navigate_to")
-    @LLMDescription("导航到页面。destination: camera/gallery/settings/debug。")
+    @LLMDescription("导航到页面。destination: gallery/settings/debug。")
     suspend fun navigateTo(
-        @LLMDescription("camera/gallery/settings/debug") destination: String
+        @LLMDescription("gallery/settings/debug") destination: String
     ): String = dispatchCommand(AgentCommand.NavigateTo(destination = destination))
 
     @Tool(customName = "go_back")

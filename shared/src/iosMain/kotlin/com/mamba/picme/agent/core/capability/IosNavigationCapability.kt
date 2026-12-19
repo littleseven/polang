@@ -30,14 +30,14 @@ class IosNavigationCapability(
     private val tag = "PoLang:IosNavigationCapability"
 
     override val name: String = "ios_navigation"
-    override val description: String = "导航到指定页面：相机/相册/设置/模型中心"
+    override val description: String = "导航到指定页面：相册/设置/模型中心"
 
     override fun supportedCommands(): List<String> = listOf(COMMAND_NAVIGATE_TO)
 
     override fun isAvailable(): Boolean = bridge != null
 
     override fun getCommandDescription(command: String): String = when (command) {
-        COMMAND_NAVIGATE_TO -> "导航到页面，参数: destination (camera/gallery/settings/model_center)"
+        COMMAND_NAVIGATE_TO -> "导航到页面，参数: destination (gallery/settings/model_center)"
         else -> super.getCommandDescription(command)
     }
 

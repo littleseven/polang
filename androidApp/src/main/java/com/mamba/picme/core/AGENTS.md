@@ -53,7 +53,6 @@
 ```
 core/image/
 ├── GpuBeautyProcessor.kt            # BeautyProcessor CPU 实现（Canvas + ColorMatrix）
-├── ImageProcessor.kt                # 拍照/录像接口 + ImageProcessorImpl 实现
 ├── ThumbnailCache.kt                # 双级缩略图缓存（L1 LRU 360px 位图 + L2 JPEG 磁盘）
 ├── ThumbnailCacheFetcher.kt         # Coil Fetcher：content:// 且宽度 ≤ THUMBNAIL_SIZE_PX 才拦截走缓存
 ├── ThumbnailCachePolicy.kt          # 缓存可用性判定：fill 放大倍率 > 1.5 弃缓存回落 Coil（纯函数 JVM 可测）

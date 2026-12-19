@@ -11,7 +11,7 @@ final class AppContainer: ObservableObject {
     /// 相册数据通路（Task 7：IosMediaRepository + PhMediaBridge）
     let mediaRepository: IosMediaRepository
 
-    /// 相册桥（共享给 IosAgentComposition + GalleryViewModel + Camera）
+    /// 相册桥（共享给 IosAgentComposition + GalleryViewModel）
     let mediaBridge: PhMediaBridge
 
     /// chat 搜索桥（IosChatGalleryCapability → MediaSearchEngine，契约 §9 Chat 搜索链路）
@@ -39,9 +39,6 @@ final class AppContainer: ObservableObject {
     /// 持久化 = UserTaskStoreBridge 文件 JSON；任务中心「后台任务」Tab 与顶栏角标数据源，
     /// 契约 tmp/ios-follow/taskcenter/contracts.md §C）
     let userTaskRegistry: UserTaskRegistry
-
-    /// 美颜渲染参数（全局共享，BeautyPanelView ↔ BeautyRenderer 双向绑定）
-    @Published var beautyParams = BeautyRenderer.Params()
 
     /// Chat Agent 桥（Phase 6.2 T6：IosAgentComposition.initialize 后可用）
     private(set) var chatBridge: ChatAgentBridge?

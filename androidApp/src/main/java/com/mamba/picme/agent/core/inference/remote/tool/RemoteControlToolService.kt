@@ -13,7 +13,6 @@ import com.mamba.picme.agent.core.model.context.AgentScene
 import com.mamba.picme.agent.core.platform.logging.Logger
 import com.mamba.picme.agent.core.tool.perception.UiObservationFormatter
 import com.mamba.picme.agent.core.tool.perception.ViewHierarchyExtractor
-import com.mamba.picme.agent.core.tool.CameraToolHelper
 import com.mamba.picme.agent.core.tool.accessibility.AccessibilityActionPerformer
 import com.mamba.picme.agent.core.tool.accessibility.AccessibilityNodeDumper
 import com.mamba.picme.agent.core.tool.accessibility.AccessibilityServiceHolder
@@ -38,8 +37,8 @@ import java.util.concurrent.TimeUnit
  * + 方法级/参数级 `@LLMDescription`。Koog ToolRegistry 经反射直接派发 @Tool 方法拿到类型化参数，
  * **无需** langchain4j 期的 `callTool(toolName, argsJson)` 手写 when 分发（已删）。
  *
- * 暴露 UI 自动化（click/scroll/input，走 Accessibility，不进 CapabilityRegistry）+ 相机控制 +
- * 部分相册语义工具（后者经 [dispatchCommand] 回 CapabilityRegistry）。
+ * 暴露 UI 自动化（click/scroll/input，走 Accessibility，不进 CapabilityRegistry）+
+ * 相册语义工具（后者经 [dispatchCommand] 回 CapabilityRegistry）。相机控制已随 Polang Camera 拆出。
  *
  * 路由定位见 `docs/02-ARCHITECTURE/AGENT_ARCHITECTURE.md` §2.4（飞书 RPA 入口）。与
  * [ChatToolService]（App 内 chat 会话 agent）同名但描述不同的工具是按 agent 故意差异化，
@@ -55,6 +54,7 @@ class RemoteControlToolService(
 
     companion object {
         private const val TAG = "RemoteControlToolService"
+        private const val CAMERA_UNAVAILABLE_ERROR = "Error: camera_unavailable: use Polang Camera"
 
         /** UI 操作后等待屏幕稳定的时间（毫秒） */
         private const val UI_SETTLE_DELAY_MS = 300L
@@ -551,11 +551,11 @@ class RemoteControlToolService(
     // ==================== 导航工具 ====================
 
     @Tool(customName = "navigate_to")
-    @LLMDescription("导航到指定页面。可选值：camera（相机）、gallery（相册）、settings（设置）、debug（调试）")
+    @LLMDescription("导航到指定页面。可选值：gallery（相册）、settings（设置）、debug（调试）")
     suspend fun navigateTo(
-        @LLMDescription("目标页面: camera|gallery|settings|debug") destination: String
+        @LLMDescription("目标页面: gallery|settings|debug") destination: String
     ): String {
-        val valid = setOf("camera", "gallery", "settings", "debug")
+        val valid = setOf("gallery", "settings", "debug")
         if (destination !in valid) {
             return "Error: Invalid destination: '$destination'. Must be one of: ${valid.joinToString()}"
         }
@@ -569,121 +569,10 @@ class RemoteControlToolService(
         return capturePostActionState("Navigated to $destination")
     }
 
-    // ==================== 相机控制工具 ====================
+    // 相机已迁至独立的 Polang Camera；保留直接调用点的显式失败，不向远程 Agent 暴露工具。
 
-    @Tool(customName = "capture")
-    @LLMDescription("拍照并保存到相册")
-    suspend fun capture(): String {
-        return executeCameraCommand("capture", emptyMap())
-    }
+    suspend fun capture(): String = CAMERA_UNAVAILABLE_ERROR
 
-    @Tool(customName = "flip_camera")
-    @LLMDescription("切换前后摄像头")
-    suspend fun flipCamera(): String {
-        return executeCameraCommand("flip_camera", emptyMap())
-    }
-
-    @Tool(customName = "toggle_recording")
-    @LLMDescription("切换录像状态（开始或停止录像）")
-    suspend fun toggleRecording(): String {
-        return executeCameraCommand("toggle_recording", emptyMap())
-    }
-
-    @Tool(customName = "switch_mode")
-    @LLMDescription("切换拍摄模式。可选值：PHOTO（拍照）、VIDEO（录像）、PRO（专业模式）、DOCUMENT（文档模式）")
-    suspend fun switchMode(
-        @LLMDescription("拍摄模式: PHOTO|VIDEO|PRO|DOCUMENT") mode: String
-    ): String {
-        val valid = setOf("PHOTO", "VIDEO", "PRO", "DOCUMENT")
-        if (mode.uppercase() !in valid) {
-            return "Error: Invalid mode: '$mode'"
-        }
-        return executeCameraCommand("switch_mode", mapOf("mode" to mode.uppercase()))
-    }
-
-    @Tool(customName = "adjust_beauty")
-    @LLMDescription("调整美颜参数。只传入需要调整的参数，未传入的参数保持不变。")
-    suspend fun adjustBeauty(
-        @LLMDescription("磨皮程度 0~100，留空=不变") smoothing: String,
-        @LLMDescription("美白程度 0~100，留空=不变") whitening: String,
-        @LLMDescription("瘦脸 -50~50，留空=不变") slimFace: String,
-        @LLMDescription("大眼 0~100，留空=不变") bigEyes: String,
-        @LLMDescription("唇色 0~100，留空=不变") lipColor: String,
-        @LLMDescription("腮红 0~100，留空=不变") blush: String
-    ): String {
-        val params = mutableMapOf<String, Any>()
-        smoothing.toDoubleOrNull()?.let { params["smoothing"] = it }
-        whitening.toDoubleOrNull()?.let { params["whitening"] = it }
-        slimFace.toDoubleOrNull()?.let { params["slim_face"] = it }
-        bigEyes.toDoubleOrNull()?.let { params["big_eyes"] = it }
-        lipColor.toDoubleOrNull()?.let { params["lip_color"] = it }
-        blush.toDoubleOrNull()?.let { params["blush"] = it }
-        return executeCameraCommand("adjust_beauty", params)
-    }
-
-    @Tool(customName = "adjust_exposure")
-    @LLMDescription("调整曝光补偿，范围 -2 到 2")
-    suspend fun adjustExposure(
-        @LLMDescription("曝光补偿 -2~2") exposure: Int
-    ): String {
-        return executeCameraCommand("adjust_exposure", mapOf("exposure" to exposure.coerceIn(-2, 2)))
-    }
-
-    @Tool(customName = "adjust_zoom")
-    @LLMDescription("调整变焦倍数，最小 0.5x，最大 10.0x")
-    suspend fun adjustZoom(
-        @LLMDescription("变焦比例 0.5~10.0") zoom: Double
-    ): String {
-        return executeCameraCommand("adjust_zoom", mapOf("zoom" to zoom.coerceIn(0.5, 10.0)))
-    }
-
-    @Tool(customName = "switch_filter")
-    @LLMDescription("切换相机滤镜。可选值：NONE、LEICA_CLASSIC、LEICA_VIBRANT、LEICA_BW、FILM_GOLD、FILM_FUJI、VINTAGE、COOL、WARM")
-    suspend fun switchFilter(
-        @LLMDescription("滤镜名称: NONE|LEICA_CLASSIC|LEICA_VIBRANT|LEICA_BW|FILM_GOLD|FILM_FUJI|VINTAGE|COOL|WARM") filter: String
-    ): String {
-        val valid = setOf("NONE", "LEICA_CLASSIC", "LEICA_VIBRANT", "LEICA_BW", "FILM_GOLD", "FILM_FUJI", "VINTAGE", "COOL", "WARM")
-        if (filter.uppercase() !in valid) {
-            return "Error: Invalid filter: '$filter'"
-        }
-        return executeCameraCommand("switch_filter", mapOf("filter" to filter.uppercase()))
-    }
-
-    @Tool(customName = "switch_style")
-    @LLMDescription("切换艺术风格。可选值：NONE、TOON、SKETCH、POSTERIZE、EMBOSS、CROSSHATCH")
-    suspend fun switchStyle(
-        @LLMDescription("风格特效名称: NONE|TOON|SKETCH|POSTERIZE|EMBOSS|CROSSHATCH") style: String
-    ): String {
-        val valid = setOf("NONE", "TOON", "SKETCH", "POSTERIZE", "EMBOSS", "CROSSHATCH")
-        if (style.uppercase() !in valid) {
-            return "Error: Invalid style: '$style'"
-        }
-        return executeCameraCommand("switch_style", mapOf("style" to style.uppercase()))
-    }
-
-    @Tool(customName = "switch_scene")
-    @LLMDescription("切换场景模式。可选值：night（夜景）、moon（月亮）、none（普通）")
-    suspend fun switchScene(
-        @LLMDescription("场景模式: night|moon|none") scene: String
-    ): String {
-        val valid = setOf("night", "moon", "none")
-        if (scene.lowercase() !in valid) {
-            return "Error: Invalid scene: '$scene'"
-        }
-        return executeCameraCommand("switch_scene", mapOf("scene" to scene.lowercase()))
-    }
-
-    @Tool(customName = "switch_ratio")
-    @LLMDescription("切换画面比例。可选值：4:3、16:9、full（全屏）")
-    suspend fun switchRatio(
-        @LLMDescription("画幅比例: 4:3|16:9|full") ratio: String
-    ): String {
-        val valid = setOf("4:3", "16:9", "full")
-        if (ratio !in valid) {
-            return "Error: Invalid ratio: '$ratio'"
-        }
-        return executeCameraCommand("switch_ratio", mapOf("ratio" to ratio))
-    }
 
     @Tool(customName = "finish")
     @LLMDescription("当任务完成时调用此工具，提供任务完成摘要")
@@ -698,7 +587,6 @@ class RemoteControlToolService(
     // suspend 直通：全链路已 suspend（CapabilityRegistry.dispatch 为挂起函数），
     // 原 `dispatchScope.future{}.get(5s)` 阻塞桥改 `withTimeout` 结构化等待——超时经协程取消
     // 级联终止底层 dispatch（语义对齐旧 TimeoutException 分支），外部取消透传不吞。
-    // 与 CameraToolHelper.executeCameraCommand 的模式一致。
     private suspend fun dispatchCommand(command: AgentCommand): String {
         return try {
             val result = withTimeout(DISPATCH_TIMEOUT_MS) {
@@ -728,25 +616,6 @@ class RemoteControlToolService(
                 traceId = null
             )
             "Error: ${e.message}"
-        } catch (e: CancellationException) {
-            // 外部取消（agent cancel）：结构化并发要求透传，不吞为错误字符串。
-            throw e
-        } catch (e: Exception) {
-            "Error: ${e.message}"
-        }
-    }
-
-    // suspend：CameraToolHelper.executeCameraCommand 已 suspend 化
-    //（future.get 阻塞桥 → withTimeout），相机 @Tool 方法随之 suspend（Koog 支持 suspend
-    // 工具函数；LLM-facing 工具名/描述不变）。
-    private suspend fun executeCameraCommand(method: String, params: Map<String, Any>): String {
-        return try {
-            CameraToolHelper.executeCameraCommand(
-                method = method,
-                params = params,
-                onSuccess = { "OK: $method executed" },
-                onError = { "Error: $method failed: $it" }
-            )
         } catch (e: CancellationException) {
             // 外部取消（agent cancel）：结构化并发要求透传，不吞为错误字符串。
             throw e

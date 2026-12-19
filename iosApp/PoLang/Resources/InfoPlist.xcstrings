@@ -1,41 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "NSCameraUsageDescription" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PoLang needs camera access for real-time beauty preview and photo capture."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PoLang necesita acceso a la cámara para la vista previa de belleza en tiempo real y la captura de fotos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PoLang a besoin d'accéder à l'appareil photo pour l'aperçu d'embellissement en temps réel et la capture de photos."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PoLang 需要相机权限，用于实时美颜预览与拍照。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PoLang 需要相機權限，用於即時美顏預覽與拍照。"
-          }
-        }
-      }
-    },
     "NSPhotoLibraryAddUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {

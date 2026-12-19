@@ -12,7 +12,6 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.mamba.picme.BuildConfig
 import com.mamba.picme.agent.core.inference.remote.tool.RemoteControlToolService
-import com.mamba.picme.agent.core.model.context.MediaType
 import com.mamba.picme.agent.core.model.context.RenderEnvironment
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.core.diag.CrashTraceStore
@@ -26,7 +25,6 @@ import com.mamba.picme.data.local.llmlog.RoomRoutingAuditRecorder
 import com.mamba.picme.data.local.llmlog.RoomToolCallRecorder
 import com.mamba.picme.data.download.ModelPathConfig
 import com.mamba.picme.data.download.RecommendedModelAutoDownloader
-import com.mamba.picme.data.local.ChatSessionEntity
 import com.mamba.picme.data.local.FileSkillCacheStore
 import com.mamba.picme.core.browser.InAppBrowserTransport
 import com.mamba.picme.core.browser.WebViewBrowserEngine
@@ -77,7 +75,6 @@ import com.mamba.picme.domain.agent.remote.FeishuChannelHandler
 import com.mamba.picme.domain.agent.remote.RemoteChannelManager
 import com.mamba.picme.domain.agent.OrchestratorTurnInputDispatcher
 import com.mamba.picme.domain.agent.remote.RemoteCommandDispatcher
-import com.mamba.picme.domain.agent.remote.RemotePhotoTracker
 import com.mamba.picme.domain.agent.remote.TelegramChannelHandler
 import com.mamba.picme.domain.model.RemoteChannelType
 import com.mamba.picme.domain.repository.MediaRepository
@@ -112,13 +109,10 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         private const val TAGGER_MODEL_ID = "qwen3_vl_2b"
 
         /** 远程拍照回传：consume pending token 后等媒体流稳定的时长（连拍落盘异步）。 */
-        private const val REMOTE_PHOTO_SETTLE_MS = 4_000L
 
         /** 远程拍照回传：按 captureDate 收集本轮照片的窗口（排除历史远程照片）。 */
-        private const val REMOTE_PHOTO_WINDOW_MS = 120_000L
 
         /** 远程拍照回传：单次最多回传张数（防异常刷屏）。 */
-        private const val MAX_REMOTE_PHOTOS_PER_REPLY = 10
 
         /**
          * 推荐模型预下载冷启动错峰延迟：避开 Application.onCreate 主线程峰值。
@@ -466,9 +460,6 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         // 同步远程模型配置到 AgentOrchestrator，确保用户修改 API Token 后即时生效
         syncRemoteModelConfigToOrchestrator()
 
-        // 监听媒体库变化：飞书远程拍照完成后自动发送照片到飞书
-        observeRemotePhotoCapture()
-
         // 推荐模型 WiFi 静默预下载：注册网络监听 + 启动时初始检查
         registerRecommendedAutoDownloadMonitor()
         // 错峰：冷启动立即触发会使 startForegroundService 的 onCreate 排在主线程峰值后 → startForeground 超时崩溃。
@@ -727,116 +718,6 @@ class PoLangApplication : Application(), ImageLoaderFactory {
         }
     }
 
-    /** 已回传的远程照片最大 captureDate（观察者去重水位线，防连拍多轮触发重复回传）。 */
-    @Volatile
-    private var lastRemotePhotoSentCaptureDate = 0L
-
-    /**
-     * 监听媒体库变化，远程拍照完成后自动经激活通道发送照片。
-     *
-     * 当 [RemotePhotoTracker] 标记了 pending capture 且照片保存到媒体库后，
-     * 按激活通道的来源标签（feishu_remote / telegram_remote）过滤新照片：
-     * 1. 写入对应会话的聊天记录（agent_image 类型）
-     * 2. 经 RemoteChannelManager 发送图片到激活通道
-     */
-    private fun observeRemotePhotoCapture() {
-        applicationScope.launch {
-            try {
-                val chatMessageDao = AppDatabase.getDatabase(this@PoLangApplication).chatMessageDao()
-                val chatSessionDao = AppDatabase.getDatabase(this@PoLangApplication).chatSessionDao()
-
-                repository.allMedia.collect { mediaList ->
-                    val sourceTag = remoteChannelManager.activeSourceTag
-                    if (sourceTag.isBlank()) return@collect
-
-                    val remotePhotos = mediaList.filter { it.source == sourceTag && it.type == MediaType.PHOTO }
-                    if (remotePhotos.isEmpty()) return@collect
-
-                    val pendingReplyToken = RemotePhotoTracker.consumePendingReplyToken()
-                    if (pendingReplyToken == null) {
-                        Logger.d(TAG, "无 pending replyToken，跳过发送（可能已处理或非远程触发）")
-                        return@collect
-                    }
-
-                    val sessionId = remoteChannelManager.channelId.ifBlank { "remote" }
-
-                    // 连拍回传：capture 与落盘异步，等媒体流稳定后按 captureDate 窗口收集
-                    // 本轮全部远程照片（排除历史远程照片），逐张回传。
-                    // captureDate > lastRemotePhotoSentCaptureDate 去重：连拍时每次 capture
-                    // 工具调用都会重新 arm token，观察者会被多次触发；窗口收集不含已发照片，
-                    // 否则同一张照片会重复回传（3 拍收 5 张即此问题）
-                    delay(REMOTE_PHOTO_SETTLE_MS)
-                    val windowStart = System.currentTimeMillis() - REMOTE_PHOTO_WINDOW_MS
-                    val photosToSend = repository.allMedia.first()
-                        .filter {
-                            it.source == sourceTag && it.type == MediaType.PHOTO &&
-                                it.captureDate >= windowStart && it.captureDate > lastRemotePhotoSentCaptureDate
-                        }
-                        .sortedBy { it.captureDate }
-                        .takeLast(MAX_REMOTE_PHOTOS_PER_REPLY)
-                    if (photosToSend.isEmpty()) {
-                        Logger.w(TAG, "远程拍照回传：窗口内无新照片，跳过（session=$sessionId）")
-                        return@collect
-                    }
-                    Logger.i(TAG, "检测到远程拍照结果: ${photosToSend.size} 张, session=$sessionId")
-                    lastRemotePhotoSentCaptureDate = photosToSend.maxOf { it.captureDate }
-
-                    photosToSend.forEach { photo ->
-                        // 1. 写入聊天记录（parts-first：agent Image part 直建）
-                        try {
-                            if (chatSessionDao.getSession(sessionId) == null) {
-                                chatSessionDao.insertSession(
-                                    ChatSessionEntity(
-                                        sessionId = sessionId,
-                                        title = if (sessionId == "telegram") "Telegram 远程控制" else "飞书远程控制"
-                                    )
-                                )
-                            }
-                            container.taskArtifactDelivery.publish(
-                                sessionId = sessionId,
-                                taskId = "$sourceTag-${photo.id}",
-                                kind = com.mamba.picme.domain.artifact.ArtifactKind.MEDIA,
-                                content = com.mamba.picme.domain.artifact.ArtifactContent.Reference(photo.uri, "image/*"),
-                                rendererHint = com.mamba.picme.domain.artifact.RendererHint.NATIVE_MEDIA,
-                                summary = photo.uri,
-                                metadata = mapOf("source" to sourceTag),
-                            )
-                            chatSessionDao.touchSession(sessionId)
-                        } catch (e: Exception) {
-                            Logger.e(TAG, "写入远程聊天记录失败", e)
-                        }
-
-                        // 2. 经激活通道发送图片（压缩到 2K）
-                        try {
-                            val uri = android.net.Uri.parse(photo.uri)
-                            val compressedBytes = compressImageForFeishu(uri, 2048, 85)
-                            if (compressedBytes != null) {
-                                remoteChannelManager.sendImage(compressedBytes, pendingReplyToken)
-                                Logger.i(TAG, "远程拍照结果已发送: session=$sessionId, size=${compressedBytes.size / 1024}KB")
-                            } else {
-                                Logger.w(TAG, "图片压缩失败，尝试发送原图: ${photo.uri}")
-                                val parcelFileDescriptor = contentResolver.openFileDescriptor(uri, "r")
-                                if (parcelFileDescriptor != null) {
-                                    val imageBytes = java.io.FileInputStream(parcelFileDescriptor.fileDescriptor).use { it.readBytes() }
-                                    parcelFileDescriptor.close()
-                                    remoteChannelManager.sendImage(imageBytes, pendingReplyToken)
-                                }
-                            }
-                        } catch (e: Exception) {
-                            Logger.e(TAG, "发送远程照片失败", e)
-                        }
-                    }
-                    remoteChannelManager.sendMessage(
-                        if (photosToSend.size > 1) "✅ ${photosToSend.size} 张照片已发送，请查收" else "✅ 照片已发送，请查收",
-                        pendingReplyToken
-                    )
-                }
-            } catch (e: Exception) {
-                Logger.e(TAG, "远程拍照监听启动失败", e)
-            }
-        }
-    }
-
     /**
      * Activity 生命周期跟踪器
      *
@@ -897,15 +778,13 @@ class PoLangApplication : Application(), ImageLoaderFactory {
      * 初始化应用级 Capability（CapabilityRegistry 为唯一注册表）。
      *
      * - 应用级单例 Capability：此处注册一次、永不注销；可用性由 delegate 绑定状态决定
-     * - 页面级 Capability（CameraCapability）：随 Screen 进入注册、退出注销（见 CameraScreen）
      * - GalleryCapability 注册为全局是为了支持后台飞书指令直接搜索
      * - SettingsCapability 必须在此注册：未注册即为死能力，chat 的 change_theme 等工具会
      *   METHOD_NOT_FOUND
      */
     private fun initializeCapabilities() {
-        Logger.i(TAG, "Capability lifecycle: single registry (app-scoped + page-scoped Camera)")
+        Logger.i(TAG, "Capability lifecycle: single registry")
         Logger.i(TAG, "- NavigationCapability: Activity-scoped (MainActivity)")
-        Logger.i(TAG, "- CameraCapability: Page-scoped (CameraScreen register/unregister)")
         Logger.i(TAG, "- GalleryCapability: Application-scoped (Feishu background search)")
         Logger.i(TAG, "- AiOptimizeCapability: Application-scoped")
 
@@ -996,89 +875,6 @@ class PoLangApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return CoilConfig.createImageLoader(this, thumbnailCache)
-    }
-
-    /**
-     * 压缩图片用于飞书发送
-     * 将图片缩放到指定最大边长，并以 JPEG 格式压缩
-     *
-     * @param uri 图片 URI
-     * @param maxDimension 最大边长（像素）
-     * @param quality JPEG 压缩质量（0-100）
-     * @return 压缩后的图片字节数组，失败返回 null
-     */
-    private fun compressImageForFeishu(uri: android.net.Uri, maxDimension: Int, quality: Int): ByteArray? {
-        return try {
-            // 1. 解码图片尺寸
-            val options = android.graphics.BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            contentResolver.openInputStream(uri)?.use {
-                android.graphics.BitmapFactory.decodeStream(it, null, options)
-            }
-
-            val (width, height) = options.outWidth to options.outHeight
-            if (width <= 0 || height <= 0) {
-                Logger.w(TAG, "无法获取图片尺寸: $uri")
-                return null
-            }
-
-            // 2. 计算采样率
-            val scaleFactor = if (width > height) {
-                width.toFloat() / maxDimension
-            } else {
-                height.toFloat() / maxDimension
-            }
-
-            val decodeOptions = android.graphics.BitmapFactory.Options().apply {
-                inSampleSize = if (scaleFactor > 1) {
-                    kotlin.math.max(1, scaleFactor.toInt())
-                } else {
-                    1
-                }
-            }
-
-            // 3. 解码图片
-            val bitmap = contentResolver.openInputStream(uri)?.use {
-                android.graphics.BitmapFactory.decodeStream(it, null, decodeOptions)
-            } ?: return null
-
-            // 4. 精确缩放到目标尺寸
-            val scaledBitmap = if (bitmap.width > maxDimension || bitmap.height > maxDimension) {
-                val ratio = kotlin.math.min(
-                    maxDimension.toFloat() / bitmap.width,
-                    maxDimension.toFloat() / bitmap.height
-                )
-                val newWidth = (bitmap.width * ratio).toInt()
-                val newHeight = (bitmap.height * ratio).toInt()
-                android.graphics.Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true).also {
-                    if (it != bitmap) bitmap.recycle()
-                }
-            } else {
-                bitmap
-            }
-
-            // 5. 压缩为 JPEG
-            val outputStream = java.io.ByteArrayOutputStream()
-            val compressed = scaledBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, outputStream)
-            val bytes = outputStream.toByteArray()
-            outputStream.close()
-
-            if (!scaledBitmap.isRecycled) {
-                scaledBitmap.recycle()
-            }
-
-            if (compressed) {
-                Logger.i(TAG, "图片压缩成功: ${width}x${height} -> ${bytes.size / 1024}KB")
-                bytes
-            } else {
-                Logger.w(TAG, "Bitmap.compress 返回 false")
-                null
-            }
-        } catch (e: Exception) {
-            Logger.e(TAG, "图片压缩失败", e)
-            null
-        }
     }
 
     /**

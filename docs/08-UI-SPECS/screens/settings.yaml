@@ -32,13 +32,8 @@ main_menu:
     content:
       avatar:
         size: 48
-        # 头像跟随人物页「这是我」标记：有封面时显示本人人脸（faceAware 裁剪防砍头），
-        # 未标记/无封面/封面已删时回退默认 person 图标（PersonRepository.observeSelfAvatar）
+        # 头像跟随人物页「这是我」标记；无封面时回退默认 person 图标。不再提供拍摄角标。
         fallback: { icon: person, background: "primaryContainer", tint: "onPrimaryContainer" }
-        badge:                                    # 2026-08-26 新增：右下相机角标
-          icon: { material: photo_camera, sf: "camera.fill" }
-          align: bottom_end
-          click: "avatar_capture(target=Self, origin=SETTINGS_PAGE) → navigate(Screen.Camera)"  # 拍「我」头像并设封面，详见 dedup 设计规范 §11.2
       info:
         logged_in:
           email_font: { size: 16, weight: medium }   # titleMedium
@@ -64,7 +59,6 @@ main_menu:
         - { id: gallery_scan,    icon: photo_library,  icon_block: vibrantOrange,    title: "Gallery Scan",    target: gallery }
         # 相册整理（去重 2.0）一级入口：2026-08-26 新增，切主页面 Pager 页 1（dedup 设计规范 §11.1）
         - { id: gallery_cleanup, icon: burst_mode,     icon_block: vibrantPurple,    title: "Gallery Cleanup", target: gallery_cleanup }
-        - { id: camera,          icon: camera_alt,     icon_block: vibrantPink,      title: "Camera",          target: camera }
     - id: ai_system                                # AI 与系统
       rows:
         - { id: model_center,  icon: cloud_download, icon_block: vibrantGreen,     title: "Model Center",           target: model_center }
@@ -202,8 +196,7 @@ sandbox:
         - { id: js_engine,          type: switch, icon: code,       icon_block: vibrantPurple, title: js_engine_execution, default: true }
     - id: device_access                      # 组2 设备访问
       rows:
-        - { id: agent_camera,  type: switch, icon: camera_alt,     icon_block: vibrantBlue, title: agent_camera_access }
-        - { id: camera_system, icon: lock, icon_block: vibrantBlue, title: camera_permission_system, value: permission_system_value, behavior: "跳系统设置 App 页（iOS openSettingsURLString）" }
+        - { id: camera_system, icon: lock, icon_block: vibrantBlue, title: camera_permission_system, value: permission_system_value, behavior: "仅 Android：保留给调试二维码扫码器；跳系统设置 App 页。iOS 无相机消费者，整行移除" }
         - { id: agent_gallery, type: switch, icon: photo_library,  icon_block: vibrantBlue, title: agent_gallery_access }
         - { id: gallery_system, icon: lock, icon_block: vibrantBlue, title: gallery_permission_system, value: permission_system_value, behavior: "同上" }
         - id: silent_trash                   # 「删除不再询问」API 31+（MANAGE_MEDIA）
@@ -374,23 +367,6 @@ account:
         - { text: "Register / Login", action: verify_code }
 
 # ============================================================================
-# 4b. 相机分类页（camera，2026-08-16 新增：相机页改版后重置入口迁入）
-# ============================================================================
-camera:
-  sections:
-    - title: "Camera State Memory"                       # 相机状态记忆
-      desc: "Remember the last camera parameters and toggles on next launch."
-      items:
-        - reset_camera_to_default:
-            type: clickable_row
-            title: "Reset Camera to First-Install Defaults"
-            desc: "Restore all camera parameters to first-install defaults, effective immediately."
-            leading_icon: restart_alt
-            confirm_dialog: true                          # AlertDialog 二次确认（OK/Cancel）
-            action: resetCameraMemoryState                # 经 cameraMemoryStateFlow 即时水合生效
-            ios_state: implemented                        # 2026-10-02 S3a：iOS 已实现——重置=删 CameraPreviewView UserDefaults 水合键（CameraSettingsView），下次进相机按出厂默认水合
-
-# ============================================================================
 # 5. 数据与隐私（data_privacy）
 # ============================================================================
 data_privacy:
@@ -434,33 +410,19 @@ about:
 developer:
   navigation_title: "Developer Options"
   sections:
-    - title: "Camera Preview Debug"             # 相机预览调试（2026-10-02 更新：设计稿 111:129 五行常显，不随 debug 开关折叠）
+    - title: "Debug"
       desc: "Recommended for debugging only."
-      row_style: "行式图标块（warningAmber），非卡内堆叠"
+      row_style: "行式图标块（warningAmber）"
       items:
         - debug:
             type: switch
-            key: debug_ui_enabled               # 总开关
+            key: debug_ui_enabled
             default: false
-        - show_camera_info:
-            type: switch
-            key: show_camera_info_in_preview
-            default: true
-        - show_face_debug:
-            type: switch
-            key: show_face_debug_overlay
-            default: true
         - show_log_overlay:
             type: switch
             key: show_log_overlay
             default: true
-        - shader_debug_mode:
-            type: row_value_dialog               # 行+右值 → 单选弹层（非 chips）
-            key: debug_shader_mode               # Int 0-5
-            title: "Shader Debug Mode"
-            options: [Normal, Skin Mask, Warp Offset, BigEye Radius, ThinFace Radius, All Warp]
-            default: 0                           # Normal
-            note: "persistence-only：双端预览均不消费——Android CameraScreen 硬编码 0（避免调试模式蓝屏），iOS Metal shader 无 uDebugMode 分支；行下加注脚说明"
+      note: "相机信息、人脸浮层与 Shader 调试开关已随 Polang Camera 拆分移除"
 
     - title: "TAG Generation Engine"            # TAG 生成引擎（2026-10-01 自扫描页迁入，Android :1090）
       items:
@@ -570,7 +532,6 @@ ios_scope:
     - "People（Phase 6.1 TAG 前置）"
     - "Channels（飞书/Telegram 远程控制）"
     - "Gallery（TAG 控制页等 Phase 6.1）"
-    - "Camera & Beauty（人脸检测配置等 Phase 6.1）"
 
   not_applicable:
     - "Floating Chat Bubble（Android 悬浮窗，iOS 无等价）"
@@ -625,7 +586,6 @@ allowed_differences:
   - "Switch 控件原生外观"
   - "导航转场动画"
   - "开发者选项入口：Android 连点 7 次解锁门控，iOS 直接显示（2026-08-15 用户定）"
-  - "开发者选项 Shader Debug Mode 双端 persistence-only（Android CameraScreen 硬编码 0；iOS Metal shader 无 uDebugMode 分支），chips 仅持久化不消费"
   - "开发者选项部分开发工具 iOS 灰显标注 Android only（Search Test/JSBridge/Accessibility 无对应页）"
   - "诊断日志：Android 存 Room 三表 + 同 traceId 横滑 pager；iOS 存 JSONL 文件 + 单条详情（pager 台账登记）"
   - "Log Modules 门控范围：双端均只门控 shared/平台 Logger 通道；iOS Swift 侧 print 不经门控"

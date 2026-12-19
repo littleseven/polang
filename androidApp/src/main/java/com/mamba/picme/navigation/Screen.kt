@@ -8,7 +8,6 @@ sealed class Screen(val route: String) {
     data object Main : Screen("main")
     /** 任务中心（工程师任务跨会话集中管理，spec US-12~16）：进行中/历史分区 + 审批动作；入口在 Chat 顶栏任务图标 */
     data object TaskCenter : Screen("task_center")
-    data object Camera : Screen("camera")
     // 注：原 tag_control 路由已并入整理+扫描合并页（Pager 页 1 SCAN Tab）
     data object Settings : Screen("settings")
     data object SettingsCategory : Screen("settings/{category}") {

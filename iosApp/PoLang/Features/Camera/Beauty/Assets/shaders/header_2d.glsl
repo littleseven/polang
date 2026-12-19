@@ -1,2 +1,0 @@
-precision mediump float;
-

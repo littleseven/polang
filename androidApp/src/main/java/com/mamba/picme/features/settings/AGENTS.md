@@ -130,11 +130,10 @@
 
 **语音开关组（设置 → 沙盒与权限 → 语音，2026-08-19 全面默认关闭）**
 - `voiceCommandMode`（默认 DISABLED）：门控 Chat 页与 Agent 共享面板输入框的语音按钮/语音输入态，≠ DISABLED 才显示
-- `voiceEntryEnabled`（默认 false）：相机页语音控制悬浮钮（RecordVoiceOver）
-- `aiChatEntryEnabled`（默认 false，2026-08-19 新增）：相机页 AI 对话悬浮钮（KeyboardVoice 图标）
+- 相机页语音控制与 AI 对话入口开关已随相机拆分移除；`voiceCommandMode` 继续只服务 Chat 与共享面板。
 
 **Agent 模式设置**
-- **远程模式**：使用云端 LLM API（OpenAI 兼容协议）；端侧文本 LLM（qwen3_5_2b）已移除，相机/聊天指令统一走远程 tool_calls 链路
+- **远程模式**：使用云端 LLM API（OpenAI 兼容协议）；端侧文本 LLM（qwen3_5_2b）已移除，聊天指令走远程 tool_calls 链路
 - **云端 Agent 编排开关（2026-10-17 新增，ADR-018 M2.5）**：`cloudAgentEnabled`（DataStore `cloud_agent_enabled`，默认 false），远程模型区开关行（BYOK 授权行之前）；开 = Chat 页回合走云端 Agent SSE 编排（实验降级：仅相册只读工具、无卡片、带图降级纯文本），关 = 本地编排
 - **~~GenUI 协议选择~~（已拆除 2026-11-06）**：GenUI 格式设置项已于 2026-11-06 拆除（OpenUI 唯一化），DataStore 存量 `genui_format` 值自然失效不做迁移；云端回合恒走 OpenUI turn-native（server 0.9.20 起 /agent 路由面不再按 `X-GenUI-Format` 分流，旧头被忽略不报错）
 - **关闭模式**：禁用 Agent
@@ -184,8 +183,8 @@
 - `MAIN` — 设置主菜单（2026-08-26 起为列表式分组布局，设计稿 settings/main_list：账号 Hero 卡 + 个性化（主题/语言，右值弹层单选）+ 功能（人物/AI 记忆/相册扫描/相册整理/相机）+ AI 与系统（模型中心/远程模型/本地模型/通信通道/沙盒与权限）+ 其他（数据与隐私/上报问题/开发者选项）+ 版本页脚；原 2 列分类卡片网格已废弃。2026-09-26：「上报问题」入口自 Chat 顶部栏迁入「其他」分组，`ReportIssueEntry.kt` 自包含条目（行 + 对话框 + 提交反馈，经 Application 容器取 `userPreferencesRepository` 判登录态））
 - `ACCOUNT` — 账号（邮箱验证登录 / 额度卡）
 
-> **账户头像跟随"我"标记（2026-08-18 新增）**：主菜单 Hero 卡头像（`SettingsAccountHeroCard`）与账号页头部头像（`SettingsServerAuth.AccountAvatar`）共用 `PersonRepository.observeSelfAvatar()` 数据源——人物页标记「这是我」后，头像实时切换为该人物封面人脸（`faceAwareVerticalAlignment` 裁剪防砍头）；未标记/无封面/封面媒体已删时回退默认 Person 图标。数据链路：`PersonDao.observeSelfPerson()`（Room Flow，is_self/封面变更自动重发）→ 封面 mediaId 解析 uri + faceFocusY。**头像右下角相机角标（2026-08-26 新增）**：点击经 `AvatarCaptureController.begin(Self, SETTINGS_PAGE)` + `navigate(Screen.Camera)` 进相机路由拍「我」的头像，落库后由 `AvatarCaptureFinisher` 复用 `PersonRepository.updateCover` 链路设封面，完成/取消 `popBackStack` 回本页（详见 `docs/superpowers/specs/2026-08-25-album-dedup-design.md` §11.2）。
-- `CAMERA` — 相机状态记忆与重置（重置入口 2026-08-16 自相机页迁入，带 AlertDialog 二次确认）
+> **账户头像跟随"我"标记（2026-08-18 新增）**：主菜单 Hero 卡头像（`SettingsAccountHeroCard`）与账号页头部头像（`SettingsServerAuth.AccountAvatar`）共用 `PersonRepository.observeSelfAvatar()` 数据源——人物页标记「这是我」后，头像实时切换为该人物封面人脸（`faceAwareVerticalAlignment` 裁剪防砍头）；未标记/无封面/封面媒体已删时回退默认 Person 图标。数据链路：`PersonDao.observeSelfPerson()`（Room Flow，is_self/封面变更自动重发）→ 封面 mediaId 解析 uri + faceFocusY。头像仅展示现有人物封面；2026-12-19 起不再提供拍摄角标，封面变更经人物详情页的现有照片选择器完成。
+- 相机分类、头像拍摄与相机专用开关已于 2026-12-19 随 Polang Camera 拆分移除；`SettingsCategory` 不再包含 `CAMERA`。
 - `SYSTEM` — 电池优化与 MIUI 权限
 - `REMOTE_MODEL` — 远程模型配置、Agent 模式（用户侧一级入口）
 - `LOCAL_MODEL` — 本地模型配置（含人脸检测引擎收口）（用户侧一级入口）

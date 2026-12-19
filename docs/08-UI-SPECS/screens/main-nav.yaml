@@ -1,15 +1,14 @@
 # ============================================================================
-# 主导航统一规格书（Main Navigation Spec，四页一面 · 故事+人物合并 · 聊天沉浸 · 相机路由化）
+# 主导航统一规格书（Main Navigation Spec，四页一面 · 故事+人物合并 · 聊天沉浸）
 # ============================================================================
 # 基准端：Android features/main/{MainPagerHost,MainFloatingBottomBar,MainNavIcons}.kt + MainActivity.kt
 #        + features/gallery/memories/MemoriesHomeRoute.kt + navigation/Screen.kt
-#        + features/common/avatar/AvatarCaptureController.kt
 # 用途：iOS 实现的唯一输入，不读 Android 源码（[PARITY] 红线）
 # 版本：v2（2026-12-03 按 Ardot `polang-ui-spec` 定稿反向固化：底 bar 四项带标签、故事与人物合并为一页
 #        顶部分段切换）；v1（2026-09-16 五页纯图标版）已被本版整体取代，git 历史可查
 # 设计稿：Ardot `floating_tab` 组件（300×56 胶囊）+ `gallery/grid`(105:45) / `people/grid`(171:3) /
 #        `memory/feed`(297:7) 帧；图标 IconSet `ic/gallery` `ic/gallery_sel` `ic/memories` `ic/chat` `ic/tidy`
-# 各屏内部结构见各自 yaml（gallery-grid / organize / chat / person / memories / camera）
+# 各屏内部结构见各自 yaml（gallery-grid / organize / chat / person / memories）
 
 # ============================================================================
 # 0. 页面拓扑
@@ -24,13 +23,10 @@ pager:
   resident: all_pages_composed         # 全部常驻组合（Android beyondViewportPageCount=3；iOS TabView(.page) 常驻）
   swipe: follow_finger                 # 横滑跟手、松手物理吸附；相册（详情/多选）与聊天（全屏预览）局部禁用外层滑动
   switch_animation: none               # 底 bar/编程入口切页 = 瞬时（无滑动动画）
-camera_route:
-  form: fullscreen_route               # Android NavHost Screen.Camera / iOS fullScreenCover；不在 Pager
-  entries:                             # 仅有的两个用户/Agent 入口
-    - avatar_capture                   # 头像拍摄：登记 pending 后进入（契约见 §3）
-    - agent_navigate_to_camera         # Agent navigate_to(camera) 指令（契约见 §4）
-  session_gating: route_lifecycle      # Android：backStackEntry.lifecycle ≥ RESUMED；iOS：cover 展示期间 isActive=true，消失即 stop 释放
-  default_page: 无                      # 相机不是任何 Pager 页；返回落回来源页
+camera_separation:
+  status: moved_to_private_polang_camera
+  poLang_entries: none                  # 无相机路由、头像拍摄或 Agent navigate_to(camera)
+  person_cover: 从现有人物照片选择        # 无拍摄入口
 page_identity_rules:
   root_pages: [gallery, memories_people, organize]
     # 无顶栏返回箭头 + 渲染悬浮底 bar（高亮自身项）+ 系统返回/回退出路 = 切回相册页不弹栈
@@ -107,28 +103,7 @@ scene_mapping:
   organize: GALLERY                    # 整理页沿用相册场景
   chat: CHAT
   memories_people: GALLERY             # 融合页沿用相册场景；v1 人物页 keep_previous 作废
-  camera_route: CAMERA                 # 相机 cover 呈现期间切 CAMERA（2026-09-17 补齐：IosAgentComposition.onCameraRouteChanged）；dismiss 后恢复暂存的进入前场景 + 重发页映射兜底（防滞留 CAMERA）
   trigger: settled_page_change         # 稳定页切换时同步（非拖动中）
-
-# ============================================================================
-# 3. 头像拍摄契约（相机唯一用户入口）
-# ============================================================================
-avatar_capture:
-  intent_passing: process_singleton    # 路由无法传参 → 进程内单例登记「待拍头像」意图
-  pending_model: { target: "person(personId) | self", origin: "people_page | gallery_page | settings_page", beginMs: epochMs }
-  origin_semantics: 诊断记录专用        # 完成/失败后返回栈自然落回来源页，不按 origin 分别切页
-  camera_state:
-    on_enter: "观察 pending 非空 → 激活头像态：记录原镜头朝向 → 有前置则切前置（无前置静默保持）→ 顶部胶囊提示文案 avatar_capture_hint（'拍摄头像'，surface 0.85 圆角 16，top 120 padding）"
-    activation_guard: "登记 pending 到激活前的窗口内页面失活不得误清 pending（activated 标志前置条件）"
-    shutter: "任意拍照触发（UI 快门/Agent/语音共用）记录快门时间戳下界"
-    on_photo_saved: "查「快门时刻之后新入库的最新照片」→ 设为目标人物封面（person 直用；self 需已标记本人否则放弃）→ clear + 返回来源页"
-    on_leave_unconsumed: "离开相机且 pending 未消费 → clear（取消）；恢复原镜头朝向"
-  cover_update:
-    android: "AvatarCaptureFinisher 轮询 Room getLatestCapturedAfter(快门下界) 10×200ms → PersonRepository.updateCover(personId, mediaId)"
-    ios: "CaptureFlow.onSaved 后主线程查 Photos（creationDate ≥ 快门时刻最新资产）→ localIdentifier 反查 TagDatabase media_assets.id → PersonRepository.updateCover → TagDatabase.updatePersonCover"
-  entries_ui:
-    people_page: "故事+人物融合页人物 section → 人物信息编辑页头像相机角标（origin 仍为 PEOPLE_PAGE）# Android MemoriesHomeRoute onCaptureAvatar；iOS PersonInfoView avatarHeader 相机角标（person_avatar_capture）"
-    settings_hero: 设置页账号 Hero 卡头像相机角标 # iOS 2026-09-17 补齐（settings_avatar_capture，target=selfTarget）
 
 # ============================================================================
 # 4. Agent navigate_to 契约
@@ -136,7 +111,6 @@ avatar_capture:
 agent_navigation:
   tool: "ChatToolService.navigate_to(destination) → CapabilityRegistry.dispatch(AgentCommand.NavigateTo)"
   destinations:
-    camera:   { android: Screen.Camera 全屏路由, ios: 相机 fullScreenCover }
     gallery:  { android: 切 Pager 页 0, ios: 切 Pager 页 0 }
     settings: { android: Screen.Settings, ios: 设置 fullScreenCover }
     model_center: { android: "Screen.ModelCenter（别名 llm_model_manager/asr_model_manager 与中文别名归一）", ios: "模型中心 fullScreenCover（2026-09-17 补齐；别名在 Swift 桥层归一映射）" }
@@ -150,7 +124,7 @@ agent_navigation:
     SCAN_PHOTOS: "切页 0（chat 内就地拦截，兜底）"
     TASK_CENTER: Screen.TaskCenter
     SETTINGS: Screen.Settings
-  alias_contract: "destination 先 lowercase 再匹配；中文别名双端 1:1（相机/拍照/拍摄、相册/照片/图库、设置/配置、模型中心/模型管理、llm模型管理/大模型管理、asr模型管理/语音模型管理）；iOS 不受理 debug（含中文「调试」）"
+  alias_contract: "destination 先 lowercase 再匹配；中文别名双端 1:1（相册/照片/图库、设置/配置、模型中心/模型管理、llm模型管理/大模型管理、asr模型管理/语音模型管理）；相机及中文拍摄别名不受理；iOS 不受理 debug（含中文「调试」）"
   capability: "各端注册 NavigationCapability（activeScenes 含 CHAT）；未注册时 dispatch 返回 Error('暂不支持此操作')——iOS 本批次新增 IosNavigationCapability"
   queue_semantics: "场景不匹配/不可用 → 入 commandQueue + TextReply 提示（引擎层既有行为，端侧不动）"
 
@@ -167,19 +141,11 @@ platform_differences:
       android: "MemoriesHomeRoute：AppTopBar（filter + settings）+ 单 feed（故事分区 + 人物 section 轮播）+ PersonInfoScreen 覆盖层；2026-12-05 去分段"
       ios: "待 /ios-follow 跟随（读本 spec §0.1 + §1，不读 Android 源码）；现仍为旧五页独立 PersonView/MemoriesView"
       shared_semantics: "顶栏标题恒「故事」；feed 分区顺序 时光 | 旅程 | 人物 | 合影（2026-12-07 新增，group-photos.yaml）；人物 section = 人脸聚类卡横滑轮播"
-    - feature: 相机全出血
-      android: "edge-to-edge 路由页"
-      ios: "fullScreenCover + 自身 ignoresSafeArea(.all)；Pager 容器不再为相机页保留底部出血例外（原 tag0 例外删除）"
-      shared_semantics: 相机全屏沉浸
-    - feature: 相机会话门控
-      android: 路由生命周期 ≥RESUMED
-      ios: "cover 呈现期间 isActive=true，dismiss 即 stop"
-      shared_semantics: 离开即解绑释放
     - feature: Agent 导航目的地
-      android: "camera/gallery/settings/debug/model_center（+llm/asr 别名）"
-      ios: "camera/gallery/settings/model_center（lowercase + 中文别名归一，与 Android parseDestination 1:1）；debug N/A 返回错误（正式平台差异）"
-      shared_semantics: "navigate_to 工具语义一致"
-  permission: 无新增权限项（相机权限既有）
+      android: "gallery/settings/debug/model_center（+llm/asr 别名）"
+      ios: "gallery/settings/model_center（lowercase + 中文别名归一）；camera/debug 返回不支持"
+      shared_semantics: "双端均无 camera 目的地；其余 navigate_to 工具语义一致"
+  permission: 无新增权限项
   privacy_disclosure: 无变化
 allowed_differences:
   - "iOS 底 bar 容器用 ultraThinMaterial 材质（既有组件风格），Android 为 surfaceContainer 纯色+阴影；选中态着色语义一致"
@@ -194,9 +160,9 @@ acceptance:
   - "Pager 恰 4 页且页序 = 相册/故事+人物/聊天/整理；底 bar 四项 1:1 高亮，图标下有文字标签"
   - "故事+人物融合页：顶栏标题恒「故事」，无分段胶囊；顶栏 actions = 筛选（显示全部/隐藏单人）+ 设置；feed 末段为人物聚类卡横滑轮播，无 meta 行"
   - "设置页「人物」、相册人物过滤返回、扫描页「查看人物」、OpenUI PEOPLE/MEMORY 入口均落故事+人物融合页（不再预选分段）"
-  - "相机不出现在 Pager 与底 bar；仅能经头像拍摄或 Agent 指令全屏进入；dismiss 后落回来源页"
+  - "PoLang 不包含相机页面、头像拍摄或 Agent 相机目的地；人物封面从现有照片选择"
   - "聊天页不渲染底 bar；三个根页渲染且自身项高亮、点击空操作"
   - "根页横滑跟手、线性无回绕；相册详情/多选态外层滑动禁用"
-  - "头像拍摄：人物编辑页入口 → 相机默认前置 + 顶部提示 → 拍照落库 → 该人物封面更新 → 返回来源页"
-  - "Agent navigate_to(camera/gallery/settings) 在 iOS 真实切页/弹出；debug 返回不支持"
+  - "人物编辑页头像点击打开现有照片封面选择；无拍摄角标"
+  - "Agent navigate_to(gallery/settings) 在 iOS 真实切页/弹出；camera/debug 返回不支持"
   - "SceneManager 页→场景映射：相册/整理/故事+人物=GALLERY、聊天=CHAT"

@@ -164,10 +164,7 @@ struct DeveloperSettingsView: View {
     private var s: SchemeColors { appScheme(cs) }
 
     @AppStorage("debug_ui_enabled") private var debugEnabled = false
-    @AppStorage("show_camera_info_in_preview") private var showCameraInfo = true
-    @AppStorage("show_face_debug_overlay") private var showFaceDebug = true
     @AppStorage("show_log_overlay") private var showLogOverlay = true
-    @AppStorage("debug_shader_mode") private var debugShaderMode = 0
 
     /// Log Modules 多选（spec §6.5 log_modules）：UserDefaults `log_module_config`
     /// JSON `{"enabledModules":[...]}`，与 Android/`IosModuleGatedLogger` 同构消费。
@@ -196,19 +193,15 @@ struct DeveloperSettingsView: View {
     ]
 
     @State private var enabledModules: Set<String> = Self.defaultEnabledModules
-    @State private var showShaderDialog = false
     @State private var showLogModulesSheet = false
 
     /// Shader Debug Mode 选项（spec §6.5：Normal/Skin Mask/Warp Offset/BigEye Radius/
     /// ThinFace Radius/All Warp 对应 Int 0-5；双端预览均不消费，persistence-only）。
-    private static let shaderModes: [String] = [
-        "Normal", "Skin Mask", "Warp Offset", "BigEye Radius", "ThinFace Radius", "All Warp"
-    ]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SettingsTokens.listSectionSpacing) {
-                cameraPreviewDebugGroup
+                debugControlsGroup
                 diagnosticsGroup
                 #if DEBUG
                 developerToolsGroup
@@ -220,13 +213,6 @@ struct DeveloperSettingsView: View {
         .background(s.background.ignoresSafeArea())
         .navigationTitle(L("Developer Options"))
         .navigationBarTitleDisplayMode(.inline)
-        // shader_debug_mode 单选弹层（spec §6.5 row_value_dialog）
-        .confirmationDialog(L("Shader Debug Mode"), isPresented: $showShaderDialog, titleVisibility: .visible) {
-            ForEach(0..<Self.shaderModes.count, id: \.self) { mode in
-                Button(L(Self.shaderModes[mode])) { debugShaderMode = mode }
-            }
-            Button(L("Cancel"), role: .cancel) {}
-        }
         // log_modules 底部多选弹层（spec §6.5 row_value_sheet）
         .sheet(isPresented: $showLogModulesSheet) {
             LogModulesSheet(enabledModules: $enabledModules, onToggle: toggleModule)
@@ -234,11 +220,11 @@ struct DeveloperSettingsView: View {
         .onAppear { enabledModules = Self.loadEnabledModules() }
     }
 
-    // MARK: 组1 相机预览调试（五行常显，行式图标块 warningAmber）
+    // MARK: 组1 通用调试开关
 
-    private var cameraPreviewDebugGroup: some View {
+    private var debugControlsGroup: some View {
         SettingsListGroup(
-            title: L("Camera Preview Debug"),
+            title: L("Debug"),
             desc: L("Recommended for debugging only.")
         ) {
             SettingsIconToggleRow(
@@ -249,34 +235,11 @@ struct DeveloperSettingsView: View {
             )
             SettingsListDivider()
             SettingsIconToggleRow(
-                title: L("Camera Info"),
-                icon: .mat("camera_alt"),
-                iconBlock: .warningAmber,
-                isOn: $showCameraInfo
-            )
-            SettingsListDivider()
-            SettingsIconToggleRow(
-                title: L("Face Debug Overlay"),
-                icon: .mat("mat_face"),
-                iconBlock: .warningAmber,
-                isOn: $showFaceDebug
-            )
-            SettingsListDivider()
-            SettingsIconToggleRow(
                 title: L("Log Overlay"),
                 icon: .mat("mat_text_snippet"),
                 iconBlock: .warningAmber,
                 isOn: $showLogOverlay
             )
-            SettingsListDivider()
-            SettingsListRow(
-                title: L("Shader Debug Mode"),
-                valueText: L(Self.shaderModes[min(max(debugShaderMode, 0), Self.shaderModes.count - 1)]),
-                icon: .mat("mat_tune"),
-                iconBlock: .warningAmber,
-                action: { showShaderDialog = true }
-            )
-            SettingsListFootnote(text: L("Stored only; preview rendering does not consume this setting yet."))
         }
     }
 

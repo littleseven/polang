@@ -15,7 +15,7 @@ import com.mamba.picme.domain.capability.toKoogDescriptor
  * **无反射**：commonMain 不可用 `java.lang.reflect`，本对象只消费 Koog KMP 类型
  * [ToolDescriptor]（name + description）——由组合根（Android/JVM 侧）经 Koog 反射展开服务
  * 实例（`asToolsByClass()`）后取 `tool.descriptor` 传入；chat（[ChatToolService]）+
- * 相机/飞书（[CameraToolService] / [RemoteControlToolService]）均走此路径。
+ * Chat/飞书工具集均走此路径。
  * 逐字节等价性由 `ToolPromptDeterminismTest`（shared jvmTest，golden 比对）守卫。
  */
 object ToolInventory {

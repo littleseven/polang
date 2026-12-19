@@ -1,5 +1,4 @@
 import SwiftUI
-import AVFoundation
 import Photos
 
 // MARK: - 沙盒与权限分类页（2026-10-02 S3c 自 SettingsScreen 抽取）
@@ -16,14 +15,10 @@ struct SandboxSettingsView: View {
     @AppStorage("auto_execute_plans") private var autoExecute: Bool = true
     @AppStorage("js_engine_enabled") private var jsEngine: Bool = true
     // 组2 设备访问软开关（persistence-only，键名沿用既有实现）
-    @AppStorage("agent_camera_access_enabled") private var cameraAccess: Bool = true
     @AppStorage("agent_gallery_access_enabled") private var galleryAccess: Bool = true
     // 组3 语音（iOS 无引擎，灰显占位；键保留与 Android 对齐的持久化）
-    @AppStorage("voice_entry_enabled") private var voiceEntry: Bool = false
-    @AppStorage("ai_chat_entry_enabled") private var aiChatEntry: Bool = false
 
     // 组2 系统权限态（AVFoundation/Photos 实时读取，onAppear/回前台刷新；仅作状态点不占文案键）
-    @State private var cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var galleryStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
 
     var body: some View {
@@ -79,18 +74,6 @@ struct SandboxSettingsView: View {
             desc: L("Control which device capabilities the Agent may use.")
         ) {
             listToggleRow(
-                title: L("Camera Access"),
-                icon: .mat("camera_alt"),
-                iconBlock: .vibrantBlue,
-                isOn: $cameraAccess
-            )
-            SettingsListDivider()
-            systemPermissionRow(
-                title: L("Camera Permission (System)"),
-                status: SystemPermissionStatus(camera: cameraStatus)
-            )
-            SettingsListDivider()
-            listToggleRow(
                 title: L("Gallery Access"),
                 icon: .mat("photo_library"),
                 iconBlock: .vibrantBlue,
@@ -113,22 +96,6 @@ struct SandboxSettingsView: View {
                 valueText: L("Coming Soon"),
                 icon: .sf("mic.fill"),
                 iconBlock: .vibrantGreen
-            )
-            .modifier(GrayedOut())
-            SettingsListDivider()
-            listToggleRow(
-                title: L("Voice Control Entry"),
-                icon: .mat("keyboard_voice"),
-                iconBlock: .vibrantGreen,
-                isOn: $voiceEntry
-            )
-            .modifier(GrayedOut())
-            SettingsListDivider()
-            listToggleRow(
-                title: L("Camera AI Chat Entry"),
-                icon: .mat("smart_toy"),
-                iconBlock: .vibrantGreen,
-                isOn: $aiChatEntry
             )
             .modifier(GrayedOut())
             footnote(L("On-device voice recognition (ASR) and wake word (KWS) are not yet implemented on iOS."))
@@ -237,7 +204,6 @@ struct SandboxSettingsView: View {
     }
 
     private func refreshPermissions() {
-        cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
         galleryStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     }
 }
@@ -245,14 +211,6 @@ struct SandboxSettingsView: View {
 /// 系统权限状态点（绿=已授权 / 琥珀=受限 / 红=拒绝 / 灰=未决定）。
 private enum SystemPermissionStatus {
     case granted, limited, denied, notDetermined
-
-    init(camera: AVAuthorizationStatus) {
-        switch camera {
-        case .authorized: self = .granted
-        case .notDetermined: self = .notDetermined
-        default: self = .denied
-        }
-    }
 
     init(gallery: PHAuthorizationStatus) {
         switch gallery {

@@ -22,12 +22,11 @@ final class SettingsParityUITest: XCTestCase {
         // personalization 组
         assertText(app, "Theme Mode")
         assertText(app, "Language")
-        // features 组（含 S3a 新增 Gallery Cleanup / Camera）
+        // features 组
         assertText(app, "People")
         assertText(app, "AI Memory")
         assertText(app, "Gallery Scan")
         assertText(app, "Gallery Cleanup")
-        assertText(app, "Camera")
         // ai_system 组
         assertText(app, "Model Center")
         scrollToIfNeeded(text(app, "Model Center"), app)
@@ -42,7 +41,7 @@ final class SettingsParityUITest: XCTestCase {
         assertText(app, "Developer Options")
 
         attachScreenshot(name: "settings_main_menu")
-        print("✅ 主菜单四组 15 行齐全（含 Gallery Cleanup / Camera / Report a problem 三新入口）")
+        print("✅ 主菜单四组与当前入口齐全")
     }
 
     // MARK: - 远程模型页 + 助手性格（S3b）
@@ -69,14 +68,10 @@ final class SettingsParityUITest: XCTestCase {
     func testLocalModelsPage() throws {
         let app = launchApp()
         openSettings(app)
-        openPage(app, row: "Local Models", anchor: "ROI Detection")
+        openPage(app, row: "Local Models", anchor: "Photo Tagging")
 
         assertText(app, "Detection Models")
-        assertText(app, "ROI Detection")
-        assertText(app, "Landmark Detection")
         assertText(app, "Photo Tagging")
-        assertText(app, "Detection Strategy")
-        assertText(app, "Adaptive face detect interval")
         scrollToIfNeeded(text(app, "Voice"), app)
         assertText(app, "Voice")                     // 组3 整组灰显（结构在对齐）
         attachScreenshot(name: "settings_local_models")
@@ -94,7 +89,6 @@ final class SettingsParityUITest: XCTestCase {
         assertText(app, "Auto-Execute Plans")
         assertText(app, "JS Engine")
         assertText(app, "Device Access")
-        assertText(app, "Camera Permission (System)")
         scrollToIfNeeded(text(app, "Gallery Permission (System)"), app)
         assertText(app, "Gallery Permission (System)")
         attachScreenshot(name: "settings_sandbox")
@@ -125,30 +119,15 @@ final class SettingsParityUITest: XCTestCase {
         let app = launchApp()
         openSettings(app)
         scrollToIfNeeded(text(app, "Developer Options"), app)
-        openPage(app, row: "Developer Options", anchor: "Shader Debug Mode")
+        openPage(app, row: "Developer Options", anchor: "Log Overlay")
 
-        assertText(app, "Camera Info")               // 五行常显（不随总开关折叠）
-        assertText(app, "Face Debug Overlay")
+        assertText(app, "Debug")
         assertText(app, "Log Overlay")
-        assertText(app, "Shader Debug Mode")
         scrollToIfNeeded(text(app, "Log Modules"), app)
         assertText(app, "LLM Call Log")
         assertText(app, "Log Modules")
         attachScreenshot(name: "settings_developer")
         print("✅ 开发者页：预览调试五行常显 + LLM Call Log / Log Modules 行齐全")
-    }
-
-    // MARK: - 相机设置页（S3a 新增）
-
-    func testCameraSettingsPage() throws {
-        let app = launchApp()
-        openSettings(app)
-        openPage(app, row: "Camera", anchor: "Camera State Memory")
-
-        assertText(app, "Camera State Memory")
-        assertText(app, "Reset Camera to First-Install Defaults")
-        attachScreenshot(name: "settings_camera")
-        print("✅ 相机设置页：状态记忆组 + 重置行齐全")
     }
 
     // MARK: - 上报问题弹层（S3a 新增；guest 态断言，登录态 Skip）
