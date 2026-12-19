@@ -55,10 +55,12 @@ import com.mamba.picme.features.common.auth.EmailCodeAuthForm
 import kotlinx.coroutines.launch
 
 private const val TAG = "ServerAuth"
+private const val QUOTA_NEAR_LIMIT_FRACTION = 0.9f
+private const val INVALID_TOKEN_CODE = 401
 
 /** 401 = token 已失效（多设备同设备重登替换/账号注销或删除）：客户端据此清登录态回落未登录。 */
 private fun Throwable.isInvalidToken(): Boolean =
-    (this as? PoLangAuthClient.PoLangAuthException)?.code == 401
+    (this as? PoLangAuthClient.PoLangAuthException)?.code == INVALID_TOKEN_CODE
 
 @Composable
 internal fun ServerAuthSection(onNavigateToDataPrivacy: () -> Unit = {}) {
@@ -79,9 +81,9 @@ internal fun ServerAuthSection(onNavigateToDataPrivacy: () -> Unit = {}) {
     LaunchedEffect(serverToken) {
         if (serverToken.isNotBlank()) {
             authClient.getQuota(serverToken)
-                .onSuccess {
-                    quotaUsed = it.llmCallsUsed
-                    quotaLimit = it.llmCallsLimit
+                .onSuccess { quota ->
+                    quotaUsed = quota.llmCallsUsed
+                    quotaLimit = quota.llmCallsLimit
                 }
                 .onFailure { e ->
                     if (e.isInvalidToken()) {
@@ -106,9 +108,9 @@ internal fun ServerAuthSection(onNavigateToDataPrivacy: () -> Unit = {}) {
             onRefresh = {
                 scope.launch {
                     authClient.getQuota(serverToken)
-                        .onSuccess {
-                            quotaUsed = it.llmCallsUsed
-                            quotaLimit = it.llmCallsLimit
+                        .onSuccess { quota ->
+                            quotaUsed = quota.llmCallsUsed
+                            quotaLimit = quota.llmCallsLimit
                         }
                         .onFailure { e ->
                             if (e.isInvalidToken()) {
@@ -128,7 +130,26 @@ internal fun ServerAuthSection(onNavigateToDataPrivacy: () -> Unit = {}) {
         return
     }
 
-    // 未登录：引导注册
+    ServerRegistrationSection(
+        onNavigateToDataPrivacy = onNavigateToDataPrivacy,
+        onQuotaLoaded = { used, limit ->
+            quotaUsed = used
+            quotaLimit = limit
+        },
+    )
+}
+
+@Composable
+private fun ServerRegistrationSection(
+    onNavigateToDataPrivacy: () -> Unit,
+    onQuotaLoaded: (used: Int, limit: Int) -> Unit,
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as PoLangApplication
+    val repo = app.container.userPreferencesRepository
+    val authClient = app.container.picMeAuthClient
+    val scope = rememberCoroutineScope()
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -154,8 +175,7 @@ internal fun ServerAuthSection(onNavigateToDataPrivacy: () -> Unit = {}) {
                     val result = authClient.verifyCode(email, code)
                     result.onSuccess { auth ->
                         repo.updateServerAuth(auth.token, email)
-                        quotaUsed = auth.llmCallsUsed
-                        quotaLimit = auth.llmCallsLimit
+                        onQuotaLoaded(auth.llmCallsUsed, auth.llmCallsLimit)
                     }
                     onResult(result)
                 }
@@ -176,7 +196,7 @@ private fun QuotaDisplay(
     onLogout: () -> Unit,
 ) {
     val progress = if (limit > 0) (used.toFloat() / limit).coerceIn(0f, 1f) else 0f
-    val nearLimit = progress >= 0.9f
+    val nearLimit = progress >= QUOTA_NEAR_LIMIT_FRACTION
     val remaining = (limit - used).coerceAtLeast(0)
 
     Column(

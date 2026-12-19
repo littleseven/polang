@@ -1,7 +1,6 @@
 package com.mamba.picme.domain.memories
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
@@ -161,7 +160,10 @@ class MemoriesGeneratorTest {
         }
         val full = generate(inputs, persons)
         assertEquals(7, full.size)
-        assertEquals(listOf(MemoryType.ON_THIS_DAY, MemoryType.RECENT_HIGHLIGHTS, MemoryType.PERSON), generate(inputs, persons, maxCarousel = 3).map { it.type })
+        assertEquals(
+            listOf(MemoryType.ON_THIS_DAY, MemoryType.RECENT_HIGHLIGHTS, MemoryType.PERSON),
+            generate(inputs, persons, maxCarousel = 3).map { memory -> memory.type },
+        )
 
         val cityWithScreen = (1..6).map { i -> photo("c$i", at(2024, 5, i), score = 5f, city = "Rome") } +
             photo("city-screen", at(2024, 5, 8), score = 10f, city = "Rome", isScreenshot = true)

@@ -69,23 +69,13 @@ object HtmlCardSanitizer {
         var index = 0
         while (index < html.length) {
             if (html[index] == '<') {
-                val tag = tags.firstOrNull { name ->
-                    html.regionMatches(index + 1, name, 0, name.length, ignoreCase = true)
-                }
-                if (tag != null) {
-                    val tagEnd = html.indexOf('>', index + 1)
-                    if (tagEnd >= 0) {
-                        val tagText = html.substring(index, tagEnd + 1)
-                        if (!onlyWithSrc || SCRIPT_SRC.containsMatchIn(tagText)) {
-                            val close = indexOfIgnoreCase(html, "</$tag>", tagEnd + 1)
-                            if (close >= 0) {
-                                out.append(html, cursor, index)
-                                index = close + tag.length + 3
-                                cursor = index
-                                continue
-                            }
-                        }
-                    }
+                val block = findRemovableTagBlock(html, tags, onlyWithSrc, index)
+                if (block != null) {
+                    val (tag, close) = block
+                    out.append(html, cursor, index)
+                    index = close + tag.length + 3
+                    cursor = index
+                    continue
                 }
             }
             index++
@@ -93,6 +83,24 @@ object HtmlCardSanitizer {
         if (cursor == 0) return html // 无剔除，原样返回
         out.append(html, cursor, html.length)
         return out.toString()
+    }
+
+    /** 返回可剔除标签名与闭合标签起点；标签残缺或不满足 src 条件时返回 null。 */
+    private fun findRemovableTagBlock(
+        html: String,
+        tags: List<String>,
+        onlyWithSrc: Boolean,
+        startIndex: Int,
+    ): Pair<String, Int>? {
+        val tag = tags.firstOrNull { name ->
+            html.regionMatches(startIndex + 1, name, 0, name.length, ignoreCase = true)
+        } ?: return null
+        val tagEnd = html.indexOf('>', startIndex + 1)
+        if (tagEnd < 0) return null
+        val tagText = html.substring(startIndex, tagEnd + 1)
+        if (onlyWithSrc && !SCRIPT_SRC.containsMatchIn(tagText)) return null
+        val close = indexOfIgnoreCase(html, "</$tag>", tagEnd + 1)
+        return if (close >= 0) tag to close else null
     }
 
     /** 大小写不敏感子串查找，返回起始下标或 -1。 */

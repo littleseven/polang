@@ -125,9 +125,13 @@ interface UserSettingsRepository {
     suspend fun updateAiAgentSelectedRemoteModel(modelId: String)
 
     val localAgentModelOverrideFlow: Flow<String> get() = flowOf("")
-    suspend fun updateLocalAgentModelOverride(uniqueKey: String) = Unit
+    suspend fun updateLocalAgentModelOverride(uniqueKey: String) {
+        // Legacy local-only model override is intentionally a no-op.
+    }
     val cloudAgentModelOverrideFlow: Flow<String> get() = flowOf("")
-    suspend fun updateCloudAgentModelOverride(uniqueKey: String) = Unit
+    suspend fun updateCloudAgentModelOverride(uniqueKey: String) {
+        // Legacy cloud-only model override is intentionally a no-op.
+    }
 
     suspend fun addRemoteModelConfig(config: RemoteModelConfig) {
         val current = RemoteModelConfigs.fromJson(aiAgentRemoteModelConfigsFlow.first())

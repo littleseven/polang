@@ -27,7 +27,8 @@ class HtmlCardSanitizerTest {
 
     @Test
     fun `external script meta refresh iframe and frameset are stripped while link stylesheet stays`() {
-        val scriptOut = (HtmlCardSanitizer.sanitize("""<div>a</div><script src="https://evil.com/x.js"></script><div>b</div>""") as HtmlCardSanitizer.Result.Ok).html
+        val scriptHtml = """<div>a</div><script src="https://evil.com/x.js"></script><div>b</div>"""
+        val scriptOut = (HtmlCardSanitizer.sanitize(scriptHtml) as HtmlCardSanitizer.Result.Ok).html
         assertFalse(scriptOut.contains("evil.com"))
         assertTrue(scriptOut.contains("<div>a</div><div>b</div>"))
 
@@ -40,14 +41,17 @@ class HtmlCardSanitizerTest {
         assertFalse(mixedOut.contains("<iframe"))
         assertTrue(mixedOut.contains("<p>ok</p>"))
 
-        val framesetOut = (HtmlCardSanitizer.sanitize("""<p>a</p><frameset><frame src="https://evil.com"></frameset><p>b</p>""") as HtmlCardSanitizer.Result.Ok).html
+        val framesetHtml = """<p>a</p><frameset><frame src="https://evil.com"></frameset><p>b</p>"""
+        val framesetOut = (HtmlCardSanitizer.sanitize(framesetHtml) as HtmlCardSanitizer.Result.Ok).html
         assertEquals("<p>a</p><p>b</p>", framesetOut)
     }
 
     @Test
     fun `huge dangerous blocks strip without stack overflow and unclosed script keeps regex parity`() {
         val hugeScriptBody = "var x = 1;".repeat(10_000)
-        val hugeScriptOut = (HtmlCardSanitizer.sanitize("<p>a</p><script src=\"https://cdn.example.com/lib.js>$hugeScriptBody</script><p>b</p>") as HtmlCardSanitizer.Result.Ok).html
+        val hugeScript = "<p>a</p><script src=\"https://cdn.example.com/lib.js>" +
+            "$hugeScriptBody</script><p>b</p>"
+        val hugeScriptOut = (HtmlCardSanitizer.sanitize(hugeScript) as HtmlCardSanitizer.Result.Ok).html
         assertEquals("<p>a</p><p>b</p>", hugeScriptOut)
 
         val unclosed = "<p>a</p><script src=\"https://cdn.example.com/lib.js>" + "x".repeat(60_000)

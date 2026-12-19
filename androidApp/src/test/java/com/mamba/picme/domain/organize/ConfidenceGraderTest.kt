@@ -49,7 +49,13 @@ class ConfidenceGraderTest {
             "low-value 100d" to (meituanShot(now - 100L * 24 * 3600 * 1000) to OrganizeConfidence.MEDIUM),
             "low-value unknown date" to (meituanShot(0) to OrganizeConfidence.MEDIUM),
             "low-value OCR" to (item(relativePath = "Pictures/Screenshots/", ocrText = "外卖订单", captureDate = now) to OrganizeConfidence.MEDIUM),
-            "protected pkg" to (item(relativePath = "Pictures/Screenshots/", displayName = "Screenshot_2025-06-12-08-29-24-341_cn.futu.trader.jpg", captureDate = now - 3 * oneYear) to OrganizeConfidence.MEDIUM),
+            "protected pkg" to (
+                item(
+                    relativePath = "Pictures/Screenshots/",
+                    displayName = "Screenshot_2025-06-12-08-29-24-341_cn.futu.trader.jpg",
+                    captureDate = now - 3 * oneYear,
+                ) to OrganizeConfidence.MEDIUM
+            ),
             "protected OCR" to (item(relativePath = "Pictures/Screenshots/", ocrText = "门诊挂号单", captureDate = now - 3 * oneYear) to OrganizeConfidence.MEDIUM),
         )
         for ((name, pair) in cases) {
@@ -88,8 +94,22 @@ class ConfidenceGraderTest {
         assertEquals(OrganizeConfidence.HIGH, ConfidenceGrader.grade(item(exactDupGroupSize = 2), OrganizeCategory.DUPLICATES, now))
         assertEquals(OrganizeConfidence.MEDIUM, ConfidenceGrader.grade(item(similarDupGroupSize = 3), OrganizeCategory.DUPLICATES, now))
 
-        assertEquals(OrganizeConfidence.HIGH, ConfidenceGrader.grade(item(hasFace = true, faceQualityScore = 0.1f), OrganizeCategory.LOW_QUALITY_PORTRAITS, now))
-        assertEquals(OrganizeConfidence.MEDIUM, ConfidenceGrader.grade(item(hasFace = true, faceQualityScore = 0.3f), OrganizeCategory.LOW_QUALITY_PORTRAITS, now))
+        assertEquals(
+            OrganizeConfidence.HIGH,
+            ConfidenceGrader.grade(
+                item(hasFace = true, faceQualityScore = 0.1f),
+                OrganizeCategory.LOW_QUALITY_PORTRAITS,
+                now,
+            ),
+        )
+        assertEquals(
+            OrganizeConfidence.MEDIUM,
+            ConfidenceGrader.grade(
+                item(hasFace = true, faceQualityScore = 0.3f),
+                OrganizeCategory.LOW_QUALITY_PORTRAITS,
+                now,
+            ),
+        )
 
         val photoCases = listOf(
             "strong blur" to (item(blurScore = 20.0f) to OrganizeConfidence.HIGH),

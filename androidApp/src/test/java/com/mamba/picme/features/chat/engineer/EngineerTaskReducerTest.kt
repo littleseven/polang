@@ -47,12 +47,22 @@ class EngineerTaskReducerTest {
 
     @Test
     fun `terminal transitions handle truncation deliver permission error and idempotent resolution`() {
-        val doneTruncated = EngineerTaskReducer.reduce(running(), ClaudeEvent.Done(turns = 9, truncated = true, reason = "max_turns"), canDeliver = true, nowMs = 1100L)
+        val doneTruncated = EngineerTaskReducer.reduce(
+            running(),
+            ClaudeEvent.Done(turns = 9, truncated = true, reason = "max_turns"),
+            canDeliver = true,
+            nowMs = 1100L,
+        )
         assertEquals(EngineerTaskStatus.AWAITING_CONTINUE, doneTruncated.status)
         assertEquals("max_turns", doneTruncated.truncatedReason)
         assertEquals(9, doneTruncated.turns)
 
-        val errTruncated = EngineerTaskReducer.reduce(running(), ClaudeEvent.Error("timeout", truncated = true, reason = "phase_timeout"), canDeliver = false, nowMs = 1100L)
+        val errTruncated = EngineerTaskReducer.reduce(
+            running(),
+            ClaudeEvent.Error("timeout", truncated = true, reason = "phase_timeout"),
+            canDeliver = false,
+            nowMs = 1100L,
+        )
         assertEquals(EngineerTaskStatus.AWAITING_CONTINUE, errTruncated.status)
         assertEquals("phase_timeout", errTruncated.truncatedReason)
 
@@ -61,7 +71,15 @@ class EngineerTaskReducerTest {
         assertEquals("boom", errPlain.errorSummary)
 
         val withFile = EngineerTaskReducer.reduce(running(), ClaudeEvent.FileChange("A.kt", "edit"), canDeliver = true, nowMs = 1050L)
-        assertEquals(EngineerTaskStatus.AWAITING_DELIVER, EngineerTaskReducer.reduce(withFile, ClaudeEvent.Done(turns = 3), canDeliver = true, nowMs = 1100L).status)
+        assertEquals(
+            EngineerTaskStatus.AWAITING_DELIVER,
+            EngineerTaskReducer.reduce(
+                withFile,
+                ClaudeEvent.Done(turns = 3),
+                canDeliver = true,
+                nowMs = 1100L,
+            ).status,
+        )
         assertEquals(EngineerTaskStatus.COMPLETED, EngineerTaskReducer.reduce(withFile, ClaudeEvent.Done(turns = 3), canDeliver = false, nowMs = 1100L).status)
         assertEquals(EngineerTaskStatus.COMPLETED, EngineerTaskReducer.reduce(running(), ClaudeEvent.Done(turns = 2), canDeliver = true, nowMs = 1100L).status)
 
@@ -74,7 +92,13 @@ class EngineerTaskReducerTest {
     @Test
     fun `stageLabel and summarize format tool arguments and last paragraph`() {
         assertEquals("Read  TagScanOrchestrator.kt", EngineerTaskReducer.stageLabel("Read", JSONObject("""{"file_path":"/repo/app/TagScanOrchestrator.kt"}""")))
-        assertEquals("Bash  ./gradlew :androidApp:compileDebugKotlin", EngineerTaskReducer.stageLabel("Bash", JSONObject("""{"command":"./gradlew :androidApp:compileDebugKotlin"}""")))
+        assertEquals(
+            "Bash  ./gradlew :androidApp:compileDebugKotlin",
+            EngineerTaskReducer.stageLabel(
+                "Bash",
+                JSONObject("""{"command":"./gradlew :androidApp:compileDebugKotlin"}"""),
+            ),
+        )
         assertEquals("Grep  detekt", EngineerTaskReducer.stageLabel("Grep", JSONObject("""{"pattern":"detekt"}""")))
         assertEquals("Tool", EngineerTaskReducer.stageLabel("Tool", JSONObject()))
         assertEquals("Bash  ./gradlew build", EngineerTaskReducer.stageLabel("Bash", JSONObject("""{"command":"./gradlew   build"}""")))

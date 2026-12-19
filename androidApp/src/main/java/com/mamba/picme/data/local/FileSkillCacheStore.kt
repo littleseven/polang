@@ -24,15 +24,17 @@ class FileSkillCacheStore(
         runCatching { if (file.isFile) file.readText() else null }.getOrNull()
     }
 
-    override suspend fun write(snapshotJson: String): Unit = withContext(Dispatchers.IO) {
-        runCatching {
-            dir.mkdirs()
-            val tmp = File(dir, "snapshot.json.tmp")
-            tmp.writeText(snapshotJson)
-            if (!tmp.renameTo(file)) {
-                // rename 失败（个别 ROM 跨挂载点）：退化为直写
-                file.writeText(snapshotJson)
-                tmp.delete()
+    override suspend fun write(snapshotJson: String) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                dir.mkdirs()
+                val tmp = File(dir, "snapshot.json.tmp")
+                tmp.writeText(snapshotJson)
+                if (!tmp.renameTo(file)) {
+                    // rename 失败（个别 ROM 跨挂载点）：退化为直写
+                    file.writeText(snapshotJson)
+                    tmp.delete()
+                }
             }
         }
     }

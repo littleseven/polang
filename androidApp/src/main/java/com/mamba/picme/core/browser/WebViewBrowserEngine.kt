@@ -21,8 +21,10 @@ import android.webkit.WebViewClient
 import androidx.annotation.MainThread
 import androidx.annotation.WorkerThread
 import com.mamba.picme.domain.browser.BrowserActionResult
+import com.mamba.picme.domain.browser.BrowserElement
 import com.mamba.picme.domain.browser.BrowserFrameResult
 import com.mamba.picme.domain.browser.BrowserStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,11 +111,11 @@ internal class WebViewBrowserEngine(
             if (!url.isNullOrBlank()) navigate(session, url) else refreshViewport(session)
             val frame = if (wantFrame) captureJpeg(session) else null
             ok(session, frame = frame)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             destroy(session)
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "open failed: ${e.message}")
+            Log.w(TAG, "open failed: ${e.message}", e)
             destroy(session)
             failed("internal", e.message ?: "open failed")
         }
@@ -129,56 +131,87 @@ internal class WebViewBrowserEngine(
             try {
                 ensureAttached(session)
                 val action = body.optString("action")
-                var textExtract: String? = null
-                var elements: JSONArray? = null
-                when (action) {
-                    "navigate" -> navigate(session, body.optString("url").ifBlank { "about:blank" })
-                    "click" -> click(session, body)
-                    "type" -> type(session, body)
-                    "extract" -> {
-                        val payload = extract(session)
-                        textExtract = payload.optString("text")
-                        elements = payload.optJSONArray("elements")
-                    }
-                    "screenshot" -> Unit
-                    "clickAt" -> clickAt(session, body)
-                    "typeText" -> insertText(session, body.optString("text"))
-                    "scroll" -> scroll(session, body)
-                    "drag" -> drag(session, body)
-                    "key" -> key(session, body.optString("key"))
-                    else -> throw ActionFailed("unknown_action", "unknown action: $action")
-                }
+                val (textExtract, elements) = performAction(session, action, body)
                 session.actionCount += 1
-                val frame = if (body.optBoolean("wantFrame") || action == "screenshot") captureJpeg(session) else null
+                val wantsFrame = body.optBoolean("wantFrame") || action == "screenshot"
+                val frame = if (wantsFrame) captureJpeg(session) else null
                 if (action in SETTLE_ACTIONS) settle(session, loadGenBefore)
-                ok(session, textExtract = textExtract, elements = elements, frame = frame, actionMs = (clock() - started).toInt())
-            } catch (e: kotlinx.coroutines.CancellationException) {
+                ok(
+                    session,
+                    textExtract = textExtract,
+                    elements = elements,
+                    frame = frame,
+                    actionMs = (clock() - started).toInt(),
+                )
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: ActionFailed) {
                 failed(e.code, e.reason, session)
             } catch (e: Exception) {
-                Log.w(TAG, "action failed: ${e.message}")
+                Log.w(TAG, "action failed: ${e.message}", e)
                 failed("internal", e.message ?: "action failed", session)
             }
         }
     }
 
+    private suspend fun performAction(
+        session: Session,
+        action: String,
+        body: JSONObject,
+    ): Pair<String?, JSONArray?> {
+        var textExtract: String? = null
+        var elements: JSONArray? = null
+        when (action) {
+            "navigate" -> navigate(session, body.optString("url").ifBlank { "about:blank" })
+            "click" -> click(session, body)
+            "type" -> type(session, body)
+            "extract" -> {
+                val payload = extract(session)
+                textExtract = payload.optString("text")
+                elements = payload.optJSONArray("elements")
+            }
+            "screenshot" -> Unit
+            "clickAt" -> clickAt(session, body)
+            "typeText" -> insertText(session, body.optString("text"))
+            "scroll" -> scroll(session, body)
+            "drag" -> drag(session, body)
+            "key" -> key(session, body.optString("key"))
+            else -> throw ActionFailed("unknown_action", "unknown action: $action")
+        }
+        return textExtract to elements
+    }
+
     override suspend fun frame(sessionId: String): BrowserFrameResult = onMain {
-        val session = sessions[sessionId] ?: return@onMain BrowserFrameResult(status = BrowserStatus.SESSION_EXPIRED, errorCode = "session_expired")
+        val session = sessions[sessionId] ?: return@onMain BrowserFrameResult(
+            status = BrowserStatus.SESSION_EXPIRED,
+            errorCode = "session_expired",
+        )
         session.lock.withLock {
             session.lastActivity = clock()
             val jpeg = try {
                 ensureAttached(session)
                 captureJpeg(session)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Log.w(TAG, "frame capture failed: session=$sessionId", e)
                 null
             }
             if (jpeg == null) {
-                BrowserFrameResult(status = BrowserStatus.ACTION_FAILED, sessionId = sessionId, errorCode = "screenshot_failed", reason = "capture failed")
+                BrowserFrameResult(
+                    status = BrowserStatus.ACTION_FAILED,
+                    sessionId = sessionId,
+                    errorCode = "screenshot_failed",
+                    reason = "capture failed",
+                )
             } else {
-                BrowserFrameResult(status = BrowserStatus.OK, sessionId = sessionId, currentUrl = session.url, pageTitle = session.title, frameJpegBase64 = jpeg)
+                BrowserFrameResult(
+                    status = BrowserStatus.OK,
+                    sessionId = sessionId,
+                    currentUrl = session.url,
+                    pageTitle = session.title,
+                    frameJpegBase64 = jpeg,
+                )
             }
         }
     }
@@ -232,7 +265,7 @@ internal class WebViewBrowserEngine(
     @SuppressLint("SetJavaScriptEnabled")
     private fun createSession(activity: Activity): Session {
         val base = activity
-        val config = Configuration(base.resources.configuration).apply { densityDpi = 160 }
+        val config = Configuration(base.resources.configuration).apply { densityDpi = VIEWPORT_DENSITY_DPI }
         val context: Context = base.createConfigurationContext(config)
         val view = WebView(context)
         with(view.settings) {
@@ -407,7 +440,8 @@ internal class WebViewBrowserEngine(
         val x = body.optDouble("x")
         val y = body.optDouble("y")
         if (x.isNaN() || y.isNaN()) throw ActionFailed("invalid_coords", "clickAt 需要有限数值 x/y")
-        val (vx, vy) = toView(session, BrowserScripts.frameToCss(x, y, session.cssW, session.frameW).first, BrowserScripts.frameToCss(x, y, session.cssW, session.frameW).second)
+        val cssPoint = BrowserScripts.frameToCss(x, y, session.cssW, session.frameW)
+        val (vx, vy) = toView(session, cssPoint.first, cssPoint.second)
         touchTap(session.view, vx, vy)
     }
 
@@ -419,7 +453,9 @@ internal class WebViewBrowserEngine(
     private suspend fun drag(session: Session, body: JSONObject) {
         val from = frameDelta(session, JSONObject().put("dx", body.optDouble("fromX")).put("dy", body.optDouble("fromY")))
         val to = frameDelta(session, JSONObject().put("dx", body.optDouble("toX")).put("dy", body.optDouble("toY")))
-        if (from.first.isNaN() || from.second.isNaN() || to.first.isNaN() || to.second.isNaN()) {
+        val invalidFrom = from.first.isNaN() || from.second.isNaN()
+        val invalidTo = to.first.isNaN() || to.second.isNaN()
+        if (invalidFrom || invalidTo) {
             throw ActionFailed("invalid_coords", "drag 需要有限数值 fromX/fromY/toX/toY")
         }
         val view = session.view
@@ -508,6 +544,7 @@ internal class WebViewBrowserEngine(
         val raw = try {
             softwareCapture(session.view)
         } catch (e: Exception) {
+            Log.w(TAG, "software capture failed: session=${session.id}", e)
             null
         } ?: return null
         val scaled = if (raw.width != VIEWPORT_W || raw.height != VIEWPORT_H) {
@@ -594,7 +631,7 @@ internal class WebViewBrowserEngine(
         actionMs = actionMs?.toLong(),
     )
 
-    private fun toElement(e: JSONObject) = com.mamba.picme.domain.browser.BrowserElement(
+    private fun toElement(e: JSONObject) = BrowserElement(
         index = e.optInt("index"),
         tag = e.optString("tag"),
         text = e.optString("text").takeIf { it.isNotEmpty() },
@@ -636,6 +673,7 @@ internal class WebViewBrowserEngine(
 
     private companion object {
         const val TAG = "PoLang:BrowserEngine"
+        const val VIEWPORT_DENSITY_DPI = 160
         const val VIEWPORT_W = 1280
         const val VIEWPORT_H = 720
         const val NAV_TIMEOUT_MS = 15_000L

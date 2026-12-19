@@ -80,7 +80,17 @@ class LegacyArtifactMigrationTest {
     @Test fun userInputAndUnknownFuturePartStayUntouched() = runTest {
         val unknown = """[{"type":"data_future_x","partId":"p0","fallbackSummary":"future"}]"""
         db.chatMessageDao().insertMessage(
-            ChatMessageEntity("user", "s1", "image", "user", "content://user", 1, partsJson = MessagePartsCodec.encode(listOf(MessagePart.Image("p0", "content://user")))),
+            ChatMessageEntity(
+                "user",
+                "s1",
+                "image",
+                "user",
+                "content://user",
+                1,
+                partsJson = MessagePartsCodec.encode(
+                    listOf(MessagePart.Image("p0", "content://user"))
+                ),
+            ),
         )
         db.chatMessageDao().insertMessage(
             ChatMessageEntity("future", "s1", "text", "agent", "", 2, partsJson = unknown),

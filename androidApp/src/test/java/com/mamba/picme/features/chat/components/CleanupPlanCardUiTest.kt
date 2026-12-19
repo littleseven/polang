@@ -74,7 +74,10 @@ class CleanupPlanCardUiTest {
     @Test
     fun `stateOf resolves notice loading missing and ANALYSIS_DONE updated states`() {
         assertEquals(CleanupPlanCardState.Notice(CleanupPlanNotice.FAILED), CleanupPlanCardUi.stateOf(CleanupPlanNotice.FAILED, loaded = false, plan = null))
-        assertEquals(CleanupPlanCardState.Notice(CleanupPlanNotice.NOTHING_TO_CLEAN), CleanupPlanCardUi.stateOf(CleanupPlanNotice.NOTHING_TO_CLEAN, loaded = true, plan = null))
+        assertEquals(
+            CleanupPlanCardState.Notice(CleanupPlanNotice.NOTHING_TO_CLEAN),
+            CleanupPlanCardUi.stateOf(CleanupPlanNotice.NOTHING_TO_CLEAN, loaded = true, plan = null),
+        )
         assertEquals(CleanupPlanCardState.Missing, CleanupPlanCardUi.stateOf(null, loaded = true, plan = null))
         assertEquals(CleanupPlanCardState.Loading, CleanupPlanCardUi.stateOf(null, loaded = false, plan = null))
         assertFalse(ready(plan()).updated)

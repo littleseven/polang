@@ -196,7 +196,11 @@ class GalleryJsTest {
         assertEquals(1.0, (running["failed"] as JsValue.Num).value, 0.0)
         assertEquals(30_000.0, (running["estimatedRemainingMs"] as JsValue.Num).value, 0.0)
 
-        assertEquals(true, (TagScanSessionProgress(sessionId = "s", state = ScanSessionState.PAUSED).toScanStatusJsValue().entries["active"] as JsValue.Bool).value)
+        val paused = TagScanSessionProgress(
+            sessionId = "s",
+            state = ScanSessionState.PAUSED,
+        ).toScanStatusJsValue().entries
+        assertEquals(true, (paused["active"] as JsValue.Bool).value)
 
         val completed = TagScanSessionProgress(sessionId = "s", state = ScanSessionState.COMPLETED).toScanStatusJsValue().entries
         assertEquals(false, (completed["active"] as JsValue.Bool).value)

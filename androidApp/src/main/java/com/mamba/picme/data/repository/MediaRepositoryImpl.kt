@@ -46,10 +46,7 @@ class MediaRepositoryImpl(
 
         /** 合成负 id 编码：-(mediaStoreId*10+类型盐)（PHOTO=1 / VIDEO=2）。 */
         internal fun syntheticMediaId(mediaStoreId: Long, mediaType: MediaType): Long {
-            val typeSalt = when (mediaType) {
-                MediaType.VIDEO -> 2L
-                else -> 1L
-            }
+            val typeSalt = if (mediaType == MediaType.VIDEO) 2L else 1L
             return -((mediaStoreId * 10L) + typeSalt)
         }
 

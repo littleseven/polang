@@ -18,7 +18,10 @@ class ThumbnailCachePolicyTest {
             "negative width" to (listOf(-1, 360, 360, 360) to false),
         )
         for ((name, pair) in cases) {
-            val (cw, ch, rw, rh) = pair.first
+            val cw = pair.first[0]
+            val ch = pair.first[1]
+            val rw = pair.first[2]
+            val rh = pair.first[3]
             assertEquals(name, pair.second, ThumbnailCachePolicy.isCacheAdequate(cw, ch, rw, rh))
         }
     }

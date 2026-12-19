@@ -43,6 +43,7 @@ object LocalWebViewLibs {
     )
 
     private const val META_NAME = "polang-lib"
+    private const val HTTP_OK = 200
 
     private val META_TAG_REGEX = Regex("<meta\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val LIB_NAME_ATTR_REGEX =
@@ -127,7 +128,7 @@ object LocalWebViewLibs {
             "utf-8",
             ByteArrayInputStream(source.toByteArray(Charsets.UTF_8))
         ).apply {
-            setStatusCodeAndReasonPhrase(200, "OK")
+            setStatusCodeAndReasonPhrase(HTTP_OK, "OK")
             responseHeaders = mapOf(
                 "Access-Control-Allow-Origin" to "*",
                 "Cache-Control" to "no-cache",

@@ -52,28 +52,66 @@ class CleanupPlanUiMapperTest {
         assertEquals(4, enabled.protectedCount)
         assertFalse(enabled.showSilentHint)
 
-        assertFalse((CleanupPlanUiMapper.map(draft(id = "p", uris = emptyList()), task = null, silentAvailable = true, supported = true).bottomBar as CleanupPlanBottomBar.Approve).enabled)
-        assertFalse((CleanupPlanUiMapper.map(draft(id = "p"), task = null, silentAvailable = true, supported = false).bottomBar as CleanupPlanBottomBar.Approve).enabled)
+        assertFalse(
+            (CleanupPlanUiMapper.map(
+                draft(id = "p", uris = emptyList()),
+                task = null,
+                silentAvailable = true,
+                supported = true,
+            ).bottomBar as CleanupPlanBottomBar.Approve).enabled,
+        )
+        assertFalse(
+            (CleanupPlanUiMapper.map(
+                draft(id = "p"),
+                task = null,
+                silentAvailable = true,
+                supported = false,
+            ).bottomBar as CleanupPlanBottomBar.Approve).enabled,
+        )
         assertTrue(CleanupPlanUiMapper.map(draft(id = "p"), task = null, silentAvailable = false, supported = true).showSilentHint)
 
         val executingPlan = draft(id = "p", status = CleanupPlanStatus.EXECUTING, approvedAt = now)
         assertFalse(CleanupPlanUiMapper.map(executingPlan, task = null, silentAvailable = false, supported = true).showSilentHint)
 
-        val running = CleanupPlanUiMapper.map(executingPlan, task = task(id = "cleanup:p", progress = 0.5f, text = "1/2"), silentAvailable = true, supported = true)
+        val running = CleanupPlanUiMapper.map(
+            executingPlan,
+            task = task(id = "cleanup:p", progress = 0.5f, text = "1/2"),
+            silentAvailable = true,
+            supported = true,
+        )
         val runningBar = running.bottomBar as CleanupPlanBottomBar.Running
         assertEquals("1/2", runningBar.progressText)
         assertFalse(runningBar.indeterminate)
 
-        val waitingBar = CleanupPlanUiMapper.map(executingPlan, task = task(id = "cleanup:p"), silentAvailable = true, supported = true).bottomBar as CleanupPlanBottomBar.Running
+        val waitingBar = CleanupPlanUiMapper.map(
+            executingPlan,
+            task = task(id = "cleanup:p"),
+            silentAvailable = true,
+            supported = true,
+        ).bottomBar as CleanupPlanBottomBar.Running
         assertNull(waitingBar.progressText)
         assertTrue(waitingBar.indeterminate)
 
         val completed = draft(id = "p", status = CleanupPlanStatus.COMPLETED, approvedAt = now, executed = listOf("a", "b"))
-        val done = CleanupPlanUiMapper.map(completed, task = null, silentAvailable = true, supported = true, partialFailures = 1).bottomBar as CleanupPlanBottomBar.Done
+        val done = CleanupPlanUiMapper.map(
+            completed,
+            task = null,
+            silentAvailable = true,
+            supported = true,
+            partialFailures = 1,
+        ).bottomBar as CleanupPlanBottomBar.Done
         assertEquals(30L, done.freedBytes)
         assertEquals(2, done.trashedCount)
         assertEquals(1, done.failedCount)
-        assertEquals(0, (CleanupPlanUiMapper.map(completed, task = null, silentAvailable = true, supported = true).bottomBar as CleanupPlanBottomBar.Done).failedCount)
+        assertEquals(
+            0,
+            (CleanupPlanUiMapper.map(
+                completed,
+                task = null,
+                silentAvailable = true,
+                supported = true,
+            ).bottomBar as CleanupPlanBottomBar.Done).failedCount,
+        )
     }
 
     @Test
@@ -143,7 +181,13 @@ class CleanupPlanUiMapperTest {
 
         CleanupPlanStatus.entries.filter { it != CleanupPlanStatus.DRAFT }.forEach { status ->
             expectedByCoverage.keys.forEach { coverage ->
-                val state = CleanupPlanUiMapper.map(draft(id = "p", status = status), task = null, silentAvailable = true, supported = true, dedupCoverage = coverage)
+                val state = CleanupPlanUiMapper.map(
+                    draft(id = "p", status = status),
+                    task = null,
+                    silentAvailable = true,
+                    supported = true,
+                    dedupCoverage = coverage,
+                )
                 assertNull("status=$status coverage=$coverage", state.dedupBanner)
             }
         }

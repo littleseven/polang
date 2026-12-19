@@ -433,7 +433,12 @@ class CloudAgentClient(
     override suspend fun closeLease(token: String, sessionId: String, turnId: String, owner: String, epoch: Long): Result<JSONObject> =
         withContext(Dispatchers.IO) {
             runCatching {
-                JSONObject(post("$baseUrl/agent/sessions/$sessionId/lease/close", token, JSONObject().put("turn_id", turnId).put("owner", owner).put("epoch", epoch).toString()))
+                val payload = JSONObject()
+                    .put("turn_id", turnId)
+                    .put("owner", owner)
+                    .put("epoch", epoch)
+                    .toString()
+                JSONObject(post("$baseUrl/agent/sessions/$sessionId/lease/close", token, payload))
             }
         }
 

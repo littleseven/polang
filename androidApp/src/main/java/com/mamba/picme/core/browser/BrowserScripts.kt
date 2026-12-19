@@ -105,8 +105,8 @@ for (var i = 0; i < nodes.length; i++) {
     /** 页面滚动（像素增量，CSS 像素）。 */
     fun scrollByJs(dx: Double, dy: Double): String = "window.scrollBy($dx, $dy)"
 
-    val VIEWPORT_JS = "JSON.stringify({url: location.href, title: document.title, w: innerWidth, h: innerHeight})"
-    val READY_STATE_JS = "document.readyState"
+    const val VIEWPORT_JS = "JSON.stringify({url: location.href, title: document.title, w: innerWidth, h: innerHeight})"
+    const val READY_STATE_JS = "document.readyState"
 
     /**
      * 帧像素 → CSS 像素。直播卡帧按 [frameW] 宽输出，页面视口为 [cssW] CSS 像素；

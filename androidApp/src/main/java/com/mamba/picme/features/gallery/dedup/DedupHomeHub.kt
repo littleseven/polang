@@ -341,7 +341,7 @@ internal fun DedupCategoryCard(
  * NEEDS_SCAN 引导态：底色降档（surfaceContainerLow）+「需先扫描」副行，点击跳 SCAN tab
  * （需扫描的类目不得静默消失）；不压整卡 alpha，标题/引导文案保持全不透明（WCAG AA 对比度）。
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OrganizeCategoryCard(
     card: CategoryBoard,
@@ -366,27 +366,7 @@ internal fun OrganizeCategoryCard(
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Row1：图标块 + 标题（独占剩余宽度）+ chevron
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OrgCategoryIconBlock(icon = organizeCategoryIcon(card.category))
-                Text(
-                    text = stringResource(organizeCategoryLabelRes(card.category)),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            OrganizeCategoryCardHeader(category = card.category)
             if (needsScan) {
                 Text(
                     text = stringResource(R.string.org_needs_scan),
@@ -395,71 +375,107 @@ internal fun OrganizeCategoryCard(
                     maxLines = 1
                 )
             } else {
-                // Row2：meta 行（weight 1f 保完整显示）+ 右侧「可释放 X」
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.org_cat_meta,
-                            card.totalCount,
-                            formatBytes(card.totalBytes)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (card.highBytes > 0) {
-                        Text(
-                            text = stringResource(R.string.org_cat_reclaim, formatBytes(card.highBytes)),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-                // Row3：置信度徽标行——高置信（primary 实心点）+ 需确认（空心点）+ 保护数。
-                // FlowRow 按徽标粒度整体折行；每徽标 dot+文案为不可拆单元（softWrap=false 防逐字竖排）。
-                if (card.highCount > 0 || card.reviewCount > 0 || card.protectedCount > 0) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (card.highCount > 0) {
-                            OrgConfidenceBadge(
-                                dot = OrgBadgeDot.FILLED,
-                                text = stringResource(R.string.org_confidence_high, card.highCount),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        if (card.reviewCount > 0) {
-                            OrgConfidenceBadge(
-                                dot = OrgBadgeDot.OUTLINE,
-                                text = stringResource(R.string.org_confidence_review, card.reviewCount),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (card.protectedCount > 0) {
-                            OrgConfidenceBadge(
-                                dot = OrgBadgeDot.NONE,
-                                text = stringResource(R.string.org_protected_count, card.protectedCount),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                // Row4：缩略图条独占一行
-                if (card.previewUris.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        card.previewUris.forEach { uri -> OrgPreviewThumb(uri = uri) }
-                    }
-                }
+                OrganizeCategoryCardStats(card = card)
+                OrganizeCategoryConfidenceBadges(card = card)
+                OrganizeCategoryPreviewRow(card = card)
             }
+        }
+    }
+}
+
+@Composable
+private fun OrganizeCategoryCardHeader(category: OrganizeCategory) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        OrgCategoryIconBlock(icon = organizeCategoryIcon(category))
+        Text(
+            text = stringResource(organizeCategoryLabelRes(category)),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun OrganizeCategoryCardStats(card: CategoryBoard) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = stringResource(
+                R.string.org_cat_meta,
+                card.totalCount,
+                formatBytes(card.totalBytes)
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (card.highBytes > 0) {
+            Text(
+                text = stringResource(R.string.org_cat_reclaim, formatBytes(card.highBytes)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OrganizeCategoryConfidenceBadges(card: CategoryBoard) {
+    if (card.highCount > 0 || card.reviewCount > 0 || card.protectedCount > 0) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (card.highCount > 0) {
+                OrgConfidenceBadge(
+                    dot = OrgBadgeDot.FILLED,
+                    text = stringResource(R.string.org_confidence_high, card.highCount),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (card.reviewCount > 0) {
+                OrgConfidenceBadge(
+                    dot = OrgBadgeDot.OUTLINE,
+                    text = stringResource(R.string.org_confidence_review, card.reviewCount),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (card.protectedCount > 0) {
+                OrgConfidenceBadge(
+                    dot = OrgBadgeDot.NONE,
+                    text = stringResource(R.string.org_protected_count, card.protectedCount),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrganizeCategoryPreviewRow(card: CategoryBoard) {
+    if (card.previewUris.isNotEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            card.previewUris.forEach { uri -> OrgPreviewThumb(uri = uri) }
         }
     }
 }

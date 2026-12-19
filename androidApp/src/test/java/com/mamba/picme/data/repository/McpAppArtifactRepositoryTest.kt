@@ -151,7 +151,11 @@ class McpAppArtifactRepositoryTest {
 
     @Test fun photoRegionReadsOnlyMatchingSnapshot() = runTest {
         val localServer = server.copy(id = "polang", name = "PoLang", endpoint = "local://polang")
-        val localTool = uiTool.copy(meta = Json.parseToJsonElement("""{"ui":{"resourceUri":"ui://polang/photo-map/v1.html"}}""") as kotlinx.serialization.json.JsonObject)
+        val localTool = uiTool.copy(
+            meta = Json.parseToJsonElement(
+                """{"ui":{"resourceUri":"ui://polang/photo-map/v1.html"}}"""
+            ) as kotlinx.serialization.json.JsonObject,
+        )
         onResult(
             localServer,
             localTool,
@@ -221,7 +225,9 @@ class McpAppArtifactRepositoryTest {
     private val uiTool = McpTool(
         name = "show_map",
         description = "map",
-        inputSchema = Json.parseToJsonElement("""{"type":"object","properties":{"layer":{"type":"string","enum":["all"]}}}""") as kotlinx.serialization.json.JsonObject,
+        inputSchema = Json.parseToJsonElement(
+            """{"type":"object","properties":{"layer":{"type":"string","enum":["all"]}}}"""
+        ) as kotlinx.serialization.json.JsonObject,
         meta = Json.parseToJsonElement("""{"ui":{"resourceUri":"ui://weather/map"}}""") as kotlinx.serialization.json.JsonObject,
         annotations = buildJsonObject { put("readOnlyHint", true) },
     )

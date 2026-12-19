@@ -405,7 +405,7 @@ internal val openUiDemoGroups: List<OpenUiDemoGroup> = listOf(
     ),
 )
 
-internal const val openUiElementShapeNote =
+internal const val OPEN_UI_ELEMENT_SHAPE_NOTE =
     "元素形状组件（仅在父组件槽内有语义，独立渲染为空占位，不单独演示）：TabItem / AccordionItem / " +
         "ListItem / StepsItem / SelectItem / CheckBoxItem / RadioItem / SwitchItem / ChipItem / OptionCard / " +
         "Series / Slice / ScatterSeries / Point / SnippetCardItem / OverviewCardItem / ContextCardItem / " +

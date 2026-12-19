@@ -179,17 +179,17 @@ class CleanupPlanExecutor @Suppress("LongParameterList") constructor(
         try {
             // 单槽拒绝（有 pending / 在途请求）→ 同步丢弃
             if (!consent.requestRestore(plan.executedUris)) return CleanupRestoreResult.Rejected
-            return when (val outcome = awaiter.await()) {
-                is TrashOutcome.Restored -> {
-                    if (outcome.restoredUris.isNotEmpty()) {
-                        runCatching { plans.removeExecuted(planId, outcome.restoredUris) }
-                            .onFailure { error ->
-                                Logger.e(TAG, "restoreExecuted: removeExecuted failed plan=$planId", error)
-                            }
-                    }
-                    CleanupRestoreResult.Restored(outcome.restoredUris.size)
+            val outcome = awaiter.await()
+            return if (outcome is TrashOutcome.Restored) {
+                if (outcome.restoredUris.isNotEmpty()) {
+                    runCatching { plans.removeExecuted(planId, outcome.restoredUris) }
+                        .onFailure { error ->
+                            Logger.e(TAG, "restoreExecuted: removeExecuted failed plan=$planId", error)
+                        }
                 }
-                else -> CleanupRestoreResult.NotCompleted
+                CleanupRestoreResult.Restored(outcome.restoredUris.size)
+            } else {
+                CleanupRestoreResult.NotCompleted
             }
         } finally {
             outcomeAwaiter = null

@@ -187,6 +187,7 @@ private const val HYBRID_FORCE_PREFIX = "!hybrid "
 /** HYBRID「移交云端继续」合成步骤（CloudTurnReducer 步骤时间线；标签见 agentStepLabelRes）。 */
 private const val HYBRID_HANDOFF_TOOL = "hybrid_handoff"
 private const val HYBRID_HANDOFF_STEP_ID = 10_000L
+private const val CLOUD_ERROR_PREVIEW_MAX_LENGTH = 80
 
 /** 协同本地段超时（引擎 processChatReAct timeoutMs 到点的失败形态）；仅当本回合确实进入协同时才按移交处理。 */
 private fun isHybridLocalSegmentTimeout(error: Throwable?): Boolean =
@@ -2494,15 +2495,16 @@ class ChatViewModel(
         if (session == null) {
             _streamingMessage.value = null
             // 建会话即被 401 invalid_token 拒（死 token）→ 清登录态 + 重登引导，不再报「未知错误」
-            if (handleInvalidTokenIfNeeded(sessionId, lastCloudSessionCreateError?.message)) return null
-            insertAgentMessage(
-                sessionId,
-                stringContext().getString(
-                    R.string.chat_inference_error,
-                    stringContext().getString(R.string.chat_unknown_error)
-                ),
-                "error"
-            )
+            if (!handleInvalidTokenIfNeeded(sessionId, lastCloudSessionCreateError?.message)) {
+                insertAgentMessage(
+                    sessionId,
+                    stringContext().getString(
+                        R.string.chat_inference_error,
+                        stringContext().getString(R.string.chat_unknown_error)
+                    ),
+                    "error"
+                )
+            }
             return null
         }
         return CloudTurnPrepared(api, runner, token, session, choice)
@@ -2705,199 +2707,17 @@ class ChatViewModel(
      * 端侧仅在未移交的退出路径上显式关租约。
      */
     private suspend fun runHybridTurn(sessionId: String, text: String) {
-        var prepared = prepareCloudTurn(sessionId) ?: return
-        val forceHandoff = text.startsWith(HYBRID_FORCE_PREFIX)
-        val input = if (forceHandoff) text.removePrefix(HYBRID_FORCE_PREFIX).trim() else text
-        val turnId = "hyb-${java.util.UUID.randomUUID().toString().take(12)}"
-        // 云端会话失效自愈：上一回合云端段熔断/异常把会话打成终态（409 session_terminal）或映射过期
-        // （404 session_not_found）→ 丢弃映射、重建云端会话、重开租约一次；仍失败才上屏错误（带服务端 error 码）
-        var leaseFailure = prepared.api.openLease(prepared.token, prepared.session.sessionId, turnId, RuntimeOwner.LOCAL.wire).exceptionOrNull()
-        if (leaseFailure != null && isCloudSessionInvalid(leaseFailure)) {
-            Logger.w(TAG, "Hybrid cloud session ${prepared.session.sessionId} unusable (${serverErrorCode(leaseFailure)}), recreating")
-            cloudSessions.remove(sessionId)
-            val fresh = ensureCloudSession(prepared.api, prepared.token, sessionId, prepared.choice)
-            if (fresh != null) {
-                prepared = CloudTurnPrepared(prepared.api, prepared.runner, prepared.token, fresh, prepared.choice)
-                leaseFailure = prepared.api.openLease(prepared.token, fresh.sessionId, turnId, RuntimeOwner.LOCAL.wire).exceptionOrNull()
-            }
-        }
-        if (leaseFailure != null) {
-            _streamingMessage.value = null
-            insertAgentMessage(
-                sessionId,
-                stringContext().getString(R.string.chat_inference_error, "hybrid: open lease failed (${serverErrorCode(leaseFailure)})"),
-                "error",
-            )
-            return
-        }
-        val cloudSessionId = prepared.session.sessionId
-        val reducer = cloudTurnReducer
-        synchronized(reducer) { reducer.reset() }
-        _openUiStreamProgram.value = null
-        val toolCalls = mutableListOf<HandoffCheckpointFactory.LocalToolCall>()
-        var stepsUsed = 0
-        val startedAt = System.currentTimeMillis()
-        suspend fun closeLocalLease() {
-            prepared.api.closeLease(prepared.token, cloudSessionId, turnId, RuntimeOwner.LOCAL.wire, 1)
-        }
+        val context = prepareHybridTurnContext(sessionId, text) ?: return
         try {
-            if (!forceHandoff) {
-                val gallerySummary = getGallerySummaryUseCase(includeDetails = false)
-                val agentContext = AgentContext(
-                    scene = AgentScene.CHAT,
-                    memorySessionId = sessionId,
-                    recentSearchResults = sessionSearchSnapshots[sessionId].orEmpty(),
-                    lastUserImageUri = _lastUserImageUri.value,
-                    gallerySummary = gallerySummary,
-                    traceId = java.util.UUID.randomUUID().toString(),
-                    persona = userSettingsRepository.assistantPersonaFlow.first(),
-                    replyLanguage = userSettingsRepository.appLanguageFlow.first()
-                        .toReplyLanguage(Locale.getDefault().toLanguageTag()),
-                )
-                // 预判结果由引擎路由后回调（简单浏览不进协同 → 走纯本地，零移交）；
-                // 协同本地段的硬超时在引擎层（processChatReAct timeoutMs=25s），超时按移交处理（引擎层“处理超时”失败 + hybridActive）
-                var hybridActive = false
-                val result = orchestrator.remoteChatEngine.streamChat(
-                    input = input,
-                    agentContext = agentContext,
-                    // 预算 2 轮：移交时机由显式安全点边决定（首个工具结果后），而非步数硬顶；
-                    // 流式 LLM 节点多吃一次迭代计数，1 轮预算（=3 步）会让硬顶抢在边之前触发
-                    maxLlmRoundsOverride = 2,
-                    hybridHandoff = true,
-                    systemPromptSuffix = HYBRID_LOCAL_SEGMENT_PROMPT,
-                    onEvent = { event ->
-                        when (event) {
-                            is ChatStreamEvent.ToolCallStarted -> {
-                                val callId = "lc-${toolCalls.size + 1}"
-                                toolCalls += HandoffCheckpointFactory.LocalToolCall(callId, event.toolName, event.args)
-                                synchronized(reducer) {
-                                    reducer.onEvent(CloudTurnEvent.StepStarted(toolCalls.size.toLong(), event.toolName))
-                                    reducer.onEvent(CloudTurnEvent.StepFinished(toolCalls.size.toLong(), true))
-                                }
-                                _streamingMessage.update { msg ->
-                                    msg?.copy(agentSteps = synchronized(reducer) { reducer.state.steps }, isThinking = false)
-                                }
-                            }
-                            is ChatStreamEvent.ToolCallFinished -> {
-                                // 真实结果回填到同名的最后一个未回填调用（按出现顺序配对）；工厂侧再经出端闸清洗
-                                val idx = toolCalls.indexOfLast { it.name == event.toolName && it.resultText == null }
-                                if (idx >= 0) {
-                                    toolCalls[idx] = toolCalls[idx].copy(resultText = event.resultText)
-                                }
-                            }
-                            is ChatStreamEvent.TextSnapshot -> _streamingMessage.update { msg ->
-                                msg?.copy(content = event.text, isThinking = false)
-                            }
-                            else -> Unit
-                        }
-                    },
-                    hybridForced = forceHandoff,
-                    onHybridActive = { hybridActive = it },
-                )
-                if (result.isSuccess) {
-                    // 简单任务本地结束：不走云端，租约自关，按本地回合收尾
-                    closeLocalLease()
-                    val finalText = result.getOrNull()?.fullResponse?.ifBlank { null }
-                        ?: _streamingMessage.value?.content.orEmpty()
-                    _streamingMessage.value = null
-                    // 走本地流程同一落库口径：OpenUI 程序落卡（data part），不把含 local:// 的程序文本漏进文本历史
-                    if (finalText.isNotBlank()) {
-                        insertAssistantFinalMessage(finalText, currentModelLabel(), null, emptyList(), emptyList())
-                    }
-                    return
-                }
-                val error = result.exceptionOrNull()
-                val localSegmentTimedOut = hybridActive && isHybridLocalSegmentTimeout(error)
-                if (localSegmentTimedOut) {
-                    Logger.w(TAG, "Hybrid local segment timed out; handing off with ${toolCalls.size} collected call(s)")
-                }
-                if (!isHandoffSafePoint(error) && !localSegmentTimedOut) {
-                    closeLocalLease()
-                    _streamingMessage.value = null
-                    insertAgentMessage(
-                        sessionId,
-                        stringContext().getString(
-                            R.string.chat_inference_error,
-                            error?.message ?: stringContext().getString(R.string.chat_unknown_error),
-                        ),
-                        "error",
-                    )
-                    return
-                }
-                stepsUsed = 3
-            }
-
-            // 安全点：构造检查点（Room 历史 + 本回合输入 + 本地段工具调用），出端闸 fail-closed
-            val history = _messages.value.orEmpty().flatMap { it.toModelInput() }
-                .let { all ->
-                    if ((all.lastOrNull() as? ModelInputItem.TextMessage)?.text == input) all.dropLast(1) else all
-                }
-            val checkpoint = HandoffCheckpointFactory.build(
-                sessionId = cloudSessionId,
-                turnId = turnId,
-                history = history,
-                userInput = input,
-                toolCalls = toolCalls,
-                stepsUsed = stepsUsed,
-                elapsedMs = System.currentTimeMillis() - startedAt,
-            )
-            if (CloudContextProjectionGate.evaluate(checkpoint) is CloudContextProjectionGate.Verdict.Blocked) {
-                closeLocalLease()
-                _streamingMessage.value = null
-                insertAgentMessage(
-                    sessionId,
-                    stringContext().getString(R.string.chat_inference_error, "hybrid: projection_blocked"),
-                    "error",
-                )
-                return
-            }
-            val handoff = prepared.api.requestHandoff(
-                prepared.token, cloudSessionId, turnId, RuntimeOwner.CLOUD.wire, "ESCALATE_COMPLEXITY",
-                HandoffCheckpointCodec.encode(checkpoint),
-            ).getOrNull()
-            val handoffId = handoff?.optString("handoff_id")?.takeIf { it.isNotBlank() }
-            if (handoffId == null) {
-                closeLocalLease()
-                _streamingMessage.value = null
-                insertAgentMessage(
-                    sessionId,
-                    stringContext().getString(
-                        R.string.chat_inference_error,
-                        "hybrid: handoff rejected (${handoff?.optString("error") ?: "request failed"})",
-                    ),
-                    "error",
-                )
-                return
-            }
-            synchronized(reducer) {
-                reducer.onEvent(CloudTurnEvent.StepStarted(HYBRID_HANDOFF_STEP_ID, HYBRID_HANDOFF_TOOL))
-                reducer.onEvent(CloudTurnEvent.StepFinished(HYBRID_HANDOFF_STEP_ID, true))
-            }
-            _streamingMessage.update { msg ->
-                msg?.copy(
-                    content = stringContext().getString(STREAMING_THINKING_HINT_RES),
-                    isThinking = true,
-                    showCursor = false,
-                    agentSteps = synchronized(reducer) { reducer.state.steps },
-                )
-            }
-            val replyLanguage = userSettingsRepository.appLanguageFlow.first()
-                .toReplyLanguage(Locale.getDefault().toLanguageTag()).name
-            val cloud = runCloudTurnOnce(prepared.runner, prepared.token, prepared.session, input, reducer, replyLanguage, handoffId)
-            _streamingMessage.value = null
-            val state = synchronized(reducer) { reducer.state }
-            persistCloudTurnMessages(
-                state,
-                includeTrailingText = cloud.isSuccess && state.serverError == null,
-                hybridLocalSteps = toolCalls.size,
-            )
-            finishCloudTurn(sessionId, cloud, state.serverError)
+            if (runHybridLocalSegment(context) == HybridLocalSegmentOutcome.TURN_FINISHED) return
+            val handoffId = requestHybridHandoff(context) ?: return
+            runHybridCloudSegment(context, handoffId)
         } catch (e: CancellationException) {
             // 停止/离页/会话切换：同 runCloudTurn——本地断流 ≠ 服务端停轮（per-user 租约仍占），
             // 独立协程通知取消，不拖住本 Job 收尾
             _streamingMessage.value = null
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                prepared.api.cancelRound(prepared.token)
+                context.prepared.api.cancelRound(context.prepared.token)
             }
             throw e
         } catch (e: Exception) {
@@ -2907,6 +2727,285 @@ class ChatViewModel(
         } finally {
             _openUiStreamProgram.value = null
         }
+    }
+
+    private class HybridTurnContext(
+        val sessionId: String,
+        val prepared: CloudTurnPrepared,
+        val forceHandoff: Boolean,
+        val input: String,
+        val turnId: String,
+        val reducer: CloudTurnReducer,
+    ) {
+        val cloudSessionId: String = prepared.session.sessionId
+        val toolCalls = mutableListOf<HandoffCheckpointFactory.LocalToolCall>()
+        val startedAt: Long = System.currentTimeMillis()
+        var stepsUsed: Int = 0
+
+        suspend fun closeLocalLease() {
+            prepared.api.closeLease(
+                prepared.token,
+                cloudSessionId,
+                turnId,
+                RuntimeOwner.LOCAL.wire,
+                1,
+            )
+        }
+    }
+
+    private enum class HybridLocalSegmentOutcome {
+        HANDOFF,
+        TURN_FINISHED,
+    }
+
+    /** 开本地租约；云端会话失效时原样重建一次，失败上屏后由调用方结束回合。 */
+    private suspend fun prepareHybridTurnContext(sessionId: String, text: String): HybridTurnContext? {
+        var prepared = prepareCloudTurn(sessionId) ?: return null
+        val forceHandoff = text.startsWith(HYBRID_FORCE_PREFIX)
+        val input = if (forceHandoff) text.removePrefix(HYBRID_FORCE_PREFIX).trim() else text
+        val turnId = "hyb-${java.util.UUID.randomUUID().toString().take(12)}"
+        // 云端会话失效自愈：上一回合云端段熔断/异常把会话打成终态（409 session_terminal）或映射过期
+        // （404 session_not_found）→ 丢弃映射、重建云端会话、重开租约一次；仍失败才上屏错误（带服务端 error 码）
+        var leaseFailure = prepared.api.openLease(
+            prepared.token,
+            prepared.session.sessionId,
+            turnId,
+            RuntimeOwner.LOCAL.wire,
+        ).exceptionOrNull()
+        if (leaseFailure != null && isCloudSessionInvalid(leaseFailure)) {
+            Logger.w(
+                TAG,
+                "Hybrid cloud session ${prepared.session.sessionId} unusable " +
+                    "(${serverErrorCode(leaseFailure)}), recreating",
+            )
+            cloudSessions.remove(sessionId)
+            val fresh = ensureCloudSession(prepared.api, prepared.token, sessionId, prepared.choice)
+            if (fresh != null) {
+                prepared = CloudTurnPrepared(prepared.api, prepared.runner, prepared.token, fresh, prepared.choice)
+                leaseFailure = prepared.api.openLease(
+                    prepared.token,
+                    fresh.sessionId,
+                    turnId,
+                    RuntimeOwner.LOCAL.wire,
+                ).exceptionOrNull()
+            }
+        }
+        if (leaseFailure != null) {
+            _streamingMessage.value = null
+            insertAgentMessage(
+                sessionId,
+                stringContext().getString(
+                    R.string.chat_inference_error,
+                    "hybrid: open lease failed (${serverErrorCode(leaseFailure)})",
+                ),
+                "error",
+            )
+            return null
+        }
+        val reducer = cloudTurnReducer
+        synchronized(reducer) { reducer.reset() }
+        _openUiStreamProgram.value = null
+        return HybridTurnContext(sessionId, prepared, forceHandoff, input, turnId, reducer)
+    }
+
+    /** 本地段直接答复或失败时结束回合；安全点/超时则保留现场并请求云端移交。 */
+    private suspend fun runHybridLocalSegment(context: HybridTurnContext): HybridLocalSegmentOutcome {
+        if (context.forceHandoff) return HybridLocalSegmentOutcome.HANDOFF
+        val agentContext = buildHybridAgentContext(context)
+        // 预判结果由引擎路由后回调（简单浏览不进协同 → 走纯本地，零移交）；
+        // 协同本地段的硬超时在引擎层（processChatReAct timeoutMs=25s），超时按移交处理（引擎层“处理超时”失败 + hybridActive）
+        var hybridActive = false
+        val result = orchestrator.remoteChatEngine.streamChat(
+            input = context.input,
+            agentContext = agentContext,
+            // 预算 2 轮：移交时机由显式安全点边决定（首个工具结果后），而非步数硬顶；
+            // 流式 LLM 节点多吃一次迭代计数，1 轮预算（=3 步）会让硬顶抢在边之前触发
+            maxLlmRoundsOverride = 2,
+            hybridHandoff = true,
+            systemPromptSuffix = HYBRID_LOCAL_SEGMENT_PROMPT,
+            onEvent = { event -> onHybridLocalStreamEvent(context, event) },
+            hybridForced = context.forceHandoff,
+            onHybridActive = { active -> hybridActive = active },
+        )
+        if (result.isSuccess) {
+            completeHybridLocalDirectAnswer(context, result.getOrNull()?.fullResponse)
+            return HybridLocalSegmentOutcome.TURN_FINISHED
+        }
+        val error = result.exceptionOrNull()
+        val localSegmentTimedOut = hybridActive && isHybridLocalSegmentTimeout(error)
+        if (localSegmentTimedOut) {
+            Logger.w(
+                TAG,
+                "Hybrid local segment timed out; handing off with ${context.toolCalls.size} collected call(s)",
+            )
+        }
+        if (!isHandoffSafePoint(error) && !localSegmentTimedOut) {
+            failHybridLocalSegment(context, error)
+            return HybridLocalSegmentOutcome.TURN_FINISHED
+        }
+        context.stepsUsed = 3
+        return HybridLocalSegmentOutcome.HANDOFF
+    }
+
+    private fun onHybridLocalStreamEvent(context: HybridTurnContext, event: ChatStreamEvent) {
+        when (event) {
+            is ChatStreamEvent.ToolCallStarted -> {
+                val callId = "lc-${context.toolCalls.size + 1}"
+                context.toolCalls += HandoffCheckpointFactory.LocalToolCall(callId, event.toolName, event.args)
+                synchronized(context.reducer) {
+                    context.reducer.onEvent(
+                        CloudTurnEvent.StepStarted(context.toolCalls.size.toLong(), event.toolName),
+                    )
+                    context.reducer.onEvent(CloudTurnEvent.StepFinished(context.toolCalls.size.toLong(), true))
+                }
+                _streamingMessage.update { message ->
+                    message?.copy(
+                        agentSteps = synchronized(context.reducer) { context.reducer.state.steps },
+                        isThinking = false,
+                    )
+                }
+            }
+            is ChatStreamEvent.ToolCallFinished -> {
+                // 真实结果回填到同名的最后一个未回填调用（按出现顺序配对）；工厂侧再经出端闸清洗
+                val index = context.toolCalls.indexOfLast { call ->
+                    call.name == event.toolName && call.resultText == null
+                }
+                if (index >= 0) {
+                    context.toolCalls[index] = context.toolCalls[index].copy(resultText = event.resultText)
+                }
+            }
+            is ChatStreamEvent.TextSnapshot -> _streamingMessage.update { message ->
+                message?.copy(content = event.text, isThinking = false)
+            }
+            else -> Unit
+        }
+    }
+
+    private suspend fun buildHybridAgentContext(context: HybridTurnContext): AgentContext {
+        val gallerySummary = getGallerySummaryUseCase(includeDetails = false)
+        return AgentContext(
+            scene = AgentScene.CHAT,
+            memorySessionId = context.sessionId,
+            recentSearchResults = sessionSearchSnapshots[context.sessionId].orEmpty(),
+            lastUserImageUri = _lastUserImageUri.value,
+            gallerySummary = gallerySummary,
+            traceId = java.util.UUID.randomUUID().toString(),
+            persona = userSettingsRepository.assistantPersonaFlow.first(),
+            replyLanguage = userSettingsRepository.appLanguageFlow.first()
+                .toReplyLanguage(Locale.getDefault().toLanguageTag()),
+        )
+    }
+
+    private suspend fun completeHybridLocalDirectAnswer(context: HybridTurnContext, fullResponse: String?) {
+        // 简单任务本地结束：不走云端，租约自关，按本地回合收尾
+        context.closeLocalLease()
+        val finalText = fullResponse?.ifBlank { null } ?: _streamingMessage.value?.content.orEmpty()
+        _streamingMessage.value = null
+        // 走本地流程同一落库口径：OpenUI 程序落卡（data part），不把含 local:// 的程序文本漏进文本历史
+        if (finalText.isNotBlank()) {
+            insertAssistantFinalMessage(finalText, currentModelLabel(), null, emptyList(), emptyList())
+        }
+    }
+
+    private suspend fun failHybridLocalSegment(context: HybridTurnContext, error: Throwable?) {
+        context.closeLocalLease()
+        _streamingMessage.value = null
+        insertAgentMessage(
+            context.sessionId,
+            stringContext().getString(
+                R.string.chat_inference_error,
+                error?.message ?: stringContext().getString(R.string.chat_unknown_error),
+            ),
+            "error",
+        )
+    }
+
+    /** 构造并投递检查点；出端闸或服务端拒绝时关本地租约、上屏并返回 null。 */
+    private suspend fun requestHybridHandoff(context: HybridTurnContext): String? {
+        // 安全点：构造检查点（Room 历史 + 本回合输入 + 本地段工具调用），出端闸 fail-closed
+        val history = _messages.value.orEmpty().flatMap { message -> message.toModelInput() }
+            .let { all ->
+                if ((all.lastOrNull() as? ModelInputItem.TextMessage)?.text == context.input) {
+                    all.dropLast(1)
+                } else {
+                    all
+                }
+            }
+        val checkpoint = HandoffCheckpointFactory.build(
+            sessionId = context.cloudSessionId,
+            turnId = context.turnId,
+            history = history,
+            userInput = context.input,
+            toolCalls = context.toolCalls,
+            stepsUsed = context.stepsUsed,
+            elapsedMs = System.currentTimeMillis() - context.startedAt,
+        )
+        if (CloudContextProjectionGate.evaluate(checkpoint) is CloudContextProjectionGate.Verdict.Blocked) {
+            context.closeLocalLease()
+            _streamingMessage.value = null
+            insertAgentMessage(
+                context.sessionId,
+                stringContext().getString(R.string.chat_inference_error, "hybrid: projection_blocked"),
+                "error",
+            )
+            return null
+        }
+        val handoff = context.prepared.api.requestHandoff(
+            context.prepared.token,
+            context.cloudSessionId,
+            context.turnId,
+            RuntimeOwner.CLOUD.wire,
+            "ESCALATE_COMPLEXITY",
+            HandoffCheckpointCodec.encode(checkpoint),
+        ).getOrNull()
+        val handoffId = handoff?.optString("handoff_id")?.takeIf { id -> id.isNotBlank() }
+        if (handoffId == null) {
+            context.closeLocalLease()
+            _streamingMessage.value = null
+            insertAgentMessage(
+                context.sessionId,
+                stringContext().getString(
+                    R.string.chat_inference_error,
+                    "hybrid: handoff rejected (${handoff?.optString("error") ?: "request failed"})",
+                ),
+                "error",
+            )
+        }
+        return handoffId
+    }
+
+    private suspend fun runHybridCloudSegment(context: HybridTurnContext, handoffId: String) {
+        synchronized(context.reducer) {
+            context.reducer.onEvent(CloudTurnEvent.StepStarted(HYBRID_HANDOFF_STEP_ID, HYBRID_HANDOFF_TOOL))
+            context.reducer.onEvent(CloudTurnEvent.StepFinished(HYBRID_HANDOFF_STEP_ID, true))
+        }
+        _streamingMessage.update { message ->
+            message?.copy(
+                content = stringContext().getString(STREAMING_THINKING_HINT_RES),
+                isThinking = true,
+                showCursor = false,
+                agentSteps = synchronized(context.reducer) { context.reducer.state.steps },
+            )
+        }
+        val replyLanguage = userSettingsRepository.appLanguageFlow.first()
+            .toReplyLanguage(Locale.getDefault().toLanguageTag()).name
+        val cloud = runCloudTurnOnce(
+            context.prepared.runner,
+            context.prepared.token,
+            context.prepared.session,
+            context.input,
+            context.reducer,
+            replyLanguage,
+            handoffId,
+        )
+        _streamingMessage.value = null
+        val state = synchronized(context.reducer) { context.reducer.state }
+        persistCloudTurnMessages(
+            state,
+            includeTrailingText = cloud.isSuccess && state.serverError == null,
+            hybridLocalSteps = context.toolCalls.size,
+        )
+        finishCloudTurn(context.sessionId, cloud, state.serverError)
     }
 
     /** 懒建并缓存云端会话（每本地 sessionId 一条）；建会话失败返回 null 由调用方报错。 */
@@ -2930,9 +3029,9 @@ class ChatViewModel(
             CloudAgentChannelChoice.NeedConsent -> return null // 调用方已拦截，防御兜底
         }
         cloudSessions[localSessionId]?.let { current ->
-            if (current.channel == channel && current.model == model &&
-                current.baseUrl == baseUrl && current.byokApiKey == key
-            ) {
+            val channelMatches = current.channel == channel && current.model == model
+            val endpointMatches = current.baseUrl == baseUrl && current.byokApiKey == key
+            if (channelMatches && endpointMatches) {
                 return current
             }
             finishCloudSession(localSessionId)
@@ -2981,7 +3080,7 @@ class ChatViewModel(
     /** 从 CloudAgentClient 非 2xx 异常文本（`HTTP <code>: {json}`）提取服务端 error 码，供上屏与日志。 */
     private fun serverErrorCode(error: Throwable): String =
         Regex("\"error\":\"([a-z_]+)\"").find(error.message.orEmpty())?.groupValues?.get(1)
-            ?: error.message?.take(80) ?: "unknown"
+            ?: error.message?.take(CLOUD_ERROR_PREVIEW_MAX_LENGTH) ?: "unknown"
 
     /** 409 round_in_flight 判定：服务端 per-user 跑轮互斥闸（双特征匹配防误判）。 */
     private fun isCloudRoundInFlight(error: Throwable?): Boolean {

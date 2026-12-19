@@ -234,71 +234,80 @@ fun DedupGroupCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LevelBadge(level = group.level)
-                ContentTypeBadge(contentType = group.contentType)
-                if (!group.userOverride) {
-                    Text(
-                        text = stringResource(R.string.dedup_ai_pick_badge),
-                        modifier = Modifier
-                            .background(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                RoundedCornerShape(6.dp)
-                            )
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                Text(
-                    text = dedupGroupMetaText(group),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (group.userOverride) {
-                    Text(
-                        text = stringResource(R.string.dedup_manual_mark),
-                        color = SceneOrange,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                group.members.take(3).forEach { member ->
-                    DedupThumb(
-                        uri = member.uri,
-                        isKept = member.uri == group.keepUri,
-                        role = member.role,
-                        showMarks = showMarks,
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f)
-                    )
-                }
-            }
+            DedupGroupCardHeader(group = group)
+            DedupGroupCardThumbnails(group = group, showMarks = showMarks)
 
             Text(
                 text = dedupGroupFooterText(group = group, policy = policy),
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun DedupGroupCardHeader(group: DedupGroup) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        LevelBadge(level = group.level)
+        ContentTypeBadge(contentType = group.contentType)
+        if (!group.userOverride) {
+            Text(
+                text = stringResource(R.string.dedup_ai_pick_badge),
+                modifier = Modifier
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        Text(
+            text = dedupGroupMetaText(group),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (group.userOverride) {
+            Text(
+                text = stringResource(R.string.dedup_manual_mark),
+                color = SceneOrange,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun DedupGroupCardThumbnails(group: DedupGroup, showMarks: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        group.members.take(3).forEach { member ->
+            DedupThumb(
+                uri = member.uri,
+                isKept = member.uri == group.keepUri,
+                role = member.role,
+                showMarks = showMarks,
+                modifier = Modifier
+                    .weight(1f)
+                    .aspectRatio(1f)
             )
         }
     }
