@@ -1,5 +1,4 @@
-- Icônes de la barre du chat repensées dans un style linéaire plus épuré
-- Connectez-vous sur plusieurs appareils à la fois, avec reconnexion guidée si la session expire
-- Tours d'IA hybrides : la recherche locale passe le relais au cloud pour des réponses plus rapides et plus capables
-- Navigation inférieure avec onglets étiquetés ; Souvenirs et Personnes réunis sur une seule page
-- Corrections de stabilité pour le chat et l'analyse
+- Nouvelles routines de nettoyage régional : planifiez des analyses locales et recevez des rappels dédupliqués
+- Triez les photos par balayage, avec une sélection selon l’application source et leur provenance
+- Explorez votre carte photo et ouvrez les photos d’une région dans la galerie depuis le chat
+- Intentions, mémoire, outils parallèles et remise des messages plus fiables ; autorisations flottantes inutiles supprimées

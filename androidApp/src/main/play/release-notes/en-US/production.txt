@@ -1,4 +1,4 @@
-• Group photo albums: photos grouped by the people in them (duos, trios, any combination)
-• Ask for "2 people photos" or "group photos of three" — exact people-count search in chat
-• Photo grid cards now page through all photos in-card; fixed sharing photos from chat
-• Photo cards stay browsable after library rebuilds
+• New regional cleanup routines: schedule recurring local analysis and receive deduplicated reminder cards
+• Swipe through cleanup suggestions manually, with smarter app-source and origin-aware selection
+• Explore your photo map and open matching gallery results directly from chat
+• More reliable AI intent recognition, memory, parallel tools, and chat delivery; removed unused floating-chat permissions

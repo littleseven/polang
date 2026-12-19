@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.0.140] - 2026-12-19
+
+### ✨ Features
+- feat(ios): add regional cleanup routines and reminders
+- feat(organize): add recurring cleanup settings
+- feat(chat): deliver deduplicated cleanup reminder cards
+- feat(chat): add cleanup reminder artifact contract
+- feat(routine): schedule recurring local cleanup analysis
+- feat(routine): summarize cleanup cycles with reminder suppression
+- feat(routine): add persisted cleanup schedules
+- feat(organize): promote manual swipe cleanup beside AI
+- feat(cleanup): apply origin-aware selection policies
+- feat(organize): add regional app source catalog
+
+### 🐛 Bug Fixes
+- fix(chat): dedupe browser cards across sessions
+- fix(cleanup): harden routine verification and reminder history
+
+### 📚 Documentation
+- docs: finalize regional cleanup routine behavior
+- docs: plan regional cleanup routine implementation
+
 ## [1.0.139] - 2026-12-18
 
 ### 🐛 Bug Fixes

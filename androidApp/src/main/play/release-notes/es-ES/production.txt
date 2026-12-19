@@ -1,5 +1,4 @@
-- Iconos de la barra del chat renovados con un estilo de línea más limpio
-- Inicia sesión en varios dispositivos a la vez, con reingreso guiado si la sesión expira
-- Turnos de IA híbridos: la búsqueda en el dispositivo se enlaza con la nube para respuestas más rápidas y capaces
-- Navegación inferior con etiquetas de texto; Recuerdos y Personas ahora en una sola página
-- Correcciones de estabilidad en el chat y el escaneo
+- Nuevas rutinas de limpieza regional: programa análisis locales periódicos y recibe recordatorios sin duplicados
+- Revisa y limpia fotos deslizando, con selección inteligente por aplicación de origen y procedencia
+- Explora tu mapa de fotos y abre en la galería los resultados de cada región desde el chat
+- Mejoras en intenciones, memoria, herramientas paralelas y entrega del chat; permisos flotantes innecesarios eliminados
