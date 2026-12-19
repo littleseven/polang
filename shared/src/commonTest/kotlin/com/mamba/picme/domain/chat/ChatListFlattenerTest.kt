@@ -331,6 +331,32 @@ class ChatListFlattenerTest {
     }
 
     @Test
+    fun `browser artifact row suppresses terminal streaming duplicate without caller anchor`() {
+        val artifactRow = ChatMessage(
+            id = "browser_artifact",
+            type = ChatMessageType.TEXT,
+            content = "",
+            role = ModelInputRole.ASSISTANT,
+            parts = listOf(
+                MessagePart.ArtifactRef(
+                    partId = "p0",
+                    artifactId = "browser_snapshot-s-1",
+                    revisionId = "r1",
+                    fallbackSummary = "完成",
+                    presentationHint = "BROWSER_SNAPSHOT",
+                ),
+            ),
+        )
+
+        val items = flattenChatItems(
+            listOf(streamingBrowser(ToolPartState.OUTPUT_AVAILABLE), artifactRow),
+        )
+
+        assertEquals(listOf("browser_artifact:p0"), items.map { it.key })
+        assertEquals(listOf(ChatListItem.TYPE_ARTIFACT), items.map { it.contentType })
+    }
+
+    @Test
     fun `legacy whole-message fallback applies to claude agent and partless messages`() {
         val claude = flattenChatItems(
             listOf(

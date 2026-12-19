@@ -42,7 +42,7 @@
 | tool_ | `tool_html` | HTML 卡（双形态） | tool-call/result 对 |
 | tool_ | `tool_task` | 工程师任务卡 | tool-call/result 对 |
 | tool_ | `tool_image_edit` | 编辑结果卡 | 回灌 description |
-| tool_ | `tool_browser` | 浏览器直播定格卡 | tool-call/result 对（摘要投影） |
+| tool_ | `tool_browser` | 浏览器直播瞬态/Artifact 负载（持久消息为 `data_artifact`） | tool-call/result 对（摘要投影） |
 | tool_ | `tool_interactive_app` | 外部 MCP App（独立沙箱/资源快照） | 原始入参 + 文本结果；HTML/完整 UI 数据剥离 |
 | data_ | `data_optimize_candidates` | AI 优化抽卡候选组 | ❌ 剥离 |
 | data_ | `data_genui_program` | GenUI 卡（OpenUI 程序；自 `data_ui_openui` 语义化改名） | ❌ 剥离 |
@@ -404,7 +404,7 @@ ADR-016 对齐的「主流协议」中，OpenAI 是传输层实际采用的家�
 | 抽卡候选条 | `data_optimize_candidates` | `GachaCandidateStrip` | 原生 | —（设计稿已随交付清理） | ✅ |
 | Agent 图片结果卡 | `image`（+ role=agent） | `ChatMessageItem` isImage 分支 | 原生 | —（跟随会话帧） | ✅ |
 | 编辑结果卡 | `tool_image_edit` | isEditResult 分支 | 原生 | — | ✅ |
-| 浏览器直播卡 | `tool_browser` | `BrowserLiveCard` + `BrowserFramePreviewOverlay`（M2 全屏接管） | 原生（帧位图：M2 WS binary 推流 / HTTP base64） | —（视觉契约固化 chat.yaml §18） | ✅（Android 首发，iOS 跟随） |
+| 浏览器直播卡 | `data_artifact`（BROWSER_SNAPSHOT；瞬态为 `tool_browser`） | `BrowserLiveCard` + `BrowserFramePreviewOverlay`（M2 全屏接管） | 原生（帧位图：内置 WebView 软件绘制） | —（视觉契约固化 chat.yaml §18） | ✅（Android 首发，iOS 跟随） |
 | ~~A2UI GenUI 卡~~（已退役 2026-11-05） | `data_ui`（已退役） | ~~`A2uiCardHost`~~（androidx.a2ui 官方渲染器，polang catalog = material + BarChart；已随退役拆除） | 原生（Compose，云端下发骨架 + 端上 HandleResolver 填槽） | —（GenUI 生成物无固定帧） | ❌ 已退役（2026-11-05 OpenUI 唯一化；v28 重置后运行时零存量行，v5 备份恢复落 Tombstone，详见 data_ui 节） |
 | OpenUI GenUI 卡 | `data_genui_program` | `OpenUiCardHost`（自研 Compose 渲染器，104 件组件库） | 原生（Compose，回合原生：终结回复即 OpenUI 程序，端上 OpenUiSession 求值 + local_handle 填槽 + 布局矫正/门禁；2026-11-24 起云端/本地回合双来源同渲染） | —（GenUI 生成物无固定帧；版式范式帧 `refs/ardot/pattern-*`） | ✅（2026-10-24 接入；2026-11-01 起回合原生；2026-11-05 起唯一 GenUI 线；2026-11-08 值语义化改名 `data_genui_program`；2026-11-24 起本地回合产出）；iOS ✅ 2026-11-12（SwiftUI 原生渲染 + 云端回合接线，见 data_genui_program 节 iOS 渲染 bullet） |
 | 思考过程折叠块 | `reasoning`（bare；永不作 type 投影源） | `ReasoningPartBlock`（Android）/ iOS `reasoningItem` | 原生 | —（跟随会话帧） | ✅（2026-11-08；默认折叠，生产开关默认关，§4.10） |
@@ -808,31 +808,39 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
 // 后续动作：browser_navigate / browser_click / browser_type / browser_extract /
 // browser_screenshot / browser_close（均带 sessionId；click/type 三模式定位 index>targetText>selector）
 
-// ② 落库：会话结束定格卡——content = BrowserLive part 整颗 JSON（metadata 留空）
+// ② 落库：会话结束定格卡——chat_messages 只存 ArtifactRef，BrowserLive JSON 存 ArtifactStore Revision
 {
-  "id": "browser_1790000000000_1",
-  "type": "tool_browser",
+  "id": "agent_task-9f3a…-browser_snapshot",
+  "type": "data_artifact",
   "role": "agent",
-  "content": {
-    "type": "tool_browser",
+  "partsJson": [{
+    "type": "data_artifact",
     "partId": "p0",
-    "sessionId": "9f3a…",
-    "state": "OUTPUT_AVAILABLE",       // 失败 OUTPUT_ERROR
-    "currentUrl": "https://example.com/",
-    "pageTitle": "Example Domain",
-    "frameJpegBase64": "/9j/4AAQ…",     // 最终帧（720p JPEG）
-    "actions": [                        // 最近 3 步动作流水，新在尾
-      { "description": "点击「价格」", "ok": true }
-    ],
-    "actionCount": 7,
-    "resultSummary": "浏览器会话已结束，共 7 个动作"
-  },
-  "modelUsed": "browser"
+    "artifactId": "browser_snapshot-9f3a…",
+    "revisionId": "r-…",
+    "fallbackSummary": "浏览器会话已完成，共 2 步操作",
+    "presentationHint": "BROWSER_SNAPSHOT"
+  }]
+}
+// ArtifactStore Revision.content（mimeType=application/x-polang-browser）
+{
+  "type": "tool_browser",
+  "partId": "p0",
+  "sessionId": "9f3a…",
+  "state": "OUTPUT_AVAILABLE",       // 失败 OUTPUT_ERROR
+  "currentUrl": "https://example.com/",
+  "pageTitle": "Example Domain",
+  "frameJpegBase64": "/9j/4AAQ…",     // 最终帧（720p JPEG）
+  "actions": [                        // 最近 3 步动作流水，新在尾
+    { "description": "点击「价格」", "ok": true }
+  ],
+  "actionCount": 7,
+  "resultSummary": "浏览器会话已结束，共 7 个动作"
 }
 ```
 
 **UI**：三层结构——头部行（页面标题 + URL + 三态状态字：running 前置 14dp spinner / done「共 N 步操作」/ failed，failed 用 error 色余者 onSurfaceVariant）+ 16:9 帧区（base64 后台解码位图，点按进全屏）+ 动作流水（≤3 行，失败行 error 色）；定格态隐藏 spinner 定格最终帧。会话中 watch 通道（M2，2026-10-09）= WS 推流（`LaunchedEffect(sessionId, running)` 启动 + `DisposableEffect` onDispose 断开；screencast binary 帧 + frame_meta），HTTP 轮询 1s 保留回退。全屏 = `BrowserFramePreviewOverlay`（M1 为纯预览：base64 数据源 + 双指 1x~5x 缩放/拖动 + 关闭按钮 + BackHandler；M2 升级全屏接管——点按→clickAt（坐标经 ContentScale.Fit 映射回帧坐标）、拖动→scroll（方向取反符合触屏惯例）、底部输入框→typeText，坐标动作 M2.7 起经 HTTP `/v1/browser/action` 原文透传下发（WS 仅帧接收）；M2.8 起手势统一免模式切换：点按→clickAt（缩放态经 graphicsLayer 逆变换 invertViewTransform 还原内容坐标）、1x 拖动→scroll、捏合→就地缩放 1x~5x、缩放态拖动→平移视野、双击→复位）。槽位与其他卡片同（LazyColumn 统一 horizontal padding，卡自身不带外边距）；外层 12dp 全圆角无 token 档（四张 chat 卡硬编码现状，chat.yaml §18 注记）。
-**渲染组件**：`BrowserLiveCard` / `BrowserFramePreviewOverlay`（`components/BrowserLiveCard.kt`）+ `BrowserActionFormatter`（动作流水文案）；live 态 = `BrowserLiveOverlay.overlayLiveBrowserState`（shared，同 sessionId 原位覆写，形态与 `overlayLiveTaskState` 同构）+ ChatViewModel `_browserLiveSessions` 内存态（500ms sample 节流；M2 起 WS 帧事件原位覆写，非主动断开仅降级记日志不标会话失败）；`data/remote/picme/BrowserWebSocketClient`（M2：OkHttp WS，frameEvents/disconnectEvents 两 SharedFlow；M2.7 起仅帧接收 + `connectedSessions` 连接感知供重连判定，动作下发移出）+ `data/remote/picme/BrowserSessionClient`（HTTP watch 轮询回退 / turn 结束兜底 close 直连；M2.7 增 `rawAction` 原文透传动作通道，VM 按会话 Job 链串行保序）。
+**渲染组件**：`BrowserLiveCard` / `BrowserFramePreviewOverlay`（`components/BrowserLiveCard.kt`）+ `BrowserActionFormatter`（动作流水文案）；live 态 = `BrowserLiveOverlay.overlayLiveBrowserState`（shared，同 sessionId 原位覆写）+ `BrowserLiveSessionController` 内存态（500ms sample 节流；记录 browser session 所属 chat session，新建/切换会话不串卡，晚到的 close 仍落原会话）；`browserSessionIdOrNull` 统一识别瞬态 BrowserLive 与持久化 BROWSER_SNAPSHOT ArtifactRef 锚，合成占位和持久卡到达后互相去重，禁止双显。
 **parts 协议（✅ 2026-10-06 已落地）**：`MessagePart.BrowserLive`——
 
 | 字段 | 类型 | 含义 |
@@ -845,7 +853,7 @@ partsJson 实例见 §0.2 `tool_html`。**回灌**（toolCallId 同为 `"<messag
 | `actions` | List\<BrowserActionEntry\> | 最近动作流水（至多 3 条，新在尾；`description`+`ok`） |
 | `actionCount` / `resultSummary` / `errorReason` | Int / String? / String? | 定格统计与摘要 |
 
-**回灌**（`toModelInput`，toolCallId = `"<messageId>:<partId>"` 命名空间锚）→ `ToolCall(…, "browser_session", argsSummary="")` + `ToolResult(…, resultSummary ?: 失败原因 ?: 会话概览, isError = state==OUTPUT_ERROR)`——只回灌文本摘要，帧与动作流水不进上下文（token 保护；§0.3 硬约束①②④过线）。**端到端**：`browser_open` tool_call → `BrowserSessionCapability` → 网关 `/v1/browser/open`（wantFrame=true）→ xuxing bridge → 占位 part（`INPUT_STREAMING`）经 `BrowserLiveOverlay` 逐动作原位覆写 → `browser_close`/超时定格 → `emitBrowserCardMessage` 经 `insertPartsMessage` 直建 BrowserLive part 落 `tool_browser` 行（content 投影 = 整颗 part JSON 直通先例）→ 冷启动从 Room 恢复定格卡；降级不变式：任何一环失败退化为纯文本回答，不白屏。
+**回灌**：ArtifactRef 本身剥离；浏览器工具调用与文本结果由 `browser_session` tool-call/tool-result 摘要投影承载，帧与动作流水不进上下文（token 保护；§0.3 硬约束①②④过线）。**端到端**：`browser_open` tool_call → `BrowserSessionCapability` → 本机 `WebViewBrowserEngine` → 占位 part（`INPUT_STREAMING`）经 `BrowserLiveOverlay` 逐动作原位覆写 → `browser_close`/超时定格 → `emitBrowserCardMessage` 经 `TaskArtifactDelivery` 落 BROWSER_SNAPSHOT Artifact + ArtifactRef → 冷启动从 Room + ArtifactStore 恢复定格卡；降级不变式：任何一环失败退化为纯文本回答，不白屏。
 
 ### 4.9 云端 Agent H5 卡（render_html 云→端，2026-10-22）
 

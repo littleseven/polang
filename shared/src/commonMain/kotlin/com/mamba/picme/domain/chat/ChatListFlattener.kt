@@ -43,9 +43,8 @@ fun flattenChatItems(
     messages: List<ChatMessage>,
     pendingToolName: String? = null,
     /**
-     * 已落库 tool_browser 产物行的 sessionId 集合（browser 直播卡双显跳过锚）：
-     * 由调用方自消息列表提取（仿 chart/html payloads 的调用方口径），流式占位卡的
-     * OUTPUT_AVAILABLE 定格态在产物行在场时跳过。
+     * 额外的已落库浏览器会话锚。函数也会自动从非流式 BrowserLive 与
+     * BROWSER_SNAPSHOT ArtifactRef 产物行提取 sessionId，终态流式占位在产物行在场时跳过。
      */
     persistedBrowserSessionIds: Set<String> = emptySet(),
     /**
@@ -67,6 +66,11 @@ fun flattenChatItems(
             else -> Unit
         }
     }
+    val resolvedBrowserSessionIds = persistedBrowserSessionIds + messages.asSequence()
+        .filter { !it.isStreaming }
+        .flatMap { it.parts.asSequence() }
+        .mapNotNull { it.browserSessionIdOrNull() }
+        .toSet()
     var nextTurn = 0
     var currentTurn = -1
     var lastDayBucket = Long.MIN_VALUE
@@ -92,7 +96,7 @@ fun flattenChatItems(
             )
         }
         val turnStart = items.isEmpty() || items.last().turnIndex != turn
-        flattenMessage(message, turn, turnStart, persistedChartPayloads, persistedHtmlPayloads, persistedBrowserSessionIds, items)
+        flattenMessage(message, turn, turnStart, persistedChartPayloads, persistedHtmlPayloads, resolvedBrowserSessionIds, items)
     }
     // 同 turn 相邻 agent 文本合并标记（段落间距收窄）：后一 item 与前一 item 同为 agent
     // 文本且同 turn 即并入连续文本流（覆盖消息内跨轮文本与消息间相邻文本两种形态）
