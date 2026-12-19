@@ -12,6 +12,7 @@ import com.mamba.picme.domain.chat.MessagePart
 import com.mamba.picme.domain.chat.ModelInputRole
 import com.mamba.picme.domain.chat.OptimizeCandidateGroup
 import com.mamba.picme.domain.chat.PartState
+import com.mamba.picme.domain.chat.browserSessionIdOrNull
 import com.mamba.picme.domain.chat.overlayLiveBrowserState
 import com.mamba.picme.domain.chat.overlayLiveTaskState
 import com.mamba.picme.domain.chat.primaryPartOf
@@ -350,6 +351,9 @@ class ChatViewModel(
 
     private val authClient = dependencies.picMeAuthClient
 
+    private val _currentSessionId = MutableStateFlow("default")
+    val currentSessionId: StateFlow<String> = _currentSessionId.asStateFlow()
+
     /**
      * 浏览器直播卡会话控制器（P1-3b 拆出，实现见 [BrowserLiveSessionController]）。
      * 冻结期新规：新能力一律照此模式走独立 delegate，回本类加字段视同破坏冻结。
@@ -359,7 +363,7 @@ class ChatViewModel(
         browserFrameStream = browserFrameStream,
         capabilityProvider = ::browserSessionCapability,
         delivery = dependencies.taskArtifactDelivery,
-        currentSessionId = { _currentSessionId.value },
+        currentSessionId = _currentSessionId,
         stringContext = ::stringContext,
         isTurnInFlight = { activeChatJob != null },
         stopGeneration = ::stopGeneration,
@@ -1164,9 +1168,6 @@ class ChatViewModel(
 
     private val orchestrator = AgentOrchestrator.getInstance()
 
-    private val _currentSessionId = MutableStateFlow("default")
-    val currentSessionId: StateFlow<String> = _currentSessionId.asStateFlow()
-
     private val _messages = MutableStateFlow<List<ChatMessageUi>>(emptyList())
     val messages: StateFlow<List<ChatMessageUi>> = _messages.asStateFlow()
 
@@ -1332,8 +1333,7 @@ class ChatViewModel(
             } else {
                 val anchoredIds = overlaid.asSequence()
                     .flatMap { it.parts.asSequence() }
-                    .filterIsInstance<MessagePart.BrowserLive>()
-                    .map { it.sessionId }
+                    .mapNotNull { it.browserSessionIdOrNull() }
                     .toSet()
                 overlaid + liveBrowser.values
                     .filter { it.sessionId.isNotBlank() && it.sessionId !in anchoredIds }

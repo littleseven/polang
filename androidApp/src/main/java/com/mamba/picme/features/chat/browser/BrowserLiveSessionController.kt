@@ -20,6 +20,7 @@ import com.mamba.picme.domain.chat.streaming.TurnPartsReducer
 import com.mamba.picme.features.chat.artifacts.TaskArtifactDelivery
 import com.mamba.picme.features.chat.formatBrowserAction
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.update
@@ -67,7 +69,7 @@ class BrowserLiveSessionController(
     private val browserFrameStream: BrowserFrameStream?,
     private val capabilityProvider: () -> BrowserSessionCapability?,
     private val delivery: TaskArtifactDelivery?,
-    private val currentSessionId: () -> String,
+    private val currentSessionId: StateFlow<String>,
     private val stringContext: () -> Context,
     private val isTurnInFlight: () -> Boolean,
     private val stopGeneration: () -> Unit,
@@ -79,13 +81,21 @@ class BrowserLiveSessionController(
     private val _liveSessions = MutableStateFlow<Map<String, MessagePart.BrowserLive>>(emptyMap())
     val liveSessions: StateFlow<Map<String, MessagePart.BrowserLive>> = _liveSessions.asStateFlow()
 
+    /** browser sessionId → 发起它的 chat sessionId；live 卡只在所属会话展示与落库。 */
+    private val liveSessionOwners = ConcurrentHashMap<String, String>()
+
     /**
      * 直播卡 live 态的节流视图：帧/动作流水高频更新不直接驱动全列表重组。
      * 首值直通 + 周期节流的语义同任务卡 throttledEngineerTasks。
      */
     @VisibleForTesting
     internal val throttledLiveSessions: Flow<Map<String, MessagePart.BrowserLive>> =
-        _liveSessions.sample(BROWSER_LIVE_OVERLAY_THROTTLE_MS).onStart { emit(_liveSessions.value) }
+        combine(
+            _liveSessions.sample(BROWSER_LIVE_OVERLAY_THROTTLE_MS).onStart { emit(_liveSessions.value) },
+            currentSessionId,
+        ) { sessions, chatSessionId ->
+            sessions.filter { entry -> liveSessionOwners[entry.key] == chatSessionId }
+        }
 
 
     /** takeover 动作按会话串行保序的任务链（scroll/typeText 乱序即事故）。 */
@@ -133,11 +143,13 @@ class BrowserLiveSessionController(
     fun shutdown() {
         capabilityProvider()?.setDelegate(null)
         browserFrameStream?.disconnectAll()
+        liveSessionOwners.clear()
     }
 
     // ── BrowserSessionDelegate：云端浏览器直播卡 live 态 ─────────
 
     override fun onBrowserSessionStarted(sessionId: String, url: String, title: String, frameJpegBase64: String?) {
+        liveSessionOwners[sessionId] = currentSessionId.value
         val entry = MessagePart.BrowserLive(
             partId = "", // 以流式占位为准（overlay 归一化保留占位 partId，见 BrowserLiveOverlay）
             sessionId = sessionId,
@@ -204,6 +216,7 @@ class BrowserLiveSessionController(
     }
 
     override fun onBrowserSessionClosed(sessionId: String, finalFrameJpegBase64: String?, actionCount: Int) {
+        val ownerSessionId = liveSessionOwners[sessionId] ?: currentSessionId.value
         userControlledSessions -= sessionId // 会话关闭后受控豁免失效（防泄漏）
         var finalPart: MessagePart.BrowserLive? = null
         _liveSessions.update { sessions ->
@@ -225,22 +238,21 @@ class BrowserLiveSessionController(
             finalPart = part
             sessions + (sessionId to part)
         }
-        // 定格后保留在 map：overlay 持续把流式占位覆写为终态，双显跳过依赖该状态；
-        // 清理统一在 turn 结束兜底（settleBrowserSessionsAtTurnEnd）
+        // 定格后保留在 map：持久化行到达前继续提供 overlay 与去重锚；
+        // throttledLiveSessions 按 chat session 过滤，切会话后不会串卡。
         val persisted = finalPart ?: return
-        scope.launch { emitBrowserCardMessage(persisted) }
+        scope.launch { emitBrowserCardMessage(persisted, ownerSessionId) }
     }
 
     /**
-     * 浏览器会话定格卡**落库**（parts-first：BrowserLive part 直建，投影 content 列 =
-     * 整颗 part JSON）。与图表/HTML 卡同理：消息列表由 DB Flow 驱动，卡片必须落库才能跨重载持久。
-     * 双显跳过（流式占位卡 vs 产物行）由 ChatScreen 的 persistedBrowserSessionIds
-     * 提取式自动生效（自非流式消息 parts 提取 sessionId 集合）。
+     * 浏览器会话定格卡**落库**：BrowserLive 负载封装为 BROWSER_SNAPSHOT ArtifactRef，
+     * 消息列表由 DB Flow 驱动，卡片必须落库才能跨重载持久。双显跳过以 artifactId 中的
+     * sessionId 为锚，由 ChatListFlattener 自动识别持久化产物行。
      */
-    private suspend fun emitBrowserCardMessage(finalPart: MessagePart.BrowserLive) {
+    private suspend fun emitBrowserCardMessage(finalPart: MessagePart.BrowserLive, ownerSessionId: String) {
         val delivery = delivery ?: return
         delivery.publish(
-            sessionId = currentSessionId(),
+            sessionId = ownerSessionId,
             taskId = finalPart.sessionId,
             kind = ArtifactKind.BROWSER_SNAPSHOT,
             content = ArtifactContent.Text(
@@ -359,7 +371,8 @@ class BrowserLiveSessionController(
             }
             // actionCount 换算同 settleBrowserSessionsAtTurnEnd（引擎口径不含 open）
             onBrowserSessionClosed(sessionId, result?.lastGoodFrame, result?.actionCount ?: (part.actionCount - 1))
-            _liveSessions.update { it - sessionId }
+            _liveSessions.update { current -> current - sessionId }
+            liveSessionOwners -= sessionId
         }
     }
 
@@ -436,5 +449,6 @@ class BrowserLiveSessionController(
         // +1 还原为本地值，避免兜底路径虚增一步。
         onBrowserSessionClosed(sessionId, result?.lastGoodFrame, result?.actionCount ?: (part.actionCount - 1))
         _liveSessions.update { current -> current - sessionId }
+        liveSessionOwners -= sessionId
     }
 }

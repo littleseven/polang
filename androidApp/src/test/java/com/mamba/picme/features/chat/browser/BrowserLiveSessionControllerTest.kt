@@ -25,6 +25,7 @@ import com.mamba.picme.features.chat.artifacts.TaskArtifactDelivery
 import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -92,7 +93,10 @@ class BrowserLiveSessionControllerTest {
         db.close()
     }
 
-    private fun TestScope.newController(transport: FakeBrowserTransport): BrowserLiveSessionController =
+    private fun TestScope.newController(
+        transport: FakeBrowserTransport,
+        currentSessionId: MutableStateFlow<String> = MutableStateFlow(SESSION_ID),
+    ): BrowserLiveSessionController =
         BrowserLiveSessionController(
             scope = backgroundScope,
             browserFrameStream = null,
@@ -105,7 +109,7 @@ class BrowserLiveSessionControllerTest {
             ) {
                 ReplyLanguage.SIMPLIFIED_CHINESE
             },
-            currentSessionId = { SESSION_ID },
+            currentSessionId = currentSessionId,
             stringContext = { context },
             isTurnInFlight = { false },
             stopGeneration = { },
@@ -221,6 +225,22 @@ class BrowserLiveSessionControllerTest {
         assertEquals(context.getString(R.string.browser_live_done_summary, 3), cards.getValue(3).resultSummary)
         assertTrue(cards.containsKey(6))
         assertEquals(context.getString(R.string.browser_live_done_summary, 6), cards.getValue(6).resultSummary)
+    }
+
+    @Test
+    fun `stop after chat switch persists card to originating session`() = runTest {
+        val chatSessionId = MutableStateFlow(SESSION_ID)
+        val controller = newController(
+            FakeBrowserTransport(closeResult = BrowserActionResult(status = BrowserStatus.OK)),
+            chatSessionId,
+        )
+        startLiveSession(controller)
+        chatSessionId.value = "chat-2"
+
+        controller.stopBrowserSession("s1")
+
+        pumpUntil { db.chatMessageDao().getMessageCount(SESSION_ID) == 1 }
+        assertEquals(0, db.chatMessageDao().getMessageCount("chat-2"))
     }
 
     @Test

@@ -195,6 +195,7 @@ Capability/沙盒/MCP 只返回 Observation 与 ArtifactDraft；TurnArtifactBuff
 ### 2.5 live 覆写与回写
 
 - `displayMessages = Room 消息 + 流式消息`，再按 taskId/sessionId 覆写 TaskCard 与 BrowserLive 的 live 态；两条 live 流以 500ms sample 节流并放行首值。
+- 浏览器 live 流按 browser session 的发起 chat session 过滤；新建/切换会话不继承旧卡，close 晚到也固定落发起会话。`browserSessionIdOrNull` 统一瞬态 BrowserLive 与持久化 BROWSER_SNAPSHOT ArtifactRef 的去重锚，持久卡到达后合成占位让位，终态流式卡跳过。
 - 浏览器帧和动作流水只走 UI 通道，不写 Room；会话结束才落定格卡。
 - HTML 测高与 OpenUI viewState 经 ConversationStore 生成新 Artifact Revision，再以原消息 ID 更新 ArtifactRef；旧 Revision 保持不可变。
 - 工程师任务仅结构性 SSE 事件触发持久化，文本 delta 不触发 Room churn。
