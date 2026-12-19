@@ -12,7 +12,7 @@
 
 > 本文档为**顶层治理文档**，定义 Agent First 的研发规范。
 >
-> **polang** 是 PoLang（破浪相册）应用的 Monorepo：Android 应用为主体，KMP 跨端改造进行中。相机功能自 2026-12-19 起位于独立私有项目 `littleseven/polang-camera`，本仓仅保留相册、编辑、整理、Chat 及其共享引擎。
+> **polang** 是 PoLang（破浪相册）应用的 Monorepo：Android 应用为主体，KMP 跨端改造进行中。相机功能自 2026-12-19 起位于独立公开项目 `littleseven/polang-camera`，本仓仅保留相册、编辑、整理、Chat 及其共享引擎。
 
 ---
 

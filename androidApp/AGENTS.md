@@ -53,7 +53,7 @@ di/                       ← AppContainer 手动 DI（无 Hilt/Dagger）
 >
 > **2026-09-06 整理+扫描合并页**：原 Pager 页 1（去重 2.0 `DedupHomeRoute`）与 NavHost 路由 `tag_control`（TAG 生成控制）合并为页 1 双 Tab 容器 `OrganizeHomeRoute`（顶部胶囊分段开关「整理/扫描」，两子页以 `embedded` 模式嵌入保留各自顶栏 actions）；`tag_control` 路由删除，悬浮底栏两图标与设置入口均切页并预选对应 Tab（页内 Tab 态由 MainPagerHost `rememberSaveable` 持有，外部经 `organizeTabRequest` 驱动）。
 >
-> **2026-12-19 相机拆分**：相机页、`Screen.Camera`、头像拍摄与相机 Agent 能力已迁至独立私有项目 Polang Camera；PoLang 主 Pager 保持相册/故事/对话/整理四页。
+> **2026-12-19 相机拆分**：相机页、`Screen.Camera`、头像拍摄与相机 Agent 能力已迁至独立公开项目 Polang Camera；PoLang 主 Pager 保持相册/故事/对话/整理四页。
 
 **NavHost 二级页**：
 

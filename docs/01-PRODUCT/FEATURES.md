@@ -600,7 +600,7 @@ AudioRecorder → VAD 检测 → ASR 识别 → LLM 解析 → 命令执行
 
 ## 4. Polang Camera（独立项目）
 
-- 拍照、录像、实时美颜、滤镜、专业控制和相机语音入口由独立私有仓库 `littleseven/polang-camera` 承载。
+- 拍照、录像、实时美颜、滤镜、专业控制和相机语音入口由独立公开仓库 `littleseven/polang-camera` 承载。
 - PoLang 双端均无相机页面、头像拍摄、相机设置或 `navigate_to(camera)`；人物封面只能从这个人的现有照片中选择。
 - 静态图编辑、人脸聚类、标签扫描与整理继续在本仓维护，所需引擎代码不因相机拆分而删除。
 
