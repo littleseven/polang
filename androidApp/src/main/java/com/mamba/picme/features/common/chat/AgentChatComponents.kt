@@ -72,7 +72,6 @@ import com.mamba.picme.domain.model.AiAgentCommand
 import com.mamba.picme.domain.usecase.AiAgentUseCase
 import com.mamba.picme.features.common.voice.PushToTalkEngine
 import com.mamba.picme.features.common.voice.SystemAsrEngine
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -413,9 +412,6 @@ data class AgentChatConfig(
  * val config = rememberAgentChatConfig(
  *     context = context,
  *     logTag = "PoLang:Gallery",
- *     onCommand = { command -> /* 处理命令 */ },
- *     onTranscript = { transcript -> /* 处理识别文本 */ },
- *     onAgentResponse = { result -> /* 处理 Agent 响应 */ }
  * )
  * DisposableEffect(Unit) {
  *     onDispose {
@@ -433,10 +429,7 @@ data class AgentChatConfig(
 @Composable
 fun rememberAgentChatConfig(
     context: Context,
-    logTag: String,
-    onCommand: (AiAgentCommand) -> Unit,
-    onTranscript: ((String) -> Unit)? = null,
-    onAgentResponse: ((Result<AiAgentCommand>) -> Unit)? = null
+    logTag: String
 ): AgentChatConfig {
     val scope = rememberCoroutineScope()
 

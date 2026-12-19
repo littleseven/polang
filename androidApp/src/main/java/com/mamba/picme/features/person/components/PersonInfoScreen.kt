@@ -1,7 +1,6 @@
 package com.mamba.picme.features.person.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +76,7 @@ import com.mamba.picme.features.person.PersonExportViewModel
  * Relationship 分组卡片（家庭/社会 chips + 自定义称呼）→ Photos 预览条。
  * 右上角提供「导出」「重新打分」「不设置」与「保存」。
  */
+@Suppress("LongMethod", "LongParameterList") // 既有人物编辑表单；本次仅移除拍摄回调
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonInfoScreen(
@@ -214,6 +214,7 @@ private class PersonEditState(
 }
 
 /** 顶栏：返回 + 标题 + 导出/重新打分（可选）/清空关系/保存 */
+@Suppress("LongParameterList") // 顶栏动作平铺；拆分签名会扩大本次相机删除范围
 @Composable
 private fun PersonInfoTopBar(
     onNavigateBack: () -> Unit,

@@ -628,13 +628,7 @@ fun GalleryScreen(
     // ===== Agent Chat 配置（使用公共组件）=====
     val agentChatConfig = rememberAgentChatConfig(
         context = context,
-        logTag = TAG,
-        onCommand = { command ->
-            Logger.i(TAG, "Voice command: ${command.javaClass.simpleName}")
-        },
-        onTranscript = { transcript ->
-            Logger.d(TAG, "Voice transcript: $transcript")
-        }
+        logTag = TAG
     )
     val voiceCoordinator = agentChatConfig.voiceCoordinator
     DisposableEffect(Unit) {

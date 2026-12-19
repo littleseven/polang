@@ -15,8 +15,6 @@ import com.mamba.picme.agent.core.model.context.toReplyLanguage
 import com.mamba.picme.agent.core.platform.voice.KeywordSpotterEngine
 import com.mamba.picme.beauty.api.PhotoProcessor
 import com.mamba.picme.beauty.render.GlBeautyPreviewProviderFactory
-import com.mamba.picme.beauty.api.BeautyProcessor
-import com.mamba.picme.core.image.GpuBeautyProcessor
 import com.mamba.picme.core.agenttools.CloudAgentGalleryTools
 import com.mamba.picme.core.agenttools.CloudAgentScriptTools
 import com.mamba.picme.core.agenttools.DeviceToolExecutor
@@ -894,15 +892,6 @@ class AppContainerImpl(
             contentResolver = context.contentResolver,
             onChange = onChange
         )
-    }
-
-    /**
-     * 静态 Bitmap 美颜处理器（拍照后 CPU 路径）。
-     * ⚠️ 仅用于拍照后的静态图像后处理，与实时预览无关。
-     * 实时预览美颜由 beauty-engine 模块的 BeautyPreviewEngine（GPU 路径）负责。
-     */
-    private val beautyProcessor: BeautyProcessor by lazy {
-        GpuBeautyProcessor(context)
     }
 
     override val repository: AndroidMediaRepository by lazy {

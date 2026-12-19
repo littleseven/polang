@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(context)
     }
 
-        @Suppress("OPT_IN_USAGE_ERROR")
+    @Suppress("OPT_IN_USAGE_ERROR", "LongMethod", "CyclomaticComplexMethod") // 既有组合根；本次仅移除相机装配
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
 

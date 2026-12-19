@@ -573,32 +573,6 @@ class RemoteControlToolService(
 
     suspend fun capture(): String = CAMERA_UNAVAILABLE_ERROR
 
-    suspend fun flipCamera(): String = CAMERA_UNAVAILABLE_ERROR
-
-    suspend fun toggleRecording(): String = CAMERA_UNAVAILABLE_ERROR
-
-    suspend fun switchMode(mode: String): String = CAMERA_UNAVAILABLE_ERROR
-
-    suspend fun adjustBeauty(
-        smoothing: String,
-        whitening: String,
-        slimFace: String,
-        bigEyes: String,
-        lipColor: String,
-        blush: String
-    ): String = CAMERA_UNAVAILABLE_ERROR
-
-    suspend fun adjustExposure(exposure: Int): String = CAMERA_UNAVAILABLE_ERROR
-
-    suspend fun adjustZoom(zoom: Double): String = CAMERA_UNAVAILABLE_ERROR
-
-    suspend fun switchFilter(filter: String): String = CAMERA_UNAVAILABLE_ERROR
-
-    suspend fun switchStyle(style: String): String = CAMERA_UNAVAILABLE_ERROR
-
-    suspend fun switchScene(scene: String): String = CAMERA_UNAVAILABLE_ERROR
-
-    suspend fun switchRatio(ratio: String): String = CAMERA_UNAVAILABLE_ERROR
 
     @Tool(customName = "finish")
     @LLMDescription("当任务完成时调用此工具，提供任务完成摘要")

@@ -133,6 +133,7 @@ private tailrec fun Context.findActivityForWindow(): Activity? = when (this) {
  * )
  * ```
  */
+@Suppress("LongParameterList") // 既有共享聊天面板参数；语音协调器类型迁移不改变接口形态
 @Composable
 fun AiChatScreen(
     visible: Boolean,
@@ -207,6 +208,7 @@ fun AiChatScreen(
     }
 }
 
+@Suppress("LongParameterList") // 与 AiChatScreen 公共参数一一对应，避免删除批次引入额外 holder
 @Composable
 private fun AiChatScreenContent(
     messages: List<AgentMessage>,
@@ -702,8 +704,7 @@ private fun ChatInputBar(
                         settingsRepository.updateChatInputMode("voice")
                     }
                 },
-                voiceEnabled = voiceEnabled,
-                voiceCoordinator = voiceCoordinator
+                voiceEnabled = voiceEnabled
             )
             InputMode.VOICE -> VoiceInputMode(
                 onSwitchToText = {
@@ -729,7 +730,7 @@ private fun ChatInputBar(
  * 检测当前音频输入设备类型（广播驱动，无需轮询）
  */
 @Composable
-private fun rememberInputAudioDevice(voiceCoordinator: PushToTalkEngine?): InputAudioDevice {
+private fun rememberInputAudioDevice(): InputAudioDevice {
     var device by remember { mutableStateOf<InputAudioDevice>(InputAudioDevice.BuiltInMic) }
     val context = LocalContext.current
 
@@ -776,6 +777,7 @@ private fun rememberInputAudioDevice(voiceCoordinator: PushToTalkEngine?): Input
     return device
 }
 
+@Suppress("LongMethod") // 既有文字输入行布局；本次仅清理迁移后的闲置参数
 @Composable
 private fun TextInputMode(
     text: String,
@@ -784,8 +786,7 @@ private fun TextInputMode(
     onSend: () -> Unit,
     onSwitchToVoice: () -> Unit,
     /** 语音入口是否可用（语音模式 ≠ DISABLED 才为 true，默认关闭） */
-    voiceEnabled: Boolean,
-    voiceCoordinator: PushToTalkEngine? = null
+    voiceEnabled: Boolean
 ) {
     // 语音关闭时不注册耳机广播监听（rememberInputAudioDevice 仅在 voiceEnabled 分支内调用）
     val hasContent = text.isNotBlank()
@@ -803,7 +804,7 @@ private fun TextInputMode(
         // 左侧：语音切换按钮（语音默认关闭，仅语音模式 ≠ DISABLED 时显示）
         if (voiceEnabled) {
             // 仅语音开启时才注册耳机广播监听
-            val inputDevice = rememberInputAudioDevice(voiceCoordinator)
+            val inputDevice = rememberInputAudioDevice()
             val isHeadsetConnected = inputDevice is InputAudioDevice.BluetoothSco ||
                 inputDevice is InputAudioDevice.WiredHeadset
             Box {
@@ -887,6 +888,7 @@ private fun TextInputMode(
     }
 }
 
+@Suppress("LongMethod", "CyclomaticComplexMethod") // 既有按住说话手势状态机；仅迁移协调器类型
 @Composable
 private fun VoiceInputMode(
     onSwitchToText: () -> Unit,

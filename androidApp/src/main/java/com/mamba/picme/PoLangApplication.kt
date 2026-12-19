@@ -12,7 +12,6 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.mamba.picme.BuildConfig
 import com.mamba.picme.agent.core.inference.remote.tool.RemoteControlToolService
-import com.mamba.picme.agent.core.model.context.MediaType
 import com.mamba.picme.agent.core.model.context.RenderEnvironment
 import com.mamba.picme.core.common.Logger
 import com.mamba.picme.core.diag.CrashTraceStore

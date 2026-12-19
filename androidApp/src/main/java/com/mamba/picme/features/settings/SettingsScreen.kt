@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,20 +28,16 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.BurstMode
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.ListAlt
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.KeyboardVoice
-import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -58,15 +53,12 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,7 +68,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -158,16 +149,6 @@ enum class SettingsCategory {
 
 private const val TAG = "Settings"
 
-/** Shader 调试模式（硬编码技术名，不做 i18n）。 */
-private val SHADER_DEBUG_MODES = listOf(
-    0 to "Normal",
-    1 to "Skin Mask",
-    2 to "Warp Offset",
-    3 to "BigEye Radius",
-    4 to "ThinFace Radius",
-    5 to "All Warp"
-)
-
 @Suppress("LongMethod", "LongParameterList") // 待重构：SettingsScreen 抽 SettingsNav holder
 @Composable
 fun SettingsScreen(
@@ -234,13 +215,7 @@ fun SettingsScreen(
 
     val agentChatConfig = rememberAgentChatConfig(
         context = context,
-        logTag = TAG,
-        onCommand = { command ->
-            Logger.i(TAG, "Voice command: ${command.javaClass.simpleName}")
-        },
-        onTranscript = { transcript ->
-            Logger.d(TAG, "Voice transcript: $transcript")
-        }
+        logTag = TAG
     )
     val voiceCoordinator = agentChatConfig.voiceCoordinator
     DisposableEffect(Unit) {
@@ -392,7 +367,8 @@ fun SettingsScreen(
     }
 }
 
-@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod") // 待重构：SettingsContent 按分类拆子屏
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod", "UnusedParameter")
+// 旧偏好字段暂由设置壳承接，避免在功能删除批次中重写所有设置调用点；后续单独清理。
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsContent(
@@ -1149,7 +1125,7 @@ private fun SettingsContent(
     }
 }
 
-@Suppress("LongParameterList") // 待重构：SettingsScreen 抽 SettingsNav holder
+@Suppress("LongMethod", "LongParameterList") // 既有设置菜单；本次仅移除相机入口
 @Composable
 private fun SettingsMainMenu(
     themeMode: ThemeMode,
@@ -1338,7 +1314,6 @@ private fun voiceModeLabelRes(mode: VoiceCommandMode): Int = when (mode) {
     VoiceCommandMode.WAKE_WORD -> R.string.voice_command_mode_wake_word
 }
 
-private fun shaderModeLabel(mode: Int): String = SHADER_DEBUG_MODES.firstOrNull { it.first == mode }?.second ?: "Normal"
 
 @Composable
 private fun languageLabel(language: AppLanguage): String = when (language) {
@@ -1387,6 +1362,7 @@ private fun <T> SettingsSingleChoiceDialog(
  * 账号置顶全宽卡：已登录显示邮箱与「服务端账户」，未登录显示「账号」+ 注册引导。
  * 头像跟随人物页的"我"标记：已标记且有封面时显示本人人脸（face-aware 裁剪），否则回退默认图标。
  */
+@Suppress("LongMethod") // 既有账号卡布局；本次仅移除拍摄入口
 @Composable
 private fun SettingsAccountHeroCard(
     onClick: () -> Unit
