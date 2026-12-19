@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
  * ToolInventory 清单段格式化单测（KMP 纯逻辑，synthetic ToolDescriptor）。
  *
  * 覆盖：name 字典序排序、描述首句截断（首个句号含）、计数头格式、同输入恒定输出。
- * 真实服务（ChatToolService/CameraToolService）的逐字节防漂移守卫见
+ * 真实 ChatToolService 的逐字节防漂移守卫见
  * jvmTest `ToolPromptDeterminismTest`（golden 比对）。
  */
 class ToolInventoryTest {

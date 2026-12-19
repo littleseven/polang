@@ -149,7 +149,6 @@ data class ChatMessageEntity(
 
 ```kotlin
 sealed class QuickAction(val icon: ImageVector, val label: String, val route: String) {
-    data object Camera : QuickAction(Icons.Rounded.Camera, "相机", Screen.Camera.route)
     data object Gallery : QuickAction(Icons.Rounded.PhotoLibrary, "相册", Screen.Gallery.route)
     data object Editor : QuickAction(Icons.Rounded.Edit, "编辑", Screen.Editor.route)
 }
@@ -199,7 +198,6 @@ AiChatScreen(
 // ✅ 独立 ChatScreen，作为相册内的 AI 助手二级页
 ChatScreen(
     viewModel = chatViewModel,
-    onNavigateToCamera = { navController.navigate(Screen.Camera.route) },
     onNavigateToGallery = { navController.navigate(Screen.Gallery.route) },
     onNavigateToEditor = { navController.navigate(Screen.Editor.route) }
 )
@@ -215,7 +213,6 @@ ChatScreen(
 ## 7. 跨模块复用
 
 - ✅ **ChatScreen（二级页）**: 使用完整 Chat UI，包含持久化
-- ✅ **Camera**: 保留 AiChatScreen 浮动面板（作为页面内辅助）
 - ✅ **Gallery**: 保留 AiChatScreen 浮动面板（作为页面内辅助）
 - **Editor**: 已独立为 `PhotoEditorScreen` 二级页（`photo_editor/{sourceUri}` 路由），不使用 AiChatScreen 浮动面板
 
@@ -227,7 +224,7 @@ ChatScreen(
 > `VoiceCommandMode ≠ DISABLED` 且本地 ASR 模型已下载就绪时，输入区才显示语音入口；
 > 入口隐藏时不初始化 ASR 引擎，已处于语音输入态则强制回落文字模式。
 
-- **Camera/Gallery 浮动面板 (`AiChatScreen`)**：通过 `VoiceCommandCoordinator` 处理，识别结果以 `AgentMessage.UserText` 形式进入消息列表。
+- **Gallery/Settings 浮动面板 (`AiChatScreen`)**：通过共享 `PushToTalkEngine` 处理，识别结果以 `AgentMessage.UserText` 形式进入消息列表；相机专用 `VoiceCommandCoordinator` 已随拆分删除。
 - **独立 Chat 页 (`ChatScreen`)**：`ChatInputArea` 在语音入口可见时提供文字/语音模式切换。语音模式使用 `PushToTalkEngine` 直接驱动 ASR：
   - 已配置本地 Sherpa-ONNX ASR 模型且文件就绪时，使用本地识别
   - 未配置或本地模型不可用时回退到 `SystemAsrEngine`

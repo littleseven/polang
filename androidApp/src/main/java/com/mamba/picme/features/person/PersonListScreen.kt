@@ -30,9 +30,6 @@ import com.mamba.picme.R
 import com.mamba.picme.core.designsystem.MemoryPageTokens
 import com.mamba.picme.data.local.entity.PersonEntity
 import com.mamba.picme.data.model.MediaEntity
-import com.mamba.picme.features.common.avatar.AvatarCaptureController
-import com.mamba.picme.features.common.avatar.AvatarCaptureOrigin
-import com.mamba.picme.features.common.avatar.AvatarCaptureTarget
 import com.mamba.picme.features.common.topbar.AppTopBar
 import com.mamba.picme.features.person.components.PersonInfoScreen
 import com.mamba.picme.features.person.components.PersonListItem
@@ -41,7 +38,7 @@ import com.mamba.picme.features.person.components.PersonListItem
  * 全部人物列表页（路由 `person_list`，2026-12-05 晚三轮 Ardot `sec_more` 入口，无独立设计帧——
  * 轻量自建：顶栏「人物」+ 双列网格，卡复用 [PersonListItem] 与融合页人物 section 同构）：
  * 列全部人物聚类（融合页 section 为浏览入口，本页为全量出口）；行内改名 / 详情编辑覆盖层
- * （含换封面、头像拍摄、重新评分）与融合页同一套交互。数据源为本路由自持有的
+ * （含换封面、重新评分）与融合页同一套交互。数据源为本路由自持有的
  * [PersonViewModel] 实例（与融合页 Activity 级实例并存，同源 Room 流，数据一致）。
  */
 @Suppress("LongMethod")
@@ -49,7 +46,6 @@ import com.mamba.picme.features.person.components.PersonListItem
 fun PersonListScreen(
     personViewModel: PersonViewModel,
     onNavigateToGallery: (Long) -> Unit,
-    onNavigateToCamera: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -141,13 +137,6 @@ fun PersonListScreen(
                     personViewModel.updatePersonInfo(person.personId, name, relation, customLabel, isSelf)
                 },
                 onNavigateBack = { infoTarget = null },
-                onCaptureAvatar = {
-                    AvatarCaptureController.begin(
-                        AvatarCaptureTarget.Person(person.personId),
-                        AvatarCaptureOrigin.PEOPLE_PAGE
-                    )
-                    onNavigateToCamera()
-                },
                 onUpdateCover = { photo ->
                     personViewModel.updateCover(person.personId, photo.id)
                 },

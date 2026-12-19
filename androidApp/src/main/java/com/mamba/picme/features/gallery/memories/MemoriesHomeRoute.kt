@@ -34,9 +34,6 @@ import com.mamba.picme.core.designsystem.MemoryPageTokens
 import com.mamba.picme.data.local.entity.PersonEntity
 import com.mamba.picme.data.model.MediaEntity
 import com.mamba.picme.domain.person.GroupPhotoCombo
-import com.mamba.picme.features.common.avatar.AvatarCaptureController
-import com.mamba.picme.features.common.avatar.AvatarCaptureOrigin
-import com.mamba.picme.features.common.avatar.AvatarCaptureTarget
 import com.mamba.picme.features.common.topbar.AppTopBar
 import com.mamba.picme.features.common.topbar.AppTopBarAction
 import com.mamba.picme.features.common.topbar.TopBarIcons
@@ -71,8 +68,6 @@ fun MemoriesHomeRoute(
     onNavigateToMemoryDetail: (String) -> Unit,
     /** 人物封面点击 → 相册页按该人物过滤。 */
     onNavigateToGallery: (Long) -> Unit,
-    /** 人物编辑页相机角标：登记 pending 头像拍摄后切到相机页。 */
-    onNavigateToCamera: () -> Unit,
     /** 底 bar 页切换出口（故事项=本页，高亮且点击空操作）。 */
     onSwitchMainPage: (Int) -> Unit,
     /** 顶栏设置 action（Ardot `ic/settings`）→ 设置页。 */
@@ -231,13 +226,6 @@ fun MemoriesHomeRoute(
                     personViewModel.updatePersonInfo(person.personId, name, relation, customLabel, isSelf)
                 },
                 onNavigateBack = { infoTarget = null },
-                onCaptureAvatar = {
-                    AvatarCaptureController.begin(
-                        AvatarCaptureTarget.Person(person.personId),
-                        AvatarCaptureOrigin.PEOPLE_PAGE
-                    )
-                    onNavigateToCamera()
-                },
                 onUpdateCover = { photo ->
                     personViewModel.updateCover(person.personId, photo.id)
                 },

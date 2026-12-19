@@ -7,7 +7,7 @@ final class DebugOverlayState: ObservableObject {
     static let shared = DebugOverlayState()
     @Published private(set) var entries: [(key: String, value: String)] = []
     @Published var isExpanded = true  // 默认展开（验收期直接显示 face.mnn/face.engine.active/camera.fps；点摘要行可折叠）
-    @Published var isEnabled = false  // 默认关闭；由 Settings / CameraPreviewView 根据 UserDefaults 同步
+    @Published var isEnabled = false  // 默认关闭；由 Settings 根据 UserDefaults 同步
     private var map: [String: String] = [:]
 
     private init() {}
@@ -30,14 +30,11 @@ final class DebugOverlayState: ObservableObject {
 
 struct DebugOverlayView: View {
     @ObservedObject var state = DebugOverlayState.shared
-    // 开发者选项 3 开关（对标 Android show_camera_info/show_face_debug/show_log_overlay）：
-    // 按遥测 key 前缀分类过滤——camera.*/face.*/其余(log.*)，使开关真正生效。
-    @AppStorage("show_camera_info_in_preview") private var showCamera = true
+    // 通用调试开关按遥测 key 前缀过滤；相机专属遥测随 Polang Camera 拆分移除。
     @AppStorage("show_face_debug_overlay") private var showFace = true
     @AppStorage("show_log_overlay") private var showLog = true
 
     private func passes(_ key: String) -> Bool {
-        if key.hasPrefix("camera.") { return showCamera }
         if key.hasPrefix("face.") { return showFace }
         return showLog
     }

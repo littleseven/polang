@@ -447,7 +447,7 @@ struct MediaPagerView: View {
 
     /// 真实顶部安全区（刘海/灵动岛）。🔴 不能读 `GeometryProxy.safeAreaInsets`：本页根链
     /// `Color.black.ignoresSafeArea()` 已扩张 ZStack 至全屏、安全区被消费，proxy 恒报 0
-    /// （同 CameraPreviewView.realSafeTop 陷阱），只能从 UIKit keyWindow 拿真实值。
+    /// 不从静态 safeAreaInsets 猜测，改从 UIKit keyWindow 拿真实值。
     private var realSafeTop: CGFloat {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }

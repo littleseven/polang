@@ -88,7 +88,7 @@ import com.mamba.picme.domain.model.AiAgentCommand
 import com.mamba.picme.domain.model.VoiceCommandMode
 import com.mamba.picme.agent.core.platform.voice.AudioRecorder
 import com.mamba.picme.agent.core.platform.voice.InputAudioDevice
-import com.mamba.picme.features.camera.voice.VoiceCommandCoordinator
+import com.mamba.picme.features.common.voice.PushToTalkEngine
 import kotlinx.coroutines.launch
 import android.app.Activity
 import android.bluetooth.BluetoothHeadset
@@ -146,7 +146,7 @@ fun AiChatScreen(
     autoExecutePlans: Boolean = true,
     onPlanConfirm: () -> Unit = {},
     onPlanCancel: () -> Unit = {},
-    voiceCoordinator: VoiceCommandCoordinator? = null
+    voiceCoordinator: PushToTalkEngine? = null
 ) {
     val context = LocalContext.current
 
@@ -218,7 +218,7 @@ private fun AiChatScreenContent(
     onPlanConfirm: () -> Unit,
     onPlanCancel: () -> Unit,
     modifier: Modifier = Modifier,
-    voiceCoordinator: VoiceCommandCoordinator? = null
+    voiceCoordinator: PushToTalkEngine? = null
 ) {
     var isExpanded by remember { mutableStateOf(true) }
 
@@ -660,7 +660,7 @@ private fun ChatInputBar(
     onSend: (String) -> Unit,
     onCommand: (AiAgentCommand) -> Unit,
     modifier: Modifier = Modifier,
-    voiceCoordinator: VoiceCommandCoordinator? = null
+    voiceCoordinator: PushToTalkEngine? = null
 ) {
     var text by remember { mutableStateOf("") }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -729,7 +729,7 @@ private fun ChatInputBar(
  * 检测当前音频输入设备类型（广播驱动，无需轮询）
  */
 @Composable
-private fun rememberInputAudioDevice(voiceCoordinator: VoiceCommandCoordinator?): InputAudioDevice {
+private fun rememberInputAudioDevice(voiceCoordinator: PushToTalkEngine?): InputAudioDevice {
     var device by remember { mutableStateOf<InputAudioDevice>(InputAudioDevice.BuiltInMic) }
     val context = LocalContext.current
 
@@ -785,7 +785,7 @@ private fun TextInputMode(
     onSwitchToVoice: () -> Unit,
     /** 语音入口是否可用（语音模式 ≠ DISABLED 才为 true，默认关闭） */
     voiceEnabled: Boolean,
-    voiceCoordinator: VoiceCommandCoordinator? = null
+    voiceCoordinator: PushToTalkEngine? = null
 ) {
     // 语音关闭时不注册耳机广播监听（rememberInputAudioDevice 仅在 voiceEnabled 分支内调用）
     val hasContent = text.isNotBlank()
@@ -892,7 +892,7 @@ private fun VoiceInputMode(
     onSwitchToText: () -> Unit,
     onVoiceResult: (String) -> Unit,
     context: Context,
-    voiceCoordinator: VoiceCommandCoordinator? = null
+    voiceCoordinator: PushToTalkEngine? = null
 ) {
     var isListening by remember { mutableStateOf(false) }
     var isCancelRecord by remember { mutableStateOf(false) }
@@ -972,18 +972,16 @@ private fun VoiceInputMode(
                                         }
                                         isListening = true
                                         isCancelRecord = false
-                                        Logger.d(TAG, "Using VoiceCommandCoordinator for push-to-talk")
-                                        voiceCoordinator?.startPushToTalk(
+                                        Logger.d(TAG, "Using PushToTalkEngine for push-to-talk")
+                                        voiceCoordinator?.start(
                                             onResult = { result ->
-                                                Logger.i(TAG, "VoiceCoordinator result: '$result'")
+                                                Logger.i(TAG, "Voice result: '$result'")
                                                 isListening = false
                                                 isCancelRecord = false
                                                 if (result.isNotBlank()) {
                                                     onVoiceResult(result)
                                                 }
-                                            },
-                                            // Chat 面板自己处理 LLM，避免与 VoiceCommandCoordinator 内部处理重复
-                                            processAsCommand = false
+                                            }
                                         )
                                     }
                                     // 手指抬起
@@ -991,7 +989,7 @@ private fun VoiceInputMode(
                                         Logger.d(TAG, "Finger UP detected -> isListening=$isListening")
                                         if (isListening) {
                                             isListening = false
-                                            voiceCoordinator?.stopPushToTalk()
+                                            voiceCoordinator?.stop()
                                             isCancelRecord = false
                                         }
                                     }

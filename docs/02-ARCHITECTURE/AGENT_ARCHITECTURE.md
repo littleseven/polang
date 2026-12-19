@@ -46,12 +46,13 @@
 
 ### 1.2 当前架构模式（2026-08-02：端侧文本 LLM 移除后）
 
-**文本推理全远程**：chat 与相机指令统一走标准 OpenAI Chat Completions API（原生 tool_calls + 流式 + 多轮对话，ADR-005 远程协议）。  
+> 2026-12-19：相机 Agent 工具、`processCameraInput` 与 `CameraToolService` 已随 Polang Camera 拆分删除；本文其他相机代码示例仅为历史架构记录。
+
+**文本推理全远程**：chat 与远程 IM 指令统一走标准 OpenAI Chat Completions API（原生 tool_calls + 流式 + 多轮对话，ADR-005 远程协议）。
 **端侧仅保留 VLM 打标**：`LocalLlmEngine` 仅存 `imageInference` 用途（Qwen3-VL-2B，TAG Pass3 打标），不再承担任何文本推理。
 
 - 用户输入 → AgentOrchestrator
   - chat/相册 → `streamChat` → KoogChatAgent + ChatToolService → tool_calls → Capability 执行
-  - 相机指令 → `processCameraInput` → KoogReActAgent + CameraToolService → tool_calls → Capability 执行（全景见下方路由图）
 
 > 历史：ADR-005 的「本地/远程双链路」（Qwen3.5-2B 端侧推理 + 自定义 JSON 数组协议）已于 2026-08-02 随端侧文本 LLM 一并移除，见本节「已移除组件」与 ADR-005 的「状态更新（2026-08-02）」块（历史 ADR-009/010 已于 2026-08-23 删除，见 [ADR 索引](02-ARCHITECTURE/ADR/README.md)）。
 
@@ -59,10 +60,9 @@
 
 | 组件 | 职责 | 状态 |
 |------|------|------|
-| `AgentOrchestrator` | 统一入口：chat 走 `streamChat`，相机走 `processCameraInput`，均为远程推理 | ✅ 已落地 |
-| `KoogChatAgent` / `KoogReActAgent` / `RemoteChatEngine` | 远程推理链路：OpenAI Chat Completions API（tool_calls·流式·多轮）；chat 走 `RemoteChatEngine` + `KoogChatAgent`，相机走 `KoogReActAgent` | ✅ 已落地 |
+| `AgentOrchestrator` | 统一入口：chat/相册走 `streamChat`，远程 IM 走 `processRemoteImInput` | ✅ 已落地 |
+| `KoogChatAgent` / `KoogReActAgent` / `RemoteChatEngine` | 远程推理链路：OpenAI Chat Completions API（tool_calls·流式·多轮）；chat 走 `RemoteChatEngine` + `KoogChatAgent`，IM 走 `KoogReActAgent` | ✅ 已落地 |
 | `AgentConfigurator` / Koog `ChatMemory` | 远程推理装配与编排：`createRemoteChatModel()` 构建 Koog `OpenAILLMClient`，多轮记忆由 Koog ChatMemory feature + 组合根注入的 ChatMemoryStore 承担 | ✅ 已落地 |
-| `CameraToolService` | 相机场域 @Tool 工具集（capture/adjust_beauty/switch_filter/adjust_zoom/flip_camera 等），相机指令远程 tool_calls 入口 | ✅ 已落地 |
 | `LocalLlmEngine` | 仅存 `imageInference`：Qwen3-VL-2B 端侧 VLM 打标（TAG Pass3），不再承担文本推理 | ✅ 已落地（仅打标） |
 | `:shared` (KMP 模块) | Kotlin Multiplatform Library，提供 Koog Agent 框架封装：ChatModel、@Tool、AIAgent、ChatMemory、OpenAI Client、流式客户端 | ✅ 已落地 |
 | `CapabilityRegistry` | Capability 注册与命令分发 | ✅ 已落地 |
@@ -123,7 +123,6 @@
 |---|---|---|---|
 | 远程 Chat ReAct（`ChatToolService`） | CHAT 场景（相册助理）；`streamChat` 固定走此 | OpenAI `tool_calls` | 每个 `@Tool` → `dispatchCommand(AgentCommand)` → `CapabilityRegistry` |
 | 远程飞书 RPA（`RemoteControlToolService`） | 飞书 IM 远程控制（`processRemoteImInput`） | OpenAI `tool_calls` | 语义工具 → `CapabilityRegistry`；UI 工具（click/scroll/input）→ Accessibility（旁路） |
-| 相机远程 tool_calls（`CameraToolService`） | CAMERA 场景的语音/文字指令（`processCameraInput` → `KoogReActAgent`） | OpenAI `tool_calls` | 每个 `@Tool` → `dispatchCommand(AgentCommand)` → `CapabilityRegistry`（写操作复用 CommandRisk/确认机制与 JS `capability.dispatch` 通路） |
 
 > `streamChatLocal` / `streamChatRemote`（曾与 ReAct 并存的文本协议路径）已删除；CHAT 场景统一走远程 ReAct（ADR-005 远程协议分离）。
 

@@ -55,9 +55,6 @@ import com.mamba.picme.domain.organize.CleanupSuggestionKind
 import com.mamba.picme.domain.organize.OrganizeCategory
 import com.mamba.picme.domain.usertask.CleanupExecuteTaskAdapter
 import com.mamba.picme.domain.usertask.UserTaskDestination
-import com.mamba.picme.features.common.avatar.AvatarCaptureController
-import com.mamba.picme.features.common.avatar.AvatarCaptureOrigin
-import com.mamba.picme.features.common.avatar.AvatarCaptureTarget
 import com.mamba.picme.features.common.trash.SilentTrashGuidanceDialog
 import com.mamba.picme.features.gallery.components.TrashConsentLauncher
 import com.mamba.picme.features.gallery.cleanup.CleanupPlanRoute
@@ -90,7 +87,6 @@ import com.mamba.picme.features.gallery.swipe.SwipeReviewScreen
 import com.mamba.picme.features.gallery.swipe.SwipeReviewViewModel
 import com.mamba.picme.features.search.SearchTestScreen
 import com.mamba.picme.features.gallery.MediaViewModel
-import com.mamba.picme.features.camera.CameraScreen
 import com.mamba.picme.features.gallery.dedup.DedupViewModel
 import com.mamba.picme.features.gallery.dedup.hubItemsSnapshot
 import com.mamba.picme.features.translation.SentencePieceTestScreen
@@ -135,7 +131,6 @@ import com.mamba.picme.features.chat.components.CleanupReminderActions
 import com.mamba.picme.features.gallery.routine.CleanupRoutineViewModel
 import kotlinx.coroutines.launch
 import java.util.Locale
-import androidx.camera.core.ExperimentalGetImage
 import androidx.compose.ui.platform.LocalConfiguration
 
 class MainActivity : ComponentActivity() {
@@ -157,8 +152,7 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(context)
     }
 
-    @ExperimentalGetImage
-    @Suppress("OPT_IN_USAGE_ERROR")
+        @Suppress("OPT_IN_USAGE_ERROR")
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
 
@@ -552,20 +546,6 @@ class MainActivity : ComponentActivity() {
                                     },
                                 )
                             }
-                            // 相机：NavHost 全屏路由（原 Pager 页 0 席位由相册整理接替），
-                            // 入口为头像拍摄（AvatarCaptureController 登记 pending 后 navigate）与 Agent navigate_to(camera)
-                            composable(Screen.Camera.route) { backStackEntry ->
-                                // 按路由生命周期门控相机会话（替代原 Pager isActivePage）：
-                                // 进入 RESUMED 绑定相机，弹栈/退后台即释放
-                                val routeLifecycleState by backStackEntry.lifecycle.currentStateFlow.collectAsState()
-                                CameraScreen(
-                                    onNavigateToGallery = { switchMainPage(MAIN_PAGE_GALLERY) },
-                                    onNavigateBack = { navController.popBackStack() },
-                                    viewModel = mediaViewModel,
-                                    settingsViewModel = settingsViewModel,
-                                    isActivePage = routeLifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-                                )
-                            }
                             composable(
                                 route = Screen.PhotoEditor.route,
                                 arguments = listOf(
@@ -775,11 +755,6 @@ class MainActivity : ComponentActivity() {
                                         gallerySearchRequest = "" to personId
                                         switchMainPage(MAIN_PAGE_GALLERY)
                                     },
-                                    onNavigateToCamera = {
-                                        navController.navigate(Screen.Camera.route) {
-                                            launchSingleTop = true
-                                        }
-                                    },
                                     onBack = { navController.popBackStack() },
                                 )
                             }
@@ -866,14 +841,6 @@ class MainActivity : ComponentActivity() {
                                     onNavigateToAddProvider = {
                                         navController.navigate(Screen.AddRemoteProvider.route, navOptions { launchSingleTop = true })
                                     },
-                                    onCaptureSelfAvatar = {
-                                        // 账号 Hero 卡相机角标：登记 pending 后导航到相机路由拍「我」的头像
-                                        AvatarCaptureController.begin(
-                                            AvatarCaptureTarget.Self,
-                                            AvatarCaptureOrigin.SETTINGS_PAGE
-                                        )
-                                        navController.navigate(Screen.Camera.route, navOptions { launchSingleTop = true })
-                                    }
                                 )
                             }
                             composable(
@@ -952,14 +919,6 @@ class MainActivity : ComponentActivity() {
                                     onNavigateToAddProvider = {
                                         navController.navigate(Screen.AddRemoteProvider.route, navOptions { launchSingleTop = true })
                                     },
-                                    onCaptureSelfAvatar = {
-                                        // 账号 Hero 卡相机角标：登记 pending 后导航到相机路由拍「我」的头像
-                                        AvatarCaptureController.begin(
-                                            AvatarCaptureTarget.Self,
-                                            AvatarCaptureOrigin.SETTINGS_PAGE
-                                        )
-                                        navController.navigate(Screen.Camera.route, navOptions { launchSingleTop = true })
-                                    }
                                 )
                             }
                             // 添加远程模型：供应商列表页（精确路由，优先于 settings/{category} 占位）

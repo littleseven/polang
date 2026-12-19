@@ -53,7 +53,6 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * - `chatHistoryCleaner` → no-op lambda（iOS 无旧 `memory_` 键空间需清理）
  * - `imageEngineProvider` → [IosUnavailableImageInferenceEngine]（T1 stub，AgentConfigurator 构造期 eager 调用）
  * - `chatToolDescriptors/Registry` → [ChatToolManifest]（T2，手工 11 工具，含 download_model）
- * - `cameraToolDescriptors/Registry` → 空（相机 AI 指令不在 Chat 范围，plan §1 不进第一版）
  * - `remoteImToolRegistryProvider` → 空 ToolRegistry（飞书 RPA 不在 iOS 范围）
  * - `chatPromptBuilder` → [IosChatPrompt.build]（T3，精简版 prompt）
  *
@@ -199,8 +198,6 @@ object IosAgentComposition {
                 chatToolRegistry = ToolRegistry { tools(chatTools) },
                 // M3 意图级工具裁剪：iOS 手工清单同源注入（子集过滤与 Android 同路径）
                 chatTools = chatTools,
-                cameraToolDescriptors = emptyList(), // 相机 AI 指令不在 Chat v1 范围
-                cameraToolRegistry = ToolRegistry { },
                 remoteImToolRegistryProvider = { ToolRegistry { } }, // 飞书 RPA 不在 iOS 范围
                 chatPromptBuilder = IosChatPrompt::build,
                 skillRepository = skillRepository,
@@ -286,27 +283,4 @@ object IosAgentComposition {
         orchestrator.transitionToScene(scene, saveToHistory = false)
     }
 
-    /// 相机 cover 打开前的场景暂存（关闭时恢复；人物页无场景映射，重发页映射恢复不到来源场景）
-    private var sceneBeforeCamera: SceneManager.Scene? = null
-
-    /**
-     * 相机 fullScreenCover 路由同步 SceneManager（2026-09-17 补齐，main-nav.yaml §2）：
-     * cover 打开 → CAMERA 场景（对齐 Android 相机路由 ≥RESUMED 时 Scene.CAMERA；
-     * iOS 此前 cover 期间沿用来源页场景，navigate_to(camera) 等相机域命令会被错误入队）。
-     * cover 关闭 → 恢复暂存场景；MainTabView 随后重发 [onMainPageChanged] 页映射兜底纠偏
-     * （页 0/1/2/4 两者一致；人物页页映射为 no-op，全靠暂存恢复，防场景滞留 CAMERA）。
-     *
-     * @param active 相机 cover 是否呈现中
-     */
-    fun onCameraRouteChanged(active: Boolean) {
-        val orchestrator = AgentOrchestrator.getInstance()
-        if (active) {
-            sceneBeforeCamera = orchestrator.currentScene.value
-                .takeIf { it != SceneManager.Scene.CAMERA }
-            orchestrator.transitionToScene(SceneManager.Scene.CAMERA, saveToHistory = false)
-        } else {
-            sceneBeforeCamera?.let { orchestrator.transitionToScene(it, saveToHistory = false) }
-            sceneBeforeCamera = null
-        }
-    }
 }

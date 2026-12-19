@@ -313,66 +313,6 @@ final class ChatSpecUITests: XCTestCase {
         }
     }
 
-    /// 从相机页回到 Chat 页（先回相册再进 Chat）。
-    private func navigateToChatFromCamera(file: StaticString = #filePath, line: UInt = #line) throws {
-        // 相机页有 gallery thumb 入口
-        let galleryThumb = app.descendants(matching: .any)["camera_gallery_thumb"].firstMatch
-        if galleryThumb.exists {
-            galleryThumb.tap()
-            usleep(1_000_000)
-        }
-        // 现在应该在相册页
-        let gallery = app.descendants(matching: .any)["gallery_grid"].firstMatch
-        XCTAssertTrue(gallery.waitForExistence(timeout: 5),
-                      "应回相册页", file: file, line: line)
-
-        // 点 Chat Tab
-        let chatTab = app.buttons["tab_chat"]
-        XCTAssertTrue(chatTab.waitForExistence(timeout: 3),
-                      "Chat Tab 应存在", file: file, line: line)
-        chatTab.tap()
-        usleep(1_000_000)
-
-        let inputField = app.textFields["chat_input"]
-        if !inputField.waitForExistence(timeout: 5) {
-            attachScreenshot(name: "navigate_to_chat_from_camera_failed")
-            XCTFail("从相机导航到 Chat 页失败", file: file, line: line)
-        }
-    }
-
-    /// 从相册导航到相机页（2026-09-16 导航统一：相机移出 Pager 改 fullScreenCover 路由，
-    /// 底栏/滑动均无入口——自动化经 launch arg `-openCamera` 重启直弹相机 cover）。
-    private func navigateToCamera(file: StaticString = #filePath, line: UInt = #line) throws {
-        app.terminate()
-        app.launchArguments = ["-uitest", "-openCamera"]
-        app.launch()
-
-        // 处理可能弹出的相机权限弹窗（interruption monitor 需要主线程 yield）
-        usleep(3_000_000)
-
-        // camera_preview 根视图总是存在（ZStack 外壳），但授权前不渲染控件
-        // 检查是否被拒绝（camera_denied 出现 = 权限未授予）
-        let denied = app.descendants(matching: .any)["camera_denied"].firstMatch
-        if denied.waitForExistence(timeout: 5) {
-            attachScreenshot(name: "camera_denied_state")
-            // 记录为 gap——相机权限未授予，无法测试删除链路
-            throw XCTSkip("相机权限未授予（camera_denied 出现）——删除链路需相机权限，跳过")
-        }
-
-        // camera_preview 根视图在授权回调前就存在——必须等快门出现才算控件就绪
-        // 给相机初始化充足时间（授权异步 + AVCaptureSession 启动）
-        let shutter = app.descendants(matching: .any)["camera_shutter"]
-        if !shutter.waitForExistence(timeout: 15) {
-            attachScreenshot(name: "navigate_to_camera_failed")
-            print("A11Y-DUMP-BEGIN")
-            print(app.debugDescription.prefix(12000))
-            print("A11Y-DUMP-END")
-            XCTFail("相机控件未就绪（授权异步）", file: file, line: line)
-        }
-        usleep(1_000_000)
-        attachScreenshot(name: "navigate_to_camera")
-    }
-
     /// 等待处理完成（stop 按钮消失）。
     private func waitForProcessingComplete(timeout: TimeInterval) {
         let stopButton = app.buttons["chat_stop"]

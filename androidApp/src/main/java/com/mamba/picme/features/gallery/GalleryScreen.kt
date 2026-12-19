@@ -72,9 +72,6 @@ import android.app.Activity
 import com.mamba.picme.features.gallery.capability.GalleryCapability
 import com.mamba.picme.features.common.SearchField
 import com.mamba.picme.features.common.PersonRelationPicker
-import com.mamba.picme.features.common.avatar.AvatarCaptureController
-import com.mamba.picme.features.common.avatar.AvatarCaptureOrigin
-import com.mamba.picme.features.common.avatar.AvatarCaptureTarget
 import com.mamba.picme.features.person.PersonCover
 import com.mamba.picme.features.person.components.PersonInfoScreen
 import androidx.compose.ui.unit.dp
@@ -140,7 +137,6 @@ fun GalleryScreen(
     navController: NavController,
     viewModel: MediaViewModel,
     settingsViewModel: SettingsViewModel,
-    onNavigateToCamera: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToModelCenter: () -> Unit,
     onNavigateToDebug: () -> Unit,
@@ -643,12 +639,8 @@ fun GalleryScreen(
     val voiceCoordinator = agentChatConfig.voiceCoordinator
     DisposableEffect(Unit) {
         onDispose {
-            // 不应该完全释放 voiceCoordinator，因为它在多个 Chat 屏幕间共享
-            // 而应该只进行"软释放"（停止监听但保留引擎）
-            Logger.i(TAG, "Gallery screen disposed - performing soft release of voice coordinator")
-            voiceCoordinator.stopWakeWordListening()
-            voiceCoordinator.stopPushToTalk()
-            // 注意：不调用 voiceCoordinator.release() 以避免破坏 ASR 引擎状态
+            Logger.i(TAG, "Gallery screen disposed - stopping push-to-talk")
+            voiceCoordinator.stop()
         }
     }
 
@@ -1135,14 +1127,6 @@ fun GalleryScreen(
                 }
             },
             onNavigateBack = { infoPersonId = null },
-            // 相机角标：登记 pending 头像拍摄后导航到相机路由
-            onCaptureAvatar = {
-                AvatarCaptureController.begin(
-                    AvatarCaptureTarget.Person(infoSnap.person.personId),
-                    AvatarCaptureOrigin.GALLERY_PAGE
-                )
-                onNavigateToCamera()
-            },
             onUpdateCover = { photo ->
                 kotlinx.coroutines.MainScope().launch {
                     runCatching {

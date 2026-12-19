@@ -257,9 +257,9 @@ import kotlinx.coroutines.flow.map
 import com.mamba.picme.agent.core.platform.voice.AsrEngine
 import androidx.compose.runtime.mutableIntStateOf
 import com.mamba.picme.agent.core.platform.voice.SherpaOnnxAsrEngine
-import com.mamba.picme.features.camera.voice.SystemAsrEngine
-import com.mamba.picme.features.camera.voice.PushToTalkEngine
-import com.mamba.picme.features.camera.voice.createDefaultAsrEngine
+import com.mamba.picme.features.common.voice.SystemAsrEngine
+import com.mamba.picme.features.common.voice.PushToTalkEngine
+import com.mamba.picme.features.common.voice.createDefaultAsrEngine
 import com.mamba.picme.features.settings.SettingsViewModel
 import java.io.File
 

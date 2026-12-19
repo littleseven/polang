@@ -41,7 +41,7 @@ private fun vlmInSampleSizeFor(outWidth: Int, outHeight: Int, maxDim: Int): Int 
  * TAG 生成 Pass 3 图像打标与图像理解（[imageInference]/[imageInferenceWithTimeout]）
  * 及模型生命周期管理（[loadModel]/[unload]/[trimMemory] 等）。
  * 端侧文本聊天/指令推理链路（原 chat()/流式 chat）已移除，相机 AI 指令改走远程
- * tool_calls（见 `inference/remote/tool/CameraToolService`）。
+ * tool_calls；文本推理由 Chat/IM 远程链路承担。
  *
  * **线程模型**：所有模型操作（load/unload/trimMemory/generate）统一在专用单线程上执行，
  * 避免 Compose 协程重组取消和多线程并发竞争导致的 MNN 全局状态冲突。

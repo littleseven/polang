@@ -1,5 +1,4 @@
 import SwiftUI
-import AVFoundation
 import Photos
 
 extension Notification.Name {
@@ -11,8 +10,8 @@ extension Notification.Name {
 
 /// 设置主屏（对齐 Android SettingsScreen 主菜单 list_sections，spec settings.yaml §2）。
 /// 结构：账号英雄卡 → 4 个列表分组（个性化/功能/AI 与系统/其他）→ 版本页脚。
-/// 2026-10-02 S3a：原「主题/语言快选卡 + 2 列分类卡片网格」重构为列表式分组，
-/// 补 Gallery Cleanup / Camera / Report a problem 三个入口。
+/// 2026-10-02 S3a：原「主题/语言快选卡 + 2 列分类卡片网格」重构为列表式分组。
+/// 相机入口已随独立 Polang Camera 项目移除。
 struct SettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var settings: AppSettings
@@ -90,10 +89,6 @@ struct SettingsScreen: View {
             if let q = try? await PoLangAuthClient.shared.getQuota(token: authToken) {
                 heroQuotaUsed = q.llmCallsUsed; heroQuotaLimit = q.llmCallsLimit; heroQuotaLoaded = true
             }
-        }
-        // 头像拍摄完成（相机 cover 落回本页）→ 重查「我」的封面刷新头像
-        .onReceive(NotificationCenter.default.publisher(for: .avatarCoverUpdated)) { _ in
-            loadSelfAvatar()
         }
     }
 
@@ -186,12 +181,6 @@ struct SettingsScreen: View {
                 showChevron: true
             ) {
                 NotificationCenter.default.post(name: .settingsRequestMainPage, object: NSNumber(value: 1))
-            }
-            SettingsListDivider()
-            navRow(
-                SettingsListRow(title: L("Camera"), icon: .mat("camera_alt"), iconBlock: .vibrantPink, showChevron: true)
-            ) {
-                CameraSettingsView()
             }
         }
     }
@@ -323,22 +312,6 @@ struct SettingsScreen: View {
                             .font(.system(size: 24))
                             .foregroundColor(.accentColor)
                     }
-                }
-                // 相机角标 = 「拍摄头像」入口（PersonInfoView cameraBadge 等比缩小）；
-                // 内层 Button 优先命中，不触发整卡 NavigationLink 跳转账号页
-                .overlay(alignment: .bottomTrailing) {
-                    Button {
-                        AvatarCaptureController.shared.begin(target: .selfTarget, origin: .settingsPage)
-                    } label: {
-                        MatIcon(name: "mat_o_photo_camera", size: 10)
-                            .foregroundColor(s.onPrimary)
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(s.primary))
-                            .overlay(Circle().stroke(s.background, lineWidth: 1.5))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("settings_avatar_capture")
-                    .accessibilityLabel(Text(L("avatar_capture_hint")))
                 }
 
                 VStack(alignment: .leading, spacing: 2) {

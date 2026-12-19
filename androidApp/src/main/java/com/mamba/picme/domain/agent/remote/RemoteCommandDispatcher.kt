@@ -50,7 +50,6 @@ class RemoteCommandDispatcher(
 
     private val tag = "RemoteDispatcher"
     private val appContext = context.applicationContext
-    private val orchestrator = AgentOrchestrator.getInstance()
 
     /** 当前会话 ID = 激活通道 id（feishu / telegram），每次 dispatch 动态读取。 */
     private fun sessionId(): String = channel.channelId.ifBlank { "remote" }
@@ -58,25 +57,6 @@ class RemoteCommandDispatcher(
     /** 当前正在执行的 Job，用于新消息到达时取消旧任务 */
     @Volatile
     private var currentJob: Job? = null
-
-    /**
-     * 当前正在处理的消息 ID（飞书 messageId / Telegram chatId）。
-     * agent 执行 capture 工具时由 [AgentOrchestrator.remoteImToolCallListener] 读取，
-     * 精准标记远程拍照回传——替代入口关键词猜测（"连拍三张照片"匹配不到会漏标）。
-     */
-    @Volatile
-    private var activeMessageId: String? = null
-
-    init {
-        orchestrator.remoteImToolCallListener = { toolName ->
-            if (toolName == "capture") {
-                activeMessageId?.let {
-                    RemotePhotoTracker.startCapture(it)
-                    Logger.i(tag, "capture 工具触发，远程拍照追踪已启动: messageId=$it")
-                }
-            }
-        }
-    }
 
     /** ReAct 循环超时（毫秒）— 多轮交互需要更长 timeout */
     private val TIMEOUT_MS = 120_000L
@@ -88,13 +68,10 @@ class RemoteCommandDispatcher(
      * 当 Agent 不可用时回退到原有 [AgentOrchestrator.processUserInput] 路径。
      * 所有收发消息同步写入本地聊天记录。
      *
-     * **飞书拍照追踪**：agent 实际执行 capture 工具时（经 remoteImToolCallListener）
-     * 设置 [RemotePhotoTracker] 状态，照片保存完成后自动发送到飞书。
      */
     suspend fun dispatch(text: String, messageId: String) {
         Logger.i(tag, "远程命令: text='$text', messageId=$messageId")
         currentJob?.cancel()
-        activeMessageId = messageId
 
         // 确保飞书会话元数据存在
         ensureFeishuSession()
@@ -152,23 +129,8 @@ class RemoteCommandDispatcher(
                 )
                 Logger.i(tag, "远程命令执行完毕，回复：$reply")
 
-                // [飞书拍照] 如果包含拍照命令，Agent 回复改为"处理中"提示
-                // 实际拍照成功/失败由 PoLangApplication.observeRemotePhotoCapture 经激活通道回传
-                val isPhotoCommand = text.contains("拍照") || text.contains("拍张") || text.contains("拍照片")
-                val finalReply = if (isPhotoCommand) {
-                    // 回复像是在确认"拍好了/拍照成功/完成"时替换为处理中提示，其余保持原回复
-                    if (reply.contains("拍") && (reply.contains("好") || reply.contains("成功") || reply.contains("完成"))) {
-                        "📸 正在拍照，请稍候..."
-                    } else {
-                        reply
-                    }
-                } else {
-                    reply
-                }
-
-                // 持久化 Agent 回复
-                saveAgentMessage(finalReply)
-                channel.sendMessage(finalReply, messageId)
+                saveAgentMessage(reply)
+                channel.sendMessage(reply, messageId)
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 val timeoutMsg = "⏰ 处理超时（${TIMEOUT_MS / 1000}秒），请稍后重试"
                 saveAgentMessage(timeoutMsg)

@@ -17,8 +17,6 @@ import com.mamba.picme.beauty.api.PhotoProcessor
 import com.mamba.picme.beauty.render.GlBeautyPreviewProviderFactory
 import com.mamba.picme.beauty.api.BeautyProcessor
 import com.mamba.picme.core.image.GpuBeautyProcessor
-import com.mamba.picme.core.image.ImageProcessor
-import com.mamba.picme.core.image.ImageProcessorImpl
 import com.mamba.picme.core.agenttools.CloudAgentGalleryTools
 import com.mamba.picme.core.agenttools.CloudAgentScriptTools
 import com.mamba.picme.core.agenttools.DeviceToolExecutor
@@ -454,7 +452,6 @@ interface AppContainer {
     /** OTA 自更新：版本检查客户端 + 已装远程构建标识存储（仅非 Play 渠道启用） */
     val appUpdateClient: AppUpdateClient
     val otaUpdatePrefs: OtaUpdatePrefs
-    val imageProcessor: ImageProcessor
     val faceDetector: FaceDetector
     val llmModelDownloadManager: LlmModelDownloadManager
     /** 遥测上报器（转化漏斗：模型下载/模型就绪/扫描会话）；进程级注入 downloadManager companion */
@@ -1027,10 +1024,6 @@ class AppContainerImpl(
             chatEditProcessor = chatEditProcessor,
             stateHolder = chatEditStateHolder
         )
-    }
-
-    override val imageProcessor: ImageProcessor by lazy {
-        ImageProcessorImpl(beautyProcessor, photoProcessor, faceDetector)
     }
 
     /** 遥测上报器：进程级注入 [LlmModelDownloadManager] companion，覆盖全部实例 */

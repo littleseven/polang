@@ -47,7 +47,7 @@
 
 **方式 A：你手写 spec（10-15 分钟）**
 
-参照 `docs/08-UI-SPECS/screens/camera.yaml` / `gallery-grid.yaml` 格式，从定稿代码提取：
+参照 `docs/08-UI-SPECS/screens/gallery-grid.yaml` / `editor.yaml` 格式，从定稿代码提取：
 
 ```yaml
 # docs/08-UI-SPECS/screens/<new-page>.yaml
@@ -63,7 +63,7 @@ allowed_differences:  # 允许的平台原生差异
 
 **方式 B：派 AI 提取 spec（更省力）**
 
-给 AI（K3）指令：「读 `CameraPreviewContent.kt` 和这张定稿截图，输出 `docs/08-UI-SPECS/screens/camera.yaml`，尺寸引用 `design-tokens.json` 的 token 名。新出现的尺寸加到 tokens 里。」AI 做提取 + 归一化比从零写更快。
+给 AI 指令：「读当前定稿页面实现和这张定稿截图，输出对应 screens/<screen>.yaml，尺寸引用 `design-tokens.json` 的 token 名。新出现的尺寸加到 tokens 里。」AI 做提取 + 归一化比从零写更快。
 
 **无论哪种方式，②的产出是四件套**：
 1. `docs/08-UI-SPECS/screens/<new>.yaml` — 结构化规格
@@ -132,7 +132,7 @@ spec 是"当前事实的记录"。改的时候三处一起改，不允许只改�
 ④ 截图比对 + 验收
 ```
 
-现有的 `docs/08-UI-SPECS/screens/camera.yaml` 和 `gallery-grid.yaml` 就是这样从 Android 反向提取的。
+现有的 `gallery-grid.yaml`、`editor.yaml` 等 spec 就是这样从 Android 反向提取的。
 
 ---
 
@@ -174,6 +174,6 @@ spec 是"当前事实的记录"。改的时候三处一起改，不允许只改�
 
 - `docs/03-TECHNICAL-SPECS/DESIGN_TOKENS_SPEC.md` — Token 工作流 SSOT（codegen + Ardot 预览层）
 - `shared/src/commonMain/resources/design-tokens.json` — Token SSOT
-- `docs/08-UI-SPECS/screens/camera.yaml` / `gallery-grid.yaml` — spec 示例（从 Android 反向提取的）
+- `docs/08-UI-SPECS/screens/gallery-grid.yaml` / `editor.yaml` — spec 示例（从 Android 反向提取的）
 - `skills/ui-parity-guard/SKILL.md` — 5 步硬规则
 - `docs/03-TECHNICAL-SPECS/IOS_ANDROID_UI_PARITY.md` — 完整方法论

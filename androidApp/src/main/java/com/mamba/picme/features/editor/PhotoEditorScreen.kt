@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
 import kotlinx.coroutines.withTimeoutOrNull
-import com.mamba.picme.features.camera.components.BeautyPanel
+import com.mamba.picme.features.editor.components.BeautyPanel
 import com.mamba.picme.features.editor.components.AdjustPanel
 import com.mamba.picme.features.editor.components.CheckerboardBackground
 import com.mamba.picme.features.editor.components.CropPanel

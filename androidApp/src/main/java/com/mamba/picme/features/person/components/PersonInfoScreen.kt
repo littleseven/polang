@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,7 +73,7 @@ import com.mamba.picme.features.person.PersonExportViewModel
 /**
  * 人物信息编辑全屏页（Ardot People 页设计稿落地）。
  *
- * 结构：圆形头像（右下相机角标进相机拍封面，点头像本体打开封面选择）→ 姓名输入框 → 「这是我」胶囊 →
+ * 结构：圆形头像（点击打开现有照片封面选择）→ 姓名输入框 → 「这是我」胶囊 →
  * Relationship 分组卡片（家庭/社会 chips + 自定义称呼）→ Photos 预览条。
  * 右上角提供「导出」「重新打分」「不设置」与「保存」。
  */
@@ -89,9 +88,7 @@ fun PersonInfoScreen(
     onNavigateBack: () -> Unit,
     onUpdateCover: (MediaEntity) -> Unit,
     /** 仅给该人物聚类（重新）打美学/人脸画质分 + 刷新封面；null=不显示该入口。 */
-    onRescore: (suspend () -> Unit)? = null,
-    /** 相机角标：进相机拍摄该人物封面（不打开封面选择 Sheet） */
-    onCaptureAvatar: (() -> Unit)? = null
+    onRescore: (suspend () -> Unit)? = null
 ) {
     val editState = remember(person.personId, person.name, person.isSelf, relation) {
         PersonEditState(
@@ -164,8 +161,7 @@ fun PersonInfoScreen(
             cover = cover,
             photos = photos,
             editState = editState,
-            onShowCoverPicker = { showCoverPicker = true },
-            onCaptureAvatar = onCaptureAvatar
+            onShowCoverPicker = { showCoverPicker = true }
         )
     }
 
@@ -278,8 +274,7 @@ private fun PersonInfoBody(
     cover: PersonCover?,
     photos: List<MediaEntity>,
     editState: PersonEditState,
-    onShowCoverPicker: () -> Unit,
-    onCaptureAvatar: (() -> Unit)? = null
+    onShowCoverPicker: () -> Unit
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -302,8 +297,7 @@ private fun PersonInfoBody(
                     R.string.people_default_name,
                     person.personId
                 ),
-                onClick = onShowCoverPicker,
-                onCaptureClick = onCaptureAvatar ?: onShowCoverPicker
+                onClick = onShowCoverPicker
             )
         }
 
@@ -343,13 +337,12 @@ private fun PersonInfoBody(
     }
 }
 
-/** 圆形头像 + 右下相机角标（人脸感知垂直对齐裁切）；角标=进相机拍封面，头像本体=封面选择 Sheet */
+/** 圆形头像（人脸感知垂直对齐裁切）；点击从现有人物照片选择封面。 */
 @Composable
 private fun AvatarHeader(
     cover: PersonCover?,
     contentDescription: String,
-    onClick: () -> Unit,
-    onCaptureClick: () -> Unit
+    onClick: () -> Unit
 ) {
     val alignment = remember(cover?.faceFocusY) {
         faceAwareVerticalAlignment(cover?.faceFocusY)
@@ -380,22 +373,6 @@ private fun AvatarHeader(
                     modifier = Modifier.size(48.dp)
                 )
             }
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .size(32.dp)
-                .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
-                .background(MaterialTheme.colorScheme.primary, CircleShape)
-                .clickable(onClick = onCaptureClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PhotoCamera,
-                contentDescription = stringResource(R.string.avatar_capture_hint),
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(16.dp)
-            )
         }
     }
 }

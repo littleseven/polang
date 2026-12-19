@@ -59,7 +59,6 @@
 
 | Spec | 行数 | 状态 |
 |------|------|------|
-| `camera.yaml` | 1170 | ✅ 完整（gap analysis 全部 P0/P1/P2；2026-08-26 相机路由化/头像拍摄链路已同步） |
 | `gallery-grid.yaml` | 1026 | ✅ 完整（相册整理一级入口/悬浮 Tab 已同步） |
 | `chat.yaml` | 778 | ✅ 已建 |
 | `editor.yaml` | 646 | ✅ 已建 |
@@ -92,7 +91,7 @@
 - **唯一 SSOT**：`shared/src/commonMain/resources/design-tokens.json`（v2.0.0）。
 - **双端镜像全部由 `scripts/gen-design-tokens.py` 生成，禁止手改**（Android `Spacing`/`AppShapes`/`Color`/`Typography`/`DesignTokens.kt`；iOS `DesignTokens.swift`；仅 Android `Theme.kt` 手写保留）。`ai-gate.sh` 跑 `--check` 门禁，生成物与 JSON 不一致即 fail。
 - **Ardot = token 活体预览层**（非 SSOT）：`sync-ardot-variables.py` 把生成器输出的 `ardot-variables.json` 推入 Ardot 画布（`PoLang Tokens` 变量集）。
-- **存量硬编码替换**：Android 仍有大量内联 `.dp`/色值绕过 token（漂移清单见 DESIGN_TOKENS_SPEC §4）。策略不变——**不一次性全替，改到哪替到哪**：新代码必须引用 token（hook 观察级提醒）；改老文件时顺手替换；高频文件（CameraPreviewContent / MediaPager / BeautyPanel）优先。
+- **存量硬编码替换**：Android 仍有大量内联 `.dp`/色值绕过 token（漂移清单见 DESIGN_TOKENS_SPEC §4）。策略不变——**不一次性全替，改到哪替到哪**：新代码必须引用 token（hook 观察级提醒）；改老文件时顺手替换；高频文件（MediaPager / BeautyPanel / OpenUI 渲染器）优先。
 
 ## 6. L1 验证层：自动化拦截 + 人工验收
 
@@ -155,7 +154,6 @@ Android 截图（adb screencap）+ iOS 截图（XCUITest / App 内捕获）
 | A1 | 根 AGENTS.md §5 [PARITY] 红线 | — | ✅ 完成 |
 | A2 | post-edit hook 追加 dp/color 硬编码检测 | — | ✅ 完成（`parity-hardcode.sh`） |
 | A3/A4/A5 | docs/08-UI-SPECS/README、ui-parity-guard、AGENTS.md §7 引用总纲 | — | ✅ 完成 |
-| A6 | 存量 token 替换：`CameraPreviewContent.kt`（~68 处） | 🟡 P1 | ❌ 开放（改到哪替到哪） |
 | A7 | 存量 token 替换：`MediaPager.kt`（~80 处） | 🟡 P1 | ❌ 开放 |
 | A8 | 存量 token 替换：`BeautyPanel.kt`（~15 处） | 🟢 P2 | ❌ 开放 |
 | A9 | chat 屏 spec 产出 | — | ✅ 完成（另 editor/person 亦已建） |

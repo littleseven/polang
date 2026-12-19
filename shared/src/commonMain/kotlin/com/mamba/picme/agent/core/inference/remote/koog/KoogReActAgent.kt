@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
  *
  * **公开 API 契约**：[executeTask]/[cancel]/[shutdown]/[isRunning]/[setSessionId]/[resetSession]/
  * [initialize]/[getLastExecutionMetrics] 与 [RemoteReActAgentCallback] 是调用方
- * （AgentOrchestrator.processCameraInput / processRemoteImInput、AgentConfigurator.getFeishuAgent）
+ * （AgentOrchestrator.processRemoteImInput、AgentConfigurator.getFeishuAgent）
  * 依赖的稳定面，改动须同步调用方。
  *
  * **回调闭包**：EventHandler lambda 在 build 期捕获，统一读 per-run 持有字段 [currentCallback]
@@ -76,7 +76,6 @@ class KoogReActAgent(
     // 工具集注入（KMP 化后的 additionalToolSets 语义）：原计划签名 `additionalToolSets:
     // List<reflect.ToolSet>` 不可行——reflect.ToolSet 与 ToolRegistryBuilder.tools(ToolSet) 是
     // Koog 1.1.1 jvmCommonMain API，commonMain 不可引用。改用 KMP 类型 ToolRegistry：
-    // - 相机路径：组合根传 ToolRegistry { tools(CameraToolService.getInstance()) }
     //   （recordSource=RECORD_SOURCE_CAMERA）。
     // - 飞书路径：组合根传 ToolRegistry { tools(RemoteControlToolService(windowManager)) }
     //   ——RemoteControlToolService 从本类直构（windowManager!!）改为外部注入。
@@ -98,7 +97,7 @@ class KoogReActAgent(
 
     /**
      * 当轮 traceId 持有器：[executeTask] 的 Job 开始时写入，onLLMCallCompleted 录制 LlmCallRecord 时
-     * 读取。组合根在构建本 agent 后把它注入实现 [TraceIdAware] 的工具集（CameraToolService 的
+     * 读取。组合根在构建本 agent 后把它注入实现 [TraceIdAware] 的工具集（例如
      * dispatchCommand 读它注入 AgentContext，使远程 ReAct 下的 tool 执行也带 traceId）；
      * 飞书路径（RemoteControlToolService）不实现 TraceIdAware，无需注入（语义对齐旧 when 分支，
      * 原 init 内类型判断随 KMP 抽取移除——reflect.ToolSet 是 Koog 1.1.1 JVM-only API）。

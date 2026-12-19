@@ -149,7 +149,6 @@ import kotlinx.coroutines.delay
 enum class SettingsCategory {
     MAIN,           // 设置主菜单
     ACCOUNT,        // 账号
-    CAMERA,         // 相机（状态记忆与重置）
     SYSTEM,         // 系统与权限
     REMOTE_MODEL,   // 远程模型（用户侧一级入口）
     LOCAL_MODEL,    // 本地模型（用户侧一级入口）
@@ -189,9 +188,7 @@ fun SettingsScreen(
     onNavigateToMemoryFacts: () -> Unit = {},
     onNavigateToCommunicationChannel: () -> Unit = {},
     onNavigateToPeople: () -> Unit = {},
-    onNavigateToAddProvider: () -> Unit = {},
-    /** 账号 Hero 卡相机角标：进相机拍摄「我」的头像 */
-    onCaptureSelfAvatar: () -> Unit = {}
+    onNavigateToAddProvider: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -248,12 +245,8 @@ fun SettingsScreen(
     val voiceCoordinator = agentChatConfig.voiceCoordinator
     DisposableEffect(Unit) {
         onDispose {
-            // 不应该完全释放 voiceCoordinator，因为它在多个 Chat 屏幕间共享
-            // 而应该只进行"软释放"（停止监听但保留引擎）
-            Logger.i(TAG, "Settings screen disposed - performing soft release of voice coordinator")
-            voiceCoordinator.stopWakeWordListening()
-            voiceCoordinator.stopPushToTalk()
-            // 注意：不调用 voiceCoordinator.release() 以避免破坏 ASR 引擎状态
+            Logger.i(TAG, "Settings screen disposed - stopping push-to-talk")
+            voiceCoordinator.stop()
         }
     }
 
@@ -394,9 +387,7 @@ fun SettingsScreen(
             onNavigateToMemoryFacts = onNavigateToMemoryFacts,
             onNavigateToCommunicationChannel = onNavigateToCommunicationChannel,
             onNavigateToPeople = onNavigateToPeople,
-            onNavigateToAddProvider = onNavigateToAddProvider,
-            onResetCameraMemoryState = { viewModel.resetCameraMemoryState() },
-            onCaptureSelfAvatar = onCaptureSelfAvatar
+            onNavigateToAddProvider = onNavigateToAddProvider
         )
     }
 }
@@ -500,15 +491,11 @@ private fun SettingsContent(
     onNavigateToMemoryFacts: () -> Unit = {},
     onNavigateToCommunicationChannel: () -> Unit = {},
     onNavigateToPeople: () -> Unit = {},
-    onNavigateToAddProvider: () -> Unit = {},
-    onResetCameraMemoryState: () -> Unit = {},
-    /** 账号 Hero 卡相机角标：进相机拍摄「我」的头像 */
-    onCaptureSelfAvatar: () -> Unit = {}
+    onNavigateToAddProvider: () -> Unit = {}
 ) {
     val titleRes = when (category) {
         SettingsCategory.MAIN -> R.string.settings
         SettingsCategory.ACCOUNT -> R.string.account
-        SettingsCategory.CAMERA -> R.string.camera_settings
         SettingsCategory.SYSTEM -> R.string.system_and_permissions
         SettingsCategory.REMOTE_MODEL -> R.string.remote_models
         SettingsCategory.LOCAL_MODEL -> R.string.local_models
@@ -549,8 +536,7 @@ private fun SettingsContent(
                     onNavigateToMemoryFacts = onNavigateToMemoryFacts,
                     onNavigateToPeople = onNavigateToPeople,
                     onNavigateToTagControl = onNavigateToTagControl,
-                    onNavigateToDedupHome = onNavigateToDedupHome,
-                    onCaptureSelfAvatar = onCaptureSelfAvatar
+                    onNavigateToDedupHome = onNavigateToDedupHome
                 )
                 return@Column
             }
@@ -834,16 +820,6 @@ private fun SettingsContent(
 
                 // ── 组2 设备访问 ──
                 SettingsListSection {
-                    DebugOptionRow(
-                        title = stringResource(R.string.agent_camera_access),
-                        checked = agentCameraAccessEnabled,
-                        onCheckedChange = onAgentCameraAccessChange,
-                        horizontalPadding = SettingsTokens.listRowPaddingH,
-                        rowHeight = SettingsTokens.listRowHeight,
-                        icon = Icons.Rounded.CameraAlt,
-                        iconBlockColor = AppColors.vibrantBlue
-                    )
-                    SettingsListDivider()
                     SettingsListRow(
                         title = stringResource(R.string.camera_permission_system),
                         onClick = openAppSystemSettings,
@@ -921,26 +897,6 @@ private fun SettingsContent(
                         iconBlockColor = AppColors.vibrantGreen,
                         valueText = stringResource(voiceModeLabelRes(voiceCommandMode))
                     )
-                    SettingsListDivider()
-                    DebugOptionRow(
-                        title = stringResource(R.string.voice_entry_enabled),
-                        checked = voiceEntryEnabled,
-                        onCheckedChange = onVoiceEntryEnabledChange,
-                        horizontalPadding = SettingsTokens.listRowPaddingH,
-                        rowHeight = SettingsTokens.listRowHeight,
-                        icon = Icons.Rounded.KeyboardVoice,
-                        iconBlockColor = AppColors.vibrantGreen
-                    )
-                    SettingsListDivider()
-                    DebugOptionRow(
-                        title = stringResource(R.string.ai_chat_entry_enabled),
-                        checked = aiChatEntryEnabled,
-                        onCheckedChange = onAiChatEntryEnabledChange,
-                        horizontalPadding = SettingsTokens.listRowPaddingH,
-                        rowHeight = SettingsTokens.listRowHeight,
-                        icon = Icons.Rounded.SmartToy,
-                        iconBlockColor = AppColors.vibrantGreen
-                    )
                 }
                 }
 
@@ -963,42 +919,6 @@ private fun SettingsContent(
             // 休眠 GALLERY 分类已整块删除（死代码清理）：
             // TAG 控制/标签查看/重复图入口由主菜单与扫描页承担，
             // TAG 生成 GPU 加速收口至 TagGenerationControlScreen 页尾单行卡。
-
-            // ── 相机（状态记忆与重置）──
-            if (category == SettingsCategory.CAMERA) {
-                SettingsSection(
-                    title = stringResource(R.string.camera_memory),
-                    description = stringResource(R.string.camera_memory_desc)
-                ) {
-                    var showResetConfirm by remember { mutableStateOf(false) }
-                    SettingsClickableRow(
-                        title = stringResource(R.string.reset_camera_to_default),
-                        subtitle = stringResource(R.string.reset_camera_to_default_desc),
-                        leadingIcon = Icons.Rounded.RestartAlt,
-                        onClick = { showResetConfirm = true }
-                    )
-                    if (showResetConfirm) {
-                        AlertDialog(
-                            onDismissRequest = { showResetConfirm = false },
-                            title = { Text(stringResource(R.string.reset_camera_confirm_title)) },
-                            text = { Text(stringResource(R.string.reset_camera_confirm_message)) },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    showResetConfirm = false
-                                    onResetCameraMemoryState()
-                                }) {
-                                    Text(stringResource(R.string.ok))
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { showResetConfirm = false }) {
-                                    Text(stringResource(R.string.cancel))
-                                }
-                            }
-                        )
-                    }
-                }
-            }
 
             // 人脸检测引擎配置收口至「本地模型」/「开发者选项」，
             // 语音入口开关迁入「沙盒与权限」一级入口（语音入口属语音行为）。
@@ -1060,14 +980,12 @@ private fun SettingsContent(
 
             // ── 6. 开发者选项 ─────────────────────────────────────
             if (category == SettingsCategory.DEVELOPER) {
-                var showShaderDialog by remember { mutableStateOf(false) }
                 var showLogModulesDialog by remember { mutableStateOf(false) }
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(SettingsTokens.listSectionSpacing)
                 ) {
-                // ── 组1 预览调试（设计稿 111:129：五行常显，不随调试开关折叠）──
                 SettingsListSection {
                     DebugOptionRow(
                         title = stringResource(R.string.debug),
@@ -1080,26 +998,6 @@ private fun SettingsContent(
                     )
                     SettingsListDivider()
                     DebugOptionRow(
-                        title = stringResource(R.string.show_camera_info),
-                        checked = showCameraInfoInPreview,
-                        onCheckedChange = onShowCameraInfoInPreviewChange,
-                        horizontalPadding = SettingsTokens.listRowPaddingH,
-                        rowHeight = SettingsTokens.listRowHeight,
-                        icon = Icons.Rounded.Language,
-                        iconBlockColor = StatusColor.warningAmber
-                    )
-                    SettingsListDivider()
-                    DebugOptionRow(
-                        title = stringResource(R.string.show_face_debug),
-                        checked = showFaceDebugOverlay,
-                        onCheckedChange = onShowFaceDebugOverlayChange,
-                        horizontalPadding = SettingsTokens.listRowPaddingH,
-                        rowHeight = SettingsTokens.listRowHeight,
-                        icon = Icons.Rounded.Face,
-                        iconBlockColor = StatusColor.warningAmber
-                    )
-                    SettingsListDivider()
-                    DebugOptionRow(
                         title = stringResource(R.string.show_log_overlay),
                         checked = showLogOverlay,
                         onCheckedChange = onShowLogOverlayChange,
@@ -1107,14 +1005,6 @@ private fun SettingsContent(
                         rowHeight = SettingsTokens.listRowHeight,
                         icon = Icons.Rounded.Description,
                         iconBlockColor = StatusColor.warningAmber
-                    )
-                    SettingsListDivider()
-                    SettingsListRow(
-                        title = stringResource(R.string.shader_debug_mode),
-                        onClick = { showShaderDialog = true },
-                        icon = Icons.Rounded.Gradient,
-                        iconBlockColor = StatusColor.warningAmber,
-                        valueText = shaderModeLabel(debugShaderMode)
                     )
                 }
 
@@ -1233,15 +1123,6 @@ private fun SettingsContent(
                 }
                 }
 
-                if (showShaderDialog) {
-                    SettingsSingleChoiceDialog(
-                        title = stringResource(R.string.shader_debug_mode),
-                        options = SHADER_DEBUG_MODES,
-                        isSelected = { it == debugShaderMode },
-                        onSelected = { mode -> onDebugShaderModeSelected(mode as Int) },
-                        onDismiss = { showShaderDialog = false }
-                    )
-                }
                 if (showLogModulesDialog) {
                     SettingsOptionSheetShell(
                         title = stringResource(R.string.log_management),
@@ -1284,8 +1165,7 @@ private fun SettingsMainMenu(
     onNavigateToMemoryFacts: () -> Unit,
     onNavigateToPeople: () -> Unit,
     onNavigateToTagControl: () -> Unit,
-    onNavigateToDedupHome: () -> Unit,
-    onCaptureSelfAvatar: () -> Unit
+    onNavigateToDedupHome: () -> Unit
 ) {
     var showThemeDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -1296,8 +1176,7 @@ private fun SettingsMainMenu(
     ) {
         // ── 账号（置顶行，反映登录态）──
         SettingsAccountHeroCard(
-            onClick = { onNavigateToCategory(SettingsCategory.ACCOUNT) },
-            onCaptureAvatarClick = onCaptureSelfAvatar
+            onClick = { onNavigateToCategory(SettingsCategory.ACCOUNT) }
         )
 
         // ── 个性化：主题 / 语言（右值=当前选中，点击弹窗切换）──
@@ -1319,7 +1198,7 @@ private fun SettingsMainMenu(
             )
         }
 
-        // ── 功能：人物 / AI 记忆 / 相册 / 相机 ──
+        // ── 功能：人物 / AI 记忆 / 相册 ──
         SettingsListSection {
             SettingsListRow(
                 title = stringResource(R.string.people_entry),
@@ -1348,13 +1227,6 @@ private fun SettingsMainMenu(
                 icon = Icons.Rounded.BurstMode,
                 iconBlockColor = AppColors.vibrantPurple,
                 onClick = onNavigateToDedupHome
-            )
-            SettingsListDivider()
-            SettingsListRow(
-                title = stringResource(R.string.camera_settings),
-                icon = Icons.Rounded.CameraAlt,
-                iconBlockColor = AppColors.vibrantPink,
-                onClick = { onNavigateToCategory(SettingsCategory.CAMERA) }
             )
         }
 
@@ -1517,9 +1389,7 @@ private fun <T> SettingsSingleChoiceDialog(
  */
 @Composable
 private fun SettingsAccountHeroCard(
-    onClick: () -> Unit,
-    /** 头像右下角相机角标：进相机拍摄「我」的头像 */
-    onCaptureAvatarClick: () -> Unit = {}
+    onClick: () -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as PoLangApplication
@@ -1600,23 +1470,6 @@ private fun SettingsAccountHeroCard(
                             )
                         }
                     }
-                }
-                // 相机角标：拍「我」的头像（视觉对齐人物编辑页 AvatarHeader）
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(20.dp)
-                        .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
-                        .clickable(onClick = onCaptureAvatarClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PhotoCamera,
-                        contentDescription = stringResource(R.string.avatar_capture_hint),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(12.dp)
-                    )
                 }
             }
             Column(

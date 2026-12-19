@@ -5,7 +5,7 @@ import CoreGraphics
 // contracts.md §B / editor.yaml §13。承载「Android 独占、本轮不经 SharedKit 消费」的纯 Swift 类型。
 //
 // 关键决策（Stage 3）：
-// - FilterType 复用既有 `Features/Camera/Beauty/FilterColorMatrix.swift` 的本地枚举（同模块，含 colorMatrix），
+// - FilterType 复用 `Features/Editor/FilterColorMatrix.swift` 的本地枚举（同模块，含 colorMatrix），
 //   遵循代码库「beauty/api 枚举本地重声明」先例，不新增首条跨边界 SharedKit 导入。
 // - BeautySettings 本轮本地最小结构（BEAUTY 渲染 DEFER，仅存档）。
 // - i18n 键沿用代码库英文文本键约定（如 "Crop"），view 侧 Text(LocalizedStringKey(...))。

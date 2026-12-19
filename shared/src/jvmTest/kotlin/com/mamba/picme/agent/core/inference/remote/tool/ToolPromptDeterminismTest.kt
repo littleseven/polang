@@ -9,7 +9,7 @@ import java.io.File
  * 工具清单 prompt 确定性护栏（KMP 抽取 Task 7，防 suspend 化/去反射改写漂移）。
  *
  * golden 文本在改写**前**由旧 java 反射版 `ToolInventory.build(Class)` 抓取
- *（chat 35 工具 / camera 13 工具），本测试断言改写后的新链路输出**逐字节一致**：
+ *，本测试断言改写后的新链路输出**逐字节一致**：
  * - suspend 化不得触碰 @Tool/@LLMDescription 注解文本；
  * - `reflect.ToolSet` 标记接口移除后，`asToolsByClass()` 与旧 `ToolSet.asTools()` 是同一
  *   扫描函数（Koog 1.1.1 源码核实），ToolDescriptor.name/description 须等于旧反射读取值；
@@ -33,15 +33,6 @@ class ToolPromptDeterminismTest {
         assertEquals(golden(CHAT_GOLDEN), actual)
     }
 
-    @Test
-    fun `camera tool inventory matches golden byte for byte`() {
-        val actual = ToolInventory.build(
-            CameraToolService.getInstance().asToolsByClass().map { it.descriptor }
-        )
-        writeGoldenIfRequested(CAMERA_GOLDEN, actual)
-        assertEquals(golden(CAMERA_GOLDEN), actual)
-    }
-
     private fun writeGoldenIfRequested(name: String, actual: String) {
         if (System.getProperty("polang.writeGolden") == "true" || System.getenv("POLANG_WRITE_GOLDEN") == "1") {
             File("src/jvmTest/resources/golden/$name").apply { parentFile.mkdirs() }
@@ -55,6 +46,5 @@ class ToolPromptDeterminismTest {
 
     private companion object {
         const val CHAT_GOLDEN = "chat_tool_inventory_golden.txt"
-        const val CAMERA_GOLDEN = "camera_tool_inventory_golden.txt"
     }
 }

@@ -6,6 +6,8 @@
 > - 交互规范以 [`../01-PRODUCT/FEATURES.md`](01-PRODUCT/FEATURES.md) 为准。
 
 **模块定位**: Agent 能力注册表、命令映射、实现指南与生命周期规范  
+
+> 2026-12-19：`CameraCapability`、`CameraToolService` 与相机导航已随独立 Polang Camera 项目移除。下文保留的相机代码片段仅为历史设计示例，不代表现役能力。
 **主要维护者**: 项目开发者  
 **阅读对象**: 项目开发者、AI Agent  
 **版本**: 1.5  
@@ -16,7 +18,6 @@
 ## 📋 目录
 
 1. [Capability 概览](#capability-概览)
-2. [CameraCapability](#2-cameracapability)
 3. [GalleryCapability](#3-gallerycapability)
 4. [ChatSearchCapability](#4-chatsearchcapability)
 5. [SettingsCapability](#5-settingscapability)
@@ -37,7 +38,6 @@
 
 | Capability | name | 活跃场景 | 命令数 | 状态 | 生命周期 |
 |------------|------|----------|--------|------|----------|
-| **CameraCapability** | `camera` | CAMERA | 12 | ✅ 已落地 | 页面级（CameraScreen） |
 | **GalleryCapability** | `gallery` | GALLERY | 7 | ✅ 已落地 | 应用级单例 + 页面 delegate |
 | **ChatSearchCapability** | `chat_gallery_search` | CHAT | 5 | ✅ 已落地 | 应用级单例 + `ChatViewModel` delegate |
 | **SettingsCapability** | `settings` | SETTINGS | 5 | ✅ 已落地 | 应用级单例 + 页面 delegate |
@@ -123,7 +123,6 @@
 
 | 场景 | 可用 Capability |
 |------|-----------------|
-| `CAMERA` | CameraCapability, NavigationCapability, SystemCapability |
 | `GALLERY` | GalleryCapability, AiOptimizeCapability, NavigationCapability, SystemCapability |
 | `SETTINGS` | SettingsCapability, NavigationCapability, SystemCapability |
 | `CHAT` | ChatSearchCapability, ChatGallerySummaryCapability, ChatStartTagScanCapability, ChatRunScriptCapability, ChatMediaWriteCapability, ImageEditCapability, AiOptimizeCapability, PersonRelationCapability, MemoryCapability, ChatHistoryRecallCapability, ChatCleanupCapability, NavigationCapability, SystemCapability |

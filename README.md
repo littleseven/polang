@@ -78,7 +78,7 @@ PoLang 以「对话即操作」为核心：用户用自然语言与相册交互�
 👥 事实记忆（「帮我记住…」）+ 人物命名 /「我」标记 + 关系图谱（配偶/子女/父母/…），支撑「我女儿的照片」「老婆的合照」式自然语言人物检索；人物页已与「回忆」合并为同一主导航页（胶囊分段切换）。能力已合并 main，体验持续完善中。
 
 ### 自研美颜引擎
-📷 全自研 **OpenGL ES + EGL** 渲染管线（磨皮/美白/瘦脸/大眼/唇色/腮红 + 风格滤镜），无第三方美颜 SDK；帧同步美妆解决快速移动妆容甩飞；GPU 离屏渲染保证预览/拍照一致。相机为全屏路由（无常驻底栏入口，主要用户入口为「回忆|人物」页 / 设置页的头像拍摄角标）。
+全自研 **OpenGL ES + EGL** 渲染管线（磨皮/美白/瘦脸/大眼/唇色/腮红 + 风格滤镜），无第三方美颜 SDK；GPU 离屏渲染保证编辑预览/输出一致。实时拍摄已迁至独立私有项目 **Polang Camera**，PoLang 不再提供相机入口。
 
 ### 语音交互（默认关闭的实验能力）
 🎙️ 唤醒词 + 流式 ASR（Sherpa-ONNX 端侧）+ 远程 LLM 指令解析；2026-08-19 起默认关闭、入口隐藏，在「设置 → 沙盒与权限 → 语音控制」显式开启后可用。
@@ -118,7 +118,7 @@ PoLang 覆盖了端侧语义搜图应用（iOS 的 Queryable 寻隐、Android �
   <img src="docs/assets/architecture.png" alt="PoLang 架构图（双端信息图）" width="920">
 </p>
 
-> 注：`:shared` 五 target（android / jvm / iosX64 / iosArm64 / iosSimulatorArm64），iOS 经 SharedKit XCFramework 消费；iosApp 相机 / 相册 / Chat / 设置已落地，人物页聚类已对齐，端侧 VLM 打标与部分能力仍为 stub，按 [`docs/08-UI-SPECS/PARITY_MASTER_PLAN.md`](docs/08-UI-SPECS/PARITY_MASTER_PLAN.md) 逐屏追齐。架构图正典 = [`docs/02-ARCHITECTURE/polang-architecture-infographic.html`](docs/02-ARCHITECTURE/polang-architecture-infographic.html)（清爽信息图模板，改内容后 Chrome headless 截图重导 PNG）；旧版 SVG 管线（[`scripts/gen_arch_svg.py`](scripts/gen_arch_svg.py)）保留。
+> 注：`:shared` 五 target（android / jvm / iosX64 / iosArm64 / iosSimulatorArm64），iOS 经 SharedKit XCFramework 消费；iosApp 相册 / Chat / 设置已落地，人物页聚类已对齐，端侧 VLM 打标与部分能力仍为 stub，按 [`docs/08-UI-SPECS/PARITY_MASTER_PLAN.md`](docs/08-UI-SPECS/PARITY_MASTER_PLAN.md) 逐屏追齐。架构图正典 = [`docs/02-ARCHITECTURE/polang-architecture-infographic.html`](docs/02-ARCHITECTURE/polang-architecture-infographic.html)（清爽信息图模板，改内容后 Chrome headless 截图重导 PNG）；旧版 SVG 管线（[`scripts/gen_arch_svg.py`](scripts/gen_arch_svg.py)）保留。
 
 ### Chat 双模式架构
 
@@ -134,7 +134,7 @@ Chat 页输入栏的 **AI 工程师** toggle 在两条独立 LLM 链路间切换
 | 模块 | 语言 | 说明 |
 |------|------|------|
 | `:androidApp` | Kotlin | **PoLang 应用** — Agent 编排层 + 智能相册 UI（Jetpack Compose） |
-| `iosApp/` | Swift (SwiftUI) | **PoLang iOS 应用** — 相机（AVFoundation + Metal 4-pass 美颜）、相册、Chat（SharedKit `ChatAgentBridge` 流式推理 + tool_calls）、设置（含模型下载中心）；经 SharedKit XCFramework 消费 `:shared` |
+| `iosApp/` | Swift (SwiftUI) | **PoLang iOS 应用** — 相册、编辑、Chat（SharedKit `ChatAgentBridge` 流式推理 + tool_calls）、设置（含模型下载中心）；经 SharedKit XCFramework 消费 `:shared`；相机位于独立 Polang Camera 项目 |
 | `:shared` | Kotlin (KMP) | **Agent 编排层** — AgentOrchestrator、CapabilityRegistry、PrivacyGuard、SceneManager、JS 沙盒引擎无关层（commonMain）+ VLM/语音/DataStore（androidMain）+ ChatAgentBridge/IosChatGalleryCapability（iosMain，端侧 VLM 仍 stub） |
 | `:engines:agent-native` | C++ | VLM 打标 JNI 桥构建模块（`libagent_native.so`） |
 | `:engines:beauty-api` | Kotlin | 美颜接口契约层 |
@@ -216,10 +216,9 @@ adb install -r androidApp/build/outputs/apk/debug/polang-debug.apk
 
 ### 实践关键发现
 
-- **文本推理全远程** — 端侧文本 LLM（Qwen3.5-2B）已移除以简化架构、降低功耗；文本对话 / 指令统一走远程 OpenAI 兼容 ReAct（tool_calls），相机指令亦改远程 tool_calls（`CameraToolService` + `AgentOrchestrator.processCameraInput`）
+- **文本推理全远程** — 端侧文本 LLM（Qwen3.5-2B）已移除以简化架构、降低功耗；文本对话 / 指令统一走远程 OpenAI 兼容 ReAct（tool_calls）；相机工具链已随 Polang Camera 拆出
 - **媒体处理 100% 端侧** — 打标（Florence-2 / Qwen3-VL-2B）、人脸检测、美颜、相册搜索、抠图均在端侧，仅文本 / 元数据上云（隐私红线，ADR-008）
 - **多引擎资源隔离** — MNN/MediaPipe 共存时 OpenCL/EGL 资源竞争是隐形崩溃源（NCNN 路径已移除）
-- **CameraX 绑定必须自愈** — `unbindAll` 后残留指向已解绑实例的 `ImageCapture` 会让拍照静默失败、预览冻结；相机绑定链路内置三层自愈（stale 引用清零 / 重绑看门狗 / 交互覆盖），详见 camera 模块 `AGENTS.md` §2.1
 - **远程推理优先** — 文本对话与指令解析明确上云，端侧算力聚焦媒体处理（VLM 打标 / 人脸 / 美颜）
 
 ### 度量指标

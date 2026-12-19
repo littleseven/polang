@@ -69,10 +69,9 @@ import com.mamba.picme.core.common.Logger
 import com.mamba.picme.R
 import com.mamba.picme.data.preferences.UserPreferencesRepository
 import com.mamba.picme.domain.model.AiAgentCommand
-import com.mamba.picme.domain.agent.OrchestratorTurnInputDispatcher
 import com.mamba.picme.domain.usecase.AiAgentUseCase
-import com.mamba.picme.features.camera.voice.SystemAsrEngine
-import com.mamba.picme.features.camera.voice.VoiceCommandCoordinator
+import com.mamba.picme.features.common.voice.PushToTalkEngine
+import com.mamba.picme.features.common.voice.SystemAsrEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -130,41 +129,6 @@ fun createAsrEngine(
         Logger.w(logTag, "Unsupported ASR model: $localAsrModel, fallback to system ASR")
         SystemAsrEngine(context)
     }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 2. VoiceCommandCoordinator 初始化（公共逻辑）
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * 创建并配置 VoiceCommandCoordinator
- *
- * @param asrEngine ASR 引擎实例
- * @param aiAgentUseCase AI Agent 用例
- * @param scope 协程作用域
- * @param onCommand 命令回调
- * @param onTranscript 识别文本回调（可选）
- * @param onAgentResponse Agent 响应回调（可选）
- */
-fun createVoiceCommandCoordinator(
-    asrEngine: AsrEngine,
-    aiAgentUseCase: AiAgentUseCase,
-    scope: CoroutineScope,
-    onCommand: (AiAgentCommand) -> Unit,
-    onTranscript: ((String) -> Unit)? = null,
-    onAgentResponse: ((Result<AiAgentCommand>) -> Unit)? = null,
-    context: Context? = null
-): VoiceCommandCoordinator {
-    return VoiceCommandCoordinator(
-        asrEngine = asrEngine,
-        aiAgentUseCase = aiAgentUseCase,
-        onCommand = onCommand,
-        scope = scope,
-        onTranscript = onTranscript,
-        onAgentResponse = onAgentResponse,
-        context = context,
-        turnInputDispatcher = OrchestratorTurnInputDispatcher(aiAgentUseCase),
-    )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -433,16 +397,16 @@ private fun getAgentCommandDetail(context: Context, command: AgentCommand): Stri
 /**
  * 页面级 Agent Chat 初始化数据类
  *
- * 包含 ASR 引擎、VoiceCommandCoordinator 和 AiAgentUseCase 的完整配置
+ * 包含 ASR 引擎、PushToTalkEngine 和 AiAgentUseCase 的完整配置
  */
 data class AgentChatConfig(
     val asrEngine: AsrEngine,
     val aiAgentUseCase: AiAgentUseCase,
-    val voiceCoordinator: VoiceCommandCoordinator
+    val voiceCoordinator: PushToTalkEngine
 )
 
 /**
- * 记住页面级 Agent Chat 配置（ASR + VoiceCoordinator + AiAgentUseCase）
+ * 记住页面级 Agent Chat 配置（ASR + PushToTalkEngine + AiAgentUseCase）
  *
  * 使用示例：
  * ```
@@ -455,9 +419,7 @@ data class AgentChatConfig(
  * )
  * DisposableEffect(Unit) {
  *     onDispose {
- *         // 不应该调用 release()，而是进行"软释放"
- *         config.voiceCoordinator.stopWakeWordListening()
- *         config.voiceCoordinator.stopPushToTalk()
+ *         config.voiceCoordinator.stop()
  *     }
  * }
  * ```
@@ -529,35 +491,12 @@ fun rememberAgentChatConfig(
         )
     }
 
-    // VoiceCommandCoordinator - asrEngine 变化时自动重建
-    val voiceCoordinator = remember(asrEngine, aiAgentUseCase) {
-        Logger.d("AgentChatConfig", "Creating voiceCoordinator: asrEngine=$asrEngine, aiAgentUseCase=$aiAgentUseCase")
-        val coordinator = createVoiceCommandCoordinator(
-            asrEngine = asrEngine,
-            aiAgentUseCase = aiAgentUseCase,
-            scope = scope,
-            onCommand = onCommand,
-            onTranscript = onTranscript,
-            onAgentResponse = onAgentResponse,
-            context = context
-        )
-        Logger.d("AgentChatConfig", "VoiceCoordinator created: $coordinator")
-        coordinator
+    val voiceCoordinator = remember(asrEngine) {
+        PushToTalkEngine(asrEngine, scope, context)
     }
-    // 不应该在 voiceCoordinator 变化时调用 release()
-    // 原因：voiceCoordinator 在多个 Chat 屏幕（Camera、Gallery、Settings）间共享使用
-    // release() 会完全释放 ASR 引擎，导致后续屏幕无法再使用语音功能
-    //
-    // 正确做法：每个使用 voiceCoordinator 的页面在自己的 onDispose 时，只进行"软释放"
-    // （调用 stopWakeWordListening() + stopPushToTalk()，不调用 release()）
-    //
-    // ASR 引擎的完全释放应该由 Application 生命周期或单独的释放策略管理
     DisposableEffect(voiceCoordinator) {
         onDispose {
-            // 旧代码注释：voiceCoordinator.release() // ❌ 不再调用
-            Logger.d("AgentChatConfig", "rememberAgentChatConfig disposed - soft release only (not calling release())")
-            voiceCoordinator.stopWakeWordListening()
-            voiceCoordinator.stopPushToTalk()
+            voiceCoordinator.stop()
         }
     }
 

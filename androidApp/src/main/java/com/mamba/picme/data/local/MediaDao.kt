@@ -31,7 +31,7 @@ interface MediaDao {
 
     /**
      * 头像拍摄兜底：查 captureDate 不早于 notBeforeMs 的最新一张本机拍照（拍照异步入库后轮询用）。
-     * 限 type=PHOTO + 相机文件名（yyyyMMdd-HHmmss，见 ImageProcessor.takePhoto），排除
+     * 限 type=PHOTO + 既有相机文件名格式（yyyyMMdd-HHmmss），排除
      * MediaIndexingWorker 对系统相册新文件写入的兜底行（captureDate=now 会误命中）。
      * 不能用 source IS NULL：索引行 source 同为 null，且远程拍照 source 非 null 会被误排除
      */

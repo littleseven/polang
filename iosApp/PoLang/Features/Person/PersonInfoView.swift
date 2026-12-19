@@ -3,7 +3,7 @@ import SwiftUI
 /// 人物详情/编辑页——对标 Android `PersonInfoScreen` + `PersonRelationPicker` + `PersonCoverPickerSheet`
 /// （2026-08-22 Ardot 设计定稿五段式重排）。
 ///
-/// 区块：① 120 圆形头像 + 右下相机角标（点击换封面）② 姓名输入（NAME 标签 + 灰底输入框）
+/// 区块：① 120 圆形头像（点击从现有照片换封面）② 姓名输入（NAME 标签 + 灰底输入框）
 /// ③ 居中「This is me」筛选 chip ④ Relationship 分组卡片（Family/Social + 自定义称呼）
 /// ⑤ Photos 预览条（最多 4 张缩略图，点击换封面）。标题 `Edit person`；姓名常开编辑态，保存时提交。
 /// `onBack` 关闭 fullScreenCover 并通知列表刷新。
@@ -78,10 +78,6 @@ struct PersonInfoView: View {
         }
         .navigationBarHidden(true)
         .task { vm.load() }
-        // 头像拍摄完成（相机 cover 落在本页之上，本页不 disappear）→ 重新加载刷新封面
-        .onReceive(NotificationCenter.default.publisher(for: .avatarCoverUpdated)) { _ in
-            vm.load()
-        }
         .onChange(of: vm.isLoading) { loading in
             if !loading, !didSync { syncLocalFromVm() }
         }
@@ -159,36 +155,24 @@ struct PersonInfoView: View {
     // MARK: ① 头像（120 圆形人脸感知封面 + 右下相机角标=拍摄头像入口，点图换封面）
 
     private var avatarHeader: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Button { showCoverPicker = true } label: {
-                Group {
-                    if let lid = coverLocalId {
-                        ThumbnailView(localIdentifier: lid, faceFocusY: coverFocusY, cornerRadius: 0)
-                            .frame(width: 120, height: 120)
-                            .clipShape(Circle())
-                    } else {
-                        // 无封面占位：灰底 + 人脸图标
-                        ZStack {
-                            Circle().fill(s.surfaceVariant)
-                            MatIcon(name: "face.smiling", size: 48)
-                                .foregroundColor(s.onSurfaceVariant)
-                        }
+        Button { showCoverPicker = true } label: {
+            Group {
+                if let lid = coverLocalId {
+                    ThumbnailView(localIdentifier: lid, faceFocusY: coverFocusY, cornerRadius: 0)
                         .frame(width: 120, height: 120)
+                        .clipShape(Circle())
+                } else {
+                    ZStack {
+                        Circle().fill(s.surfaceVariant)
+                        MatIcon(name: "face.smiling", size: 48)
+                            .foregroundColor(s.onSurfaceVariant)
                     }
+                    .frame(width: 120, height: 120)
                 }
             }
-            .buttonStyle(.plain)
-            // 相机角标 = 「拍摄头像」入口（2026-09-16 主导航统一，main-nav.yaml §3）：
-            // 登记 pending → MainTabView 观察后弹出相机 fullScreenCover（默认前置+提示文案），
-            // 拍照落库自动设为本人物封面并落回本页（avatarCoverUpdated 通知刷新封面显示）。
-            Button {
-                AvatarCaptureController.shared.begin(target: .person(vm.personId), origin: .peoplePage)
-            } label: {
-                cameraBadge
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("person_avatar_capture")
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("person_cover_picker")
         .padding(.top, 16)
     }
 
@@ -200,15 +184,6 @@ struct PersonInfoView: View {
     private var coverFocusY: Float? {
         guard let cid = vm.person?.coverMediaId else { return nil }
         return vm.coverCandidates.first { $0.mediaId == cid }?.faceFocusY
-    }
-
-    /// 右下 32 圆形相机角标（primary 底 + background 2dp 描边环）
-    private var cameraBadge: some View {
-        MatIcon(name: "mat_o_photo_camera", size: 16)
-            .foregroundColor(s.onPrimary)
-            .frame(width: 32, height: 32)
-            .background(Circle().fill(s.primary))
-            .overlay(Circle().stroke(s.background, lineWidth: 2))
     }
 
     // MARK: ② 姓名（常开编辑态，保存时提交；非空时尾随清空按钮）
