@@ -14,14 +14,16 @@ class FileByokCatalogCacheStore(context: Context) : ByokCatalogCacheStore {
         runCatching { if (file.isFile) file.readText() else null }.getOrNull()
     }
 
-    override suspend fun write(snapshotJson: String): Unit = withContext(Dispatchers.IO) {
-        runCatching {
-            directory.mkdirs()
-            val temporary = File(directory, "snapshot.json.tmp")
-            temporary.writeText(snapshotJson)
-            if (!temporary.renameTo(file)) {
-                file.writeText(snapshotJson)
-                temporary.delete()
+    override suspend fun write(snapshotJson: String) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                directory.mkdirs()
+                val temporary = File(directory, "snapshot.json.tmp")
+                temporary.writeText(snapshotJson)
+                if (!temporary.renameTo(file)) {
+                    file.writeText(snapshotJson)
+                    temporary.delete()
+                }
             }
         }
     }

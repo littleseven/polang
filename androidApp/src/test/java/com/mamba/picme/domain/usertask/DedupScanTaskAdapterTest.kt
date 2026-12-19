@@ -69,7 +69,10 @@ class DedupScanTaskAdapterTest {
         assertEquals(UserTaskStatus.CANCELLED, UserTaskMapping.fromDedupScanState(DedupScanState.CANCELLED))
         assertNull(UserTaskMapping.fromDedupScanState(null))
 
-        val (registry, adapter, _, flow) = fixture(testScheduler)
+        val activeFixture = fixture(testScheduler)
+        val registry = activeFixture.registry
+        val adapter = activeFixture.adapter
+        val flow = activeFixture.flow
         flow.value = progress(DedupScanState.RUNNING, scanned = 10, total = 20)
         adapter.start()
         val running = registry.tasks.value.single()
@@ -103,7 +106,10 @@ class DedupScanTaskAdapterTest {
         empty.adapter.sync(null)
         assertTrue(empty.registry.tasks.value.isEmpty())
 
-        val (registry, adapter, _, flow) = fixture(testScheduler)
+        val activeFixture = fixture(testScheduler)
+        val registry = activeFixture.registry
+        val adapter = activeFixture.adapter
+        val flow = activeFixture.flow
         flow.value = progress(DedupScanState.RUNNING, scanned = 10, total = 20)
         adapter.start()
         flow.value = null
@@ -113,7 +119,9 @@ class DedupScanTaskAdapterTest {
         assertEquals(setOf(UserTaskAction.RETRY), failed.supportedActions)
         assertNull(failed.progress)
 
-        val (termReg, termAdapter, _, _) = fixture(testScheduler)
+        val terminalFixture = fixture(testScheduler)
+        val termReg = terminalFixture.registry
+        val termAdapter = terminalFixture.adapter
         termAdapter.sync(progress(DedupScanState.CANCELLED, scanned = 8, total = 20))
         termAdapter.sync(null)
         assertEquals(UserTaskStatus.CANCELLED, termReg.tasks.value.single().status)
@@ -122,7 +130,9 @@ class DedupScanTaskAdapterTest {
 
     @Test
     fun `perform forwards unified actions to dedup control`() = runTest {
-        val (_, adapter, control, _) = fixture(testScheduler)
+        val actionFixture = fixture(testScheduler)
+        val adapter = actionFixture.adapter
+        val control = actionFixture.control
         adapter.perform("dedupscan:main", UserTaskAction.PAUSE)
         adapter.perform("dedupscan:main", UserTaskAction.RESUME)
         adapter.perform("dedupscan:main", UserTaskAction.CANCEL)

@@ -165,60 +165,13 @@ private fun DedupGroupDetailContent(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            LevelBadge(level = group.level)
-            Text(
-                text = dedupGroupMetaText(group),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            DedupGroupDetailSummary(group = group, editable = editable, policy = policy)
+            DedupGroupMemberGrid(
+                group = group,
+                editable = editable,
+                onKeep = onKeep,
+                onPreview = onPreview,
             )
-        }
-
-        // 推荐理由行仅 Results 态渲染：Scanning 态建组固定按 BEST_QUALITY 排序，
-        // 用户 policy 为 LATEST/ORIGINAL 时理由会与实际 keep 矛盾
-        if (editable) {
-            Text(
-                text = stringResource(keepReasonLabelRes(keepReasonOf(group, policy))),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium
-            )
-        }
-
-        if (group.members.any { member -> member.role == VersionRole.EDITED }) {
-            Text(
-                text = stringResource(R.string.dedup_hint_edited),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(HintOrange.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                color = HintOrange,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium
-            )
-        }
-
-        group.members.chunked(2).forEachIndexed { chunkIndex, pair ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                pair.forEachIndexed { indexInPair, member ->
-                    DedupMemberColumn(
-                        member = member,
-                        isKept = member.uri == group.keepUri,
-                        editable = editable,
-                        onKeep = onKeep,
-                        onPreview = { onPreview(chunkIndex * 2 + indexInPair) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-            }
-        }
 
         }
         // 底部固定 CTA（不随内容滚动；对齐设计稿 group_detail 底部按钮位）
@@ -245,6 +198,76 @@ private fun DedupGroupDetailContent(
         } else {
             // 只读态（Scanning）无底部 CTA：留出导航栏边距即可
             Spacer(modifier = Modifier.navigationBarsPadding().height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun DedupGroupDetailSummary(
+    group: DedupGroup,
+    editable: Boolean,
+    policy: KeepPolicy,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        LevelBadge(level = group.level)
+        Text(
+            text = dedupGroupMetaText(group),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    // 推荐理由行仅 Results 态渲染：Scanning 态建组固定按 BEST_QUALITY 排序，
+    // 用户 policy 为 LATEST/ORIGINAL 时理由会与实际 keep 矛盾
+    if (editable) {
+        Text(
+            text = stringResource(keepReasonLabelRes(keepReasonOf(group, policy))),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Medium
+        )
+    }
+
+    if (group.members.any { member -> member.role == VersionRole.EDITED }) {
+        Text(
+            text = stringResource(R.string.dedup_hint_edited),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(HintOrange.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            color = HintOrange,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun DedupGroupMemberGrid(
+    group: DedupGroup,
+    editable: Boolean,
+    onKeep: (String) -> Unit,
+    onPreview: (Int) -> Unit,
+) {
+    group.members.chunked(2).forEachIndexed { chunkIndex, pair ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            pair.forEachIndexed { indexInPair, member ->
+                DedupMemberColumn(
+                    member = member,
+                    isKept = member.uri == group.keepUri,
+                    editable = editable,
+                    onKeep = onKeep,
+                    onPreview = { onPreview(chunkIndex * 2 + indexInPair) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
         }
     }
 }

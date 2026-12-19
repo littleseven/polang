@@ -89,12 +89,32 @@ class ChatViewModelHybridTurnTest : ChatViewModelTestBase() {
         override suspend fun getEvents(token: String, sessionId: String, after: Long, limit: Int) = Result.success(emptyList<JSONObject>())
         override suspend fun getFinalProgram(token: String, sessionId: String) = Result.success(JSONObject())
         override suspend fun finish(token: String, sessionId: String) = Result.success(Unit)
-        override suspend fun postMessage(token: String, sessionId: String, content: String, byokApiKey: String?, replyLanguage: String?, onFrame: (CloudFrame) -> Unit): Result<Unit> {
+        override suspend fun postMessage(
+            token: String,
+            sessionId: String,
+            content: String,
+            byokApiKey: String?,
+            replyLanguage: String?,
+            onFrame: (CloudFrame) -> Unit,
+        ): Result<Unit> {
             onFrame(CloudFrame.Done("running")); return Result.success(Unit)
         }
-        override suspend fun postMessageV2(token: String, sessionId: String, content: String, byokApiKey: String?, replyLanguage: String?, onFrame: (AgUiFrame) -> Unit): Result<Unit> =
+        override suspend fun postMessageV2(
+            token: String,
+            sessionId: String,
+            content: String,
+            byokApiKey: String?,
+            replyLanguage: String?,
+            onFrame: (AgUiFrame) -> Unit,
+        ): Result<Unit> =
             Result.success(Unit)
-        override suspend fun postToolResult(token: String, sessionId: String, requestId: String, ok: Boolean, result: String): Result<Unit> = Result.success(Unit)
+        override suspend fun postToolResult(
+            token: String,
+            sessionId: String,
+            requestId: String,
+            ok: Boolean,
+            result: String,
+        ): Result<Unit> = Result.success(Unit)
     }
 
     private fun textBlock(messageId: String, vararg chunks: String): List<AgUiFrame> = buildList {

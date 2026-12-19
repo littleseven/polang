@@ -77,7 +77,12 @@ class ChatSearchCapabilityTest {
         delegate.searchOutcome = SearchOutcome("旅行", listOf(11L, 22L, 33L), 3, isRefinement = false)
         assertEquals(listOf(22L, 33L), entriesOf((search(delegate.searchOutcome, mediaType = "video") as AgentAction.TextReply).message).map { it.id })
         assertEquals(listOf(11L), entriesOf((search(delegate.searchOutcome, mediaType = "photo") as AgentAction.TextReply).message).map { it.id })
-        assertEquals(listOf("PHOTO", "VIDEO", "VIDEO"), entriesOf((search(delegate.searchOutcome, mediaType = "all") as AgentAction.TextReply).message).map { it.mediaType })
+        assertEquals(
+            listOf("PHOTO", "VIDEO", "VIDEO"),
+            entriesOf(
+                (search(delegate.searchOutcome, mediaType = "all") as AgentAction.TextReply).message
+            ).map { entry -> entry.mediaType },
+        )
     }
 
     @Test
@@ -121,7 +126,13 @@ class ChatSearchCapabilityTest {
     private class StubDelegate : ChatSearchCapability.Delegate {
         var searchOutcome = SearchOutcome("海边", emptyList(), 0, isRefinement = false)
         var refineOutcome = SearchOutcome("夜景", emptyList(), 0, isRefinement = true)
-        override suspend fun onSearchMedia(query: String, intent: com.mamba.picme.agent.core.model.context.SearchIntent?): SearchOutcome = searchOutcome
-        override suspend fun onRefineMediaSearch(constraint: String, intent: com.mamba.picme.agent.core.model.context.SearchIntent?): SearchOutcome = refineOutcome
+        override suspend fun onSearchMedia(
+            query: String,
+            intent: com.mamba.picme.agent.core.model.context.SearchIntent?,
+        ): SearchOutcome = searchOutcome
+        override suspend fun onRefineMediaSearch(
+            constraint: String,
+            intent: com.mamba.picme.agent.core.model.context.SearchIntent?,
+        ): SearchOutcome = refineOutcome
     }
 }

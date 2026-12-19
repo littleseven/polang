@@ -52,7 +52,8 @@ class OptimizeCandidateGroupTest {
         assertEquals(emptyList<String>(), minimal.usedFingerprints)
 
         val corruptScore = OptimizeCandidateGroup.fromJson(
-            """{"sourceImageUri":"content://x","scene":"GENERAL","recommendedIndex":0,"candidates":[{"direction":"base","thumbPath":"file:///a.jpg","nimaScore":"high","rejected":false}]}"""
+            """{"sourceImageUri":"content://x","scene":"GENERAL","recommendedIndex":0,"candidates":[""" +
+                """{"direction":"base","thumbPath":"file:///a.jpg","nimaScore":"high","rejected":false}]}"""
         )!!
         assertNull(corruptScore.candidates[0].nimaScore)
         assertEquals("base", corruptScore.candidates[0].direction)

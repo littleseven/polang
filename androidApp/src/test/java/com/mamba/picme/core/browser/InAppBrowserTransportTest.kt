@@ -21,7 +21,10 @@ class InAppBrowserTransportTest {
         val closes = mutableListOf<String>()
         override suspend fun open(url: String?, wantFrame: Boolean): BrowserActionResult { opens += url to wantFrame; return result }
         override suspend fun act(sessionId: String, body: JSONObject): BrowserActionResult { acts += sessionId to body; return result }
-        override suspend fun frame(sessionId: String): BrowserFrameResult { frames += sessionId; return BrowserFrameResult(status = BrowserStatus.OK, sessionId = sessionId) }
+        override suspend fun frame(sessionId: String): BrowserFrameResult {
+            frames += sessionId
+            return BrowserFrameResult(status = BrowserStatus.OK, sessionId = sessionId)
+        }
         override suspend fun close(sessionId: String): BrowserActionResult { closes += sessionId; return result }
     }
 

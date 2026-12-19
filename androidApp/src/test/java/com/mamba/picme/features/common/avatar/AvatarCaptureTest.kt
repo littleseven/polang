@@ -61,19 +61,51 @@ class AvatarCaptureFinisherTest {
     @Test
     fun finishUpdatesCoverForPersonAndSelfAndGuardsFailures() = runTest {
         val personCalls = mutableListOf<Pair<Long, Long>>()
-        assertTrue(newFinisher(latestMediaId = 42L, updateCoverCalls = personCalls).finish(AvatarCaptureTarget.Person(7L), success = true, captureStartMs = 1000L))
+        assertTrue(
+            newFinisher(latestMediaId = 42L, updateCoverCalls = personCalls).finish(
+                AvatarCaptureTarget.Person(7L),
+                success = true,
+                captureStartMs = 1000L,
+            )
+        )
         assertEquals(listOf(7L to 42L), personCalls)
 
         val selfCalls = mutableListOf<Pair<Long, Long>>()
-        assertTrue(newFinisher(latestMediaId = 42L, selfPersonId = 3L, updateCoverCalls = selfCalls).finish(AvatarCaptureTarget.Self, success = true, captureStartMs = 1000L))
+        assertTrue(
+            newFinisher(
+                latestMediaId = 42L,
+                selfPersonId = 3L,
+                updateCoverCalls = selfCalls,
+            ).finish(
+                AvatarCaptureTarget.Self,
+                success = true,
+                captureStartMs = 1000L,
+            )
+        )
         assertEquals(listOf(3L to 42L), selfCalls)
 
         val noSelfCalls = mutableListOf<Pair<Long, Long>>()
-        assertFalse(newFinisher(latestMediaId = 42L, selfPersonId = null, updateCoverCalls = noSelfCalls).finish(AvatarCaptureTarget.Self, success = true, captureStartMs = 1000L))
+        assertFalse(
+            newFinisher(
+                latestMediaId = 42L,
+                selfPersonId = null,
+                updateCoverCalls = noSelfCalls,
+            ).finish(
+                AvatarCaptureTarget.Self,
+                success = true,
+                captureStartMs = 1000L,
+            )
+        )
         assertTrue(noSelfCalls.isEmpty())
 
         val failedCaptureCalls = mutableListOf<Pair<Long, Long>>()
-        assertFalse(newFinisher(latestMediaId = 42L, updateCoverCalls = failedCaptureCalls).finish(AvatarCaptureTarget.Person(7L), success = false, captureStartMs = 1000L))
+        assertFalse(
+            newFinisher(latestMediaId = 42L, updateCoverCalls = failedCaptureCalls).finish(
+                AvatarCaptureTarget.Person(7L),
+                success = false,
+                captureStartMs = 1000L,
+            )
+        )
         assertTrue(failedCaptureCalls.isEmpty())
 
         val throwingFinisher = AvatarCaptureFinisher(

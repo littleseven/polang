@@ -66,7 +66,15 @@ class MediaDaoPassSelectionTest {
         assertEquals(coveredIds.takeLast(3).reversed(), dao.getMediaForIncrementalScanNewestProjection(Long.MAX_VALUE, 3, null).map { it.id })
         assertEquals(oldIds.reversed(), dao.getMediaForIncrementalScanNewestProjection(Long.MAX_VALUE, 3, "%\"3\"%").map { it.id })
 
-        dao.insertMedia(MediaEntity(uri = "content://fresh/1", type = MediaType.PHOTO, captureDate = 99_999L, fileName = "f1.jpg", lastTagScanAt = Long.MAX_VALUE))
+        dao.insertMedia(
+            MediaEntity(
+                uri = "content://fresh/1",
+                type = MediaType.PHOTO,
+                captureDate = 99_999L,
+                fileName = "f1.jpg",
+                lastTagScanAt = Long.MAX_VALUE,
+            )
+        )
         assertEquals(oldIds.reversed(), dao.getMediaForIncrementalScanNewestProjection(Long.MAX_VALUE - 14400000, 10, "%\"1\"%").map { it.id })
     }
 }

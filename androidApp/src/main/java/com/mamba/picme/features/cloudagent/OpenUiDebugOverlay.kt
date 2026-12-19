@@ -50,7 +50,7 @@ import com.mamba.picme.features.debug.openui.QrPreviewEntry
 import com.mamba.picme.features.debug.openui.QrPreviewHistoryStore
 import com.mamba.picme.features.debug.openui.formatQrPreviewTs
 import com.mamba.picme.features.debug.openui.openUiDemoGroups
-import com.mamba.picme.features.debug.openui.openUiElementShapeNote
+import com.mamba.picme.features.debug.openui.OPEN_UI_ELEMENT_SHAPE_NOTE
 import com.mamba.picme.features.debug.openui.parsePreviewSessionId
 import com.mamba.picme.features.debug.openui.QrCodeScanner
 import kotlinx.coroutines.launch
@@ -297,7 +297,7 @@ fun OpenUiDebugOverlay(
                     }
                     item {
                         Text(
-                            text = openUiElementShapeNote,
+                            text = OPEN_UI_ELEMENT_SHAPE_NOTE,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

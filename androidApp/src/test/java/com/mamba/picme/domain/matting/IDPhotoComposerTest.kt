@@ -55,7 +55,13 @@ class IDPhotoComposerTest {
         )
         assertEquals(1000, wideCentered.left)
         assertEquals(2000, wideCentered.right)
-        assertEquals(0, IDPhotoComposer.subjectAwareCropRect(2000, 1000, 1000, 1000, IDPhotoComposer.CropFraming(subject = IDPhotoComposer.SubjectBounds(100, 200))).left)
+        assertEquals(
+            0,
+            IDPhotoComposer.subjectAwareCropRect(
+                2000, 1000, 1000, 1000,
+                IDPhotoComposer.CropFraming(subject = IDPhotoComposer.SubjectBounds(100, 200)),
+            ).left,
+        )
         val wideSubject = IDPhotoComposer.SubjectBounds(top = 100, centerX = 1000)
         assertEquals(600, IDPhotoComposer.subjectAwareCropRect(2000, 1000, 1000, 1000, IDPhotoComposer.CropFraming(subject = wideSubject, offsetX = 0.1f)).left)
         assertEquals(0, IDPhotoComposer.subjectAwareCropRect(2000, 1000, 1000, 1000, IDPhotoComposer.CropFraming(subject = wideSubject, offsetX = -2f)).left)

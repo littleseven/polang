@@ -79,7 +79,12 @@ class MaskPostProcessorTest {
         )
         assertArrayEquals(
             floatArrayOf(0.3f, 0.3f, 0.3f),
-            MaskPostProcessor.adjustEdges(floatArrayOf(0.4f, 0.4f, 0.4f), w = 3, h = 1, params = EdgeParams(contrast = 2f, shrinkExpandPx = 0, featherRadiusPx = 0)),
+            MaskPostProcessor.adjustEdges(
+                floatArrayOf(0.4f, 0.4f, 0.4f),
+                w = 3,
+                h = 1,
+                params = EdgeParams(contrast = 2f, shrinkExpandPx = 0, featherRadiusPx = 0),
+            ),
             1e-5f
         )
         val feathered = MaskPostProcessor.adjustEdges(floatArrayOf(1f, 1f, 0f, 0f), w = 4, h = 1, params = EdgeParams(contrast = 1f, featherRadiusPx = 1))

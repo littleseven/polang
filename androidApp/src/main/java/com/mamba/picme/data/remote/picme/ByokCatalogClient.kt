@@ -40,7 +40,7 @@ class ByokCatalogClient(
         try {
             call.execute().use { response ->
                 when {
-                    response.code == 304 -> ByokCatalogFetchResult.NotModified
+                    response.code == HTTP_NOT_MODIFIED -> ByokCatalogFetchResult.NotModified
                     !response.isSuccessful -> ByokCatalogFetchResult.Failure
                     else -> {
                         val body = response.body?.string()?.takeIf { it.isNotBlank() }
@@ -58,5 +58,6 @@ class ByokCatalogClient(
 
     private companion object {
         const val DEFAULT_BASE_URL = "https://api.polang.net"
+        private const val HTTP_NOT_MODIFIED = 304
     }
 }

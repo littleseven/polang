@@ -63,8 +63,25 @@ class ChatMessagePartsProjectionTest {
         assertEquals(listOf("t1"), messageDao.getTaskCardMessages().first().map { it.id })
 
         val batch = listOf(
-            PartsMessageRow(id = "b1", sessionId = "s1", role = ModelInputRole.USER, parts = listOf(MessagePart.Image("p0", "file://a"), MessagePart.Text("p1", "配文")), timestamp = 1L),
-            PartsMessageRow(id = "b2", sessionId = "s1", role = ModelInputRole.ASSISTANT, parts = listOf(MessagePart.OptimizeCandidates("p0", candidateGroup())), modelUsed = "remote_deepseek", timestamp = 2L, extraMetadataJson = """{"prompt_len":5}"""),
+            PartsMessageRow(
+                id = "b1",
+                sessionId = "s1",
+                role = ModelInputRole.USER,
+                parts = listOf(
+                    MessagePart.Image("p0", "file://a"),
+                    MessagePart.Text("p1", "配文"),
+                ),
+                timestamp = 1L,
+            ),
+            PartsMessageRow(
+                id = "b2",
+                sessionId = "s1",
+                role = ModelInputRole.ASSISTANT,
+                parts = listOf(MessagePart.OptimizeCandidates("p0", candidateGroup())),
+                modelUsed = "remote_deepseek",
+                timestamp = 2L,
+                extraMetadataJson = """{"prompt_len":5}""",
+            ),
         )
         messageDao.insertPartsMessages(batch)
         assertEquals("image", messageDao.getMessageById("b1")!!.type)

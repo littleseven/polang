@@ -35,7 +35,13 @@ class CategoryArbiterTest {
     fun `classify enforces arbitration priority across all categories`() {
         val cases = listOf(
             "exact dup beats screenshot" to (item(relativePath = "Pictures/Screenshots/", exactDupGroupSize = 3) to OrganizeCategory.DUPLICATES),
-            "screenshot beats blur" to (item(relativePath = "Pictures/Screenshots/", aestheticScore = 1.0f, blurScore = 1.0f) to OrganizeCategory.SCREEN_CONTENT),
+            "screenshot beats blur" to (
+                item(
+                    relativePath = "Pictures/Screenshots/",
+                    aestheticScore = 1.0f,
+                    blurScore = 1.0f,
+                ) to OrganizeCategory.SCREEN_CONTENT
+            ),
             "screen recording" to (item(isVideo = true, relativePath = "Movies/ScreenRecorder/", sizeBytes = 5_000_000) to OrganizeCategory.SCREEN_CONTENT),
             "document beats blur" to (item(ocrText = "x".repeat(500), pixelArea = 12_000_000, blurScore = 1.0f) to OrganizeCategory.DOCUMENTS),
             "low face quality" to (item(hasFace = true, faceQualityScore = 0.2f) to OrganizeCategory.LOW_QUALITY_PORTRAITS),

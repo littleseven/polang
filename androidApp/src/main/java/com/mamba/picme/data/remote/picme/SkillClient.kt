@@ -1,6 +1,7 @@
 package com.mamba.picme.data.remote.picme
 
 import com.mamba.picme.agent.core.skill.SkillTransport
+import com.mamba.picme.core.common.Logger
 import com.mamba.picme.data.remote.APP_CHANNEL_HEADER
 import com.mamba.picme.data.remote.appChannelValue
 import java.util.concurrent.TimeUnit
@@ -58,6 +59,7 @@ class SkillClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Logger.w(TAG, "Skill request failed: $url", e)
             null
         }
     }
@@ -69,6 +71,8 @@ class SkillClient(
             .apply { deviceIdProvider()?.let { header("X-Device-Id", it) } }
 
     companion object {
+        private const val TAG = "PoLang:SkillClient"
+
         /** 与 WebSearchClient/PoLangAuthClient 同源。 */
         private const val DEFAULT_BASE_URL = "https://api.polang.net"
     }

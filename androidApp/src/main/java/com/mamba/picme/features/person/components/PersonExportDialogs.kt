@@ -60,153 +60,192 @@ fun PersonExportDialogs(
     onOpenFolder: (PersonExportResult) -> Unit
 ) {
     when (state) {
-        is PersonExportUiState.Confirm -> {
-            var editedName by remember(state.plan) { mutableStateOf(state.plan.folderName) }
-            val previewName = personExportFolderName(
-                personId = state.plan.personId,
-                proposedName = editedName.ifBlank { state.plan.folderName }
-            )
-            AlertDialog(
-                onDismissRequest = onDismiss,
-                title = { Text(stringResource(R.string.person_export_confirm_title)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            stringResource(
-                                R.string.person_export_confirm_message,
-                                state.plan.folderName,
-                                state.plan.totalCount
-                            )
-                        )
-                        OutlinedTextField(
-                            value = editedName,
-                            onValueChange = { value -> editedName = value },
-                            label = { Text(stringResource(R.string.person_export_folder_name)) },
-                            supportingText = {
-                                Text(stringResource(R.string.person_export_folder_name_hint))
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = "$PERSON_EXPORT_ROOT$previewName/",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = stringResource(R.string.person_export_public_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { onConfirm(editedName) }) {
-                        Text(stringResource(R.string.person_export_start))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                }
-            )
-        }
+        is PersonExportUiState.Confirm -> PersonExportConfirmDialog(
+            state = state,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+        )
 
-        is PersonExportUiState.Running -> {
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text(stringResource(R.string.person_export_running_title)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("${state.processed}/${state.total}")
-                        LinearProgressIndicator(
-                            progress = {
-                                if (state.total == 0) 0f else state.processed.toFloat() / state.total
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = onCancel) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                },
-                properties = DialogProperties(
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = false
-                )
-            )
-        }
+        is PersonExportUiState.Running -> PersonExportRunningDialog(
+            state = state,
+            onCancel = onCancel,
+        )
 
-        is PersonExportUiState.Completed -> {
-            val result = state.result
-            AlertDialog(
-                onDismissRequest = onDismiss,
-                title = { Text(stringResource(R.string.person_export_complete_title)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            stringResource(
-                                R.string.person_export_result_summary,
-                                result.exportedCount,
-                                result.skippedCount,
-                                result.failedCount
-                            )
-                        )
-                        Text(
-                            text = result.plan.relativePath,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (result.failedCount > 0) {
-                            Text(
-                                text = stringResource(R.string.person_export_partial_notice),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        enabled = result.items.isNotEmpty(),
-                        onClick = { onOpenFolder(result) }
-                    ) {
-                        Text(stringResource(R.string.person_export_open_folder))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.person_export_done))
-                    }
-                }
-            )
-        }
+        is PersonExportUiState.Completed -> PersonExportCompletedDialog(
+            result = state.result,
+            onOpenFolder = onOpenFolder,
+            onDismiss = onDismiss,
+        )
 
-        is PersonExportUiState.Failed -> {
-            val message = when (state.reason) {
-                PersonExportError.NO_PHOTOS -> R.string.person_export_no_photos
-                PersonExportError.PREPARE_FAILED -> R.string.person_export_prepare_failed
-                PersonExportError.EXPORT_FAILED -> R.string.person_export_failed
-            }
-            AlertDialog(
-                onDismissRequest = onDismiss,
-                title = { Text(stringResource(R.string.person_export_confirm_title)) },
-                text = { Text(stringResource(message)) },
-                confirmButton = {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.person_export_done))
-                    }
-                }
-            )
-        }
+        is PersonExportUiState.Failed -> PersonExportFailedDialog(
+            state = state,
+            onDismiss = onDismiss,
+        )
 
         PersonExportUiState.Idle,
         PersonExportUiState.Preparing -> Unit
     }
+}
+
+@Composable
+private fun PersonExportConfirmDialog(
+    state: PersonExportUiState.Confirm,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var editedName by remember(state.plan) { mutableStateOf(state.plan.folderName) }
+    val previewName = personExportFolderName(
+        personId = state.plan.personId,
+        proposedName = editedName.ifBlank { state.plan.folderName }
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.person_export_confirm_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(
+                        R.string.person_export_confirm_message,
+                        state.plan.folderName,
+                        state.plan.totalCount
+                    )
+                )
+                OutlinedTextField(
+                    value = editedName,
+                    onValueChange = { value -> editedName = value },
+                    label = { Text(stringResource(R.string.person_export_folder_name)) },
+                    supportingText = {
+                        Text(stringResource(R.string.person_export_folder_name_hint))
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "$PERSON_EXPORT_ROOT$previewName/",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(R.string.person_export_public_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(editedName) }) {
+                Text(stringResource(R.string.person_export_start))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun PersonExportRunningDialog(
+    state: PersonExportUiState.Running,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(stringResource(R.string.person_export_running_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("${state.processed}/${state.total}")
+                LinearProgressIndicator(
+                    progress = {
+                        if (state.total == 0) 0f else state.processed.toFloat() / state.total
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onCancel) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        )
+    )
+}
+
+@Composable
+private fun PersonExportCompletedDialog(
+    result: PersonExportResult,
+    onOpenFolder: (PersonExportResult) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.person_export_complete_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(
+                        R.string.person_export_result_summary,
+                        result.exportedCount,
+                        result.skippedCount,
+                        result.failedCount
+                    )
+                )
+                Text(
+                    text = result.plan.relativePath,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (result.failedCount > 0) {
+                    Text(
+                        text = stringResource(R.string.person_export_partial_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = result.items.isNotEmpty(),
+                onClick = { onOpenFolder(result) }
+            ) {
+                Text(stringResource(R.string.person_export_open_folder))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.person_export_done))
+            }
+        }
+    )
+}
+
+@Composable
+private fun PersonExportFailedDialog(
+    state: PersonExportUiState.Failed,
+    onDismiss: () -> Unit,
+) {
+    val message = when (state.reason) {
+        PersonExportError.NO_PHOTOS -> R.string.person_export_no_photos
+        PersonExportError.PREPARE_FAILED -> R.string.person_export_prepare_failed
+        PersonExportError.EXPORT_FAILED -> R.string.person_export_failed
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.person_export_confirm_title)) },
+        text = { Text(stringResource(message)) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.person_export_done))
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -57,6 +57,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import com.mamba.picme.R
 import com.mamba.picme.domain.dedup.DedupGroup
 import com.mamba.picme.domain.dedup.DedupLevel
+import com.mamba.picme.domain.dedup.KeepPolicy
 import com.mamba.picme.domain.dedup.VersionRole
 import com.mamba.picme.domain.organize.AppSource
 import com.mamba.picme.domain.organize.CleanupSuggestionKind
@@ -125,29 +127,97 @@ fun DedupHomeRoute(
     val uiState by viewModel.uiState.collectAsState()
     val pendingTrash by viewModel.pendingTrash.collectAsState()
     val pendingRestore by viewModel.pendingRestore.collectAsState()
-    val partialTrashNotice by viewModel.partialTrashNotice.collectAsState()
     val policy by viewModel.policy.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
-    var showKeepRules by remember { mutableStateOf(false) }
-    var detailGroupId by remember { mutableStateOf<String?>(null) }
-    var previewIndex by remember { mutableStateOf<Int?>(null) }
-    // 去重配置弹层开关可保存：进程重建 / 配置变更后弹层原样恢复（仅在 Config 态渲染，见下方 config 判定）
-    var showDedupSheet by rememberSaveable { mutableStateOf(false) }
-    var showRoutine by rememberSaveable { mutableStateOf(false) }
+    val overlayState = rememberDedupHomeOverlayState()
     // 扫描一开始（离开 Config 态）自动收起去重配置弹层：hub 已切到 Scanning 态
     LaunchedEffect(uiState is DedupUiState.Config) {
-        if (uiState !is DedupUiState.Config) showDedupSheet = false
+        if (uiState !is DedupUiState.Config) overlayState.showDedupSheet = false
     }
+    val hubActions = DedupHubRouteActions(
+        quickTidy = onQuickTidy,
+        openMonthReview = onOpenMonthReview,
+        openCategory = onOpenCategory,
+        openSource = onOpenSource,
+        openScan = onOpenScan,
+        analyzeNow = onAnalyzeNow,
+        openAllCategories = onOpenAllCategories,
+        openTaskCenter = onOpenTaskCenter,
+        startAiCleanup = onStartAiCleanup,
+        openPlan = onOpenPlan,
+    )
 
-    // 部分拒绝一次性提示（B5）：VM 置位 → 消费 → 弹 snackbar
-    val partialTrashMessage = stringResource(R.string.dedup_partial_trash_notice)
-    LaunchedEffect(partialTrashNotice) {
-        if (partialTrashNotice) {
-            viewModel.consumePartialTrashNotice()
-            snackbarHostState.showSnackbar(partialTrashMessage)
-        }
+    DedupTrashActivityLaunchers(
+        viewModel = viewModel,
+        pendingTrash = pendingTrash,
+        pendingRestore = pendingRestore,
+    )
+
+    // 单根 Box 包裹整页：HorizontalPager 会把 page 的多个根节点沿主轴顺序平铺
+    // （MeasuredPage 按 child 宽度累加 offset），详情页/预览层若作为 Scaffold 的兄弟
+    // 根节点会被排到屏外不可见（点击「没反应」的表象）；Gallery/Person 页同为 Box 单根模式
+    Box(modifier = Modifier.fillMaxSize()) {
+        DedupHomeScaffold(
+            viewModel = viewModel,
+            state = uiState,
+            embedded = embedded,
+            routineViewModel = routineViewModel,
+            hubActions = hubActions,
+            aiCleanup = DedupAiCleanupState(aiCleanupEnabled, aiCleanupOpening),
+            overlayState = overlayState,
+            onNavigateBack = onNavigateBack,
+        )
+        DedupHomeOverlays(
+            viewModel = viewModel,
+            state = uiState,
+            policy = policy,
+            routineViewModel = routineViewModel,
+            overlayState = overlayState,
+        )
     }
+}
 
+private data class DedupHubRouteActions(
+    val quickTidy: () -> Unit,
+    val openMonthReview: (Long) -> Unit,
+    val openCategory: (OrganizeCategory) -> Unit,
+    val openSource: (AppSource) -> Unit,
+    val openScan: () -> Unit,
+    val analyzeNow: () -> Unit,
+    val openAllCategories: () -> Unit,
+    val openTaskCenter: () -> Unit,
+    val startAiCleanup: () -> Unit,
+    val openPlan: (CleanupSuggestionKind?) -> Unit,
+)
+
+private data class DedupAiCleanupState(val enabled: Boolean, val opening: Boolean)
+
+private class DedupHomeOverlayState(
+    dedupSheetState: MutableState<Boolean>,
+    routineState: MutableState<Boolean>,
+) {
+    var showDedupSheet by dedupSheetState
+    var showRoutine by routineState
+    var showKeepRules by mutableStateOf(false)
+    var detailGroupId by mutableStateOf<String?>(null)
+    var previewIndex by mutableStateOf<Int?>(null)
+}
+
+@Composable
+private fun rememberDedupHomeOverlayState(): DedupHomeOverlayState {
+    // 仅去重配置与例行清理弹层需要在进程重建 / 配置变更后恢复，与原路由行为一致。
+    val dedupSheetState = rememberSaveable { mutableStateOf(false) }
+    val routineState = rememberSaveable { mutableStateOf(false) }
+    return remember(dedupSheetState, routineState) {
+        DedupHomeOverlayState(dedupSheetState, routineState)
+    }
+}
+
+@Composable
+private fun DedupTrashActivityLaunchers(
+    viewModel: DedupViewModel,
+    pendingTrash: PendingTrash?,
+    pendingRestore: PendingTrash?,
+) {
     val trashLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result: ActivityResult ->
@@ -169,25 +239,44 @@ fun DedupHomeRoute(
             restoreLauncher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
         }
     }
+}
 
-    // 单根 Box 包裹整页：HorizontalPager 会把 page 的多个根节点沿主轴顺序平铺
-    // （MeasuredPage 按 child 宽度累加 offset），详情页/预览层若作为 Scaffold 的兄弟
-    // 根节点会被排到屏外不可见（点击「没反应」的表象）；Gallery/Person 页同为 Box 单根模式
-    Box(modifier = Modifier.fillMaxSize()) {
+@Composable
+private fun DedupHomeScaffold(
+    viewModel: DedupViewModel,
+    state: DedupUiState,
+    embedded: Boolean,
+    routineViewModel: CleanupRoutineViewModel?,
+    hubActions: DedupHubRouteActions,
+    aiCleanup: DedupAiCleanupState,
+    overlayState: DedupHomeOverlayState,
+    onNavigateBack: () -> Unit,
+) {
+    val partialTrashNotice by viewModel.partialTrashNotice.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    // 部分拒绝一次性提示（B5）：VM 置位 → 消费 → 弹 snackbar
+    val partialTrashMessage = stringResource(R.string.dedup_partial_trash_notice)
+    LaunchedEffect(partialTrashNotice) {
+        if (partialTrashNotice) {
+            viewModel.consumePartialTrashNotice()
+            snackbarHostState.showSnackbar(partialTrashMessage)
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             // 整理页顶部仅一行胶囊（2026-12-03），hub 态保留本页顶栏（「整理」+ 保留规则 action）
             DedupTopBar(
-                state = uiState,
+                state = state,
                 onCancelScan = { viewModel.cancelScan() },
-                onOpenKeepRules = { showKeepRules = true },
+                onOpenKeepRules = { overlayState.showKeepRules = true },
                 embedded = embedded,
             )
         },
         bottomBar = {
             DedupStateBottomBar(
-                state = uiState,
+                state = state,
                 viewModel = viewModel,
                 onRunBackground = onNavigateBack,
             )
@@ -198,105 +287,148 @@ fun DedupHomeRoute(
                 .padding(padding)
                 .fillMaxSize()
         ) {
-            when (val state = uiState) {
-                is DedupUiState.Config -> {
-                    // hub 数据流仅 Config 态订阅：Scanning/Results/Cleaned 态不再挂着
-                    // 全量 Room+MediaStore 合并聚合；五个切片同源于一次 items 发射，这里只收一条流
-                    val hub by viewModel.organizeHub.collectAsState()
-                    val preAnalysisRanAt by viewModel.preAnalysisRanAt.collectAsState()
-                    val routineSchedule = routineViewModel?.schedule?.collectAsState()?.value ?: CleanupSchedule()
-                    DedupHubContent(
-                        board = hub.board,
-                        suggestions = hub.suggestions ?: CleanupSuggestions.EMPTY,
-                        swipeMonths = hub.swipeMonths,
-                        storageStory = hub.story,
-                        preAnalysisRanAt = preAnalysisRanAt,
-                        onQuickTidy = onQuickTidy,
-                        onOpenMonthReview = onOpenMonthReview,
-                        onOpenCategory = onOpenCategory,
-                        onOpenSource = onOpenSource,
-                        onOpenScan = onOpenScan,
-                        onOpenAllCategories = onOpenAllCategories,
-                        onOpenTaskCenter = onOpenTaskCenter,
-                        // 去重入口：有后台扫完还没看的结果就直接看结果，否则开配置弹层
-                        onOpenDedupSheet = { if (!viewModel.showBackgroundResults()) showDedupSheet = true },
-                        onAnalyzeNow = onAnalyzeNow,
-                        aiCleanupEnabled = aiCleanupEnabled,
-                        aiCleanupOpening = aiCleanupOpening,
-                        onStartAiCleanup = onStartAiCleanup,
-                        onOpenPlan = onOpenPlan,
-                        routineSchedule = routineSchedule,
-                        onOpenRoutine = { showRoutine = true },
-                    )
-                }
-                is DedupUiState.Scanning -> DedupScanningContent(
-                    state = state,
-                    onOpenGroupDetail = { groupId -> detailGroupId = groupId },
-                )
-                is DedupUiState.Results -> DedupResultsContent(
-                    state = state,
-                    onSmartSelectAll = { viewModel.smartSelectAll() },
-                    onSelectTab = { level -> viewModel.selectTab(level) },
-                    onOpenGroupDetail = { groupId -> detailGroupId = groupId },
-                )
-                is DedupUiState.Cleaned -> DedupCleanedContent(
-                    state = state,
-                    onUndoAll = { viewModel.undoTrash() },
-                )
-            }
+            DedupHomeStateContent(
+                state = state,
+                viewModel = viewModel,
+                routineViewModel = routineViewModel,
+                hubActions = hubActions,
+                aiCleanup = aiCleanup,
+                overlayState = overlayState,
+            )
         }
     }
+}
 
+@Composable
+private fun DedupHomeStateContent(
+    state: DedupUiState,
+    viewModel: DedupViewModel,
+    routineViewModel: CleanupRoutineViewModel?,
+    hubActions: DedupHubRouteActions,
+    aiCleanup: DedupAiCleanupState,
+    overlayState: DedupHomeOverlayState,
+) {
+    when (state) {
+        is DedupUiState.Config -> DedupConfigContent(
+            viewModel = viewModel,
+            routineViewModel = routineViewModel,
+            hubActions = hubActions,
+            aiCleanup = aiCleanup,
+            overlayState = overlayState,
+        )
+        is DedupUiState.Scanning -> DedupScanningContent(
+            state = state,
+            onOpenGroupDetail = { groupId -> overlayState.detailGroupId = groupId },
+        )
+        is DedupUiState.Results -> DedupResultsContent(
+            state = state,
+            onSmartSelectAll = { viewModel.smartSelectAll() },
+            onSelectTab = { level -> viewModel.selectTab(level) },
+            onOpenGroupDetail = { groupId -> overlayState.detailGroupId = groupId },
+        )
+        is DedupUiState.Cleaned -> DedupCleanedContent(
+            state = state,
+            onUndoAll = { viewModel.undoTrash() },
+        )
+    }
+}
+
+@Composable
+private fun DedupConfigContent(
+    viewModel: DedupViewModel,
+    routineViewModel: CleanupRoutineViewModel?,
+    hubActions: DedupHubRouteActions,
+    aiCleanup: DedupAiCleanupState,
+    overlayState: DedupHomeOverlayState,
+) {
+    // hub 数据流仅 Config 态订阅：Scanning/Results/Cleaned 态不再挂着全量聚合流。
+    val hub by viewModel.organizeHub.collectAsState()
+    val preAnalysisRanAt by viewModel.preAnalysisRanAt.collectAsState()
+    val routineSchedule = routineViewModel?.schedule?.collectAsState()?.value ?: CleanupSchedule()
+    DedupHubContent(
+        board = hub.board,
+        suggestions = hub.suggestions ?: CleanupSuggestions.EMPTY,
+        swipeMonths = hub.swipeMonths,
+        storageStory = hub.story,
+        preAnalysisRanAt = preAnalysisRanAt,
+        onQuickTidy = hubActions.quickTidy,
+        onOpenMonthReview = hubActions.openMonthReview,
+        onOpenCategory = hubActions.openCategory,
+        onOpenSource = hubActions.openSource,
+        onOpenScan = hubActions.openScan,
+        onOpenAllCategories = hubActions.openAllCategories,
+        onOpenTaskCenter = hubActions.openTaskCenter,
+        // 去重入口：有后台扫完还没看的结果就直接看结果，否则开配置弹层
+        onOpenDedupSheet = {
+            if (!viewModel.showBackgroundResults()) overlayState.showDedupSheet = true
+        },
+        onAnalyzeNow = hubActions.analyzeNow,
+        aiCleanupEnabled = aiCleanup.enabled,
+        aiCleanupOpening = aiCleanup.opening,
+        onStartAiCleanup = hubActions.startAiCleanup,
+        onOpenPlan = hubActions.openPlan,
+        routineSchedule = routineSchedule,
+        onOpenRoutine = { overlayState.showRoutine = true },
+    )
+}
+
+@Composable
+private fun DedupHomeOverlays(
+    viewModel: DedupViewModel,
+    state: DedupUiState,
+    policy: KeepPolicy,
+    routineViewModel: CleanupRoutineViewModel?,
+    overlayState: DedupHomeOverlayState,
+) {
     // 去重配置底部弹层（瓷贴 / 清理建议重复行出口）：只在 Config 态且有配置时渲染
-    val config = (uiState as? DedupUiState.Config)?.config
-    if (showDedupSheet && config != null) {
+    val config = (state as? DedupUiState.Config)?.config
+    if (overlayState.showDedupSheet && config != null) {
         DedupOptionsSheet(
             config = config,
             policy = policy,
-            // 点「开始扫描」立刻收起弹层（同 OrganizeCategoriesScreen）：此前只在扫描服务回报 RUNNING、
-            // uiState 离开 Config 态后才由 LaunchedEffect 收起，中间弹层会滞留一小段
             onStartScan = { scanConfig ->
-                showDedupSheet = false
+                overlayState.showDedupSheet = false
                 viewModel.startScan(scanConfig)
             },
-            onOpenKeepRules = { showKeepRules = true },
-            onDismiss = { showDedupSheet = false },
+            onOpenKeepRules = { overlayState.showKeepRules = true },
+            onDismiss = { overlayState.showDedupSheet = false },
         )
     }
-    if (showRoutine && routineViewModel != null) {
-        CleanupRoutineSheet(viewModel = routineViewModel, onDismiss = { showRoutine = false })
+    if (overlayState.showRoutine && routineViewModel != null) {
+        CleanupRoutineSheet(
+            viewModel = routineViewModel,
+            onDismiss = { overlayState.showRoutine = false },
+        )
     }
-    if (showKeepRules) {
+    if (overlayState.showKeepRules) {
         KeepRulesSheet(
             viewModel = viewModel,
-            onDismiss = { showKeepRules = false },
+            onDismiss = { overlayState.showKeepRules = false },
         )
     }
-    detailGroupId?.let { groupId ->
+    overlayState.detailGroupId?.let { groupId ->
         DedupGroupDetailPage(
             groupId = groupId,
             viewModel = viewModel,
-            onDismiss = { detailGroupId = null },
-            onPreview = { index -> previewIndex = index },
-            onOpenKeepRules = { showKeepRules = true },
+            onDismiss = { overlayState.detailGroupId = null },
+            onPreview = { index -> overlayState.previewIndex = index },
+            onOpenKeepRules = { overlayState.showKeepRules = true },
         )
     }
-    // 全屏对比预览覆盖层：晚于详情页组合置顶；组经 getGroup 随 uiState 重组实时取，
-    // 预览中「保留这张」改选后保留徽标即时刷新
-    previewIndex?.let { index ->
-        detailGroupId?.let { groupId ->
+    // 全屏对比预览覆盖层：晚于详情页组合置顶；组经 getGroup 随 uiState 重组实时取。
+    overlayState.previewIndex?.let { index ->
+        overlayState.detailGroupId?.let { groupId ->
             val previewGroup = viewModel.getGroup(groupId)
             if (previewGroup != null) {
                 DedupGroupPreviewOverlay(
                     group = previewGroup,
                     initialIndex = index,
-                    editable = uiState is DedupUiState.Results,
+                    editable = state is DedupUiState.Results,
                     onKeep = { uri -> viewModel.setKeep(groupId, uri) },
-                    onDismiss = { previewIndex = null },
+                    onDismiss = { overlayState.previewIndex = null },
                 )
             }
         }
-    }
     }
 }
 

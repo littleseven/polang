@@ -537,16 +537,15 @@ class MainActivity : ComponentActivity() {
                                     // 战报卡「撤销」（2026-12-05）：经协调器走回收站恢复授权通道，结果 Toast 反馈
                                     onUndoCleanup = { planId ->
                                         scope.launch {
-                                            val restored = when (
-                                                val result = app.container.cleanupPlanCoordinator.restoreExecuted(planId)
-                                            ) {
-                                                is CleanupRestoreResult.Restored ->
-                                                    if (result.count > 0) {
-                                                        getString(R.string.cleanup_report_restored, result.count)
-                                                    } else {
-                                                        getString(R.string.cleanup_report_undo_failed)
-                                                    }
-                                                else -> getString(R.string.cleanup_report_undo_failed)
+                                            val result = app.container.cleanupPlanCoordinator.restoreExecuted(planId)
+                                            val restored = if (result is CleanupRestoreResult.Restored) {
+                                                if (result.count > 0) {
+                                                    getString(R.string.cleanup_report_restored, result.count)
+                                                } else {
+                                                    getString(R.string.cleanup_report_undo_failed)
+                                                }
+                                            } else {
+                                                getString(R.string.cleanup_report_undo_failed)
                                             }
                                             Toast.makeText(this@MainActivity, restored, Toast.LENGTH_SHORT).show()
                                         }

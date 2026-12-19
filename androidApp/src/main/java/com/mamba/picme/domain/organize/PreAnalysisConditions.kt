@@ -31,7 +31,8 @@ object PreAnalysisConditions {
     const val DEDUP_STALE_MS: Long = 24L * 3600 * 1000
 
     fun decide(inputs: PreAnalysisInputs, manual: Boolean = false): PreAnalysisDecision {
-        if ((!manual && !inputs.isCharging) || (!manual && inputs.isScreenOn) || inputs.tagScanActive) {
+        val backgroundBlocked = !manual && (!inputs.isCharging || inputs.isScreenOn)
+        if (backgroundBlocked || inputs.tagScanActive) {
             return PreAnalysisDecision.SKIP
         }
         if (inputs.dedupScanActive) {

@@ -45,7 +45,7 @@ private const val BROWSER_LIVE_OVERLAY_THROTTLE_MS = 500L
  * 须 < 引擎 idleTimeout 120s，保证宽限 close 先于 idle reap 触发（卡片拿得到 lastGoodFrame）。 */
 private const val BROWSER_SETTLE_GRACE_MS = 90_000L
 
-private const val TAG = "ChatViewModel"
+private const val TAG = "PoLang:BrowserLiveSession"
 
 /**
  * 浏览器直播卡会话控制器 —— ChatViewModel 拆分第一接缝。
@@ -333,7 +333,7 @@ class BrowserLiveSessionController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "browser action error: $action session=$sessionId ${e.message}")
+                Log.w(TAG, "browser action error: $action session=$sessionId ${e.message}", e)
             }
         }
     }
@@ -367,6 +367,7 @@ class BrowserLiveSessionController(
                 // 结构化并发：VM 清理/协程取消原样上抛，不折叠为静默失败
                 throw e
             } catch (e: Exception) {
+                Log.w(TAG, "browser stop failed: session=$sessionId", e)
                 null // 失败静默：会话由服务端 2 分钟空闲回收兜底（spec §6）
             }
             // actionCount 换算同 settleBrowserSessionsAtTurnEnd（引擎口径不含 open）
@@ -442,6 +443,7 @@ class BrowserLiveSessionController(
             // 结构化并发：VM 清理/协程取消原样上抛，不折叠为静默失败
             throw e
         } catch (e: Exception) {
+            Log.w(TAG, "browser close failed: session=$sessionId", e)
             null
         }
         // actionCount 为引擎语义（不含 open）；close 失败回退时把本地口径
